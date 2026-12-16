@@ -109,6 +109,11 @@ package gen
 func Parse() {
 }
 `,
+		"gen/top.go": `//line gen.go:1
+package gen
+
+func Top() {}
+`,
 	})
 
 	link := filepath.Join(t.TempDir(), "link")
@@ -131,6 +136,7 @@ func Parse() {
 	})
 	assertSame(t, "files", got.Files, []domain.File{
 		{Path: "gen/gen.go", Package: app + "/gen"},
+		{Path: "gen/top.go", Package: app + "/gen"},
 		{Path: "list/list.go", Package: app + "/list"},
 		{Path: "list/list_test.go", Package: app + "/list"},
 		{Path: "list/outside_test.go", Package: app + "/list"},
@@ -142,6 +148,7 @@ func Parse() {
 			FullName: app + "/gen.Parse", Name: "Parse",
 			File: "gen/gen.go", StartLine: 8, EndLine: 9, Comment: "Parse is generated.",
 		},
+		{FullName: app + "/gen.Top", Name: "Top", File: "gen/top.go", StartLine: 4, EndLine: 4},
 		{
 			FullName: "(*" + app + "/list.List[K, V]).Key", Name: "Key", Receiver: "*List[K, V]",
 			File: "list/list.go", StartLine: 18, EndLine: 18,
@@ -184,6 +191,30 @@ func One() int {
 	return int(C.one())
 }
 `,
+		"gen.go": `//line grammar.y:100
+package app
+
+// static int sum(void *a, int b) { return b; }
+import "C"
+
+import "unsafe"
+
+//line grammar.y:200
+
+// Sum calls C.
+func Sum(a *int) int {
+	return int(C.sum(
+		unsafe.Pointer(a),
+
+		2,
+	))
+}
+
+// Num is generated.
+type Num int
+
+func (n *Num) Add() {}
+`,
 	})
 
 	got, err := Load(t.Context(), dir)
@@ -191,11 +222,27 @@ func One() int {
 		t.Fatal(err)
 	}
 
-	assertSame(t, "files", got.Files, []domain.File{{Path: "c.go", Package: "example.com/app"}})
-	assertSame(t, "functions", got.Functions, []domain.Function{{
-		FullName: "example.com/app.One", Name: "One",
-		File: "c.go", StartLine: 7, EndLine: 9, Comment: "One calls C.",
-	}})
+	assertSame(t, "files", got.Files, []domain.File{
+		{Path: "c.go", Package: "example.com/app"},
+		{Path: "gen.go", Package: "example.com/app"},
+	})
+	assertSame(t, "functions", got.Functions, []domain.Function{
+		{
+			FullName: "example.com/app.One", Name: "One",
+			File: "c.go", StartLine: 7, EndLine: 9, Comment: "One calls C.",
+		},
+		{
+			FullName: "example.com/app.Sum", Name: "Sum",
+			File: "gen.go", StartLine: 12, EndLine: 18, Comment: "Sum calls C.",
+		},
+		{
+			FullName: "(*example.com/app.Num).Add", Name: "Add", Receiver: "*Num",
+			File: "gen.go", StartLine: 23, EndLine: 23,
+		},
+	})
+	assertSame(t, "types", got.Types, []domain.Type{
+		{Name: "Num", File: "gen.go", Line: 21, Comment: "Num is generated."},
+	})
 }
 
 func TestLoadMissing(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"io/fs"
@@ -217,9 +218,9 @@ func (c *collector) addPackage(pkg *packages.Package) error {
 	c.analysis.Packages = append(c.analysis.Packages, domain.Package{Path: path, Dir: dir})
 
 	for _, syntax := range pkg.Syntax {
-		src, ok := locate(pkg.Fset, syntax, files)
-		if !ok {
-			continue
+		src, err := locate(pkg.Fset, syntax, files)
+		if err != nil {
+			return err
 		}
 
 		if err := c.addDecls(src, syntax, pkg.TypesInfo); err != nil {
@@ -240,15 +241,24 @@ func (c *collector) relative(name string) (string, error) {
 }
 
 func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) error {
+	var defs []*types.Func
+
 	for _, decl := range syntax.Decls {
+		if decl, ok := decl.(*ast.FuncDecl); ok {
+			fn, _ := info.Defs[decl.Name].(*types.Func)
+			defs = append(defs, fn)
+		}
+	}
+
+	for _, decl := range src.decls {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
-			fn, ok := info.Defs[decl.Name].(*types.Func)
-			if !ok {
+			if len(defs) == 0 || defs[0] == nil {
 				return fmt.Errorf("%w: %s:%d", errNoDefinition, src.file, src.line(decl.Pos()))
 			}
 
-			c.analysis.Functions = append(c.analysis.Functions, newFunction(src, decl, fn))
+			c.analysis.Functions = append(c.analysis.Functions, newFunction(src, decl, defs[0]))
+			defs = defs[1:]
 
 		case *ast.GenDecl:
 			c.analysis.Types = append(c.analysis.Types, newTypes(src, decl)...)
@@ -277,25 +287,43 @@ func (c *collector) sorted() *domain.Analysis {
 }
 
 type source struct {
-	fset     *token.FileSet
-	file     string
-	adjusted bool
+	fset  *token.FileSet
+	file  string
+	decls []ast.Decl
 }
 
-// 生成されたファイルの //line は生成元を指すので、ふだんは従わない。
-// cgo を使うファイルだけは、書き換えた写しがキャッシュにあるので、//line に従って元のファイルへ戻す。
-func locate(fset *token.FileSet, syntax *ast.File, files map[string]string) (source, bool) {
+// cgo が書き換えた写しは、この行からが元の中身で、直前の //line が元のファイルを指す。
+const cgoSourceLine = 4
+
+// cgo を使うファイルの構文木は写しのもので、行が元のファイルとずれるので、元のファイルを読み直す。
+func locate(fset *token.FileSet, syntax *ast.File, files map[string]string) (source, error) {
+	whole := fset.File(syntax.FileStart)
+	start := whole.LineStart(min(cgoSourceLine, whole.LineCount()))
+
 	for _, adjusted := range []bool{false, true} {
-		if file, ok := files[fset.PositionFor(syntax.Package, adjusted).Filename]; ok {
-			return source{fset: fset, file: file, adjusted: adjusted}, true
+		name := fset.PositionFor(start, adjusted).Filename
+
+		file, ok := files[name]
+		if !ok {
+			continue
 		}
+
+		if adjusted {
+			var err error
+			if syntax, err = parser.ParseFile(fset, name, nil, parser.ParseComments); err != nil {
+				return source{}, fmt.Errorf("read %s: %w", file, errSyntax)
+			}
+		}
+
+		return source{fset: fset, file: file, decls: syntax.Decls}, nil
 	}
 
-	return source{}, false
+	return source{}, nil
 }
 
+// 生成されたファイルの //line は生成元を指すので、従わない。
 func (s source) line(pos token.Pos) int {
-	return s.fset.PositionFor(pos, s.adjusted).Line
+	return s.fset.PositionFor(pos, false).Line
 }
 
 func newFunction(src source, decl *ast.FuncDecl, fn *types.Func) domain.Function {
