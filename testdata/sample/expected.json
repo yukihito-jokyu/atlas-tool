@@ -1,0 +1,110 @@
+{
+  "notes": [
+    "関数の名前は、go/types の Func.FullName と同じ形で書く。ファイルは go.mod のあるフォルダから数える。",
+    "packages の testImports と testStdlib は、テストのファイルが import しているものだけを書く。",
+    "calls には、サンプルの中の関数を呼ぶ行と渡す行を書く。標準ライブラリの関数の呼び出しは書かない。",
+    "calls の caller は、関数リテラルの中の呼び出しでは、それを囲む名前付きの関数にする。",
+    "calls の order は、caller の中で関数の名前が書かれている順。1 か所から複数の関数につながるときは、同じ番号にする。",
+    "kind: direct は、関数やメソッドを名前で呼ぶ。",
+    "kind: interface は、interface 越しに呼ぶ。callee は実際に使われている実装、via は interface のメソッド。",
+    "kind: funcValue は、変数や引数で受け取った関数を呼ぶ。callee は、渡されうる関数のすべて。",
+    "kind: passed は、関数を呼ばずに引数として渡す。対象は名前付きの関数とメソッドだけで、関数リテラルそのものは載せない。画面案では、main.go:18 のような登録の行を、受け付ける関数を呼ぶ行として出す。",
+    "entries の middleware は、外側から順に書く。"
+  ],
+  "packages": [
+    {
+      "path": "shop-api/cmd/api",
+      "imports": ["shop-api/internal/handler"],
+      "stdlib": ["log", "net/http"],
+      "testImports": [],
+      "testStdlib": []
+    },
+    {
+      "path": "shop-api/internal/auth",
+      "imports": ["shop-api/internal/model"],
+      "stdlib": ["errors", "net/http"],
+      "testImports": ["shop-api/internal/auth", "shop-api/internal/model"],
+      "testStdlib": ["net/http", "net/http/httptest", "testing"]
+    },
+    {
+      "path": "shop-api/internal/db",
+      "imports": [],
+      "stdlib": ["context", "fmt", "sync"],
+      "testImports": ["shop-api/internal/db"],
+      "testStdlib": ["testing"]
+    },
+    {
+      "path": "shop-api/internal/handler",
+      "imports": ["shop-api/internal/auth", "shop-api/internal/order"],
+      "stdlib": ["encoding/json", "net/http"],
+      "testImports": [],
+      "testStdlib": []
+    },
+    {
+      "path": "shop-api/internal/model",
+      "imports": [],
+      "stdlib": [],
+      "testImports": [],
+      "testStdlib": []
+    },
+    {
+      "path": "shop-api/internal/order",
+      "imports": ["shop-api/internal/db", "shop-api/internal/model", "shop-api/internal/payment"],
+      "stdlib": ["context", "crypto/rand", "errors", "fmt", "net/url", "strconv", "strings"],
+      "testImports": ["shop-api/internal/db", "shop-api/internal/model", "shop-api/internal/payment"],
+      "testStdlib": ["context", "net/http", "net/http/httptest", "testing"]
+    },
+    {
+      "path": "shop-api/internal/payment",
+      "imports": [],
+      "stdlib": ["context", "fmt", "net/http", "net/url", "strconv", "strings"],
+      "testImports": ["shop-api/internal/payment"],
+      "testStdlib": ["net/http", "net/http/httptest", "testing"]
+    }
+  ],
+  "calls": [
+    {"caller": "shop-api/cmd/api.main", "callee": "shop-api/cmd/api.RegisterRoutes", "file": "cmd/api/main.go", "line": 12, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/cmd/api.main", "callee": "shop-api/internal/handler.Default", "file": "cmd/api/main.go", "line": 12, "order": 2, "kind": "direct"},
+    {"caller": "shop-api/cmd/api.RegisterRoutes", "callee": "(*shop-api/internal/handler.Set).Middleware", "file": "cmd/api/main.go", "line": 18, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/cmd/api.RegisterRoutes", "callee": "(*shop-api/internal/handler.OrderHandler).Create", "file": "cmd/api/main.go", "line": 18, "order": 2, "kind": "passed"},
+    {"caller": "shop-api/cmd/api.RegisterRoutes", "callee": "(*shop-api/internal/handler.Set).Middleware", "file": "cmd/api/main.go", "line": 19, "order": 3, "kind": "direct"},
+    {"caller": "shop-api/cmd/api.RegisterRoutes", "callee": "(*shop-api/internal/handler.QuoteHandler).Get", "file": "cmd/api/main.go", "line": 19, "order": 4, "kind": "passed"},
+    {"caller": "shop-api/cmd/api.RegisterRoutes", "callee": "shop-api/internal/handler.Health", "file": "cmd/api/main.go", "line": 20, "order": 5, "kind": "passed"},
+    {"caller": "shop-api/internal/auth.CanCancel", "callee": "(*shop-api/internal/model.Order).IsPaid", "file": "internal/auth/auth.go", "line": 18, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/auth_test.TestVerify", "callee": "shop-api/internal/auth.Verify", "file": "internal/auth/auth_test.go", "line": 14, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/auth_test.TestVerify", "callee": "shop-api/internal/auth.Verify", "file": "internal/auth/auth_test.go", "line": 18, "order": 2, "kind": "direct"},
+    {"caller": "shop-api/internal/auth_test.TestCanCancel", "callee": "shop-api/internal/auth.CanCancel", "file": "internal/auth/auth_test.go", "line": 24, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/auth_test.TestCanCancel", "callee": "shop-api/internal/auth.CanCancel", "file": "internal/auth/auth_test.go", "line": 27, "order": 2, "kind": "direct"},
+    {"caller": "shop-api/internal/db_test.TestInsertOrder", "callee": "shop-api/internal/db.InsertOrder", "file": "internal/db/db_test.go", "line": 11, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/db_test.TestInsertOrder", "callee": "shop-api/internal/db.InsertOrder", "file": "internal/db/db_test.go", "line": 14, "order": 2, "kind": "direct"},
+    {"caller": "shop-api/internal/handler.Default", "callee": "shop-api/internal/order.NewService", "file": "internal/handler/middleware.go", "line": 17, "order": 1, "kind": "direct"},
+    {"caller": "(*shop-api/internal/handler.Set).Middleware", "callee": "shop-api/internal/auth.Verify", "file": "internal/handler/middleware.go", "line": 24, "order": 1, "kind": "direct"},
+    {"caller": "(*shop-api/internal/handler.Set).Middleware", "callee": "(*shop-api/internal/handler.OrderHandler).Create", "file": "internal/handler/middleware.go", "line": 28, "order": 2, "kind": "funcValue"},
+    {"caller": "(*shop-api/internal/handler.Set).Middleware", "callee": "(*shop-api/internal/handler.QuoteHandler).Get", "file": "internal/handler/middleware.go", "line": 28, "order": 2, "kind": "funcValue"},
+    {"caller": "(*shop-api/internal/handler.OrderHandler).Create", "callee": "(*shop-api/internal/order.Service).PlaceOrder", "file": "internal/handler/order.go", "line": 20, "order": 1, "kind": "direct"},
+    {"caller": "(*shop-api/internal/handler.QuoteHandler).Get", "callee": "shop-api/internal/order.ParseLines", "file": "internal/handler/quote.go", "line": 13, "order": 1, "kind": "direct"},
+    {"caller": "(*shop-api/internal/handler.QuoteHandler).Get", "callee": "shop-api/internal/order.Quote", "file": "internal/handler/quote.go", "line": 22, "order": 2, "kind": "direct"},
+    {"caller": "shop-api/internal/order.CalcTotal", "callee": "(shop-api/internal/model.Item).Subtotal", "file": "internal/order/price.go", "line": 9, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/order.CalcTotal", "callee": "shop-api/internal/order.applyDiscount", "file": "internal/order/price.go", "line": 11, "order": 2, "kind": "direct"},
+    {"caller": "shop-api/internal/order.TestCalcTotal", "callee": "shop-api/internal/order.CalcTotal", "file": "internal/order/price_test.go", "line": 25, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/order.Quote", "callee": "shop-api/internal/order.CalcTotal", "file": "internal/order/quote.go", "line": 41, "order": 1, "kind": "direct"},
+    {"caller": "(*shop-api/internal/order.dbRepository).Save", "callee": "shop-api/internal/db.InsertOrder", "file": "internal/order/repository.go", "line": 20, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/order.NewService", "callee": "shop-api/internal/payment.NewClient", "file": "internal/order/repository.go", "line": 26, "order": 1, "kind": "direct"},
+    {"caller": "(*shop-api/internal/order.Service).PlaceOrder", "callee": "shop-api/internal/order.Validate", "file": "internal/order/service.go", "line": 19, "order": 1, "kind": "direct"},
+    {"caller": "(*shop-api/internal/order.Service).PlaceOrder", "callee": "shop-api/internal/order.newOrder", "file": "internal/order/service.go", "line": 22, "order": 2, "kind": "direct"},
+    {"caller": "(*shop-api/internal/order.Service).PlaceOrder", "callee": "shop-api/internal/order.CalcTotal", "file": "internal/order/service.go", "line": 23, "order": 3, "kind": "direct"},
+    {"caller": "(*shop-api/internal/order.Service).PlaceOrder", "callee": "(*shop-api/internal/order.dbRepository).Save", "file": "internal/order/service.go", "line": 24, "order": 4, "kind": "interface", "via": "(shop-api/internal/order.Repository).Save"},
+    {"caller": "(*shop-api/internal/order.Service).PlaceOrder", "callee": "(*shop-api/internal/payment.Client).Charge", "file": "internal/order/service.go", "line": 27, "order": 5, "kind": "direct"},
+    {"caller": "shop-api/internal/order.TestPlaceOrder", "callee": "shop-api/internal/payment.NewClient", "file": "internal/order/service_test.go", "line": 39, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/order.TestPlaceOrder", "callee": "(*shop-api/internal/order.Service).PlaceOrder", "file": "internal/order/service_test.go", "line": 41, "order": 2, "kind": "direct"},
+    {"caller": "(*shop-api/internal/payment.Client).Charge", "callee": "(*shop-api/internal/payment.Client).post", "file": "internal/payment/client.go", "line": 18, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/payment_test.TestCharge", "callee": "shop-api/internal/payment.NewClient", "file": "internal/payment/client_test.go", "line": 17, "order": 1, "kind": "direct"},
+    {"caller": "shop-api/internal/payment_test.TestCharge", "callee": "(*shop-api/internal/payment.Client).Charge", "file": "internal/payment/client_test.go", "line": 19, "order": 2, "kind": "direct"},
+    {"caller": "shop-api/internal/payment_test.TestCharge", "callee": "(*shop-api/internal/payment.Client).Charge", "file": "internal/payment/client_test.go", "line": 22, "order": 3, "kind": "direct"}
+  ],
+  "entries": [
+    {"method": "POST", "path": "/orders", "handler": "(*shop-api/internal/handler.OrderHandler).Create", "file": "cmd/api/main.go", "line": 18, "middleware": ["(*shop-api/internal/handler.Set).Middleware"]},
+    {"method": "GET", "path": "/quotes", "handler": "(*shop-api/internal/handler.QuoteHandler).Get", "file": "cmd/api/main.go", "line": 19, "middleware": ["(*shop-api/internal/handler.Set).Middleware"]},
+    {"method": "GET", "path": "/health", "handler": "shop-api/internal/handler.Health", "file": "cmd/api/main.go", "line": 20, "middleware": []}
+  ]
+}

@@ -10,6 +10,8 @@ pre-commit:
       run: nixfmt --check {staged_files}
     format-go:
       glob: "**/*.go"
+      exclude:
+        - "testdata/**"
       run: golangci-lint fmt --diff {staged_files}
     lint-go:
       glob: "**/*.go"
