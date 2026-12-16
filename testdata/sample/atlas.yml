@@ -1,0 +1,17 @@
+# 層の順番。上の層は下の層だけを使える
+layers:
+  - cmd/api
+  - internal/handler
+  - internal/order
+  - [internal/auth, internal/payment, internal/db]
+  - internal/model
+
+rules:
+  - name: 下の層から上の層を使わない
+    kind: layer-order
+  - name: handler は db を直接使わない
+    deny: internal/handler -> internal/db
+  - name: model はほかの internal を使わない
+    deny: internal/model -> internal/*
+  - name: どのパッケージにもテストを置く
+    kind: has-test
