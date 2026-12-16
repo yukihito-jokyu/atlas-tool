@@ -27,6 +27,8 @@
               pkgs.golangci-lint
               pkgs.lefthook
               pkgs.nixfmt
+              pkgs.nodejs_26
+              pkgs.pnpm_12
             ]
             ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.stdenv.cc;
             GOTOOLCHAIN = "local";

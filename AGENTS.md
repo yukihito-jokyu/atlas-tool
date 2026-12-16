@@ -31,8 +31,9 @@ atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに
 | 開発環境に入る | `nix develop` |
 | フォルダに入ると開発環境に入るようにする（最初に一度） | `direnv allow` |
 | コミット前の検査を有効にする（最初に一度） | `lefthook install` |
-| 整形、lint、テストをまとめて確かめる | `task check` |
+| 整形、lint、テスト、画面のビルドをまとめて確かめる | `task check` |
 | 整形する | `task fmt` |
+| 画面を作り直す（`web/` を変えたら流し、出力もコミットする） | `task web:build` |
 
 ## フォルダと依存の向き
 
@@ -47,6 +48,7 @@ atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに
 | `internal/usecase/` | 保存と通信を interface 経由で行うコード | 標準ライブラリ、domain、usecase だけを使う。ただし `database/sql`、`net/http`、`log/slog` は使わない |
 | `internal/adapter/<相手>/` | 相手ごとの adapter | 相手ごとに 1 つのパッケージにし、中で分けない。ほかの adapter と infra に依存しない |
 | `internal/infra/<道具>/` | 技術的な土台 | domain、usecase、adapter に依存しない |
+| `web/` | 画面（React、TypeScript、Vite）。`task web:build` の出力は `internal/adapter/web/dist/` に入り、Go のバイナリに埋め込まれる | - |
 
 依存の向きと細かい書き方は lint で検査する。決まりは [.golangci.yml](.golangci.yml) にある。
 

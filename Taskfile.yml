@@ -2,21 +2,24 @@ version: "3"
 
 tasks:
   fmt:
-    desc: 整形する（Nix・Go）
+    desc: 整形する（Nix・Go・画面）
     cmds:
       - nixfmt flake.nix
       - golangci-lint fmt
+      - task: web:fmt
 
   fmt:check:
     desc: 整形の崩れがないか確かめる
     cmds:
       - nixfmt --check flake.nix
       - golangci-lint fmt --diff
+      - task: web:fmt:check
 
   lint:
-    desc: Go の lint を動かす
+    desc: lint を動かす（Go・画面）
     cmds:
       - golangci-lint run ./...
+      - task: web:lint
 
   test:
     desc: Go のテストを流す
@@ -25,4 +28,55 @@ tasks:
 
   check:
     desc: 検証一式（完了前に必須）
-    deps: [fmt:check, lint, test]
+    deps: [fmt:check, lint, test, web:dist:check]
+
+  web:install:
+    desc: 画面の npm の部品を pnpm-lock.yaml のとおりに入れる
+    dir: web
+    run: once
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  web:fmt:
+    desc: 画面を整形する
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec prettier --write .
+
+  web:fmt:check:
+    desc: 画面の整形の崩れがないか確かめる
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec prettier --check .
+
+  web:lint:
+    desc: 画面の lint と型の検査を動かす
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec oxlint --deny-warnings --report-unused-disable-directives-severity=error
+      - pnpm exec tsc
+
+  web:build:
+    desc: 画面を作り直し、Go が embed する internal/adapter/web/dist に書き出す（web/ を変えたら流してコミットする）
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec tsc
+      - pnpm exec vite build
+
+  web:dist:check:
+    desc: コミットした画面の出力が web/ から作り直したものと同じかを確かめる
+    dir: web
+    deps: [web:install]
+    cmds:
+      - |
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        pnpm exec vite build --logLevel warn --outDir "$tmp"
+        if ! diff -r "$tmp" ../internal/adapter/web/dist; then
+          echo "internal/adapter/web/dist が web/ と合っていない。task web:build を流してコミットする" >&2
+          exit 1
+        fi
