@@ -25,6 +25,7 @@
               pkgs.go_1_27
               pkgs.go-task
               pkgs.golangci-lint
+              pkgs.lefthook
               pkgs.nixfmt
             ]
             ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.stdenv.cc;

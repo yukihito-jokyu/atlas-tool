@@ -1,0 +1,16 @@
+# 既定では、lefthook が見つからないとメッセージを出すだけで、検査せずにコミットが通る
+assert_lefthook_installed: true
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  commands:
+    format-nix:
+      glob: "**/*.nix"
+      run: nixfmt --check {staged_files}
+    format-go:
+      glob: "**/*.go"
+      run: golangci-lint fmt --diff {staged_files}
+    lint-go:
+      glob: "**/*.go"
+      run: golangci-lint run ./...
