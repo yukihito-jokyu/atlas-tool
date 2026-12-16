@@ -12,7 +12,11 @@ type VersionResponse struct {
 }
 
 func handleVersion(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, VersionResponse{Version: displayVersion(debug.ReadBuildInfo())})
+	writeJSON(w, VersionResponse{Version: currentVersion()})
+}
+
+func currentVersion() string {
+	return displayVersion(debug.ReadBuildInfo())
 }
 
 func displayVersion(info *debug.BuildInfo, ok bool) string {

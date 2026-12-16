@@ -3,10 +3,12 @@ package web
 import (
 	"context"
 	"io"
+	"log/slog"
 	"mime"
 	"net"
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -53,7 +55,28 @@ func TestServe(t *testing.T) {
 	})
 }
 
-func startServer(t *testing.T) string {
+func TestServeRecordsStartAndStop(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	ln := listen(t)
+
+	var record strings.Builder
+
+	if err := Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln); err != nil {
+		t.Fatal(err)
+	}
+
+	started, stopped, _ := strings.Cut(record.String(), "\n")
+	if !strings.Contains(started, "version=devel address="+ln.Addr().String()) ||
+		!strings.Contains(stopped, "atlas stopped") {
+		t.Errorf("record = %q, want start with version and address, then stop", record.String())
+	}
+}
+
+func listen(t *testing.T) net.Listener {
 	t.Helper()
 
 	var lc net.ListenConfig
@@ -63,10 +86,17 @@ func startServer(t *testing.T) string {
 		t.Fatal(err)
 	}
 
+	return ln
+}
+
+func startServer(t *testing.T) string {
+	t.Helper()
+
+	ln := listen(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	served := make(chan error, 1)
 
-	go func() { served <- Serve(ctx, ln) }()
+	go func() { served <- Serve(ctx, slog.New(slog.DiscardHandler), ln) }()
 
 	t.Cleanup(func() {
 		cancel()

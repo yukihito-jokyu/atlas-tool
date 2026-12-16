@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"time"
@@ -17,7 +18,7 @@ const readHeaderTimeout = 5 * time.Second
 var dist embed.FS
 
 // Serve は、ctx が切れるまで ln で画面と API を配る。ctx が切れて止まったときは nil を返す。
-func Serve(ctx context.Context, ln net.Listener) error {
+func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener) error {
 	site, err := fs.Sub(dist, "dist")
 	if err != nil {
 		return fmt.Errorf("open embedded site: %w", err)
@@ -37,9 +38,13 @@ func Serve(ctx context.Context, ln net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { srv.Close() })
 	defer stop()
 
+	logger.InfoContext(ctx, "atlas started", "version", currentVersion(), "address", ln.Addr())
+
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve site: %w", err)
 	}
+
+	logger.InfoContext(ctx, "atlas stopped")
 
 	return nil
 }
