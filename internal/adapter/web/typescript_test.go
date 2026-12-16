@@ -186,7 +186,6 @@ func typeScript(roots ...reflect.Type) (string, error) {
 }
 
 func (w *typeScriptWriter) typeOf(t reflect.Type) (string, error) {
-	// 独自の形で JSON になる型は、Go の構造から形を読み取れない
 	for _, marshaler := range []reflect.Type{
 		reflect.TypeFor[json.Marshaler](),
 		reflect.TypeFor[encoding.TextMarshaler](),
