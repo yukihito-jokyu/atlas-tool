@@ -2,21 +2,24 @@ version: "3"
 
 tasks:
   fmt:
-    desc: 整形する（Nix・Go）
+    desc: 整形する（Nix・Go・画面）
     cmds:
       - nixfmt flake.nix
       - golangci-lint fmt
+      - task: web:fmt
 
   fmt:check:
     desc: 整形の崩れがないか確かめる
     cmds:
       - nixfmt --check flake.nix
       - golangci-lint fmt --diff
+      - task: web:fmt:check
 
   lint:
-    desc: Go の lint を動かす
+    desc: lint を動かす（Go・画面）
     cmds:
       - golangci-lint run ./...
+      - task: web:lint
 
   test:
     desc: Go のテストを流す
@@ -26,3 +29,32 @@ tasks:
   check:
     desc: 検証一式（完了前に必須）
     deps: [fmt:check, lint, test]
+
+  web:install:
+    desc: 画面の npm の部品を pnpm-lock.yaml のとおりに入れる
+    dir: web
+    run: once
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  web:fmt:
+    desc: 画面を整形する
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec prettier --write .
+
+  web:fmt:check:
+    desc: 画面の整形の崩れがないか確かめる
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec prettier --check .
+
+  web:lint:
+    desc: 画面の lint と型の検査を動かす
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec oxlint --deny-warnings --report-unused-disable-directives-severity=error
+      - pnpm exec tsc
