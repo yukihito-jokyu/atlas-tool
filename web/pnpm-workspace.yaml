@@ -1,5 +1,3 @@
-# 公開から7日未満の版を取り込まない（出たばかりの乗っ取られた版を避ける）
 minimumReleaseAge: 10080
-# 依存のビルドスクリプト（postinstall など）は実行しない
 allowBuilds:
   esbuild: false

@@ -72,7 +72,6 @@ tasks:
     dir: web
     deps: [web:install]
     cmds:
-      # 別のフォルダに作って比べる。git の差分で比べると、コミットしていない手元の変更や、無視されたファイルを見落とす
       - |
         tmp="$(mktemp -d)"
         trap 'rm -rf "$tmp"' EXIT

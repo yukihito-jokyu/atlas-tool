@@ -1,6 +1,5 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  // jest・vue・nextjs は使わないので入れない。react-perf は onClick={() => …} のような普通の書き方まで指摘になるので入れない
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "promise", "node"],
   "categories": {
     "correctness": "error",
@@ -9,8 +8,8 @@
     "perf": "error"
   },
   "rules": {
-    "react/react-in-jsx-scope": "off", // React 17 以降の JSX は React の import が要らない
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }], // CSS の読み込みは値を受け取らない書き方が正しい
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "eslint/max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }],
     "eslint/max-lines-per-function": ["error", { "max": 120, "skipBlankLines": true, "skipComments": true }],
     "eslint/max-depth": ["error", 4],
@@ -114,7 +113,6 @@
   },
   "overrides": [
     {
-      // Vite は default export を求める
       "files": ["vite.config.ts"],
       "rules": { "import/no-default-export": "off" }
     }

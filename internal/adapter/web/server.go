@@ -1,4 +1,3 @@
-// Package web は、web/ で作った画面をブラウザに配る。
 package web
 
 import (

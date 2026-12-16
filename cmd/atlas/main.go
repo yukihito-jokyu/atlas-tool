@@ -1,4 +1,3 @@
-// Command atlas は、Go のリポジトリを可視化する画面を、自分の PC のブラウザに出す。
 package main
 
 import (
@@ -13,8 +12,7 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
 )
 
-// address は、ほかの PC からつなげないように 127.0.0.1 に限る。
-const address = "127.0.0.1:28527"
+const loopbackAddress = "127.0.0.1:28527"
 
 func main() {
 	if err := run(); err != nil {
@@ -29,12 +27,12 @@ func run() error {
 
 	var lc net.ListenConfig
 
-	ln, err := lc.Listen(ctx, "tcp", address)
+	ln, err := lc.Listen(ctx, "tcp", loopbackAddress)
 	if err != nil {
 		return fmt.Errorf("start server: %w", err)
 	}
 
-	site := url.URL{Scheme: "http", Host: address}
+	site := url.URL{Scheme: "http", Host: loopbackAddress}
 	fmt.Fprintln(os.Stdout, site.String())
 
 	return web.Serve(ctx, ln)
