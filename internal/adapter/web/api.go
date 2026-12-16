@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"runtime/debug"
 )
@@ -11,8 +12,10 @@ type VersionResponse struct {
 	Version string `json:"version"`
 }
 
-func handleVersion(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, VersionResponse{Version: currentVersion()})
+func handleVersion(logger *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, r, logger, VersionResponse{Version: currentVersion()})
+	}
 }
 
 func currentVersion() string {
@@ -27,10 +30,11 @@ func displayVersion(info *debug.BuildInfo, ok bool) string {
 	return info.Main.Version
 }
 
-func writeJSON(w http.ResponseWriter, body any) {
+func writeJSON(w http.ResponseWriter, r *http.Request, logger *slog.Logger, body any) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if err := json.NewEncoder(w).Encode(body); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		logger.ErrorContext(r.Context(), "api failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 	}
 }

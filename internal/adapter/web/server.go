@@ -25,7 +25,7 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener) error {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/version", handleVersion)
+	mux.HandleFunc("GET /api/version", handleVersion(logger))
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/", http.FileServerFS(site))
 
