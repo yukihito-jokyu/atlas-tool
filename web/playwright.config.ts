@@ -9,7 +9,6 @@ export default defineConfig({
   },
   webServer: {
     command: "test-results/atlas",
-    // url や port で待つと、先に動いていた別の atlas を開くことがある。起動した atlas が待ち受けを始めて出す行を待つ
-    wait: { stdout: /http:\/\/127\.0\.0\.1:28527/u },
+    url: "http://127.0.0.1:28527",
   },
 });
