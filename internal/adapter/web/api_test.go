@@ -1,8 +1,11 @@
 package web
 
 import (
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"runtime/debug"
+	"strings"
 	"testing"
 )
 
@@ -29,6 +32,24 @@ func TestUnknownAPI(t *testing.T) {
 		if status != http.StatusNotFound || contentType == "text/html" {
 			t.Errorf("GET %s = %d %s, want 404 and not text/html", path, status, contentType)
 		}
+	}
+}
+
+func TestAPIFailure(t *testing.T) {
+	t.Parallel()
+
+	var record strings.Builder
+
+	res := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/broken", http.NoBody)
+	writeJSON(res, req, slog.New(slog.NewTextHandler(&record, nil)), func() {})
+
+	if want := "Internal Server Error\n"; res.Code != http.StatusInternalServerError || res.Body.String() != want {
+		t.Errorf("response = %d %q, want 500 %q", res.Code, res.Body, want)
+	}
+
+	if want := `path=/api/broken error="json: unsupported type: func()"`; !strings.Contains(record.String(), want) {
+		t.Errorf("record = %q, want %q", record.String(), want)
 	}
 }
 

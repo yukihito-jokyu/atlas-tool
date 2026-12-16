@@ -45,13 +45,19 @@ atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに
 | フォルダ | 置くもの | 依存の決まり |
 | --- | --- | --- |
 | `cmd/atlas/` | `main.go` | usecase の生成と、adapter をつなぐ処理は、ここにだけ書く |
-| `internal/domain/` | 保存のしかたと通信を知らないコード | 標準ライブラリと domain だけを使う。ただし `database/sql`、`net/http`、`log/slog` は使わない |
-| `internal/usecase/` | 保存と通信を interface 経由で行うコード | 標準ライブラリ、domain、usecase だけを使う。ただし `database/sql`、`net/http`、`log/slog` は使わない |
+| `internal/domain/` | 保存のしかたと通信を知らないコード | 標準ライブラリと domain だけを使う。ただし `database/sql`、`net/http` は使わない |
+| `internal/usecase/` | 保存と通信を interface 経由で行うコード | 標準ライブラリ、domain、usecase だけを使う。ただし `database/sql`、`net/http` は使わない |
 | `internal/adapter/<相手>/` | 相手ごとの adapter | 相手ごとに 1 つのパッケージにし、中で分けない。ほかの adapter と infra に依存しない |
 | `internal/infra/<道具>/` | 技術的な土台 | domain、usecase、adapter に依存しない |
 | `web/` | 画面（React、TypeScript、Vite）。`task web:build` の出力は `internal/adapter/web/dist/` に入り、Go のバイナリに埋め込まれる | - |
 
 依存の向きと細かい書き方は lint で検査する。決まりは [.golangci.yml](.golangci.yml) にある。
+
+## 記録
+
+- 記録は `log/slog` で、標準エラー出力に出す。出してよいのは、入口の `cmd/atlas/main.go` と `internal/adapter/web/` だけ。ほかの場所では、エラーを `%w` で包んで返す
+- 記録とエラーの文に、解析したコードの中身を入れない。ファイルの場所、行、名前は入れてよい
+- API が 500 番台を返すときは、理由を記録にだけ出し、応答には入れない
 
 ## スキル
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -15,13 +16,15 @@ import (
 const loopbackAddress = "127.0.0.1:28527"
 
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "atlas:", err)
+	logger := slog.Default()
+
+	if err := run(logger); err != nil {
+		logger.Error("atlas failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -35,5 +38,5 @@ func run() error {
 	site := url.URL{Scheme: "http", Host: loopbackAddress}
 	fmt.Fprintln(os.Stdout, site.String())
 
-	return web.Serve(ctx, ln)
+	return web.Serve(ctx, logger, ln)
 }
