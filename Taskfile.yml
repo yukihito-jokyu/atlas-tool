@@ -59,6 +59,11 @@ tasks:
       - pnpm exec oxlint --deny-warnings --report-unused-disable-directives-severity=error
       - pnpm exec tsc
 
+  web:types:
+    desc: 画面の型 web/src/api-types.ts を Go の型から作り直す（API の応答の型を変えたら流してコミットする）
+    cmds:
+      - go test ./internal/adapter/web -run '^TestTypeScriptFile$' -update
+
   web:build:
     desc: 画面を作り直し、Go が embed する internal/adapter/web/dist に書き出す（web/ を変えたら流してコミットする）
     dir: web
