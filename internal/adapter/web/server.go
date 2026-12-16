@@ -16,15 +16,20 @@ const readHeaderTimeout = 5 * time.Second
 //go:embed dist
 var dist embed.FS
 
-// Serve は、ctx が切れるまで ln で画面を配る。ctx が切れて止まったときは nil を返す。
+// Serve は、ctx が切れるまで ln で画面と API を配る。ctx が切れて止まったときは nil を返す。
 func Serve(ctx context.Context, ln net.Listener) error {
 	site, err := fs.Sub(dist, "dist")
 	if err != nil {
 		return fmt.Errorf("open embedded site: %w", err)
 	}
 
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/version", handleVersion)
+	mux.Handle("/api/", http.NotFoundHandler())
+	mux.Handle("/", http.FileServerFS(site))
+
 	srv := &http.Server{
-		Handler:           http.FileServerFS(site),
+		Handler:           mux,
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
