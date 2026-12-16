@@ -406,7 +406,7 @@ linters:
         linters: [forbidigo]
         text: 現在時刻は usecase の now
         source: 'now:\s+time\.Now'
-      - path: (^|/)main\.go$
+      - path: ^cmd/atlas/main\.go$
         linters: [forbidigo]
         text: 呼び出し元から受け取った ctx|http\.Client は main\.go|usecase の生成
       - path: internal/infra/
