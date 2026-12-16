@@ -32,6 +32,16 @@
             ]
             ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.stdenv.cc;
             GOTOOLCHAIN = "local";
+            # 画面のテスト（task web:e2e）のブラウザは Nix から使い、ネットから落とさない
+            # web/package.json の @playwright/test は、playwright-driver と同じ版にする
+            PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers.override {
+              withChromium = false;
+              withFirefox = false;
+              withWebkit = false;
+              withFfmpeg = false;
+            };
+            # 要るライブラリは Nix のブラウザに付いているので、OS に入っているかは調べさせない
+            PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
           };
         }
       );
