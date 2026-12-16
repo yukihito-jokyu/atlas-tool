@@ -1,0 +1,451 @@
+# yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.v2.15.jsonschema.json
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - asciicheck
+    - containedctx
+    - copyloopvar
+    - depguard
+    - dogsled
+    - dupl
+    - dupword
+    - durationcheck
+    - embeddedstructfieldcheck
+    - err113
+    - errname
+    - errorlint
+    - exhaustive
+    - fatcontext
+    - forbidigo
+    - forcetypeassert
+    - funcorder
+    - gochecknoinits
+    - gocognit
+    - goconst
+    - gocritic
+    - godox
+    - gomoddirectives
+    - gomodguard_v2
+    - gosec
+    - iface
+    - inamedparam
+    - interfacebloat
+    - intrange
+    - iotamixing
+    - ireturn
+    - lll
+    - makezero
+    - mirror
+    - misspell
+    - mnd
+    - modernize
+    - nestif
+    - nilerr
+    - nilnil
+    - nolintlint
+    - nonamedreturns
+    - paralleltest
+    - perfsprint
+    - reassign
+    - recvcheck
+    - revive
+    - sloglint
+    - tagalign
+    - tagliatelle
+    - testableexamples
+    - thelper
+    - tparallel
+    - unconvert
+    - usestdlibvars
+    - usetesting
+    - whitespace
+    - wrapcheck
+    - wsl_v5
+
+  settings:
+    depguard:
+      rules:
+        domain:
+          list-mode: strict
+          files:
+            - "**/internal/domain/**"
+          allow:
+            - $gostd
+            - github.com/yukihito-jokyu/atlas-tool/internal/domain
+          deny:
+            - pkg: database/sql
+              desc: "domain は保存のしかたを知らない"
+            - pkg: net/http
+              desc: "domain は通信を知らない"
+
+        usecase:
+          list-mode: strict
+          files:
+            - "**/internal/usecase/**"
+          allow:
+            - $gostd
+            - github.com/yukihito-jokyu/atlas-tool/internal/domain
+            - github.com/yukihito-jokyu/atlas-tool/internal/usecase
+          deny:
+            - pkg: database/sql
+              desc: "usecase は port(interface) 経由で保存する"
+            - pkg: net/http
+              desc: "usecase は port(interface) 経由で通信する"
+
+        nolog:
+          list-mode: lax
+          files:
+            - "**/internal/domain/**"
+            - "**/internal/usecase/**"
+          deny:
+            - pkg: log/slog
+              desc: "domain と usecase はログを出さない。エラーは %w で包んで返す"
+
+        nodir:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: github.com/yukihito-jokyu/atlas-tool/pkg
+              desc: "pkg パッケージを作らない。置き場所は層で決める"
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/util
+              desc: "util パッケージを作らない。置き場所は層で決める"
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/common
+              desc: "common パッケージを作らない。置き場所は層で決める"
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/helper
+              desc: "helper パッケージを作らない。置き場所は層で決める"
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/shared
+              desc: "shared パッケージを作らない。置き場所は層で決める"
+
+        adapter:
+          list-mode: lax
+          files:
+            - "**/internal/adapter/**"
+          deny:
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/adapter
+              desc: "adapter 同士は依存しない（つなぐのは main.go）"
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/infra
+              desc: "adapter は infra に依存しない（必要なものは main.go から注入で受け取る）"
+
+        infra:
+          list-mode: lax
+          files:
+            - "**/internal/infra/**"
+          deny:
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/domain
+              desc: "infra は技術的な土台のみ。ビジネスロジックに依存しない"
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/usecase
+              desc: "infra は技術的な土台のみ。ビジネスロジックに依存しない"
+            - pkg: github.com/yukihito-jokyu/atlas-tool/internal/adapter
+              desc: "infra は adapter に依存しない"
+
+    copyloopvar:
+      check-alias: true
+
+    dupl:
+      threshold: 75
+
+    embeddedstructfieldcheck:
+      empty-line: true
+
+    errcheck:
+      check-blank: true
+
+    exhaustive:
+      check:
+        - switch
+        - mapliteral
+      default-signifies-exhaustive: true
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print.*$
+          msg: ログは log/slog を使う
+        - pattern: ^log\.(Print|Fatal|Panic).*$
+          msg: ログは log/slog を使う
+        - pattern: ^print(ln)?$
+          msg: ログは log/slog を使う
+        - pattern: ^time\.Now$
+          msg: 現在時刻は usecase の now フィールドから受け取る
+        - pattern: ^context\.(Background|TODO)$
+          msg: 呼び出し元から受け取った ctx を使う
+        - pattern: ^os\.(Getenv|LookupEnv|Environ)$
+          msg: 環境変数は infra でだけ読む
+        - pattern: ^http\.DefaultClient$
+          msg: http.Client は main.go で作ってコンストラクタで受け取る
+        - pattern: ^usecase\.New\w+$
+          msg: usecase の生成（DI）は main.go でだけ行う
+        - pattern: ^usecase\.\w+Usecase\.[A-Z]\w*$
+          msg: usecase から他の usecase を呼ばない。必要なデータは port から取り、共通の処理は domain へ寄せる
+
+    funcorder:
+      function: true
+
+    gocognit:
+      min-complexity: 15
+
+    gocritic:
+      enabled-tags:
+        - style
+        - diagnostic
+      enabled-checks:
+        - appendCombine
+        - equalFold
+        - preferFprint
+      disabled-checks:
+        - unnamedResult # nonamedreturns と逆のルールなので無効にする
+        - sloppyReassign # defer で参照する名前付き err を := で隠してしまう
+
+    godox:
+      keywords:
+        - TODO
+        - BUG
+        - FIXME
+        - HACK
+        - XXX
+
+    gomoddirectives:
+      go-debug-forbidden: true
+      toolchain-forbidden: true
+      tool-forbidden: true
+
+    gomodguard_v2:
+      allowed:
+        - module: golang.org/x/tools
+
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+
+    iface:
+      enable:
+        - identical
+        - unused
+        - unusedmethod
+
+    ireturn:
+      allow:
+        - error
+        - empty
+        - stdlib
+
+    lll:
+      line-length: 120
+      tab-width: 4
+
+    misspell:
+      locale: US
+
+    nestif:
+      min-complexity: 4
+
+    nilnil:
+      detect-opposite: true
+
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+
+    perfsprint:
+      err-error: true
+
+    reassign:
+      patterns:
+        - ".*"
+
+    revive:
+      rules:
+        - name: argument-limit
+          arguments:
+            - 5
+        - name: blank-imports
+        - name: bool-literal-in-expr
+        - name: call-to-gc
+        - name: confusing-naming
+        - name: context-as-argument
+        - name: deep-exit
+        - name: defer
+        - name: early-return
+          arguments:
+            - allow-jump
+        - name: empty-block
+        - name: enforce-map-style
+          arguments:
+            - literal
+        - name: enforce-slice-style
+          arguments:
+            - literal
+        - name: error-return
+        - name: exported
+          arguments:
+            - check-private-receivers
+        - name: filename-format
+          arguments:
+            - "^[_a-z][_a-z0-9]*\\.go$"
+        - name: forbidden-call-in-wg-go
+        - name: function-result-limit
+          arguments:
+            - 3
+        - name: get-return
+        - name: identical-ifelseif-branches
+        - name: identical-ifelseif-conditions
+        - name: identical-switch-branches
+        - name: identical-switch-conditions
+        - name: if-return
+        - name: import-alias-naming
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: inefficient-map-lookup
+        - name: marshal-receiver
+        - name: modifies-value-receiver
+        - name: multiline-if-init
+        - name: nested-structs
+        - name: package-directory-mismatch
+        - name: package-naming
+        - name: receiver-naming
+          arguments:
+            - max-length: 2
+        - name: redundant-import-alias
+        - name: redundant-test-main-exit
+        - name: struct-tag
+        - name: superfluous-else
+        - name: time-date
+        - name: time-equal
+        - name: time-naming
+        - name: unconditional-recursion
+        - name: unexported-naming
+        - name: unexported-return
+        - name: unnecessary-if
+        - name: unnecessary-stmt
+        - name: unsecure-url-scheme
+        - name: unused-parameter
+        - name: unused-receiver
+        - name: use-any
+        - name: use-slices-concat
+        - name: use-slices-sort
+        - name: useless-fallthrough
+        - name: var-declaration
+        - name: var-naming
+
+    sloglint:
+      kv-only: true
+      key-naming-case: snake
+      static-msg: true
+      context: scope
+      forbidden-keys:
+        - time
+        - level
+        - msg
+        - source
+      msg-style: lowercased
+
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+
+    tagliatelle:
+      case:
+        rules:
+          json: camel
+        use-field-name: true
+
+    unused:
+      field-writes-are-uses: false
+
+    usestdlibvars:
+      time-month: true
+      time-layout: true
+      crypto-hash: true
+      default-rpc-path: true
+      sql-isolation-level: true
+      tls-signature-scheme: true
+      constant-kind: true
+      time-date-month: true
+
+    usetesting:
+      context-background: true
+      context-todo: true
+      os-temp-dir: true
+
+    wrapcheck:
+      ignore-package-globs:
+        - github.com/yukihito-jokyu/atlas-tool/*
+
+    wsl_v5:
+      allow-first-in-block: true
+      allow-whole-block: false
+      branch-max-lines: 2
+      case-max-lines: 3
+      enable:
+        - assign-expr
+
+  exclusions:
+    generated: lax
+    # comments プリセットは使わない（公開識別子のドキュメントコメントを必須にするため）
+    presets:
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - err113
+          - forbidigo
+          - goconst
+      - path-except: internal/(domain|usecase)/
+        linters: [forbidigo]
+        text: 現在時刻は usecase の now
+      - path: internal/usecase/
+        linters: [forbidigo]
+        text: 現在時刻は usecase の now
+        source: 'now:\s+time\.Now'
+      - path: (^|/)main\.go$
+        linters: [forbidigo]
+        text: 呼び出し元から受け取った ctx|http\.Client は main\.go|usecase の生成
+      - path: internal/infra/
+        linters: [forbidigo]
+        text: 環境変数は infra
+      - path-except: internal/usecase/
+        linters:
+          - forbidigo
+        text: usecase から他の usecase を呼ばない
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+
+formatters:
+  enable:
+    - gofmt
+    - gofumpt
+    - goimports
+    - golines
+  settings:
+    gofmt:
+      rewrite-rules:
+        - pattern: interface{}
+          replacement: any
+        - pattern: a[b:len(a)]
+          replacement: a[b:]
+    gofumpt:
+      extra:
+        group-params: true
+    goimports:
+      local-prefixes:
+        - github.com/yukihito-jokyu/atlas-tool
+    golines:
+      max-len: 120
+      tab-len: 4
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
