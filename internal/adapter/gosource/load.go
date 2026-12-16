@@ -112,21 +112,32 @@ func buildFlags(ctx context.Context, root string) ([]string, error) {
 
 	work, goflags, _ := strings.Cut(string(out), "\n")
 
-	vendor := filepath.Join(root, "vendor")
-	if filepath.IsAbs(work) && exists(vendor) {
+	inWork := filepath.IsAbs(work)
+	if inWork {
 		// go.work があると、go はモジュールの vendor ではなく、go.work の隣の vendor を使う。
-		vendor = filepath.Join(filepath.Dir(work), "vendor")
+		root = filepath.Dir(work)
 	}
 
-	if !exists(filepath.Join(vendor, "modules.txt")) {
+	list := filepath.Join(root, "vendor", "modules.txt")
+	if !exists(list) {
 		return []string{"-mod=readonly"}, nil
 	}
 
-	if strings.Contains(goflags, "-mod=mod") {
-		return []string{"-mod=vendor"}, nil
+	if !strings.Contains(goflags, "-mod=mod") {
+		return nil, nil
 	}
 
-	return nil, nil
+	modules, err := os.ReadFile(list)
+	if err != nil {
+		return nil, fmt.Errorf("read vendor/modules.txt: %w", err)
+	}
+
+	// go は、go mod vendor と go work vendor のうち、今の動き方に合うほうで作った vendor だけを使う。
+	if strings.HasPrefix(string(modules), "## workspace") != inWork {
+		return []string{"-mod=readonly"}, nil
+	}
+
+	return []string{"-mod=vendor"}, nil
 }
 
 func exists(name string) bool {

@@ -335,6 +335,15 @@ func TestLoadVendor(t *testing.T) {
 			"go.work": work, "app/go.mod": mod, "app/a.go": code, "app/vendor/README": "",
 			"vendor/modules.txt": "## workspace\n" + modulesTxt, "vendor/example.com/dep/dep.go": dep,
 		}},
+		{"依存が go.work の隣の vendor にだけあり、モジュールに vendor がない", map[string]string{
+			"go.work": work, "app/go.mod": mod, "app/a.go": code,
+			"vendor/modules.txt": "## workspace\n" + modulesTxt, "vendor/example.com/dep/dep.go": dep,
+		}},
+		{"go.work の隣の vendor が go work vendor で作ったものではない", map[string]string{
+			"go.work": work, "app/go.mod": replaced, "app/a.go": code,
+			"app/dep/go.mod": depGoMod, "app/dep/dep.go": dep,
+			"vendor/modules.txt": modulesTxt, "vendor/example.com/dep/dep.go": dep,
+		}},
 	}
 	for _, goflags := range []string{"", "-mod=mod"} {
 		for _, tc := range tests {
