@@ -38,6 +38,8 @@ tasks:
   check:
     desc: 検証一式（完了前に必須）
     deps: [fmt:check, lint, test, sample:check, web:dist:check]
+    cmds:
+      - task: web:e2e
 
   web:install:
     desc: 画面の npm の部品を pnpm-lock.yaml のとおりに入れる
