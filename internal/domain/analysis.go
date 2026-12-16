@@ -35,8 +35,7 @@ type Function struct {
 	FullName string
 	Name     string
 	// Receiver は、*OrderHandler や *List[T] のように書いたレシーバの型。関数では空にする。
-	Receiver string
-	// File は、書かれているファイルの Path。
+	Receiver  string
 	File      string
 	StartLine int
 	EndLine   int
@@ -45,8 +44,7 @@ type Function struct {
 
 // Type は、パッケージの直下で宣言した型。
 type Type struct {
-	Name string
-	// File は、書かれているファイルの Path。
+	Name    string
 	File    string
 	Line    int
 	Comment string

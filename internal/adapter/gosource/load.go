@@ -101,7 +101,6 @@ func moduleRoot(dir string) (string, error) {
 
 // buildFlags は、利用者の GOFLAGS に -mod=mod があっても、go.mod と go.sum が書き換わらないようにする。
 // modules.txt のない vendor は go mod vendor が作ったものではないので、使わない。go の既定に任せると、使おうとして止まる。
-// modules.txt があれば、使うかどうかを go の既定に任せる。-mod=mod は既定より優先されるので、そのときは使うと決める。
 func buildFlags(ctx context.Context, root string) ([]string, error) {
 	cmd := exec.CommandContext(ctx, "go", "env", "GOWORK", "GOFLAGS")
 	cmd.Dir = root
@@ -116,7 +115,6 @@ func buildFlags(ctx context.Context, root string) ([]string, error) {
 	vendor := filepath.Join(root, "vendor")
 	if filepath.IsAbs(work) && exists(vendor) {
 		// go.work があると、go はモジュールの vendor ではなく、go.work の隣の vendor を使う。
-		// モジュールに vendor がなければ、隣の vendor を調べず、いつも -mod=readonly にする
 		vendor = filepath.Join(filepath.Dir(work), "vendor")
 	}
 
@@ -137,7 +135,6 @@ func exists(name string) bool {
 	return err == nil
 }
 
-// findError は、最も原因に近いエラーを 1 つ返す。
 // go の出した文にはコードの中身が入ることがあるので、場所と種類だけを伝える。
 func findError(root string, pkgs []*packages.Package) error {
 	reasons := []struct {
@@ -172,7 +169,6 @@ type collector struct {
 	analysis domain.Analysis
 }
 
-// addPackage は、まだ見ていないファイルの中身だけを足す。
 // テストがあると、go/packages は同じファイルを、テストなしとテスト込みの 2 つのパッケージで返す。
 func (c *collector) addPackage(pkg *packages.Package) error {
 	path := pkg.PkgPath
@@ -269,14 +265,12 @@ func (c *collector) sorted() *domain.Analysis {
 	return a
 }
 
-// source は、構文木の位置を、リポジトリのファイルと行に直す。
 type source struct {
 	fset     *token.FileSet
 	file     string
 	adjusted bool
 }
 
-// locate は、syntax が files のどれかを調べる。
 // 生成されたファイルの //line は生成元を指すので、ふだんは従わない。
 // cgo を使うファイルだけは、書き換えた写しがキャッシュにあるので、//line に従って元のファイルへ戻す。
 func locate(fset *token.FileSet, syntax *ast.File, files map[string]string) (source, bool) {
