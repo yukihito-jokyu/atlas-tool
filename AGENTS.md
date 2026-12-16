@@ -36,7 +36,9 @@ atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに
 
 ## フォルダと依存の向き
 
-依存の向きは `main.go → adapter → usecase → domain` の一方向にする。フォルダは、入れる中身ができたときに作る。次の表には、まだ作っていないフォルダもある。
+依存の向きは `main.go → adapter → usecase → domain` の一方向にする。これは逆向きの import を禁じる決まりで、層を飛ばす import はしてよい。`main.go` は usecase、domain、infra を、adapter は domain を直接 import してよい。
+
+フォルダは、入れる中身ができたときに作る。次の表には、まだ作っていないフォルダもある。
 
 | フォルダ | 置くもの | 依存の決まり |
 | --- | --- | --- |
