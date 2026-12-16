@@ -11,6 +11,7 @@ import (
 	"go/types"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -45,12 +46,17 @@ func Load(ctx context.Context, dir string) (*domain.Analysis, error) {
 		return nil, err
 	}
 
+	flags, err := buildFlags(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+
 	pkgs, err := packages.Load(&packages.Config{
 		Context:    ctx,
 		Mode:       loadMode,
 		Dir:        root,
 		Tests:      true,
-		BuildFlags: buildFlags(root),
+		BuildFlags: flags,
 	}, "./...")
 	if err != nil {
 		return nil, fmt.Errorf("load packages: %w", err)
@@ -93,14 +99,42 @@ func moduleRoot(dir string) (string, error) {
 	return root, nil
 }
 
-// buildFlags は、利用者の GOFLAGS に -mod=mod があっても go.mod と go.sum が書き換わらないようにする。
-// vendor があるときに -mod=readonly を渡すと vendor が使われなくなるので、そのときは何も渡さない。
-func buildFlags(root string) []string {
-	if _, err := os.Stat(filepath.Join(root, "vendor")); err == nil {
-		return nil
+// buildFlags は、利用者の GOFLAGS に -mod=mod があっても、go.mod と go.sum が書き換わらないようにする。
+// modules.txt のない vendor は go mod vendor が作ったものではないので、使わない。go の既定に任せると、使おうとして止まる。
+// modules.txt があれば、使うかどうかを go の既定に任せる。-mod=mod は既定より優先されるので、そのときは使うと決める。
+func buildFlags(ctx context.Context, root string) ([]string, error) {
+	cmd := exec.CommandContext(ctx, "go", "env", "GOWORK", "GOFLAGS")
+	cmd.Dir = root
+
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go env: %w", err)
 	}
 
-	return []string{"-mod=readonly"}
+	work, goflags, _ := strings.Cut(string(out), "\n")
+
+	vendor := filepath.Join(root, "vendor")
+	if filepath.IsAbs(work) && exists(vendor) {
+		// go.work があると、go はモジュールの vendor ではなく、go.work の隣の vendor を使う。
+		// モジュールに vendor がなければ、隣の vendor を調べず、いつも -mod=readonly にする
+		vendor = filepath.Join(filepath.Dir(work), "vendor")
+	}
+
+	if !exists(filepath.Join(vendor, "modules.txt")) {
+		return []string{"-mod=readonly"}, nil
+	}
+
+	if strings.Contains(goflags, "-mod=mod") {
+		return []string{"-mod=vendor"}, nil
+	}
+
+	return nil, nil
+}
+
+func exists(name string) bool {
+	_, err := os.Stat(name)
+
+	return err == nil
 }
 
 // findError は、最も原因に近いエラーを 1 つ返す。

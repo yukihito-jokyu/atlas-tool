@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -257,27 +258,94 @@ func TestLoadUnreadable(t *testing.T) {
 }
 
 func TestLoadKeepsGoMod(t *testing.T) {
-	t.Setenv("GOFLAGS", "-mod=mod")
+	const modulesTxt = "# example.com/dep v0.0.0 => ./dep\n## explicit; go 1.27.0\nexample.com/dep\n" +
+		"# example.com/dep => ./dep\n"
 
 	mod := goMod + "\nreplace example.com/dep => ./dep\n"
-	dir := writeModule(t, map[string]string{
-		"go.mod":     mod,
-		"a.go":       "package app\n\nimport _ \"example.com/dep\"\n",
-		"dep/go.mod": "module example.com/dep\n\ngo 1.27.0\n",
-		"dep/dep.go": "package dep\n",
-	})
 
-	if _, err := Load(t.Context(), dir); err == nil {
-		t.Error("Load() without the requirement = nil, want error")
+	tests := []struct {
+		name   string
+		vendor map[string]string
+	}{
+		{"vendor がない", nil},
+		{"vendor がある", map[string]string{
+			"vendor/modules.txt":            modulesTxt,
+			"vendor/example.com/dep/dep.go": "package dep\n",
+		}},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GOFLAGS", "-mod=mod")
 
-	got, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-	if err != nil {
-		t.Fatal(err)
+			files := map[string]string{
+				"go.mod":     mod,
+				"a.go":       "package app\n\nimport _ \"example.com/dep\"\n",
+				"dep/go.mod": "module example.com/dep\n\ngo 1.27.0\n",
+				"dep/dep.go": "package dep\n",
+			}
+			maps.Copy(files, tc.vendor)
+
+			dir := writeModule(t, files)
+
+			if _, err := Load(t.Context(), dir); err == nil {
+				t.Error("Load() without the requirement = nil, want error")
+			}
+
+			got, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if string(got) != mod {
+				t.Errorf("go.mod = %q, want %q", got, mod)
+			}
+		})
 	}
+}
 
-	if string(got) != mod {
-		t.Errorf("go.mod = %q, want %q", got, mod)
+func TestLoadVendor(t *testing.T) {
+	const (
+		mod        = goMod + "\nrequire example.com/dep v1.0.0\n"
+		code       = "package app\n\nimport _ \"example.com/dep\"\n"
+		modulesTxt = "# example.com/dep v1.0.0\n## explicit; go 1.27.0\nexample.com/dep\n"
+		work       = "go 1.27.0\n\nuse ./app\n"
+		dep        = "package dep\n"
+		depGoMod   = "module example.com/dep\n\ngo 1.27.0\n"
+		replaced   = mod + "\nreplace example.com/dep => ./dep\n"
+	)
+
+	tests := []struct {
+		name  string
+		files map[string]string
+	}{
+		{"依存が vendor にだけある", map[string]string{
+			"app/go.mod": mod, "app/a.go": code,
+			"app/vendor/modules.txt": modulesTxt, "app/vendor/example.com/dep/dep.go": dep,
+		}},
+		{"vendor が go mod vendor で作ったものではない", map[string]string{
+			"app/go.mod": replaced, "app/a.go": code, "app/vendor/README": "",
+			"app/dep/go.mod": depGoMod, "app/dep/dep.go": dep,
+		}},
+		{"go.work の下のモジュールに vendor がある", map[string]string{
+			"go.work": work, "app/go.mod": replaced, "app/a.go": code,
+			"app/dep/go.mod": depGoMod, "app/dep/dep.go": dep,
+			"app/vendor/modules.txt": modulesTxt, "app/vendor/example.com/dep/dep.go": dep,
+		}},
+		{"依存が go.work の隣の vendor にだけある", map[string]string{
+			"go.work": work, "app/go.mod": mod, "app/a.go": code, "app/vendor/README": "",
+			"vendor/modules.txt": "## workspace\n" + modulesTxt, "vendor/example.com/dep/dep.go": dep,
+		}},
+	}
+	for _, goflags := range []string{"", "-mod=mod"} {
+		for _, tc := range tests {
+			t.Run(tc.name+" GOFLAGS="+goflags, func(t *testing.T) {
+				t.Setenv("GOFLAGS", goflags)
+
+				if _, err := Load(t.Context(), filepath.Join(writeModule(t, tc.files), "app")); err != nil {
+					t.Errorf("Load() = %v, want no error", err)
+				}
+			})
+		}
 	}
 }
 
