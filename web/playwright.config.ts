@@ -9,6 +9,7 @@ export default defineConfig({
   },
   webServer: {
     command: "test-results/atlas",
-    url: "http://127.0.0.1:28527",
+    // url で待つと、応答しないプログラムがポートをふさいでいるとき、理由を出さずに止まり続ける
+    wait: { stdout: /http:\/\/127\.0\.0\.1:28527/u },
   },
 });
