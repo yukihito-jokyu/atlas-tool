@@ -97,11 +97,12 @@ linters:
         nolog:
           list-mode: lax
           files:
-            - "**/internal/domain/**"
-            - "**/internal/usecase/**"
+            - $all
+            - "!**/cmd/atlas/main.go"
+            - "!**/internal/adapter/web/**"
           deny:
             - pkg: log/slog
-              desc: "domain と usecase はログを出さない。エラーは %w で包んで返す"
+              desc: "記録は入口（cmd/atlas/main.go と internal/adapter/web）でだけ出す。エラーは %w で包んで返す"
 
         nodir:
           list-mode: lax
