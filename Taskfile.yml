@@ -6,6 +6,7 @@ tasks:
     cmds:
       - nixfmt flake.nix
       - golangci-lint fmt
+      - gofmt -w testdata/sample
       - task: web:fmt
 
   fmt:check:
@@ -13,6 +14,7 @@ tasks:
     cmds:
       - nixfmt --check flake.nix
       - golangci-lint fmt --diff
+      - gofmt -d testdata/sample
       - task: web:fmt:check
 
   lint:
@@ -26,9 +28,16 @@ tasks:
     cmds:
       - go test -race ./...
 
+  sample:check:
+    desc: 確認用リポジトリ testdata/sample のビルドとテストを流す
+    dir: testdata/sample
+    cmds:
+      - go build ./...
+      - go test -race ./...
+
   check:
     desc: 検証一式（完了前に必須）
-    deps: [fmt:check, lint, test, web:dist:check]
+    deps: [fmt:check, lint, test, sample:check, web:dist:check]
 
   web:install:
     desc: 画面の npm の部品を pnpm-lock.yaml のとおりに入れる

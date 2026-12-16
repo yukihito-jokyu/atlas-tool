@@ -10,6 +10,9 @@ pre-commit:
       run: nixfmt --check {staged_files}
     format-go:
       glob: "**/*.go"
+      # 画面案のコードの行を変えないよう、サンプルは gofmt だけで確かめる（task fmt:check）
+      exclude:
+        - "testdata/**"
       run: golangci-lint fmt --diff {staged_files}
     lint-go:
       glob: "**/*.go"
