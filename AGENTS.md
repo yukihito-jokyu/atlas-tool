@@ -50,6 +50,7 @@ atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに
 | `internal/adapter/<相手>/` | 相手ごとの adapter | 相手ごとに 1 つのパッケージにし、中で分けない。ほかの adapter と infra に依存しない |
 | `internal/infra/<道具>/` | 技術的な土台 | domain、usecase、adapter に依存しない |
 | `web/` | 画面（React、TypeScript、Vite）。`task web:build` の出力は `internal/adapter/web/dist/` に入り、Go のバイナリに埋め込まれる | - |
+| `testdata/sample/` | 解析と画面のテストが使う、画面案の例と同じ形の Go のリポジトリ。期待する import、呼び出し、入口は `expected.json` に書く | - |
 
 依存の向きと細かい書き方は lint で検査する。決まりは [.golangci.yml](.golangci.yml) にある。
 
