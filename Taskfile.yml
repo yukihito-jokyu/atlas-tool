@@ -1,0 +1,28 @@
+version: "3"
+
+tasks:
+  fmt:
+    desc: 整形する（Nix・Go）
+    cmds:
+      - nixfmt flake.nix
+      - golangci-lint fmt
+
+  fmt:check:
+    desc: 整形の崩れがないか確かめる
+    cmds:
+      - nixfmt --check flake.nix
+      - golangci-lint fmt --diff
+
+  lint:
+    desc: Go の lint を動かす
+    cmds:
+      - golangci-lint run ./...
+
+  test:
+    desc: Go のテストを流す
+    cmds:
+      - go test -race ./...
+
+  check:
+    desc: 検証一式（完了前に必須）
+    deps: [fmt:check, lint, test]

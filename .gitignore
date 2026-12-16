@@ -4,3 +4,5 @@
 __pycache__/
 # direnv が作る
 .direnv/
+# go build ./... が直下に作る実行ファイル
+/atlas
