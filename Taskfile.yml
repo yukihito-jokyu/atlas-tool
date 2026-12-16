@@ -28,7 +28,7 @@ tasks:
 
   check:
     desc: 検証一式（完了前に必須）
-    deps: [fmt:check, lint, test]
+    deps: [fmt:check, lint, test, web:dist:check]
 
   web:install:
     desc: 画面の npm の部品を pnpm-lock.yaml のとおりに入れる
@@ -58,3 +58,26 @@ tasks:
     cmds:
       - pnpm exec oxlint --deny-warnings --report-unused-disable-directives-severity=error
       - pnpm exec tsc
+
+  web:build:
+    desc: 画面を作り直し、Go が embed する internal/adapter/web/dist に書き出す（web/ を変えたら流してコミットする）
+    dir: web
+    deps: [web:install]
+    cmds:
+      - pnpm exec tsc
+      - pnpm exec vite build
+
+  web:dist:check:
+    desc: コミットした画面の出力が web/ から作り直したものと同じかを確かめる
+    dir: web
+    deps: [web:install]
+    cmds:
+      # 別のフォルダに作って比べる。git の差分で比べると、コミットしていない手元の変更や、無視されたファイルを見落とす
+      - |
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        pnpm exec vite build --logLevel warn --outDir "$tmp"
+        if ! diff -r "$tmp" ../internal/adapter/web/dist; then
+          echo "internal/adapter/web/dist が web/ と合っていない。task web:build を流してコミットする" >&2
+          exit 1
+        fi
