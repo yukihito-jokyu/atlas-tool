@@ -1,69 +1,68 @@
 # yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.v2.15.jsonschema.json
-# golangci-lint v2 形式。依存の向きは docs/requirements.md の NFR-08 と、層のフォルダは #15 と対応している。
 version: "2"
 
 linters:
-  default: standard # errcheck / govet / ineffassign / staticcheck / unused
+  default: standard
   enable:
-    - asciicheck # 識別子に ASCII 以外を使わない
-    - containedctx # 構造体に context を持たせない
-    - copyloopvar # 不要な v := v
-    - depguard # 依存方向（NFR-08）
-    - dogsled # 捨てる戻り値（_）を並べすぎない
-    - dupl # 重複コード
-    - dupword # 同じ単語の連続
-    - durationcheck # Duration どうしを掛けない
-    - embeddedstructfieldcheck # 埋め込みフィールドの後に空行
-    - err113 # エラーは定義済みのものを返す
-    - errname # ErrXxx / XxxError の命名
-    - errorlint # %w ラップと errors.Is の徹底
-    - exhaustive # 列挙型の switch を網羅する
-    - fatcontext # ループ内で ctx を上書きし続けない
-    - forbidigo # fmt.Print / log.Print を禁止し slog に統一
-    - forcetypeassert # ok を受け取らない型アサーション
-    - funcorder # 型 → コンストラクタ → 公開 → 非公開の並び順
-    - gochecknoinits # init を使わず main で DI する
-    - gocognit # 関数の複雑さの上限
-    - goconst # 繰り返す文字列は定数に
-    - gocritic # 同じ意味の書き方を 1 つに揃える
-    - godox # TODO / FIXME を残さない
-    - gomoddirectives # go.mod の replace などを制限
-    - gomodguard_v2 # 外部モジュールは許可したものだけ
-    - gosec # セキュリティ
-    - iface # interface の重複・未使用メソッド
-    - inamedparam # interface のメソッド引数に名前を付ける
-    - interfacebloat # interface のメソッド数の上限
-    - intrange # for i := range n
-    - iotamixing # iota の const ブロックに別の定数を混ぜない
-    - ireturn # コンストラクタは struct を返す
-    - lll # 行長の上限
-    - makezero # 長さ付き make に append しない
-    - mirror # 不要な []byte / string 変換
+    - asciicheck
+    - containedctx
+    - copyloopvar
+    - depguard
+    - dogsled
+    - dupl
+    - dupword
+    - durationcheck
+    - embeddedstructfieldcheck
+    - err113
+    - errname
+    - errorlint
+    - exhaustive
+    - fatcontext
+    - forbidigo
+    - forcetypeassert
+    - funcorder
+    - gochecknoinits
+    - gocognit
+    - goconst
+    - gocritic
+    - godox
+    - gomoddirectives
+    - gomodguard_v2
+    - gosec
+    - iface
+    - inamedparam
+    - interfacebloat
+    - intrange
+    - iotamixing
+    - ireturn
+    - lll
+    - makezero
+    - mirror
     - misspell
-    - mnd # マジックナンバー
-    - modernize # 新しい言語機能・標準ライブラリで書く
-    - nestif # if のネストを浅く
-    - nilerr # err を握りつぶさない
-    - nilnil # return nil, nil を書かない
-    - nolintlint # nolint に対象と理由を書く
-    - nonamedreturns # 名前付きの戻り値を使わない
-    - paralleltest # テストで t.Parallel() を呼ぶ
-    - perfsprint # 不要な fmt.Sprintf
-    - reassign # 他パッケージの変数を書き換えない
-    - recvcheck # レシーバをポインタか値に揃える
-    - revive # 命名と書き方の統一
-    - sloglint # log/slog の書き方
-    - tagalign # 構造体タグの順序と位置を揃える
-    - tagliatelle # JSON タグは camelCase
-    - testableexamples # Example に Output コメントを書く
-    - thelper # テストヘルパーで t.Helper() を呼ぶ
-    - tparallel # t.Parallel() の呼び方を揃える
-    - unconvert # 不要な型変換
-    - usestdlibvars # http.MethodGet などの定数を使う
-    - usetesting # テストでは t.Setenv / t.Context などを使う
-    - whitespace # ブロック先頭・末尾の不要な空行
-    - wrapcheck # 外部パッケージのエラーは包んで返す
-    - wsl_v5 # ブロックや return の前後の空行
+    - mnd
+    - modernize
+    - nestif
+    - nilerr
+    - nilnil
+    - nolintlint
+    - nonamedreturns
+    - paralleltest
+    - perfsprint
+    - reassign
+    - recvcheck
+    - revive
+    - sloglint
+    - tagalign
+    - tagliatelle
+    - testableexamples
+    - thelper
+    - tparallel
+    - unconvert
+    - usestdlibvars
+    - usetesting
+    - whitespace
+    - wrapcheck
+    - wsl_v5
 
   settings:
     depguard:
@@ -152,12 +151,12 @@ linters:
       empty-line: true
 
     errcheck:
-      check-blank: true # _ に代入して捨てるエラーも検出する
+      check-blank: true
 
     exhaustive:
       check:
         - switch
-        - mapliteral # v2.15 で map から名前が変わった
+        - mapliteral
       default-signifies-exhaustive: true
 
     forbidigo:
@@ -179,11 +178,11 @@ linters:
           msg: http.Client は main.go で作ってコンストラクタで受け取る
         - pattern: ^usecase\.New\w+$
           msg: usecase の生成（DI）は main.go でだけ行う
-        - pattern: ^usecase\.\w+Usecase\.[A-Z]\w*$ # XxxUsecase のメソッド呼び出し（フィールドは小文字なので対象外）
+        - pattern: ^usecase\.\w+Usecase\.[A-Z]\w*$
           msg: usecase から他の usecase を呼ばない。必要なデータは port から取り、共通の処理は domain へ寄せる
 
     funcorder:
-      function: true # 公開関数を非公開関数より前に置く
+      function: true
 
     gocognit:
       min-complexity: 15
@@ -192,7 +191,7 @@ linters:
       enabled-tags:
         - style
         - diagnostic
-      enabled-checks: # performance タグのうち、読みやすさも上がるもの
+      enabled-checks:
         - appendCombine
         - equalFold
         - preferFprint
@@ -210,12 +209,12 @@ linters:
 
     gomoddirectives:
       go-debug-forbidden: true
-      toolchain-forbidden: true # Go のバージョンは go ディレクティブだけで決める
-      tool-forbidden: true # 道具は go.mod に書かない
+      toolchain-forbidden: true
+      tool-forbidden: true
 
     gomodguard_v2:
-      allowed: # 外の部品を足すときは、先に人の承認を得てからここに足す
-        - module: golang.org/x/tools # Go のコードの解析。adapter の中だけで使う（#2）
+      allowed:
+        - module: golang.org/x/tools
 
     govet:
       enable-all: true
@@ -236,7 +235,7 @@ linters:
 
     lll:
       line-length: 120
-      tab-width: 4 # golines の tab-len と揃える
+      tab-width: 4
 
     misspell:
       locale: US
@@ -245,7 +244,7 @@ linters:
       min-complexity: 4
 
     nilnil:
-      detect-opposite: true # エラーと一緒に有効な値を返さない
+      detect-opposite: true
 
     nolintlint:
       allow-unused: false
@@ -347,17 +346,17 @@ linters:
 
     staticcheck:
       checks:
-        - all # v1 の staticcheck / stylecheck / gosimple を含む
-        - -ST1000 # パッケージコメントは必須にしない
+        - all
+        - -ST1000
 
     tagliatelle:
       case:
         rules:
           json: camel
-        use-field-name: true # タグ名をフィールド名の camelCase と一致させる
+        use-field-name: true
 
     unused:
-      field-writes-are-uses: false # 書き込むだけのフィールドも未使用とみなす
+      field-writes-are-uses: false
 
     usestdlibvars:
       time-month: true
@@ -382,9 +381,9 @@ linters:
       allow-first-in-block: true
       allow-whole-block: false
       branch-max-lines: 2
-      case-max-lines: 3 # 4 行以上の case の後に空行
+      case-max-lines: 3
       enable:
-        - assign-expr # 式の直後に代入を詰めない
+        - assign-expr
 
   exclusions:
     generated: lax
@@ -398,22 +397,22 @@ linters:
         linters:
           - dupl
           - err113
-          - forbidigo # Example テストでは fmt.Println を使う
+          - forbidigo
           - goconst
-      - path-except: internal/(domain|usecase)/ # 現在時刻のルールは domain と usecase だけに適用する
+      - path-except: internal/(domain|usecase)/
         linters: [forbidigo]
         text: 現在時刻は usecase の now
       - path: internal/usecase/
         linters: [forbidigo]
         text: 現在時刻は usecase の now
-        source: 'now:\s+time\.Now' # コンストラクタで now の既定値を入れる行だけは許す
+        source: 'now:\s+time\.Now'
       - path: (^|/)main\.go$
         linters: [forbidigo]
         text: 呼び出し元から受け取った ctx|http\.Client は main\.go|usecase の生成
       - path: internal/infra/
         linters: [forbidigo]
         text: 環境変数は infra
-      - path-except: internal/usecase/ # usecase を呼ばないルールは usecase の中だけに適用する
+      - path-except: internal/usecase/
         linters:
           - forbidigo
         text: usecase から他の usecase を呼ばない
@@ -424,10 +423,10 @@ linters:
 
 formatters:
   enable:
-    - gofmt # rewrite-rules による書き換えだけに使う
-    - gofumpt # gofmt より厳しい整形
+    - gofmt
+    - gofumpt
     - goimports
-    - golines # 長い行の自動折り返し
+    - golines
   settings:
     gofmt:
       rewrite-rules:
@@ -437,7 +436,7 @@ formatters:
           replacement: a[b:]
     gofumpt:
       extra:
-        group-params: true # 同じ型が続く引数をまとめる
+        group-params: true
     goimports:
       local-prefixes:
         - github.com/yukihito-jokyu/atlas-tool
