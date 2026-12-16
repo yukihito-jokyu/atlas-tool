@@ -38,6 +38,8 @@ tasks:
   check:
     desc: 検証一式（完了前に必須）
     deps: [fmt:check, lint, test, sample:check, web:dist:check]
+    cmds:
+      - task: web:e2e
 
   web:install:
     desc: 画面の npm の部品を pnpm-lock.yaml のとおりに入れる
@@ -84,6 +86,7 @@ tasks:
   web:dist:check:
     desc: コミットした画面の出力が web/ から作り直したものと同じかを確かめる
     dir: web
+    run: once
     deps: [web:install]
     cmds:
       - |
@@ -94,3 +97,12 @@ tasks:
           echo "internal/adapter/web/dist が web/ と合っていない。task web:build を流してコミットする" >&2
           exit 1
         fi
+
+  web:e2e:
+    desc: ビルドした atlas をブラウザで開き、画面の動きを確かめる（失敗した画面の画像は web/test-results/ に残る）
+    dir: web
+    deps: [web:dist:check]
+    cmds:
+      # 版の表示がコミットで変わらないように、Git の情報を埋め込まない
+      - go build -buildvcs=false -o test-results/atlas ../cmd/atlas
+      - pnpm exec playwright test
