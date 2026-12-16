@@ -2,3 +2,5 @@
 .agent-logs/
 # スキルのスクリプトを動かすとできる
 __pycache__/
+# direnv が作る
+.direnv/
