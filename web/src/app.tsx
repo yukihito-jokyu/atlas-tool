@@ -9,7 +9,7 @@ export function App() {
     async function showVersion() {
       try {
         const { version } = await fetchVersion();
-        setVersionText(version);
+        setVersionText(`版を取得できませんでした ${version}`);
       } catch {
         setVersionText("版を取得できませんでした");
       }
