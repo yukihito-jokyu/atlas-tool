@@ -1,0 +1,4 @@
+# issue-flow の記録
+.agent-logs/
+# スキルのスクリプトを動かすとできる
+__pycache__/
