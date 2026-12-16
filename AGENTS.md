@@ -2,11 +2,11 @@
 
 atlas-tool で作業する人と AI のルール。`CLAUDE.md` はこのファイルを読み込むだけにする。
 
-atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに影響するかを、コードと図で確かめるツール。要件の正本は [docs/requirements.md](docs/requirements.md)。根拠が「案」の要件は、まだ合意していない提案である。
+atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに影響するかを、コードと図で確かめるツール。要件の正本は [docs/requirements.md](docs/requirements.md)。根拠が「案」の要件は、まだ合意していない提案である。「案」の issue も、開いていれば作る。作らないと決めたものは、人が閉じる。
 
 ## 作業の進め方
 
-- 作業は issue ごとに進める。順番は、[issue #1 のコメント「作業の一覧」](https://github.com/yukihito-jokyu/atlas-tool/issues/1#issuecomment-7768984626)の上から
+- 作業は issue ごとに進める。順番は、[issue #1 のコメント「作業の一覧」](https://github.com/yukihito-jokyu/atlas-tool/issues/1#issuecomment-7768984626)の上から。「後の版」の節は、今は作らない
 - 枝は `develop` から切り、名前を `feature/<issue番号>` にする
 - PR の向き先は `develop`
 - `main` に入れるのは、人が確かめて承認してから
