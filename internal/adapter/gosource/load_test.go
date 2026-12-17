@@ -875,13 +875,35 @@ func TestLoadUnlistedFolder(t *testing.T) {
 		t.Skip("root は、権限のないフォルダも開ける")
 	}
 
-	dir := writeModule(t, map[string]string{"go.mod": goMod, "a/a.go": "package a\n", "z/z.go": "package z\n"})
-	if err := os.Mkdir(filepath.Join(dir, "closed"), 0); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name  string
+		files map[string]string
+		skip  []string
+	}{
+		{"go.mod が 1 つ", map[string]string{"go.mod": goMod}, nil},
+		{"go.mod が 1 つで、開けないフォルダを除く", map[string]string{"go.mod": goMod}, []string{"closed/"}},
+		{
+			"go.mod が 2 つで、開けないフォルダを除く",
+			map[string]string{"a/go.mod": goMod, "b/go.mod": "module example.com/b\n"},
+			[]string{"closed/"},
+		},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	if got, err := Load(t.Context(), dir, nil); got != nil || err == nil {
-		t.Errorf("Load() = %v, %v, want error because z is not listed", got, err)
+			files := map[string]string{"a/a.go": "package a\n", "a/z/z.go": "package z\n"}
+			maps.Copy(files, tc.files)
+
+			dir := writeModule(t, files)
+			if err := os.Mkdir(filepath.Join(dir, "a", "closed"), 0); err != nil {
+				t.Fatal(err)
+			}
+
+			if got, err := Load(t.Context(), dir, tc.skip); got != nil || err == nil {
+				t.Errorf("Load() = %v, %v, want error because z is not listed", got, err)
+			}
+		})
 	}
 }
 
