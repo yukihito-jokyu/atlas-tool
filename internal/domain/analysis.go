@@ -126,6 +126,17 @@ type Entry struct {
 	// 解析したリポジトリの関数だけを入れる。たどれないものは入らないので、すべてとは限らない。
 	// 関数リテラルで包むと、Handler と同じく、それを囲む名前付きの関数が入る。
 	Middleware []string
+	// Literals は、Handler か Middleware になる関数リテラル。名前で呼んだ関数の中で作って返したリテラルは、その関数を直せば変わるので入れない。
+	Literals []Literal
+}
+
+// Literal は、関数リテラルを書いた場所。
+type Literal struct {
+	// Function は、リテラルを囲む名前付きの関数の FullName。
+	Function  string
+	File      string
+	StartLine int
+	EndLine   int
 }
 
 // Unreadable は、読めなかったパッケージ。読めなかったものの中身は、ほかの表に入れない。
