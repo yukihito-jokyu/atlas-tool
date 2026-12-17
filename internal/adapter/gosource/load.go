@@ -115,21 +115,22 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
 	config := &packages.Config{Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true}
 	patterns := []string{everyPackage}
 
+	var (
+		work joined
+		err  error
+	)
+
 	if len(r.modules) == 1 {
-		flags, err := buildFlags(ctx, r.dir)
-		if err != nil {
+		if config.BuildFlags, err = buildFlags(ctx, r.dir); err != nil {
 			return nil, err
 		}
-
-		config.BuildFlags = flags
 	} else {
-		work, err := writeWorkspace(ctx, r.root, r.modules)
-		if err != nil {
+		if work, err = writeWorkspace(ctx, r.root, r.modules); err != nil {
 			return nil, err
 		}
-		defer os.RemoveAll(work)
+		defer os.RemoveAll(work.dir)
 
-		config.Env = append(exec.CommandContext(ctx, "go").Environ(), "GOWORK="+filepath.Join(work, "go.work"))
+		config.Env = append(exec.CommandContext(ctx, "go").Environ(), "GOWORK="+work.file())
 		config.BuildFlags = []string{readonly}
 
 		patterns = nil
@@ -140,6 +141,11 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
 
 	pkgs, err := packages.Load(config, patterns...)
 
+	failed := errList
+	if err != nil {
+		failed = work.findStopped(ctx, r.root)
+	}
+
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("load packages: %w", ctx.Err())
 	}
@@ -148,7 +154,7 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
 	// go は、フォルダを途中までしかたどれないと、指定そのものを名前にしたパッケージを返す。
 	isPattern := func(pkg *packages.Package) bool { return strings.HasSuffix(pkg.ID, "/...") }
 	if err != nil || slices.ContainsFunc(pkgs, isPattern) {
-		return nil, fmt.Errorf("load packages: %w", errList)
+		return nil, fmt.Errorf("load packages: %w", failed)
 	}
 
 	return pkgs, nil

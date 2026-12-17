@@ -227,11 +227,19 @@ func readWorkspace(ctx context.Context, root string) (workspace, error) {
 	return found, nil
 }
 
+type joined struct {
+	dir      string
+	modules  []module
+	replaces []replacement
+}
+
+func (j joined) file() string { return filepath.Join(j.dir, "go.work") }
+
 // 利用者の go.work をそのまま使うと、go が隣の go.work.sum に書き込むことがある。
-func writeWorkspace(ctx context.Context, root string, found []module) (string, error) {
+func writeWorkspace(ctx context.Context, root string, found []module) (joined, error) {
 	user, err := readWorkspace(ctx, root)
 	if err != nil {
-		return "", err
+		return joined{}, err
 	}
 
 	outside := slices.DeleteFunc(user.use, func(dir string) bool {
@@ -240,7 +248,7 @@ func writeWorkspace(ctx context.Context, root string, found []module) (string, e
 
 	others, err := readModules(ctx, root, outside)
 	if err != nil {
-		return "", err
+		return joined{}, err
 	}
 
 	all := slices.Concat(found, others)
@@ -249,23 +257,58 @@ func writeWorkspace(ctx context.Context, root string, found []module) (string, e
 
 	err = cmp.Or(checkNames(root, all), checkRenamed(root, found, rest, replaces), checkReplaces(root, rest, replaces))
 	if err != nil {
-		return "", fmt.Errorf("join modules: %w", err)
+		return joined{}, fmt.Errorf("join modules: %w", err)
 	}
 
 	dir, err := os.MkdirTemp("", "atlas-")
 	if err != nil {
-		return "", fmt.Errorf("create go.work: %w", err)
+		return joined{}, fmt.Errorf("create go.work: %w", err)
 	}
 
+	work := joined{dir: dir, modules: all, replaces: replaces}
+
 	err = errors.Join(
-		os.WriteFile(filepath.Join(dir, "go.work"), format(user.version, all, replaces), ownerOnly),
+		os.WriteFile(work.file(), format(user.version, all, replaces), ownerOnly),
 		os.WriteFile(filepath.Join(dir, "go.work.sum"), user.sum, ownerOnly),
 	)
 	if err != nil {
-		return "", errors.Join(fmt.Errorf("create go.work: %w", err), os.RemoveAll(dir))
+		return joined{}, errors.Join(fmt.Errorf("create go.work: %w", err), os.RemoveAll(dir))
 	}
 
-	return dir, nil
+	return work, nil
+}
+
+// findStopped は、go が全体を読めずに止まったとき、1 つだけでも go を止める go.mod の場所を付けた errList を返す。
+// どの go.mod で止まったかは、go の出した文にしか書かれないので、1 つだけの go.work に書き換えて確かめる。
+func (j joined) findStopped(ctx context.Context, root string) error {
+	stops := func(m module, replaces []replacement, args ...string) bool {
+		if os.WriteFile(j.file(), format("", []module{m}, replaces), ownerOnly) != nil {
+			return false
+		}
+
+		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd.Dir = m.dir
+		cmd.Env = append(cmd.Environ(), "GOWORK="+j.file())
+
+		exit := (*exec.ExitError)(nil)
+
+		return errors.As(cmd.Run(), &exit) && ctx.Err() == nil
+	}
+
+	// 依存の先まで読むと、止まるモジュールを require しただけのモジュールでも止まるので、先に go.mod だけを読む。
+	for _, m := range j.modules {
+		if stops(m, nil, "list", readonly, "-m") {
+			return fmt.Errorf("%w: %s", errList, goModFile(root, m.dir))
+		}
+	}
+
+	for _, m := range j.modules {
+		if stops(m, j.replaces, "list", readonly, "-e", everyPackage) {
+			return fmt.Errorf("%w: %s", errList, goModFile(root, m.dir))
+		}
+	}
+
+	return errList
 }
 
 func checkNames(root string, all []module) error {

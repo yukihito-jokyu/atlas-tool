@@ -297,6 +297,73 @@ func TestLoadModulesUnjoinable(t *testing.T) {
 	}
 }
 
+func TestLoadModulesStopped(t *testing.T) {
+	const (
+		a     = "module example.com/a\n\ngo 1.27.0\n"
+		lib   = "module example.com/lib\n\ngo 1.27.0\n"
+		newer = "go 1.99999.0\n"
+		need  = "\nrequire example.com/leaked v1.0.0\n"
+	)
+
+	tests := []struct {
+		name  string
+		files map[string]string
+	}{
+		{"手元の go より新しい版を書いている", map[string]string{
+			"b/go.mod": "module example.com/leaked\n\n" + newer,
+		}},
+		{"ほかのモジュールが、止まるモジュールを require している", map[string]string{
+			"a/go.mod": a + need, "b/go.mod": "module example.com/leaked\n\n" + newer,
+			"a/use/use.go": "package use\n\nimport _ \"example.com/leaked\"\n",
+		}},
+		{"go.work も、手元の go より新しい版を書いている", map[string]string{
+			"go.work": newer, "b/go.mod": "module example.com/leaked\n\n" + newer,
+		}},
+		{"replace の先が、手元の go より新しい版を書いている", map[string]string{
+			"b/go.mod": "module example.com/b\n\ngo 1.27.0\n" + need +
+				"replace example.com/leaked => ./testdata/x\n",
+			"b/b.go":              "package b\n\nimport _ \"example.com/leaked\"\n",
+			"b/testdata/x/go.mod": "module example.com/leaked\n\n" + newer,
+			"b/testdata/x/x.go":   "package x\n",
+		}},
+		{"go が受け付けない名前を書いている", map[string]string{
+			"b/go.mod": "module example.com/leaked/é\n",
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GOPROXY", "off")
+			t.Setenv("GOTOOLCHAIN", "local")
+
+			files := map[string]string{
+				"a/go.mod": a, "a/a.go": "package a\n",
+				"b/b.go":     "package b\n",
+				"lib/go.mod": lib, "lib/lib.go": "package lib\n",
+			}
+			maps.Copy(files, tc.files)
+
+			dir := writeModule(t, files)
+
+			got, err := Load(t.Context(), dir, nil)
+			if got != nil || !errors.Is(err, errList) || !strings.HasSuffix(err.Error(), ": b/go.mod") {
+				t.Fatalf("Load() = %v, %v, want %v with b/go.mod", got, err, errList)
+			}
+
+			if tc.files["go.work"] != "" {
+				return
+			}
+
+			got, err = Load(t.Context(), dir, []string{"b/", "use/"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertSame(t, "unreadable", got.Unreadable, nil)
+			assertSame(t, "files", filesOf(got), []string{"a/a.go", "lib/lib.go"})
+		})
+	}
+}
+
 func TestLoadModulesReplaced(t *testing.T) {
 	t.Parallel()
 
