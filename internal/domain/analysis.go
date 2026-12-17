@@ -120,6 +120,7 @@ type Entry struct {
 	File    string
 	Line    int
 	// Middleware は、Handler を包む関数の FullName を、外側から順に並べたもの。解析したリポジトリの関数だけを入れる。
+	// 関数リテラルで包むと、Handler と同じく、それを囲む名前付きの関数が入る。
 	Middleware []string
 }
 

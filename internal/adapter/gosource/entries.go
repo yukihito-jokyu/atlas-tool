@@ -43,7 +43,7 @@ func (c *collector) addEntries(found targets) {
 				continue
 			}
 
-			r := resolver{found: found, bodies: bodies, seen: map[ast.Node]bool{}}
+			r := resolver{found: found, bodies: bodies, resolving: map[ast.Node]bool{}}
 			entry := r.newEntry(b, call.Args)
 			entry.File, entry.Line = b.src.file, b.line(name.Pos())
 			c.analysis.Entries = append(c.analysis.Entries, entry)
@@ -65,17 +65,15 @@ func (c code) pattern(expr ast.Expr) (string, string) {
 	return "", pattern
 }
 
-// served は、ハンドラーの値からわかったこと。handler は、1 つに決められなければ空にする。
 type served struct {
 	handler    string
 	middleware []string
 }
 
 type resolver struct {
-	found  targets
-	bodies map[string]body
-	// 自分自身を返す関数や、自分自身を使って代入する変数で止まるように、たどっている途中の所を覚える。
-	seen map[ast.Node]bool
+	found     targets
+	bodies    map[string]body
+	resolving map[ast.Node]bool
 }
 
 func (r resolver) newEntry(in body, args []ast.Expr) domain.Entry {
@@ -93,12 +91,12 @@ func (r resolver) newEntry(in body, args []ast.Expr) domain.Entry {
 
 func (r resolver) resolve(in body, expr ast.Expr) served {
 	expr = ast.Unparen(expr)
-	if r.seen[expr] {
+	if r.resolving[expr] {
 		return served{}
 	}
 
-	r.seen[expr] = true
-	defer delete(r.seen, expr)
+	r.resolving[expr] = true
+	defer delete(r.resolving, expr)
 
 	switch expr := expr.(type) {
 	case *ast.FuncLit:
@@ -118,7 +116,7 @@ func (r resolver) resolve(in body, expr ast.Expr) served {
 		}
 
 	case *ast.Ident:
-		if value := in.assigned(expr); value != nil {
+		if value := in.assignedOnce(expr); value != nil {
 			return r.resolve(in, value)
 		}
 	}
@@ -156,7 +154,6 @@ func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 	}
 }
 
-// Middleware を作って返す関数を呼ぶ timeout(5)(h) では、timeout を Middleware とする。
 func (r resolver) middleware(in body, call *ast.CallExpr) []string {
 	if _, fn := in.function(call.Fun); fn != nil {
 		return []string{r.name(fn, call.Lparen)}
@@ -164,15 +161,15 @@ func (r resolver) middleware(in body, call *ast.CallExpr) []string {
 
 	made := ast.Unparen(call.Fun)
 	if name, ok := made.(*ast.Ident); ok {
-		made = in.assigned(name)
+		made = in.assignedOnce(name)
 	}
 
-	if r.seen[made] {
+	if r.resolving[made] {
 		return nil
 	}
 
-	r.seen[made] = true
-	defer delete(r.seen, made)
+	r.resolving[made] = true
+	defer delete(r.resolving, made)
 
 	switch made := made.(type) {
 	case *ast.CallExpr:
@@ -255,7 +252,6 @@ func (b body) returnsMux() bool {
 	})
 }
 
-// 別のハンドラーを持つ値は、受け付ける関数か Middleware かを見分けられない。
 func (c code) holdsHandler(literal *ast.CompositeLit) bool {
 	fields, ok := c.typeOf(literal).Underlying().(*types.Struct)
 	if !ok {
@@ -276,7 +272,7 @@ func (c code) holdsHandler(literal *ast.CompositeLit) bool {
 	return false
 }
 
-// go/types は、壊れたパッケージの型を使う式に、型を付けない。
+// go/types は、型が invalid の値のメンバーを選ぶ式に、型を付けない。
 func (c code) typeOf(expr ast.Expr) types.Type {
 	if t := c.info.TypeOf(expr); t != nil {
 		return t
@@ -285,8 +281,7 @@ func (c code) typeOf(expr ast.Expr) types.Type {
 	return types.Typ[types.Invalid]
 }
 
-// assigned は、この関数の中で 1 回だけ代入した変数の値を返す。ほかの変数では nil を返す。
-func (c code) assigned(name *ast.Ident) ast.Expr {
+func (c code) assignedOnce(name *ast.Ident) ast.Expr {
 	var values []ast.Expr
 
 	variable := c.info.ObjectOf(name)
@@ -365,8 +360,7 @@ func handlerArgs(signature *types.Signature, args []ast.Expr) []ast.Expr {
 	return found
 }
 
-// isHandler は、型が http.Handler か *http.ServeMux か、リクエストを受け付ける関数かどうかを返す。
-// func(w, r) error のように、引数や戻り値を足した関数も含める。エラーを受け取る関数は、失敗したときの処理なので含めない。
+// エラーを受け取る関数は、失敗したときの処理なので含めない。
 func isHandler(t types.Type) bool {
 	signature, ok := t.Underlying().(*types.Signature)
 	if !ok {
