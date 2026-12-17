@@ -163,6 +163,9 @@ func TestTestsOfEntriesPath(t *testing.T) {
 		{" /users", []string{"?GET /users", "?POST /users", "GET /orders"}},
 		{" /users", []string{"+ /users", "GET /users"}},
 		{"GET /users", []string{"+ /users", "POST /users", "GET "}},
+		{"GET /users", []string{" /users", "+GET /users"}},
+		{"GET /users/1", []string{"+GET /users/{id}", " /users/{id}", " /"}},
+		{"GET /a/x", []string{"? …/x", "?GET …/x"}},
 		{"GET /none", []string{"? ", "GET /users"}},
 	}
 	for _, tc := range tests {

@@ -139,7 +139,13 @@ func narrowest(entries []Entry, candidates []int) []int {
 		}
 	}
 
-	return found
+	// net/http は、同じパスなら、メソッドのある登録を優先する。… で始まるパスは、同じ文字でも、同じパスとは限らない。
+	return slices.DeleteFunc(slices.Clone(found), func(i int) bool {
+		return entries[i].Method == "" && !strings.HasPrefix(entries[i].Path, UnknownPart) &&
+			slices.ContainsFunc(found, func(j int) bool {
+				return entries[j].Method != "" && entries[j].Path == entries[i].Path
+			})
+	})
 }
 
 func compareWidth(x, y string) int {

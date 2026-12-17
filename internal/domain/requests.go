@@ -30,7 +30,7 @@ const (
 // TestsOfEntries は、入口ごとに、通しで確かめるテストを返す。並びは a.Entries と同じ。
 //
 // 入口を登録する関数まで名前を書いてたどれ、入口のメソッドとパスに合う Request を送るテストの関数を、通しで確かめるテストとする。
-// 合う入口がいくつもあれば、パスが最も狭い 1 つだけを確かめるとする。1 つに決まらなければ、どれも Unsure に入れる。
+// 合う入口がいくつもあれば、パスが最も狭い 1 つだけを確かめるとし、同じパスならメソッドのあるほうを選ぶ。1 つに決まらなければ、どれも Unsure に入れる。
 func TestsOfEntries(a *Analysis) []EntryTests {
 	found := make([]EntryTests, 0, len(a.Entries))
 	for _, entry := range a.Entries {
