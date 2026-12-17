@@ -118,7 +118,6 @@ func (b body) function(expr ast.Expr) (*ast.Ident, *types.Func) {
 	}
 }
 
-// cgo が書き換えた写しは、行が元のファイルとずれるので、pos までに出てきた最後の名前を、何番目に出てくるかで元のファイルから探す。
 func (b body) line(pos token.Pos) int {
 	if b.decl == b.typed {
 		return b.src.line(pos)

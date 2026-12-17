@@ -17,11 +17,9 @@ import (
 )
 
 type targets struct {
-	fset  *token.FileSet
-	files map[string]string
-	// go/packages は同じファイルを 2 つのパッケージで返すことがあるので、鍵は Filename と Offset だけにして合わせる。
-	sites map[token.Position]map[string]bool
-	// go/ssa は、値にした interface のメソッドを、書かれた場所ごとではなく、メソッドごとに 1 つの関数にする。
+	fset   *token.FileSet
+	files  map[string]string
+	sites  map[token.Position]map[string]bool
 	values map[string]map[string]bool
 }
 
