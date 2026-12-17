@@ -43,6 +43,7 @@ func TestLoadSample(t *testing.T) {
 		Imports         []domain.Import
 		Uses            []domain.Use
 		Calls           []domain.Call
+		Entries         []domain.Entry
 		Tests           map[string][]string
 		TestedFiles     []string
 		FunctionImpacts []impactCase
@@ -64,6 +65,7 @@ func TestLoadSample(t *testing.T) {
 	assertSame(t, "imports", got.Imports, want.Imports)
 	assertSame(t, "uses", got.Uses, want.Uses)
 	assertSame(t, "calls", got.Calls, want.Calls)
+	assertSame(t, "entries", entryLines(got.Entries), entryLines(want.Entries))
 	assertSame(t, "tested files", testedFilesOf(got), want.TestedFiles)
 
 	if tests := domain.Tests(got); !reflect.DeepEqual(tests, want.Tests) {

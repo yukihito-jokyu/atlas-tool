@@ -97,7 +97,9 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 		}
 	}
 
-	c.addCalls(findTargets(pkgs, c.files))
+	found := findTargets(pkgs, c.files)
+	c.addCalls(found)
+	c.addEntries(found)
 
 	return c.sorted(), nil
 }
@@ -400,6 +402,7 @@ func (c *collector) sorted() *domain.Analysis {
 		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.UsedFile, y.UsedFile))
 	})
 	slices.SortStableFunc(a.Calls, func(x, y domain.Call) int { return cmp.Compare(x.File, y.File) })
+	slices.SortStableFunc(a.Entries, func(x, y domain.Entry) int { return cmp.Compare(x.File, y.File) })
 
 	return a
 }

@@ -21,6 +21,7 @@ type Analysis struct {
 	Imports   []Import
 	Uses      []Use
 	Calls     []Call
+	Entries   []Entry
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
 	Unreadable []Unreadable
 	// Missing は、取得できなかった依存のパッケージ。1 つのパッケージは 1 件だけにする。
@@ -105,6 +106,23 @@ const (
 	// パッケージの変数の名前を書いた所では、Callee は、変数の初めの値に書いた関数。初めの値を作るために呼ぶ関数も含む。
 	CallPassed CallKind = "passed"
 )
+
+// Entry は、HTTP の入口の登録。テストのファイルに書いた登録は入れない。
+type Entry struct {
+	// Method は、登録に書いたメソッド。書いていなければ空にする。
+	Method string
+	// Path は、登録に書いたパス。example.com/x/ のようにホストを書いていれば、ホストから始まる。
+	// 別の ServeMux に渡して付く接頭辞は含めない。コードを読むだけでは値が決まらなければ、Method とともに空にする。
+	Path string
+	// Handler は、受け付ける関数の FullName。関数リテラルでは、それを囲む名前付きの関数にする。
+	// 標準ライブラリか外の部品の関数、別の ServeMux、1 つに決められないものでは、空にする。
+	Handler string
+	File    string
+	Line    int
+	// Middleware は、Handler を包む関数の FullName を、外側から順に並べたもの。解析したリポジトリの関数だけを入れる。
+	// 関数リテラルで包むと、Handler と同じく、それを囲む名前付きの関数が入る。
+	Middleware []string
+}
 
 // Unreadable は、読めなかったパッケージ。読めなかったものの中身は、ほかの表に入れない。
 type Unreadable struct {

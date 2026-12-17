@@ -1,0 +1,1112 @@
+package gosource
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+func TestLoadEntries(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{
+			"net/http の登録だけを、関数の型で見分ける",
+			map[string]string{
+				"a.go": `package app
+
+import "net/http"
+
+type router struct{}
+
+func (router) Handle(string, http.Handler)         {}
+func (router) HandleFunc(string, http.HandlerFunc) {}
+
+func Handle(string, http.Handler) {}
+
+type server struct{ *http.ServeMux }
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func register(mux *http.ServeMux, s server) {
+	mux.Handle("/a", http.HandlerFunc(get))
+	mux.HandleFunc("/b", get)
+	http.Handle("/c", http.HandlerFunc(get))
+	http.HandleFunc("/d", get)
+	s.HandleFunc("/e", get)
+	(*http.ServeMux).HandleFunc(mux, "/f", get)
+	mux.
+		HandleFunc("/g", get)
+
+	router{}.Handle("/no", http.HandlerFunc(get))
+	router{}.HandleFunc("/no", get)
+	Handle("/no", http.HandlerFunc(get))
+	http.ListenAndServe(":8080", mux)
+	http.ListenAndServe(":8080", http.HandlerFunc(get))
+}
+`,
+				"a_test.go": `package app
+
+import "net/http"
+
+func fake() { http.HandleFunc("/no", get) }
+`,
+				"b_test.go": `package app_test
+
+import "net/http"
+
+func fake() { http.HandleFunc("/no", func(http.ResponseWriter, *http.Request) {}) }
+`,
+				"z.go": `package app
+
+import "net/http"
+
+func last() { http.HandleFunc("/z", get) }
+`,
+				"api/api.go": `package api
+
+import "net/http"
+
+func Register() { http.HandleFunc("/api", func(http.ResponseWriter, *http.Request) {}) }
+`,
+			},
+			[]string{
+				"a.go:17 /a -> app.get",
+				"a.go:18 /b -> app.get",
+				"a.go:19 /c -> app.get",
+				"a.go:20 /d -> app.get",
+				"a.go:21 /e -> app.get",
+				"a.go:22 /f -> app.get",
+				"a.go:24 /g -> app.get",
+				"api/api.go:5 /api -> api.Register",
+				"z.go:5 /z -> app.get",
+			},
+		},
+		{
+			"パターンを、メソッドとパスに分ける。値が決まらなければ、登録だけを残す",
+			map[string]string{"a.go": `package app
+
+import (
+	"fmt"
+	"net/http"
+)
+
+const base = "/v1"
+
+type route struct {
+	path   string
+	handle http.HandlerFunc
+}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func pair() (string, http.Handler) { return "/x", nil }
+
+func register(prefix string) {
+	http.HandleFunc("/", get)
+	http.HandleFunc("POST /orders/{id}", get)
+	http.HandleFunc("GET  \t/{$}", get)
+	http.HandleFunc("GET example.com/x/", get)
+	http.HandleFunc("example.com/", get)
+	http.HandleFunc(http.MethodPut+" "+base+"/x", get)
+	http.HandleFunc(prefix+"/x", get)
+	http.HandleFunc(fmt.Sprintf("GET %s", base), get)
+	http.Handle(pair())
+	for _, r := range []route{{"/a", get}, {"/b", get}} {
+		http.HandleFunc(r.path, r.handle)
+	}
+}
+
+func helper(path string, h http.HandlerFunc) { http.HandleFunc(path, h) }
+
+func useHelper() { helper("/helped", get) }
+`},
+			[]string{
+				"a.go:20 / -> app.get",
+				"a.go:21 POST /orders/{id} -> app.get",
+				"a.go:22 GET /{$} -> app.get",
+				"a.go:23 GET example.com/x/ -> app.get",
+				"a.go:24 example.com/ -> app.get",
+				"a.go:25 PUT /v1/x -> app.get",
+				"a.go:26 ? -> app.get",
+				"a.go:27 ? -> app.get",
+				"a.go:28 ? -> ?",
+				"a.go:30 ? -> ?",
+				"a.go:34 ? -> ?",
+			},
+		},
+		{
+			"Middleware で包んだ関数から、元の関数を見つける",
+			map[string]string{"a.go": `package app
+
+import (
+	"context"
+	"net/http"
+	"time"
+)
+
+type app struct{ wrapped func(http.Handler) http.Handler }
+
+func (app) get(http.ResponseWriter, *http.Request)                          {}
+func (app) fail(http.ResponseWriter, *http.Request) error                   { return nil }
+func (app) read(http.ResponseWriter, *http.Request, int) (any, error)       { return nil, nil }
+func (app) later(context.Context, http.ResponseWriter, *http.Request) error { return nil }
+
+func (app) auth(next http.Handler) http.Handler { return logging(next) }
+
+func logging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { next.ServeHTTP(w, r) })
+}
+
+func timeout(int) func(http.HandlerFunc) http.HandlerFunc {
+	return func(next http.HandlerFunc) http.HandlerFunc { return next }
+}
+
+func adapt(func(http.ResponseWriter, *http.Request) error) http.HandlerFunc { return nil }
+
+func typed[T any](func(http.ResponseWriter, *http.Request, T) (any, error), T) http.Handler { return nil }
+
+func withContext(func(context.Context, http.ResponseWriter, *http.Request) error) http.Handler { return nil }
+
+func withHook(next http.Handler, onError func(http.ResponseWriter, *http.Request, error)) http.Handler {
+	return next
+}
+
+func either(first, second http.Handler) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+type failing func(http.ResponseWriter, *http.Request) error
+
+func (f failing) ServeHTTP(w http.ResponseWriter, r *http.Request) { _ = f(w, r) }
+
+func register(a app) {
+	get := http.HandlerFunc(a.get)
+	http.Handle("/one", logging(get))
+	http.Handle("/many", logging(a.auth(get)))
+	http.Handle("/args", timeout(5)(a.get))
+	http.Handle("/std", http.StripPrefix("/std", logging(http.TimeoutHandler(get, time.Second, ""))))
+	http.Handle("/adapt", adapt(a.fail))
+	http.Handle("/typed", typed(a.read, 1))
+	http.Handle("/context", withContext(a.later))
+	http.Handle("/hook", withHook(get, nil))
+	http.Handle("/convert", failing(a.fail))
+	http.Handle("/field", a.wrapped(get))
+	http.HandleFunc("/serve", logging(get).ServeHTTP)
+	http.Handle("/either", logging(either(get, get)))
+
+	wrap := timeout(1)
+	guard := func(next http.HandlerFunc) http.Handler { return a.auth(next) }
+	inline := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { next.ServeHTTP(w, r) })
+	}
+	http.Handle("/made", wrap(a.get))
+	http.Handle("/guard", guard(a.get))
+	http.Handle("/inline", inline(inline(get)))
+}
+`},
+			[]string{
+				"a.go:46 /one -> (app.app).get [app.logging]",
+				"a.go:47 /many -> (app.app).get [app.logging (app.app).auth]",
+				"a.go:48 /args -> (app.app).get [app.timeout]",
+				"a.go:49 /std -> (app.app).get [app.logging]",
+				"a.go:50 /adapt -> (app.app).fail [app.adapt]",
+				"a.go:51 /typed -> (app.app).read [app.typed]",
+				"a.go:52 /context -> (app.app).later [app.withContext]",
+				"a.go:53 /hook -> (app.app).get [app.withHook]",
+				"a.go:54 /convert -> (app.app).fail [(app.failing).ServeHTTP]",
+				"a.go:55 /field -> (app.app).get",
+				"a.go:56 /serve -> (app.app).get [app.logging]",
+				"a.go:57 /either -> ? [app.logging]",
+				"a.go:64 /made -> (app.app).get [app.timeout]",
+				"a.go:65 /guard -> (app.app).get [(app.app).auth]",
+				"a.go:66 /inline -> (app.app).get [app.register app.register]",
+			},
+		},
+		{
+			"設定用の関数は、受け付ける関数にしない",
+			map[string]string{"a.go": `package app
+
+import (
+	"context"
+	"net/http"
+)
+
+type app struct{}
+
+type option func(*app)
+
+func (app) get(http.ResponseWriter, *http.Request)                  {}
+func (app) onError(http.ResponseWriter, *http.Request, error)       {}
+func (app) run(context.Context, *http.Request) (any, error)         { return nil, nil }
+func (app) serve(name string, run func(context.Context, *http.Request) (any, error)) http.HandlerFunc {
+	return func(http.ResponseWriter, *http.Request) { run(nil, nil) }
+}
+
+func quiet(*app) {}
+
+func build(opts ...option) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func hooked(onError func(http.ResponseWriter, *http.Request, error)) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func logging(next http.Handler, opts ...option) http.Handler { return next }
+
+func register(a app) {
+	http.Handle("/options", build(quiet))
+	http.Handle("/hook", hooked(a.onError))
+	http.Handle("/both", logging(http.HandlerFunc(a.get), quiet))
+	http.Handle("/run", a.serve("run", a.run))
+}
+`},
+			[]string{
+				"a.go:32 /options -> app.build",
+				"a.go:33 /hook -> app.hooked",
+				"a.go:34 /both -> (app.app).get [app.logging]",
+				"a.go:35 /run -> (app.app).serve",
+			},
+		},
+		{
+			"ServeHTTP を持つ値と、ハンドラーを返す関数から、受け付ける関数を見つける",
+			map[string]string{
+				"a.go": `package app
+
+import (
+	"errors"
+	"net/http"
+
+	"example.com/app/api"
+)
+
+type page struct{ title string }
+
+func (*page) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+type outer struct{ *page }
+
+type logger struct{ next http.Handler }
+
+func (l *logger) ServeHTTP(w http.ResponseWriter, r *http.Request) { l.next.ServeHTTP(w, r) }
+
+type embedded struct{ http.Handler }
+
+type box[T any] struct{ v T }
+
+func (box[T]) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func newPage() *page { return &page{} }
+
+func newHandler(ok bool) (http.Handler, error) {
+	if !ok {
+		return nil, errors.New("no")
+	}
+	return &page{}, nil
+}
+
+func newLogger(next http.Handler) *logger { return &logger{next: next} }
+
+func choose(ok bool) http.Handler {
+	if ok {
+		return &page{}
+	}
+	return http.HandlerFunc(get)
+}
+
+func same(ok bool) http.HandlerFunc {
+	if ok {
+		return get
+	}
+	return http.HandlerFunc(get)
+}
+
+func both() (http.HandlerFunc, http.Handler) { return get, &page{} }
+
+func again() http.Handler { return again() }
+
+func register(p *page, any http.Handler) {
+	http.Handle("/value", &page{})
+	http.Handle("/outer", outer{p})
+	http.Handle("/param", p)
+	http.Handle("/new", newPage())
+	http.Handle("/builtin", new(page))
+	http.Handle("/generic", box[int]{})
+	http.Handle("/method", http.HandlerFunc(p.ServeHTTP))
+	http.Handle("/package", api.Handler("x"))
+	http.Handle("/wrapped", api.Wrapped())
+	http.Handle("/logger", newLogger(http.HandlerFunc(get)))
+	if h, err := newHandler(true); err == nil {
+		http.Handle("/error", h)
+		http.HandleFunc("/serve", h.ServeHTTP)
+	}
+
+	http.Handle("/literal", &logger{next: p})
+	http.Handle("/positional", &logger{p})
+	http.Handle("/embedded", embedded{p})
+	http.Handle("/choose", choose(true))
+	http.Handle("/same", same(true))
+	http.Handle("/again", again())
+	_, second := both()
+	http.Handle("/second", second)
+	http.Handle("/unknown", any)
+	http.Handle("/std", http.NotFoundHandler())
+	http.Handle("/nil", nil)
+}
+`,
+				"api/api.go": `package api
+
+import "net/http"
+
+func Handler(name string) http.HandlerFunc {
+	handle := func(http.ResponseWriter, *http.Request) {
+		_ = func() int { return 1 }
+	}
+	return handle
+}
+
+func Wrapped() http.Handler { return logging(http.HandlerFunc(get)) }
+
+func logging(next http.Handler) http.Handler { return next }
+
+func get(http.ResponseWriter, *http.Request) {}
+`,
+			},
+			[]string{
+				"a.go:58 /value -> (*app.page).ServeHTTP",
+				"a.go:59 /outer -> (*app.page).ServeHTTP",
+				"a.go:60 /param -> (*app.page).ServeHTTP",
+				"a.go:61 /new -> (*app.page).ServeHTTP",
+				"a.go:62 /builtin -> (*app.page).ServeHTTP",
+				"a.go:63 /generic -> (app.box[T]).ServeHTTP",
+				"a.go:64 /method -> (*app.page).ServeHTTP",
+				"a.go:65 /package -> api.Handler",
+				"a.go:66 /wrapped -> api.get [api.logging]",
+				"a.go:67 /logger -> app.get [app.newLogger]",
+				"a.go:69 /error -> (*app.page).ServeHTTP",
+				"a.go:70 /serve -> (*app.page).ServeHTTP",
+				"a.go:73 /literal -> ?",
+				"a.go:74 /positional -> ?",
+				"a.go:75 /embedded -> ?",
+				"a.go:76 /choose -> ?",
+				"a.go:77 /same -> app.get",
+				"a.go:78 /again -> ?",
+				"a.go:80 /second -> ?",
+				"a.go:81 /unknown -> ?",
+				"a.go:82 /std -> ?",
+				"a.go:83 /nil -> ?",
+			},
+		},
+		{
+			"登録の所に書いた関数リテラルと、変数に入れた関数",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type getter interface {
+	get(http.ResponseWriter, *http.Request)
+}
+
+type one struct{}
+
+func (one) get(http.ResponseWriter, *http.Request) {}
+
+func get(http.ResponseWriter, *http.Request)  {}
+func post(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+type repeat func(http.Handler) repeat
+
+func (repeat) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+var atStart = http.HandlerFunc(get)
+
+func register(g getter, param http.Handler, ok bool) {
+	http.HandleFunc("/literal", func(http.ResponseWriter, *http.Request) { post(nil, nil) })
+	literal := func(http.ResponseWriter, *http.Request) {}
+	http.HandleFunc("/variable", literal)
+	func() { http.HandleFunc("/inside", literal) }()
+	var later http.Handler
+	later = http.HandlerFunc(get)
+	http.Handle("/later", later)
+	http.HandleFunc("/interface", g.get)
+
+	changed := get
+	if ok {
+		changed = post
+	}
+	http.HandleFunc("/changed", changed)
+	if ok {
+		param = http.HandlerFunc(post)
+	}
+	http.Handle("/param", param)
+	pointed := get
+	p := &pointed
+	*p = post
+	http.HandleFunc("/pointed", pointed)
+	self := http.Handler(http.HandlerFunc(get))
+	self = logging(self)
+	http.Handle("/self", self)
+	var loop repeat
+	loop = loop(nil)
+	http.Handle("/loop", loop(http.HandlerFunc(get)))
+	for _, each := range []http.HandlerFunc{get, post} {
+		http.Handle("/each", each)
+	}
+	http.Handle("/package", atStart)
+}
+
+func main() { register(one{}, nil, true) }
+`},
+			[]string{
+				"a.go:25 /literal -> app.register",
+				"a.go:27 /variable -> app.register",
+				"a.go:28 /inside -> app.register",
+				"a.go:31 /later -> app.get",
+				"a.go:32 /interface -> (app.one).get",
+				"a.go:38 /changed -> ?",
+				"a.go:42 /param -> ?",
+				"a.go:46 /pointed -> ?",
+				"a.go:49 /self -> ?",
+				"a.go:52 /loop -> app.get",
+				"a.go:54 /each -> ?",
+				"a.go:56 /package -> ?",
+			},
+		},
+		{
+			"別の ServeMux を渡す登録は、受け付ける関数を空にし、つなげない",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+func routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /users", get)
+	return logging(mux)
+}
+
+func withHealth(health http.HandlerFunc) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", health)
+	return mux
+}
+
+func withMux(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mux.ServeHTTP(w, r) })
+}
+
+func register(root *http.ServeMux) {
+	sub := http.NewServeMux()
+	sub.HandleFunc("GET /users", get)
+	root.Handle("/api/", http.StripPrefix("/api", sub))
+	root.Handle("/auth/", logging(sub))
+	root.Handle("/func/", http.HandlerFunc(sub.ServeHTTP))
+	root.Handle("/routes/", routes())
+	root.Handle("/health/", withHealth(get))
+	root.Handle("/mux/", withMux(sub))
+	health := withHealth
+	root.Handle("/named/", health(get))
+}
+`},
+			[]string{
+				"a.go:11 GET /users -> app.get",
+				"a.go:17 /health -> ?",
+				"a.go:27 GET /users -> app.get",
+				"a.go:28 /api/ -> ?",
+				"a.go:29 /auth/ -> ? [app.logging]",
+				"a.go:30 /func/ -> ?",
+				"a.go:31 /routes/ -> ? [app.logging]",
+				"a.go:32 /health/ -> ?",
+				"a.go:33 /mux/ -> ? [app.withMux]",
+				"a.go:35 /named/ -> ?",
+			},
+		},
+		{
+			"値をたどれなくても、型が ServeHTTP を持てばつなげる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type page struct{}
+
+func (*page) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+type server struct{ mux *http.ServeMux }
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+
+func newPage() (*page, error) { return &page{}, nil }
+
+func newServer() *server { return &server{mux: http.NewServeMux()} }
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func register(pages map[string]*page, handlers map[string]http.Handler) {
+	http.Handle("/must", must(newPage()))
+	http.Handle("/server", newServer())
+	p, ok := pages["x"]
+	http.Handle("/found", p)
+	h, ok := handlers["x"]
+	http.Handle("/unknown", h)
+	_ = ok
+}
+`},
+			[]string{
+				"a.go:25 /must -> (*app.page).ServeHTTP",
+				"a.go:26 /server -> (*app.server).ServeHTTP",
+				"a.go:28 /found -> (*app.page).ServeHTTP",
+				"a.go:30 /unknown -> ?",
+			},
+		},
+		{
+			"range で代入した変数は、受け付ける関数を空にする",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type pages []http.HandlerFunc
+
+func (pages) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func register(all pages, byHandler map[http.Handler]int) {
+	h := get
+	for _, h = range all {
+	}
+	http.HandleFunc("/value", h)
+	var key http.Handler = http.HandlerFunc(get)
+	for key = range byHandler {
+	}
+	http.Handle("/key", key)
+	for _, each := range all {
+		http.HandleFunc("/each", each)
+	}
+}
+`},
+			[]string{
+				"a.go:15 /value -> ?",
+				"a.go:19 /key -> ?",
+				"a.go:21 /each -> ?",
+			},
+		},
+		{
+			"http.Handler と形の違う ServeHTTP を持つ型を、ハンドラーにしない",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type (
+	writer  = http.ResponseWriter
+	request = http.Request
+)
+
+type config interface{ ServeHTTP() }
+
+type swapped interface {
+	ServeHTTP(*http.Request, http.ResponseWriter)
+}
+
+type failing interface {
+	ServeHTTP(http.ResponseWriter, *http.Request) error
+}
+
+type settings struct{}
+
+func (settings) ServeHTTP() {}
+
+type page struct{}
+
+func (page) ServeHTTP(http.ResponseWriter, *http.Request) error { return nil }
+
+type renamed struct{}
+
+func (*renamed) ServeHTTP(writer, *request) {}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func build(config) http.Handler         { return http.HandlerFunc(get) }
+func buildSwapped(swapped) http.Handler { return http.HandlerFunc(get) }
+func buildFailing(failing) http.Handler { return http.HandlerFunc(get) }
+
+func adapt(func(http.ResponseWriter, *http.Request) error) http.Handler { return nil }
+
+func register(s swapped) {
+	http.Handle("/empty", build(settings{}))
+	http.Handle("/swapped", buildSwapped(s))
+	http.Handle("/failing", buildFailing(page{}))
+	var f failing = page{}
+	http.Handle("/adapt", adapt(f.ServeHTTP))
+	http.Handle("/renamed", &renamed{})
+}
+`},
+			[]string{
+				"a.go:41 /empty -> app.get",
+				"a.go:42 /swapped -> app.get",
+				"a.go:43 /failing -> app.get",
+				"a.go:45 /adapt -> (app.page).ServeHTTP [app.adapt]",
+				"a.go:46 /renamed -> (*app.renamed).ServeHTTP",
+			},
+		},
+		{
+			"変数に入れた関数で包んでも、通る Middleware に入れる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type guard interface{ check(http.Handler) http.Handler }
+
+type app struct{}
+
+func (app) check(next http.Handler) http.Handler { return next }
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+func typed[T any](next http.Handler) http.Handler { return next }
+
+func register(a app, g guard, ok bool) {
+	byName, byMethod, byInterface, byType := logging, a.check, g.check, typed[int]
+	http.Handle("/name", byName(http.HandlerFunc(get)))
+	http.Handle("/method", byMethod(http.HandlerFunc(get)))
+	http.Handle("/interface", byInterface(http.HandlerFunc(get)))
+	http.Handle("/type", byType(http.HandlerFunc(get)))
+	changed := logging
+	if ok {
+		changed = a.check
+	}
+	http.Handle("/changed", changed(http.HandlerFunc(get)))
+}
+
+func main() { register(app{}, app{}, true) }
+`},
+			[]string{
+				"a.go:19 /name -> app.get [app.logging]",
+				"a.go:20 /method -> app.get [(app.app).check]",
+				"a.go:21 /interface -> app.get [(app.app).check]",
+				"a.go:22 /type -> app.get [app.typed]",
+				"a.go:27 /changed -> app.get",
+			},
+		},
+		{
+			"ポインタの先に型の別名を使っても、元の型と同じに扱う",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type (
+	request = http.Request
+	router  = http.ServeMux
+)
+
+func fail(http.ResponseWriter, *request) error { return nil }
+
+func adapt(func(http.ResponseWriter, *request) error) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func withMux(*router) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func withRouter(health http.HandlerFunc, mux *router) http.Handler { return mux }
+
+func register(mux *router) {
+	http.Handle("/adapt", adapt(fail))
+	http.Handle("/mux", withMux(mux))
+	http.Handle("/router", withRouter(get, mux))
+}
+`},
+			[]string{
+				"a.go:25 /adapt -> app.fail [app.adapt]",
+				"a.go:26 /mux -> ? [app.withMux]",
+				"a.go:27 /router -> ?",
+			},
+		},
+		{
+			"ServeHTTP を値にして渡しても、レシーバーを渡したときと同じ関数につなげる",
+			map[string]string{
+				"a.go": `package app
+
+import (
+	"net/http"
+
+	"example.com/app/api"
+)
+
+type logger struct{ next http.Handler }
+
+func (l *logger) ServeHTTP(w http.ResponseWriter, r *http.Request) { l.next.ServeHTTP(w, r) }
+
+func newLogger(next http.Handler) *logger { return &logger{next} }
+
+type failing func(http.ResponseWriter, *http.Request) error
+
+func (f failing) ServeHTTP(w http.ResponseWriter, r *http.Request) { _ = f(w, r) }
+
+func get(http.ResponseWriter, *http.Request)        {}
+func fail(http.ResponseWriter, *http.Request) error { return nil }
+
+func register(l *logger) {
+	http.Handle("/value", newLogger(http.HandlerFunc(get)))
+	http.HandleFunc("/method", newLogger(http.HandlerFunc(get)).ServeHTTP)
+	http.HandleFunc("/convert", failing(fail).ServeHTTP)
+	http.HandleFunc("/literal", (&logger{http.HandlerFunc(get)}).ServeHTTP)
+	http.HandleFunc("/param", l.ServeHTTP)
+	http.HandleFunc("/package", api.ServeHTTP)
+}
+`,
+				"api/api.go": `package api
+
+import "net/http"
+
+func ServeHTTP(http.ResponseWriter, *http.Request) {}
+`,
+			},
+			[]string{
+				"a.go:23 /value -> app.get [app.newLogger]",
+				"a.go:24 /method -> app.get [app.newLogger]",
+				"a.go:25 /convert -> app.fail [(app.failing).ServeHTTP]",
+				"a.go:26 /literal -> ?",
+				"a.go:27 /param -> (*app.logger).ServeHTTP",
+				"a.go:28 /package -> api.ServeHTTP",
+			},
+		},
+		{
+			"中で ServeMux に登録する関数で包むと、受け付ける関数を空にする",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type app struct{ mux *http.ServeMux }
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+func withHealth(health http.HandlerFunc) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", health)
+	return logging(mux)
+}
+
+func (a app) named(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, pattern := a.mux.Handler(r)
+		w.Header().Set("Pattern", pattern)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func register(a app) {
+	http.Handle("/health", withHealth(get))
+	http.Handle("/named", a.named(http.HandlerFunc(get)))
+	http.Handle("/default", withMetrics(http.HandlerFunc(get)))
+}
+
+func withMetrics(next http.Handler) http.Handler {
+	http.Handle("/metrics", http.NotFoundHandler())
+	return next
+}
+`},
+			[]string{
+				"a.go:13 /health -> ?",
+				"a.go:26 /health -> ?",
+				"a.go:27 /named -> app.get [(app.app).named]",
+				"a.go:28 /default -> app.get [app.withMetrics]",
+				"a.go:32 /metrics -> ?",
+			},
+		},
+		{
+			"channel から受け取ったハンドラーを、channel を作る所の関数につなげない",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type pipe chan http.Handler
+
+func (pipe) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+type page struct{}
+
+func (*page) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func queue(http.Handler) chan http.Handler { return nil }
+
+func register(p pipe, pages chan *page) {
+	http.Handle("/pipe", <-p)
+	http.Handle("/queue", <-queue(http.HandlerFunc(get)))
+	http.Handle("/page", <-pages)
+	h, ok := <-p
+	http.Handle("/ok", h)
+	_ = ok
+}
+`},
+			[]string{
+				"a.go:18 /pipe -> ?",
+				"a.go:19 /queue -> ?",
+				"a.go:20 /page -> (*app.page).ServeHTTP",
+				"a.go:22 /ok -> ?",
+			},
+		},
+		{
+			"可変長の引数に渡したハンドラーも数える",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+func get(http.ResponseWriter, *http.Request)  {}
+func post(http.ResponseWriter, *http.Request) {}
+
+func either(first http.Handler, rest ...http.Handler) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func all(handlers ...http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func register(handlers []http.HandlerFunc, rest []http.Handler) {
+	http.Handle("/first", either(http.HandlerFunc(get)))
+	http.Handle("/both", either(http.HandlerFunc(get), http.HandlerFunc(post)))
+	http.Handle("/rest", either(http.HandlerFunc(get), rest...))
+	http.Handle("/none", all())
+	http.Handle("/one", all(get))
+	http.Handle("/two", all(get, post))
+	http.Handle("/slice", all(handlers...))
+}
+`},
+			[]string{
+				"a.go:17 /first -> app.get [app.either]",
+				"a.go:18 /both -> ?",
+				"a.go:19 /rest -> ?",
+				"a.go:20 /none -> app.all",
+				"a.go:21 /one -> app.get [app.all]",
+				"a.go:22 /two -> ?",
+				"a.go:23 /slice -> ?",
+			},
+		},
+		{
+			"型変換した関数で包んでも、通る Middleware に入れる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type middleware func(http.Handler) http.Handler
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+func withHealth(health http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/health", health)
+	return mux
+}
+
+func register() {
+	http.Handle("/convert", middleware(logging)(http.HandlerFunc(get)))
+	byName := logging
+	http.Handle("/name", middleware(byName)(http.HandlerFunc(get)))
+	converted := middleware(logging)
+	http.Handle("/variable", converted(http.HandlerFunc(get)))
+	http.Handle("/mux", middleware(withHealth)(http.HandlerFunc(get)))
+	var loop middleware
+	loop = middleware(loop)
+	http.Handle("/loop", loop(http.HandlerFunc(get)))
+}
+`},
+			[]string{
+				"a.go:13 /health -> ?",
+				"a.go:18 /convert -> app.get [app.logging]",
+				"a.go:20 /name -> app.get [app.logging]",
+				"a.go:22 /variable -> app.get [app.logging]",
+				"a.go:23 /mux -> ?",
+				"a.go:26 /loop -> app.get",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			tc.files["go.mod"] = goMod
+
+			got, err := Load(t.Context(), writeModule(t, tc.files), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertSame(t, "unreadable", got.Unreadable, nil)
+			assertSame(t, "entries", entryLines(got.Entries), tc.want)
+		})
+	}
+}
+
+func TestLoadEntriesWithBrokenPackage(t *testing.T) {
+	t.Parallel()
+
+	got, err := Load(t.Context(), writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"b/b.go": `package b
+
+type Lost = missing
+
+var Value missing
+
+func Make() missing { return 0 }
+
+func Wrap(missing) missing { return 0 }
+`,
+		"a.go": `package app
+
+import (
+	"net/http"
+
+	"example.com/app/b"
+)
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func register() {
+	http.Handle("/value", b.Value)
+	http.Handle("/made", b.Make())
+	http.Handle("/method", b.Make().Handler())
+	http.Handle("/wrapped", b.Wrap(http.HandlerFunc(get)))
+	http.Handle("/converted", b.Lost(get))
+	http.Handle("/literal", &b.Lost{get})
+	made := b.Make()
+	http.HandleFunc("/variable", made.ServeHTTP)
+	http.HandleFunc("/get", get)
+}
+`,
+	}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "entries", entryLines(got.Entries), []string{
+		"a.go:12 /value -> ?",
+		"a.go:13 /made -> ?",
+		"a.go:14 /method -> ?",
+		"a.go:15 /wrapped -> ?",
+		"a.go:16 /converted -> app.get",
+		"a.go:17 /literal -> ?",
+		"a.go:19 /variable -> ?",
+		"a.go:20 /get -> app.get",
+	})
+}
+
+func TestLoadEntriesWithManyBranches(t *testing.T) {
+	t.Parallel()
+
+	const depth = 64
+
+	var funcs, wraps strings.Builder
+	for i := range depth {
+		fmt.Fprintf(&funcs, `func h%d(ok bool) http.Handler {
+	if ok { return h%[2]d(ok) }
+	return h%[2]d(ok)
+}
+`, i, i+1)
+		// defer がないと、Go のコンパイラーが関数リテラルを次々に展開し、サンプルのコンパイルが終わらない。
+		fmt.Fprintf(&wraps, `w%d := func(h http.Handler) http.Handler {
+	defer print()
+	if ok { return w%[2]d(h) }
+	return w%[2]d(h)
+}
+`, i+1, i)
+	}
+
+	got, err := Load(t.Context(), writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"a.go": fmt.Sprintf(`package app
+
+import "net/http"
+
+func register(ok bool) {
+	http.Handle("/func", h0(ok))
+	http.Handle("/shared", shared(ok))
+	w0 := func(h http.Handler) http.Handler { return logging(h) }
+	%s
+	http.Handle("/wrap", w%d(http.HandlerFunc(get)))
+}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(h http.Handler) http.Handler { return h }
+func auth(h http.Handler) http.Handler    { return h }
+
+func shared(ok bool) http.Handler {
+	h := logging(logging(logging(http.HandlerFunc(get))))
+	if ok {
+		return auth(h)
+	}
+	return logging(h)
+}
+
+%s
+func h%d(bool) http.Handler { return http.HandlerFunc(get) }
+`, wraps.String(), depth, funcs.String(), depth),
+	}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "entries", entryLines(got.Entries), []string{
+		"a.go:6 /func -> app.get",
+		"a.go:7 /shared -> ?",
+		fmt.Sprintf("a.go:%d /wrap -> app.get [app.logging]", 5*depth+10),
+	})
+}
+
+func entryLines(entries []domain.Entry) []string {
+	short := strings.NewReplacer("example.com/app/", "", "example.com/app", "app")
+
+	var lines []string
+
+	for _, e := range entries {
+		pattern := strings.TrimSpace(e.Method + " " + e.Path)
+		if e.Path == "" {
+			pattern += "?"
+		}
+
+		handler := e.Handler
+		if handler == "" {
+			handler = "?"
+		}
+
+		line := fmt.Sprintf("%s:%d %s -> %s", e.File, e.Line, pattern, handler)
+		if len(e.Middleware) > 0 {
+			line += fmt.Sprintf(" %v", e.Middleware)
+		}
+
+		lines = append(lines, short.Replace(line))
+	}
+
+	return lines
+}
