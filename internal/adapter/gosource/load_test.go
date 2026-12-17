@@ -591,6 +591,20 @@ func TestLoadUnreadable(t *testing.T) {
 			nil,
 		},
 		{
+			"埋め込むファイルがなく、その名前がテストのファイルと同じ形",
+			map[string]string{"b/b.go": "package b\n\nimport _ \"embed\"\n\n//go:embed leaked_test.go\nvar s string\n"},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonList, File: "b/b.go", Line: 5},
+			nil,
+		},
+		{
+			"go の文の中だけに、テストのファイルと同じ形の名前がある",
+			map[string]string{
+				"b/b.go": "package b\n\nimport _ \"embed\"\n\n//go:embed \"leaked_test.go\nvar s string\n",
+			},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonList},
+			nil,
+		},
+		{
 			"誤りの場所が //line でほかの名前になっている",
 			map[string]string{"b/b.go": "//line leaked.y:9\npackage b\n\nvar x int = \"\"\n"},
 			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonType},
@@ -617,6 +631,22 @@ func TestLoadUnreadable(t *testing.T) {
 			map[string]string{"b/b.go": body, "b/b_test.go": "package leaked\n"},
 			domain.Unreadable{
 				Package: app + "/b", Test: true, Reason: domain.ReasonType, File: "b/b_test.go", Line: 1,
+			},
+			[]string{"b/b.go"},
+		},
+		{
+			"テストの import のパスだけが正しくない",
+			map[string]string{"b/b.go": body, "b/b_test.go": "package b\n\nimport _ \"lea ked\"\n"},
+			domain.Unreadable{
+				Package: app + "/b", Test: true, Reason: domain.ReasonType, File: "b/b_test.go", Line: 3,
+			},
+			[]string{"b/b.go"},
+		},
+		{
+			"テストだけが cgo を使っている",
+			map[string]string{"b/b.go": body, "b/b_test.go": "package b\n\nimport \"C\"\n"},
+			domain.Unreadable{
+				Package: app + "/b", Test: true, Reason: domain.ReasonType, File: "b/b_test.go", Line: 3,
 			},
 			[]string{"b/b.go"},
 		},

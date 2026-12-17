@@ -94,8 +94,18 @@ func folder(root, module string, pkg *packages.Package) string {
 // go list は、テストのファイルの誤りを、本体の Errors にも入れる。
 func isBroken(pkg *packages.Package) bool {
 	return slices.ContainsFunc(pkg.Errors, func(e packages.Error) bool {
-		return pkg.ForTest != "" || e.Kind != packages.ListError || !strings.Contains(e.Pos+e.Msg, "_test.go")
+		return pkg.ForTest != "" || e.Kind != packages.ListError || !isInTestFile(e)
 	})
+}
+
+// go list は、場所を文にだけ書くことがある。文にはコードに書かれた名前も入るので、go がファイルを書く所だけを見る。
+func isInTestFile(e packages.Error) bool {
+	if name, _, ok := strings.Cut(cmp.Or(e.Pos, e.Msg), ".go:"); ok || e.Pos != "" {
+		return strings.HasSuffix(name, "_test")
+	}
+
+	return strings.HasPrefix(e.Msg, "use of cgo in test ") ||
+		strings.HasPrefix(e.Msg, "found packages ") && strings.Contains(e.Msg, "_test.go)")
 }
 
 func onePerPackage(found []domain.Unreadable) []domain.Unreadable {
