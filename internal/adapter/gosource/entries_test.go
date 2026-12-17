@@ -760,6 +760,51 @@ func TestFormat(t *testing.T) { http.Get(fmt.Sprintf(pair())) }
 			},
 		},
 		{
+			"fmt.Sprintf の値は、書いたとおりに出る書式と型だけを差し込む",
+			map[string]string{"a_test.go": `package app
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+)
+
+type id int
+
+func (id) String() string { return "id" }
+
+type kind string
+
+func TestPlain(t *testing.T) {
+	http.Get(fmt.Sprintf("/%s/%d/%v/%v", kind("a"), 1, "b", uint8(2)))
+}
+
+func TestOther(t *testing.T) {
+	http.Get(fmt.Sprintf("/zero/%02d/%s", 7, "a"))
+	http.Get(fmt.Sprintf("/quote/%q", "a"))
+	http.Get(fmt.Sprintf("/hex/%x", 10))
+	http.Get(fmt.Sprintf("/float/%v", 0.5))
+	http.Get(fmt.Sprintf("/method/%v", id(1)))
+	http.Get(fmt.Sprintf("/type/%d", "a"))
+	http.Get(fmt.Sprintf("/index/%[2]s/%s", "a", "b", "c"))
+	http.Get(fmt.Sprintf("/width/%*d/%d", 3, 1, 2))
+	http.Get(fmt.Sprintf("/end/%", 1))
+}
+`},
+			[]string{
+				"a_test.go app.TestOther sends GET /end/…",
+				"a_test.go app.TestOther sends GET /float/…",
+				"a_test.go app.TestOther sends GET /hex/…",
+				"a_test.go app.TestOther sends GET /index/…/…",
+				"a_test.go app.TestOther sends GET /method/…",
+				"a_test.go app.TestOther sends GET /quote/…",
+				"a_test.go app.TestOther sends GET /type/…",
+				"a_test.go app.TestOther sends GET /width/…/…",
+				"a_test.go app.TestOther sends GET /zero/…/a",
+				"a_test.go app.TestPlain sends GET /a/1/b/2",
+			},
+		},
+		{
 			"別の ServeMux を渡す登録は、受け付ける関数を空にし、つなげない",
 			map[string]string{"a.go": `package app
 

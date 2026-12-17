@@ -22,7 +22,7 @@ const (
 )
 
 var (
-	formatVerb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z%]`)
+	formatVerb = regexp.MustCompile(`%[^a-zA-Z%]*([a-zA-Z%]|$)`)
 	urlHost    = regexp.MustCompile(`^[a-z]+://[^/?#]*`)
 	urlQuery   = regexp.MustCompile(`[?#].*`)
 )
@@ -560,13 +560,9 @@ func (s senders) formatted(in scope, args []ast.Expr) []string {
 		texts, rest, end := []string{""}, args[1:], 0
 
 		for _, at := range formatVerb.FindAllStringIndex(format, -1) {
-			part := []string{"%"}
-			if format[at[0]:at[1]] != "%%" {
-				part = []string{domain.UnknownPart}
-				if len(rest) > 0 {
-					part, rest = s.texts(value{in, rest[0]}), rest[1:]
-				}
-			}
+			var part []string
+
+			part, rest = s.printed(in, format[at[0]:at[1]], rest)
 
 			texts = concat(concat(texts, []string{format[end:at[0]]}), part)
 			end = at[1]
@@ -576,6 +572,44 @@ func (s senders) formatted(in scope, args []ast.Expr) []string {
 	}
 
 	return found
+}
+
+// printed は、書式に差し込む文字列の候補と、まだ使っていない引数を返す。
+func (s senders) printed(in scope, verb string, args []ast.Expr) ([]string, []ast.Expr) {
+	unknown := []string{domain.UnknownPart}
+
+	switch {
+	case verb == "%%":
+		return []string{"%"}, args
+	case len(args) == 0, strings.ContainsAny(verb, "[*"):
+		// %[2]s と %*d の後は、使う引数がずれる。
+		return unknown, nil
+	case isPrintedAsIs(verb, in.typeOf(args[0])):
+		return s.texts(value{in, args[0]}), args[1:]
+	default:
+		return unknown, args[1:]
+	}
+}
+
+func isPrintedAsIs(verb string, t types.Type) bool {
+	basic, ok := t.Underlying().(*types.Basic)
+	// String や Error のメソッドがある型は、その結果が出る。
+	if !ok || types.NewMethodSet(t).Len() > 0 {
+		return false
+	}
+
+	isText, isInteger := basic.Info()&types.IsString != 0, basic.Info()&types.IsInteger != 0
+
+	switch verb {
+	case "%s":
+		return isText
+	case "%d":
+		return isInteger
+	case "%v":
+		return isText || isInteger
+	default:
+		return false
+	}
 }
 
 func concat(lefts, rights []string) []string {
