@@ -2,11 +2,7 @@ package gosource
 
 import (
 	"cmp"
-	"context"
-	"encoding/json"
-	"fmt"
 	"maps"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -17,13 +13,20 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
-func splitUnreadable(
-	root, module string, pkgs []*packages.Package, skip []string,
+type repository struct {
+	root string
+	// go を動かすフォルダ。go の出す場所は、ここからの相対パスになることがある。
+	dir      string
+	modules  []module
+	packages map[string]bool
+}
+
+func (r repository) splitUnreadable(
+	pkgs []*packages.Package, skip []string,
 ) ([]*packages.Package, []domain.Unreadable) {
 	pkgs = slices.DeleteFunc(pkgs, isGeneratedMain)
-	isOut := func(pkg *packages.Package) bool { return isSkipped(folder(root, module, pkg), skip) }
+	isOut := func(pkg *packages.Package) bool { return isSkipped(r.folder(pkg), skip) }
 
-	r := repository{root: root, packages: map[string]bool{}}
 	imported := map[string]bool{}
 
 	for _, pkg := range pkgs {
@@ -76,34 +79,21 @@ func packagePath(pkg *packages.Package) string {
 	}
 }
 
-// go/packages は、Dir が空のパッケージにモジュールを付けないので、go.mod から読む。
-func modulePath(ctx context.Context, root string, pkgs []*packages.Package) (string, error) {
-	if !slices.ContainsFunc(pkgs, func(pkg *packages.Package) bool { return pkg.Dir == "" }) {
-		return "", nil
+func (r repository) folder(pkg *packages.Package) string {
+	if pkg.Dir != "" {
+		return fromRoot(r.root, pkg.Dir)
 	}
 
-	cmd := exec.CommandContext(ctx, "go", "mod", "edit", "-json", "go.mod")
-	cmd.Dir = root
+	// go/packages は、Dir が空のパッケージにモジュールを付けないので、名前の頭が最も長く合うモジュールから求める。
+	var in module
 
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("go mod edit: %w", err)
+	for _, m := range r.modules {
+		if strings.HasPrefix(pkg.ID, m.path+"/") && len(m.path) > len(in.path) {
+			in = m
+		}
 	}
 
-	var mod struct{ Module packages.Module }
-	if err := json.Unmarshal(out, &mod); err != nil {
-		return "", fmt.Errorf("read go.mod: %w", err)
-	}
-
-	return mod.Module.Path, nil
-}
-
-func folder(root, module string, pkg *packages.Package) string {
-	if pkg.Dir == "" {
-		return strings.TrimPrefix(pkg.ID, module)
-	}
-
-	return filepath.ToSlash(strings.TrimPrefix(pkg.Dir, root))
+	return fromRoot(r.root, in.dir) + strings.TrimPrefix(pkg.ID, in.path)
 }
 
 // go list は、テストのファイルの誤りを、本体の Errors にも入れる。
@@ -156,11 +146,6 @@ func mainReason(pkg *packages.Package) domain.Reason {
 	}))
 }
 
-type repository struct {
-	root     string
-	packages map[string]bool
-}
-
 func (r repository) newUnreadable(pkg *packages.Package) domain.Unreadable {
 	path := packagePath(pkg)
 	u := domain.Unreadable{Package: path, Test: pkg.ForTest != "" || !isBroken(pkg), Reason: mainReason(pkg)}
@@ -211,7 +196,7 @@ func (r repository) cause(pkg *packages.Package, self string, seen map[string]bo
 // //line があると pos はコードに書かれた名前を指すので、パッケージにあるファイルだけを場所にする。
 func (r repository) place(pkg *packages.Package, pos string) (string, int) {
 	if !filepath.IsAbs(pos) {
-		pos = filepath.Join(r.root, pos)
+		pos = filepath.Join(r.dir, pos)
 	}
 
 	for _, name := range pkg.GoFiles {
