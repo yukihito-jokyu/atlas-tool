@@ -47,6 +47,30 @@ func TestCommitIsUnknownWhenTheContentMayDifferFromTheCommit(t *testing.T) {
 			writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
 			gitOutput(t, dir, "add", "main.go")
 		},
+		"file marked as unchanged": func(t *testing.T, dir string) {
+			t.Helper()
+			gitOutput(t, dir, "update-index", "--assume-unchanged", "main.go")
+			writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+		},
+		"file skipped from the work tree": func(t *testing.T, dir string) {
+			t.Helper()
+			gitOutput(t, dir, "update-index", "--skip-worktree", "main.go")
+			writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+		},
+		"sparse checkout": func(t *testing.T, dir string) {
+			t.Helper()
+			gitOutput(t, dir, "sparse-checkout", "set", "--no-cone", "/main.go", "/.gitignore")
+		},
+		"changed submodule whose changes are hidden": func(t *testing.T, dir string) {
+			t.Helper()
+
+			sub := newRepository(t)
+			gitOutput(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib")
+			gitOutput(t, dir, "config", "-f", ".gitmodules", "submodule.lib.ignore", "dirty")
+			gitOutput(t, dir, "add", ".")
+			gitOutput(t, dir, "commit", "-q", "-m", "lib")
+			writeFile(t, filepath.Join(dir, "lib", "main.go"), "package main\n\nfunc main() {}\n")
+		},
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"os/exec"
+	"slices"
 )
 
 // Commit は、dir があるリポジトリの今のコミットを返す。
@@ -14,9 +15,16 @@ import (
 func Commit(ctx context.Context, dir string) string {
 	// --no-optional-locks がないと、git status は索引を書き直す。
 	// 利用者の status.showUntrackedFiles が no でも、新しいファイルを見落とさない。
+	// サブモジュールの ignore の設定で、中の変更を隠させない。
 	status, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks",
-		"status", "--porcelain", "--untracked-files=all"))
+		"status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"))
 	if err != nil || len(status) > 0 {
+		return ""
+	}
+
+	// --assume-unchanged、--skip-worktree、sparse checkout のファイルは、変わっても status に出ない。
+	files, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "ls-files", "-v", "-z"))
+	if err != nil || slices.ContainsFunc(bytes.Split(files, []byte{0}), isHidden) {
 		return ""
 	}
 
@@ -32,4 +40,9 @@ func output(dir string, cmd *exec.Cmd) ([]byte, error) {
 	cmd.Dir = dir
 
 	return cmd.Output() //nolint:wrapcheck // 呼び出し元は、失敗したかだけを見る
+}
+
+// ls-files -v は、索引のとおりに見ているファイルに H を付ける。
+func isHidden(line []byte) bool {
+	return len(line) > 0 && !bytes.HasPrefix(line, []byte("H "))
 }
