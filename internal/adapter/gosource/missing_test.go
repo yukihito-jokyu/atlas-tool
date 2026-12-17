@@ -255,6 +255,22 @@ func TestLoadMissingDependency(t *testing.T) {
 			nil, missing("go mod download all", "app/go.mod"),
 		},
 		{
+			"モジュールごとに求める版が違い、新しい版の依存の依存を、取得していない",
+			map[string]string{
+				"app/go.mod": app + "require example.com/z v1.1.10\nreplace example.com/z v1.1.10 => ../_z\n",
+				"app/go.sum": sums, "app/a.go": "package app\n",
+				"lib/go.mod":  lib + "require example.com/z v1.1.1\nreplace example.com/z v1.1.1 => ../_old\n",
+				"lib/l.go":    "package lib\n",
+				"use/go.mod":  "module example.com/use\n\ngo 1.27.0\n",
+				"use/u.go":    "package use\n\nimport _ \"example.com/z\"\n",
+				"_old/go.mod": "module example.com/z\n\ngo 1.27.0\n", "_old/code.go": "package z\n",
+				"_z/go.mod":  "module example.com/z\n\ngo 1.27.0\n\nrequire " + dep + " v1.0.0\n",
+				"_z/code.go": uses,
+			},
+			nil,
+			[]domain.Missing{{Package: "example.com/z", Command: "go mod download all", File: "app/go.mod"}},
+		},
+		{
 			"go.work が use しているモジュールの依存を、取得していない",
 			map[string]string{
 				"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n)\n",

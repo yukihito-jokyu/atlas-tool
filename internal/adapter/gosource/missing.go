@@ -152,12 +152,15 @@ func (r repository) newMissing(path, msg string, from module) domain.Missing {
 func (r repository) fetchCommand(path, msg string, from module) (string, module) {
 	isRequired, stopped := false, from
 
+	// 依存の依存を取得できないときも、最初に出る名前と版は、モジュールが求める依存のもの。
+	named := namedVersion.FindString(msg)
+
 	for _, m := range r.modules {
 		for _, required := range m.require {
 			isRequired = isRequired || contains(required.Path, path)
 
 			// 版が違うモジュールのフォルダで打っても、go の求める版は取得されない。
-			if strings.HasPrefix(msg, required.Path+"@"+required.Version+":") {
+			if required.Path+"@"+required.Version == named {
 				stopped = m
 			}
 		}
