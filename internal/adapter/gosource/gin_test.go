@@ -656,6 +656,35 @@ func register(mux *http.ServeMux, r *gin.Engine) {
 			},
 		},
 		{
+			"中で別の Engine に登録する関数で包むと、受け付ける関数を空にする",
+			map[string]string{"a.go": `package app
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+func serve(http.ResponseWriter, *http.Request) {}
+
+func newRouter(health http.HandlerFunc) http.Handler {
+	r := gin.New()
+	r.GET("/health", gin.WrapF(health))
+	return r
+}
+
+func register(mux *http.ServeMux, r *gin.Engine) {
+	mux.Handle("/", newRouter(serve))
+	r.GET("/outer", gin.WrapH(newRouter(serve)))
+}
+`},
+			[]string{
+				"a.go:13 GET /health -> app.serve",
+				"a.go:18 / -> ?",
+				"a.go:19 GET /outer -> ?",
+			},
+		},
+		{
 			"1 つの変数に 2 回以上入れたルーターの登録は、1 つの入口にし、決まらない Middleware を並べない",
 			map[string]string{"a.go": `package app
 

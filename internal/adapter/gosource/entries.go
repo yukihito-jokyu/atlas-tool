@@ -291,7 +291,8 @@ func (b body) buildsMux() bool {
 		}
 
 		// http.Handle は別の ServeMux を組み立てないので、メソッドの登録だけを見る。
-		if _, fn := b.function(call.Fun); registrations[fullName(fn)] && fn.Signature().Recv() != nil {
+		_, fn := b.function(call.Fun)
+		if isRouterMethod(fn) || registrations[fullName(fn)] && fn.Signature().Recv() != nil {
 			return true
 		}
 	}
