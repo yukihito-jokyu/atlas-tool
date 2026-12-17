@@ -295,7 +295,7 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 			}
 
 			c.analysis.Functions = append(c.analysis.Functions, newFunction(src, decl, fn))
-			c.bodies = append(c.bodies, body{src: src, info: info, decl: typed[0], caller: fn.FullName()})
+			c.bodies = append(c.bodies, body{src: src, info: info, decl: decl, typed: typed[0], caller: fn.FullName()})
 			typed = typed[1:]
 
 		case *ast.GenDecl:

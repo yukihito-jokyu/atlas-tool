@@ -2,6 +2,7 @@ package gosource
 
 import (
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -373,6 +374,48 @@ func next() {}
 			assertSame(t, "calls", callsOf(t, writeModule(t, tc.files)), tc.want)
 		})
 	}
+}
+
+func TestLoadCgoCalls(t *testing.T) {
+	t.Parallel()
+
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip("C のコンパイラがないと、go は cgo のファイルを対象から外す")
+	}
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"c.go": `//line grammar.y:100
+package app
+
+// static int sum(void *a, int b) { return b; }
+import "C"
+
+import "unsafe"
+
+//line grammar.y:200
+
+func Sum(a *int) C.int {
+	size()
+	n := C.sum(
+		unsafe.Pointer(a),
+
+		C.int(size()),
+	)
+	size()
+
+	return n
+}
+
+func size() int { return 1 }
+`,
+	})
+
+	assertSame(t, "calls", callsOf(t, dir), []string{
+		"c.go:12 1 direct app.Sum -> app.size",
+		"c.go:16 2 direct app.Sum -> app.size",
+		"c.go:18 3 direct app.Sum -> app.size",
+	})
 }
 
 func callsOf(t *testing.T, dir string) []string {
