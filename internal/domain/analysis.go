@@ -13,6 +13,8 @@ type Analysis struct {
 	Files     []File
 	Functions []Function
 	Types     []Type
+	Imports   []Import
+	Uses      []Use
 }
 
 // Package は、Go のパッケージ。外部テストパッケージ（auth_test など）は、確かめる相手のパッケージに含める。
@@ -48,4 +50,19 @@ type Type struct {
 	File    string
 	Line    int
 	Comment string
+}
+
+// Import は、ファイルに書いた import の 1 行。標準ライブラリと外の部品の import も、テストのファイルの import も含める。
+type Import struct {
+	File string
+	// Package は、import しているパッケージの Path。cgo を使うファイルでは "C" もある。
+	Package string
+	Line    int
+}
+
+// Use は、File が、同じリポジトリの UsedFile で宣言した名前を使っていること。
+// interface 越しの呼び出しでは、UsedFile は interface を宣言したファイルになる。
+type Use struct {
+	File     string
+	UsedFile string
 }

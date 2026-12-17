@@ -67,7 +67,7 @@ func Load(ctx context.Context, dir string) (*domain.Analysis, error) {
 		return nil, err
 	}
 
-	c := collector{root: root, seen: map[string]bool{}}
+	c := collector{root: root, files: map[string]string{}, uses: map[reference]bool{}}
 	for _, pkg := range pkgs {
 		if err := c.addPackage(pkg); err != nil {
 			return nil, err
@@ -177,8 +177,15 @@ func findError(root string, pkgs []*packages.Package) error {
 
 type collector struct {
 	root     string
-	seen     map[string]bool
+	files    map[string]string
+	uses     map[reference]bool
 	analysis domain.Analysis
+}
+
+// go/packages が返す順番では、使われる側のファイルをまだ読んでいないことがあるので、全部を読み終えてからパスにする。
+type reference struct {
+	file string
+	used *token.File
 }
 
 // テストがあると、go/packages は同じファイルを、テストなしとテスト込みの 2 つのパッケージで返す。
@@ -192,7 +199,7 @@ func (c *collector) addPackage(pkg *packages.Package) error {
 
 	for _, name := range pkg.GoFiles {
 		// go が自動で作るテストの main は、ビルドのキャッシュにある
-		if filepath.Dir(name) != pkg.Dir || c.seen[name] {
+		if filepath.Dir(name) != pkg.Dir || c.files[name] != "" {
 			continue
 		}
 
@@ -201,7 +208,7 @@ func (c *collector) addPackage(pkg *packages.Package) error {
 			return err
 		}
 
-		c.seen[name] = true
+		c.files[name] = file
 		files[name] = file
 		c.analysis.Files = append(c.analysis.Files, domain.File{Path: file, Package: path})
 	}
@@ -218,17 +225,40 @@ func (c *collector) addPackage(pkg *packages.Package) error {
 	c.analysis.Packages = append(c.analysis.Packages, domain.Package{Path: path, Dir: dir})
 
 	for _, syntax := range pkg.Syntax {
-		src, err := locate(pkg.Fset, syntax, files)
-		if err != nil {
-			return err
-		}
-
-		if err := c.addDecls(src, syntax, pkg.TypesInfo); err != nil {
+		if err := c.addSyntax(pkg, syntax, files); err != nil {
 			return err
 		}
 	}
 
 	return nil
+}
+
+func (c *collector) addSyntax(pkg *packages.Package, syntax *ast.File, files map[string]string) error {
+	src, err := readSource(pkg.Fset, syntax, files)
+	if err != nil || src.file == "" {
+		return err
+	}
+
+	for _, spec := range src.syntax.Imports {
+		c.analysis.Imports = append(c.analysis.Imports, domain.Import{
+			File:    src.file,
+			Package: strings.Trim(spec.Path.Value, "\"`"),
+			Line:    src.line(spec.Pos()),
+		})
+	}
+
+	for node := range ast.Preorder(syntax) {
+		ident, ok := node.(*ast.Ident)
+		if !ok || pkg.TypesInfo.Uses[ident] == nil {
+			continue
+		}
+
+		if used := pkg.Fset.File(pkg.TypesInfo.Uses[ident].Pos()); used != nil {
+			c.uses[reference{file: src.file, used: used}] = true
+		}
+	}
+
+	return c.addDecls(src, syntax, pkg.TypesInfo)
 }
 
 func (c *collector) relative(name string) (string, error) {
@@ -250,7 +280,7 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 		}
 	}
 
-	for _, decl := range src.decls {
+	for _, decl := range src.syntax.Decls {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
 			if len(defs) == 0 || defs[0] == nil {
@@ -271,6 +301,12 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 func (c *collector) sorted() *domain.Analysis {
 	a := &c.analysis
 
+	for ref := range c.uses {
+		if used, _ := locate(ref.used, c.files); used != "" && used != ref.file {
+			a.Uses = append(a.Uses, domain.Use{File: ref.file, UsedFile: used})
+		}
+	}
+
 	slices.SortFunc(a.Packages, func(x, y domain.Package) int { return cmp.Compare(x.Path, y.Path) })
 
 	a.Packages = slices.Compact(a.Packages)
@@ -282,43 +318,51 @@ func (c *collector) sorted() *domain.Analysis {
 	slices.SortStableFunc(a.Types, func(x, y domain.Type) int {
 		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line))
 	})
+	slices.SortStableFunc(a.Imports, func(x, y domain.Import) int {
+		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line))
+	})
+	slices.SortFunc(a.Uses, func(x, y domain.Use) int {
+		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.UsedFile, y.UsedFile))
+	})
 
 	return a
 }
 
 type source struct {
-	fset  *token.FileSet
-	file  string
-	decls []ast.Decl
+	fset   *token.FileSet
+	file   string
+	syntax *ast.File
+}
+
+// cgo を使うファイルの構文木は写しのもので、行が元のファイルとずれるので、元のファイルを読み直す。
+func readSource(fset *token.FileSet, syntax *ast.File, files map[string]string) (source, error) {
+	whole := fset.File(syntax.FileStart)
+	file, name := locate(whole, files)
+
+	if file != "" && name != whole.Name() {
+		var err error
+		if syntax, err = parser.ParseFile(fset, name, nil, parser.ParseComments); err != nil {
+			return source{}, fmt.Errorf("read %s: %w", file, errSyntax)
+		}
+	}
+
+	return source{fset: fset, file: file, syntax: syntax}, nil
 }
 
 // cgo が書き換えた写しは、この行からが元の中身で、直前の //line が元のファイルを指す。
 const cgoSourceLine = 4
 
-// cgo を使うファイルの構文木は写しのもので、行が元のファイルとずれるので、元のファイルを読み直す。
-func locate(fset *token.FileSet, syntax *ast.File, files map[string]string) (source, error) {
-	whole := fset.File(syntax.FileStart)
+func locate(whole *token.File, files map[string]string) (string, string) {
 	start := whole.LineStart(min(cgoSourceLine, whole.LineCount()))
 
 	for _, adjusted := range []bool{false, true} {
-		name := fset.PositionFor(start, adjusted).Filename
-
-		file, ok := files[name]
-		if !ok {
-			continue
+		name := whole.PositionFor(start, adjusted).Filename
+		if file := files[name]; file != "" {
+			return file, name
 		}
-
-		if adjusted {
-			var err error
-			if syntax, err = parser.ParseFile(fset, name, nil, parser.ParseComments); err != nil {
-				return source{}, fmt.Errorf("read %s: %w", file, errSyntax)
-			}
-		}
-
-		return source{fset: fset, file: file, decls: syntax.Decls}, nil
 	}
 
-	return source{}, nil
+	return "", ""
 }
 
 // 生成されたファイルの //line は生成元を指すので、従わない。
