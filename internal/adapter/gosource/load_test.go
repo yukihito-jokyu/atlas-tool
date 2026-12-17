@@ -46,7 +46,7 @@ func TestLoadSample(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := Load(t.Context(), sample)
+	got, err := Load(t.Context(), sample, domain.DefaultSkippedFolders())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func promoted() int { return mids().ID }
 `,
 	})
 
-	got, err := Load(t.Context(), dir)
+	got, err := Load(t.Context(), dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func Top() {}
 		t.Fatal(err)
 	}
 
-	got, err := Load(t.Context(), link)
+	got, err := Load(t.Context(), link, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +413,7 @@ func (n *Num) Add() {}
 `,
 	})
 
-	got, err := Load(t.Context(), dir)
+	got, err := Load(t.Context(), dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +491,7 @@ func Two() int { return app.One() + int(C.two()) }
 `,
 	})
 
-	got, err := Load(t.Context(), dir)
+	got, err := Load(t.Context(), dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +530,7 @@ func TestLoadMissing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := Load(t.Context(), tc.dir)
+			got, err := Load(t.Context(), tc.dir, nil)
 			if got != nil || !errors.Is(err, tc.want) {
 				t.Errorf("Load() = %v, %v, want %v", got, err, tc.want)
 			}
@@ -559,7 +559,7 @@ func TestLoadUnreadable(t *testing.T) {
 
 			dir := writeModule(t, map[string]string{"go.mod": goMod, "a/a.go": "package a\n", tc.file: tc.code})
 
-			got, err := Load(t.Context(), dir)
+			got, err := Load(t.Context(), dir, nil)
 			if got != nil || err == nil {
 				t.Fatalf("Load() = %v, %v, want error", got, err)
 			}
@@ -601,7 +601,7 @@ func TestLoadKeepsGoMod(t *testing.T) {
 
 			dir := writeModule(t, files)
 
-			if _, err := Load(t.Context(), dir); err == nil {
+			if _, err := Load(t.Context(), dir, nil); err == nil {
 				t.Error("Load() without the requirement = nil, want error")
 			}
 
@@ -664,11 +664,133 @@ func TestLoadVendor(t *testing.T) {
 			t.Run(tc.name+" GOFLAGS="+goflags, func(t *testing.T) {
 				t.Setenv("GOFLAGS", goflags)
 
-				if _, err := Load(t.Context(), filepath.Join(writeModule(t, tc.files), "app")); err != nil {
+				if _, err := Load(t.Context(), filepath.Join(writeModule(t, tc.files), "app"), nil); err != nil {
 					t.Errorf("Load() = %v, want no error", err)
 				}
 			})
 		}
+	}
+}
+
+func TestLoadSkip(t *testing.T) {
+	t.Parallel()
+
+	all := []string{".", "db", "dbx", "internal/db", "internal/db/sub", "internal/dbx", "x/internal/db"}
+
+	files := map[string]string{"go.mod": goMod}
+	for _, dir := range all {
+		files[dir+"/a.go"] = "package a\n"
+	}
+
+	root := writeModule(t, files)
+
+	tests := []struct {
+		name string
+		skip string
+		want []string
+	}{
+		{"名前は、どの階層のフォルダにも当たる", "db/", []string{".", "dbx", "internal/dbx"}},
+		{"名前の最後に / がなくてもよい", "db", []string{".", "dbx", "internal/dbx"}},
+		{"場所は、一番上から数える", "internal/db/", []string{".", "db", "dbx", "internal/dbx", "x/internal/db"}},
+		{"場所の最後に / がなくてもよい", "internal/db", []string{".", "db", "dbx", "internal/dbx", "x/internal/db"}},
+		{
+			"先頭に / があれば、一番上のフォルダにだけ当たる", "/db",
+			[]string{".", "dbx", "internal/db", "internal/db/sub", "internal/dbx", "x/internal/db"},
+		},
+		{"空の指定は、何も除かない", "", all},
+		{"/ だけの指定は、何も除かない", "/", all},
+		{". だけの指定は、何も除かない", ".", all},
+		{"外を指す指定は、何も除かない", "../db", all},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := Load(t.Context(), root, []string{"none/", tc.skip})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var dirs []string
+			for _, pkg := range got.Packages {
+				dirs = append(dirs, pkg.Dir)
+			}
+
+			assertSame(t, "folders", dirs, tc.want)
+		})
+	}
+}
+
+func TestLoadSkipContents(t *testing.T) {
+	t.Parallel()
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"a/one/one.go": `package one
+
+import "example.com/app/b/one"
+
+func A() { one.B() }
+`,
+		"a/two/two.go": `package two
+
+func A() {}
+`,
+		"b/one/one.go": `package one
+
+type T struct{}
+
+func B() {}
+
+var broken int = ""
+`,
+		"b/one/one_test.go": `package one_test
+
+import "example.com/app/a/two"
+
+func test() { two.A() }
+`,
+		"b/two/two.go": `package two
+
+import "example.com/app/a/two"
+
+func B() { two.A() }
+`,
+	})
+
+	got, err := Load(t.Context(), dir, []string{"b/one/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const app = "example.com/app"
+
+	assertSame(t, "packages", got.Packages, []domain.Package{
+		{Path: app + "/a/one", Dir: "a/one"},
+		{Path: app + "/a/two", Dir: "a/two"},
+		{Path: app + "/b/two", Dir: "b/two"},
+	})
+	assertSame(t, "files", got.Files, []domain.File{
+		{Path: "a/one/one.go", Package: app + "/a/one"},
+		{Path: "a/two/two.go", Package: app + "/a/two"},
+		{Path: "b/two/two.go", Package: app + "/b/two"},
+	})
+	assertSame(t, "functions", got.Functions, []domain.Function{
+		{FullName: app + "/a/one.A", Name: "A", File: "a/one/one.go", StartLine: 5, EndLine: 5},
+		{FullName: app + "/a/two.A", Name: "A", File: "a/two/two.go", StartLine: 3, EndLine: 3},
+		{FullName: app + "/b/two.B", Name: "B", File: "b/two/two.go", StartLine: 5, EndLine: 5},
+	})
+	assertSame(t, "types", got.Types, nil)
+	assertSame(t, "imports", got.Imports, []domain.Import{
+		{File: "a/one/one.go", Package: app + "/b/one", Line: 3},
+		{File: "b/two/two.go", Package: app + "/a/two", Line: 3},
+	})
+	assertSame(t, "uses", got.Uses, []domain.Use{
+		{File: "b/two/two.go", UsedFile: "a/two/two.go"},
+	})
+
+	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
+		t.Errorf("FolderCycles() = %v, want none", cycles)
 	}
 }
 

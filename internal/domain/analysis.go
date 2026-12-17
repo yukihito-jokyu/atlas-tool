@@ -6,6 +6,11 @@ import "errors"
 // ErrNoGoMod は、解析するフォルダの直下に go.mod がないことを表す。
 var ErrNoGoMod = errors.New("go.mod not found")
 
+// DefaultSkippedFolders は、解析しないフォルダの初めの値を返す。
+func DefaultSkippedFolders() []string {
+	return []string{"vendor/", "testdata/"}
+}
+
 // Analysis は、1 つのリポジトリの解析結果。
 // ファイルのパスとフォルダは、解析したフォルダからの相対パスで、区切りは / にする。
 type Analysis struct {
