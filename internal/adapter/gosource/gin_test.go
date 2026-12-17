@@ -655,6 +655,41 @@ func register(mux *http.ServeMux, r *gin.Engine) {
 				"a.go:38 GET /pair -> ?",
 			},
 		},
+		{
+			"1 つの変数に 2 回以上入れたルーターの登録は、1 つの入口にし、決まらない Middleware を並べない",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+func register(r *gin.Engine, ok bool) {
+	g := r.Group("/api", auth)
+	g.GET("/first", get)
+	g = r.Group("/api", audit)
+	g.GET("/second", get)
+
+	r.Use(logging)
+	common := r.Group("/common", auth, role())
+	if ok {
+		common = r.Group("/common", audit, role())
+	}
+	common.GET("/x", get)
+
+	users(r.Group("/users", auth))
+	users(r.Group("/users", audit))
+}
+
+func role() gin.HandlerFunc { return func(*gin.Context) {} }
+
+func users(rg *gin.RouterGroup) { rg.GET("", get) }
+`},
+			[]string{
+				"a.go:7 GET /api/first -> app.get",
+				"a.go:9 GET /api/second -> app.get",
+				"a.go:16 GET /common/x -> app.get [app.logging app.role]",
+				"a.go:24 GET /users -> app.get [app.logging app.auth]",
+				"a.go:24 GET /users -> app.get [app.logging app.audit]",
+			},
+		},
 	}
 
 	for _, tc := range tests {

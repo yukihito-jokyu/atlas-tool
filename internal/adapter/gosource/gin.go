@@ -346,15 +346,36 @@ func (r routers) followOrigins(variable token.Pos) []router {
 		found = append(found, r.trace(o.in, o.expr)...)
 	}
 
-	isOther := func(next router) bool { return next.prefix != found[0].prefix }
-
 	// 名前で呼んだ関数の引数だけは、どの呼び出しも実際に登録する。
 	isCalledByName := !slices.ContainsFunc(origins, func(o origin) bool { return !o.isArgOfNamedCall })
-	if len(origins) == 0 || len(origins) > 1 && !isCalledByName && slices.ContainsFunc(found, isOther) {
+	if len(origins) == 1 || len(origins) > 1 && isCalledByName {
+		return distinct(found)
+	}
+
+	isOther := func(next router) bool { return next.prefix != found[0].prefix }
+	if len(origins) == 0 || slices.ContainsFunc(found, isOther) {
 		return []router{{prefix: unknownPrefix}}
 	}
 
-	return distinct(found)
+	one := found[0]
+	for _, next := range found[1:] {
+		one.middleware = common(one.middleware, next.middleware)
+	}
+
+	return []router{one}
+}
+
+func common(names, others []string) []string {
+	var found []string
+
+	for _, name := range names {
+		if i := slices.Index(others, name); i >= 0 {
+			found = append(found, name)
+			others = others[i+1:]
+		}
+	}
+
+	return found
 }
 
 func (r routers) uses(in body, on place, before token.Pos) []string {
