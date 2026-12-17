@@ -189,11 +189,10 @@ func exists(name string) bool {
 }
 
 type collector struct {
-	root   string
-	files  map[string]string
-	uses   map[reference]bool
-	bodies []body
-	// パッケージの変数の名前の位置から、初めの値を引く。
+	root     string
+	files    map[string]string
+	uses     map[reference]bool
+	bodies   []body
 	values   map[token.Pos]code
 	analysis domain.Analysis
 }

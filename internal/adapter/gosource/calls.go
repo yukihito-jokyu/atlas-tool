@@ -29,7 +29,6 @@ type mention struct {
 	pos  token.Pos
 	kind domain.CallKind
 	fn   *types.Func
-	// 値として書いた変数の、宣言の位置。
 	held token.Pos
 	// 呼び出しは開き括弧、range に渡した関数は式の終わり、値にしたメソッドはその名前の位置。
 	site token.Pos
@@ -58,7 +57,6 @@ func (c *collector) addCalls(found targets) {
 	}
 }
 
-// 囲む関数のない、パッケージの変数の初めの値に書いた関数は、変数の名前を書いた所につなげる。
 func (c *collector) callees(found targets, m mention) []string {
 	var names []string
 
