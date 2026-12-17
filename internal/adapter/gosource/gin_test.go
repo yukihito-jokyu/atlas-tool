@@ -67,7 +67,6 @@ func WrapF(f http.HandlerFunc) HandlerFunc { return func(*Context) { f(nil, nil)
 func WrapH(h http.Handler) HandlerFunc     { return func(*Context) { h.ServeHTTP(nil, nil) } }
 `
 
-// ハンドラーと Middleware は、どのテストでも同じ名前で使う。
 const ginHandlers = `package app
 
 import "github.com/gin-gonic/gin"

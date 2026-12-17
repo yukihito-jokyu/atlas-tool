@@ -33,26 +33,24 @@ type router struct {
 	middleware []string
 }
 
-// place は、ルーターを入れた変数。フィールドは、a.rg と b.rg のように、書き方でも見分ける。
+// a.rg と b.rg は同じフィールドの別のルーターなので、書き方でも見分ける。
 type place struct {
 	variable token.Pos
 	text     string
 }
 
-// given は、variable に入れる値。
 type given struct {
 	variable *types.Var
 	expr     ast.Expr
 }
 
-// origin は、ルーターの変数に入る値と、それを書いた所。isPassed は、名前で呼んだ関数の引数に渡したこと。
 type origin struct {
-	in       body
-	expr     ast.Expr
-	isPassed bool
+	in               body
+	expr             ast.Expr
+	isArgOfNamedCall bool
 }
 
-// route は、登録に書いたもの。メソッドかパスが決まらない登録と、パスのない登録では、path を nil にする。
+// メソッドかパスが決まらない登録と、パスのない登録では、path を nil にする。
 type route struct {
 	methods  []string
 	path     *string
@@ -102,7 +100,7 @@ func (r routers) addOrigins(in body, node ast.Node) {
 	_, fn := in.function(call.Fun)
 	for _, callee := range r.callees(in, call) {
 		for _, value := range callee.passed(in, call) {
-			r.add(value, origin{in: in, expr: value.expr, isPassed: fn != nil && !isAbstract(fn)})
+			r.add(value, origin{in: in, expr: value.expr, isArgOfNamedCall: fn != nil && !isAbstract(fn)})
 		}
 	}
 }
@@ -140,7 +138,6 @@ func (c code) assigned(node ast.Node) []given {
 	return found
 }
 
-// ルーターを受け取らない関数の呼び出しでは、何も返さない。
 func (r routers) callees(in body, call *ast.CallExpr) []body {
 	signature, ok := in.typeOf(call.Fun).Underlying().(*types.Signature)
 	if !ok || !slices.ContainsFunc(slices.Collect(signature.Params().Variables()), func(param *types.Var) bool {
@@ -161,7 +158,6 @@ func (r routers) callees(in body, call *ast.CallExpr) []body {
 	return callees
 }
 
-// passed は、in に書いた call が、b の引数に入れる値。
 func (b body) passed(in body, call *ast.CallExpr) []given {
 	fn, _ := b.info.Defs[b.typed.Name].(*types.Func)
 	params, args := slices.Collect(fn.Signature().Params().Variables()), call.Args
@@ -267,7 +263,7 @@ func (r routers) route(in body, name string, call *ast.CallExpr) (route, bool) {
 }
 
 func (r routers) trace(in body, expr ast.Expr) []router {
-	expr = in.whole(expr)
+	expr = in.wholeRouter(expr)
 	found := r.follow(in, expr)
 
 	// gin.New が作る Engine のパスは / で、変わらない。
@@ -299,7 +295,6 @@ func (r routers) follow(in body, expr ast.Expr) []router {
 	return found
 }
 
-// after は、on のメソッドを呼んだ結果のルーター。Group のほかは、on をそのまま返す。
 func (r routers) after(in body, on []router, name string, call *ast.CallExpr) []router {
 	args, isGroup := call.Args, name == "Group"
 	if !isGroup && name != "Use" {
@@ -354,7 +349,7 @@ func (r routers) followOrigins(variable token.Pos) []router {
 	isOther := func(next router) bool { return next.prefix != found[0].prefix }
 
 	// 名前で呼んだ関数の引数だけは、どの呼び出しも実際に登録する。
-	isCalledByName := !slices.ContainsFunc(origins, func(o origin) bool { return !o.isPassed })
+	isCalledByName := !slices.ContainsFunc(origins, func(o origin) bool { return !o.isArgOfNamedCall })
 	if len(origins) == 0 || len(origins) > 1 && !isCalledByName && slices.ContainsFunc(found, isOther) {
 		return []router{{prefix: unknownPrefix}}
 	}
@@ -362,7 +357,6 @@ func (r routers) followOrigins(variable token.Pos) []router {
 	return distinct(found)
 }
 
-// uses は、in の中で、before より前に on の Use に渡した Middleware。on を渡した関数の中の Use も含む。
 func (r routers) uses(in body, on place, before token.Pos) []string {
 	var calls []*ast.CallExpr
 
@@ -416,7 +410,6 @@ func (r routers) usesInside(callee body, param place) []string {
 	return r.used[param.variable]
 }
 
-// receiver は、v.Use(a).Use(b) のように続けた呼び出しの、初めの変数。間に Group があれば、別のルーターなので空にする。
 func (c code) receiver(call *ast.CallExpr) place {
 	selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 	if !ok {
@@ -432,8 +425,7 @@ func (c code) receiver(call *ast.CallExpr) place {
 	return c.place(selector.X)
 }
 
-// whole は、Engine の一部を書いた &r.RouterGroup を、同じルーターの r にする。
-func (c code) whole(expr ast.Expr) ast.Expr {
+func (c code) wholeRouter(expr ast.Expr) ast.Expr {
 	expr = c.unconverted(expr)
 
 	part := expr
@@ -450,7 +442,7 @@ func (c code) whole(expr ast.Expr) ast.Expr {
 }
 
 func (c code) place(expr ast.Expr) place {
-	expr = c.whole(expr)
+	expr = c.wholeRouter(expr)
 	if variable := c.variable(expr); variable != nil {
 		return place{variable.Pos(), types.ExprString(expr)}
 	}
@@ -487,7 +479,6 @@ func (c code) handlers(args []ast.Expr, call *ast.CallExpr) []ast.Expr {
 	return elements(c.definition(args[len(args)-1]))
 }
 
-// methods は、Match に渡したメソッドの並び。パッケージの変数では、初めの値から変わらないとみなす。
 func (r routers) methods(in body, list ast.Expr) []string {
 	if variable := in.variable(list); variable != nil {
 		if value, ok := r.values[variable.Pos()]; ok {
