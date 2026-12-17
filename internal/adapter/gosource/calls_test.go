@@ -306,6 +306,18 @@ func use() (int, any) {
 	Root.Subs = append(Root.Subs, sub)
 	return next, saves
 }
+
+var hook, idle = choose(), nothing()
+
+func choose() func()  { return work }
+func nothing() func() { return nil }
+func work()           {}
+
+func hooks() {
+	hook()
+	idle()
+	hook()
+}
 `,
 				"main.go": `package main
 
@@ -328,6 +340,12 @@ func check() *cmd.Command { return cmd.Root }
 				"cmd/cmd.go:33 3 passed cmd.use -> cmd.serve",
 				"cmd/cmd.go:34 4 passed cmd.use -> cmd.pair",
 				"cmd/cmd.go:34 5 passed cmd.use -> (cmd.db).Save",
+				"cmd/cmd.go:39 1 passed cmd.choose -> cmd.work",
+				"cmd/cmd.go:44 1 funcValue cmd.hooks -> cmd.work",
+				"cmd/cmd.go:44 1 passed cmd.hooks -> cmd.choose",
+				"cmd/cmd.go:45 2 passed cmd.hooks -> cmd.nothing",
+				"cmd/cmd.go:46 3 funcValue cmd.hooks -> cmd.work",
+				"cmd/cmd.go:46 3 passed cmd.hooks -> cmd.choose",
 				"main.go:5 1 passed app.main -> cmd.run",
 				"main.go:5 1 passed app.main -> cmd.serve",
 				"main_test.go:5 1 passed app.check -> cmd.run",

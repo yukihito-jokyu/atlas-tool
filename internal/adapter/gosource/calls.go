@@ -36,22 +36,23 @@ type mention struct {
 
 func (c *collector) addCalls(found targets) {
 	for _, b := range c.bodies {
-		order := 1
+		order, last := 0, token.NoPos
 
 		for _, m := range b.mentions() {
+			callees := c.callees(found, m)
+			if len(callees) > 0 && m.pos != last {
+				order++
+				last = m.pos
+			}
+
 			call := domain.Call{Caller: b.caller, File: b.src.file, Line: b.line(m.pos), Order: order, Kind: m.kind}
 			if m.fn != nil && isAbstract(m.fn) {
 				call.Via = m.fn.Origin().FullName()
 			}
 
-			callees := c.callees(found, m)
 			for _, callee := range callees {
 				call.Callee = callee
 				c.analysis.Calls = append(c.analysis.Calls, call)
-			}
-
-			if len(callees) > 0 {
-				order++
 			}
 		}
 	}
