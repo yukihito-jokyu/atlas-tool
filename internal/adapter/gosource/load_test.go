@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -36,12 +37,14 @@ func TestLoadSample(t *testing.T) {
 	}
 
 	var want struct {
-		Packages  []packageImports
-		Functions []domain.Function
-		Types     []domain.Type
-		Imports   []domain.Import
-		Uses      []domain.Use
-		Calls     []domain.Call
+		Packages    []packageImports
+		Functions   []domain.Function
+		Types       []domain.Type
+		Imports     []domain.Import
+		Uses        []domain.Use
+		Calls       []domain.Call
+		Tests       map[string][]string
+		TestedFiles []string
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -58,6 +61,11 @@ func TestLoadSample(t *testing.T) {
 	assertSame(t, "imports", got.Imports, want.Imports)
 	assertSame(t, "uses", got.Uses, want.Uses)
 	assertSame(t, "calls", got.Calls, want.Calls)
+	assertSame(t, "tested files", testedFilesOf(got), want.TestedFiles)
+
+	if tests := domain.Tests(got); !reflect.DeepEqual(tests, want.Tests) {
+		t.Errorf("Tests() = %v, want %v", tests, want.Tests)
+	}
 
 	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
 		t.Errorf("FolderCycles() = %v, want none", cycles)

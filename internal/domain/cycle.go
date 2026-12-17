@@ -46,7 +46,7 @@ func newFolderGraph(a *Analysis) folderGraph {
 		from := path.Dir(imp.File)
 
 		to, ok := dirs[imp.Package]
-		if !ok || from == to || strings.HasSuffix(imp.File, "_test.go") {
+		if !ok || from == to || isTestFile(imp.File) {
 			continue
 		}
 
