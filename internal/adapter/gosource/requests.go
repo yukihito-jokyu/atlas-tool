@@ -429,6 +429,11 @@ func (s senders) resolveCall(v value) []request {
 	name := fullName(fn)
 
 	if i, ok := requestMakers[name]; ok {
+		if len(call.Args) == 1 {
+			// NewRequest(args()) のように 1 つの呼び出しで全部を渡すと、引数は 1 つになる。
+			return nil
+		}
+
 		return newRequests(s.texts(value{v.in, call.Args[i]}), s.texts(value{v.in, call.Args[i+1]}))
 	}
 
@@ -454,8 +459,15 @@ func (s senders) results(v value, isWanted func(types.Type) bool) []value {
 	var found []value
 
 	for _, callee := range s.callees(v.in, call) {
-		for _, expr := range slices.Concat(returns(callee.block)...) {
-			if isWanted(callee.typeOf(expr)) {
+		for _, values := range returns(callee.block) {
+			wanted := slices.DeleteFunc(slices.Clone(values), func(expr ast.Expr) bool {
+				return !isWanted(callee.typeOf(expr))
+			})
+			if len(wanted) > 1 {
+				return nil
+			}
+
+			for _, expr := range wanted {
 				found = append(found, value{callee, expr})
 			}
 		}

@@ -714,6 +714,52 @@ func TestUnknown(t *testing.T) {
 			},
 		},
 		{
+			"複数の戻り値をまとめて渡すか受け取ると、2 つ以上の文字列は、どれがどれかを決めない",
+			map[string]string{"a_test.go": `package app
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func args() (string, string, io.Reader)   { return "GET", "/items", nil }
+func target() (string, string, io.Reader) { return "/items", "/type", nil }
+func pair() (string, string)              { return "/items", "/second" }
+
+func served() (http.ResponseWriter, *http.Request) {
+	return nil, httptest.NewRequest("GET", "/served", nil)
+}
+
+func send(path, _ string) { http.Get(path) }
+
+func TestNewRequest(t *testing.T) {
+	http.NotFoundHandler().ServeHTTP(nil, httptest.NewRequest(args()))
+}
+
+func TestServe(t *testing.T) { http.NotFoundHandler().ServeHTTP(served()) }
+func TestPost(t *testing.T)  { http.Post(target()) }
+func TestSend(t *testing.T)  { send(pair()) }
+
+func TestAssign(t *testing.T) {
+	_, second := pair()
+	http.Get(second)
+}
+
+func TestFormat(t *testing.T) { http.Get(fmt.Sprintf(pair())) }
+`},
+			[]string{
+				"a_test.go app.TestAssign sends GET …",
+				"a_test.go app.TestFormat sends GET …",
+				"a_test.go app.TestNewRequest sends  …",
+				"a_test.go app.TestPost sends POST …",
+				"a_test.go app.TestSend sends GET …",
+				"a_test.go app.TestServe sends GET /served",
+			},
+		},
+		{
 			"別の ServeMux を渡す登録は、受け付ける関数を空にし、つなげない",
 			map[string]string{"a.go": `package app
 
