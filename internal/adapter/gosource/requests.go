@@ -428,13 +428,17 @@ func (c code) assignedTo(variable types.Object, node ast.Node) ast.Expr {
 	}
 
 	left, right := assignment(node)
+	if step, ok := node.(*ast.IncDecStmt); ok {
+		left, right = []ast.Expr{step.X}, []ast.Expr{step.X}
+	}
+
 	for i, expr := range left {
 		target, ok := ast.Unparen(expr).(*ast.Ident)
 		if !ok || len(right) == 0 || c.info.ObjectOf(target) != variable {
 			continue
 		}
 
-		if statement, ok := node.(*ast.AssignStmt); ok && statement.Tok == token.ADD_ASSIGN {
+		if isUpdate(node) {
 			return &ast.BinaryExpr{X: target, Op: token.ADD, Y: right[0]}
 		}
 
@@ -442,6 +446,17 @@ func (c code) assignedTo(variable types.Object, node ast.Node) ast.Expr {
 	}
 
 	return nil
+}
+
+func isUpdate(node ast.Node) bool {
+	switch node := node.(type) {
+	case *ast.IncDecStmt:
+		return true
+	case *ast.AssignStmt:
+		return node.Tok != token.ASSIGN && node.Tok != token.DEFINE
+	default:
+		return false
+	}
 }
 
 func (c code) field(literal *ast.CompositeLit, name string) ast.Expr {
@@ -582,7 +597,11 @@ func (s senders) textsOf(v value) []string {
 
 	switch expr := v.expr.(type) {
 	case *ast.BinaryExpr:
-		return concat(s.texts(value{v.in, expr.X}), s.texts(value{v.in, expr.Y}))
+		// += のために作った式には型がないので、左の型で見る。数の計算はしない。
+		if isString(v.in.typeOf(expr.X)) {
+			return concat(s.texts(value{v.in, expr.X}), s.texts(value{v.in, expr.Y}))
+		}
+
 	case *ast.SelectorExpr:
 		if typeName(v.in.typeOf(expr.X)) == "*net/http/httptest.Server" && expr.Sel.Name == "URL" {
 			return []string{serverURL}

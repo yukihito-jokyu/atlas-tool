@@ -790,6 +790,21 @@ func TestOther(t *testing.T) {
 	http.Get(fmt.Sprintf("/width/%*d/%d", 3, 1, 2))
 	http.Get(fmt.Sprintf("/end/%", 1))
 }
+
+func TestSum(t *testing.T) {
+	id, name := 1, "a"
+	http.Get(fmt.Sprintf("/sum/%d", id+1))
+	http.Get(fmt.Sprintf("/text/%s", name+"b"))
+	added, taken, next := 1, 1, 1
+	added += 1
+	taken -= 1
+	next++
+	name += "c"
+	http.Get(fmt.Sprintf("/added/%d", added))
+	http.Get(fmt.Sprintf("/taken/%d", taken))
+	http.Get(fmt.Sprintf("/next/%d", next))
+	http.Get(fmt.Sprintf("/text/%s", name))
+}
 `},
 			[]string{
 				"a_test.go app.TestOther sends GET /end/…",
@@ -802,6 +817,12 @@ func TestOther(t *testing.T) {
 				"a_test.go app.TestOther sends GET /width/…/…",
 				"a_test.go app.TestOther sends GET /zero/…/a",
 				"a_test.go app.TestPlain sends GET /a/1/b/2",
+				"a_test.go app.TestSum sends GET /added/…",
+				"a_test.go app.TestSum sends GET /next/…",
+				"a_test.go app.TestSum sends GET /sum/…",
+				"a_test.go app.TestSum sends GET /taken/…",
+				"a_test.go app.TestSum sends GET /text/ab",
+				"a_test.go app.TestSum sends GET /text/ac",
 			},
 		},
 		{
