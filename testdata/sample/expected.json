@@ -17,6 +17,9 @@
     "kind: passed は、関数を呼ばずに値として書く。引数、リテラルの要素、代入、return など、書く所は問わない。パッケージの変数の名前を書いた行には、変数の初めの値に書いた関数を、初めの値を作るために呼ぶ関数も含めて書く。対象は名前付きの関数とメソッドだけで、関数リテラルそのものは載せない。画面案では、main.go:18 のような登録の行を、受け付ける関数を呼ぶ行として出す。",
     "tests には、テストあり（要件定義書の 3 章）の関数のすべてと、それをじかに呼ぶテストの関数を書く。ここにない、テスト以外の関数は、テストなし。",
     "testedFiles には、テストありのファイルのすべてを書く。",
+    "functionImpacts、fileImpacts、packageImpacts には、from を直すと影響を受けるものを、並びのとおりにすべて書く。limit はたどる段の上限で、0 ならすべて。depth は段、test はテストかどうか。",
+    "functionImpacts と packageImpacts の links は、1 つ手前の段を呼ぶ行と import する行。fileImpacts の functions は、そのファイルで影響を受ける関数。",
+    "画面案の CalcTotal の一覧は、3 段先の RegisterRoutes を入口として分け、テストを TestCalcTotal の 1 件にしている。functionImpacts には、RegisterRoutes も、PlaceOrder を通して届く TestPlaceOrder も書く。",
     "entries の middleware は、外側から順に書く。"
   ],
   "packages": [
@@ -286,6 +289,56 @@
     "internal/order/service.go",
     "internal/payment/client.go",
     "internal/payment/post.go"
+  ],
+  "functionImpacts": [
+    {"from": ["shop-api/internal/order.CalcTotal"], "limit": 0, "impacts": [
+      {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 1, "test": false, "links": ["internal/order/service.go:23"]},
+      {"name": "shop-api/internal/order.Quote", "depth": 1, "test": false, "links": ["internal/order/quote.go:41"]},
+      {"name": "shop-api/internal/order.TestCalcTotal", "depth": 1, "test": true, "links": ["internal/order/price_test.go:25"]},
+      {"name": "(*shop-api/internal/handler.OrderHandler).Create", "depth": 2, "test": false, "links": ["internal/handler/order.go:20"]},
+      {"name": "(*shop-api/internal/handler.QuoteHandler).Get", "depth": 2, "test": false, "links": ["internal/handler/quote.go:22"]},
+      {"name": "shop-api/internal/order.TestPlaceOrder", "depth": 2, "test": true, "links": ["internal/order/service_test.go:41"]},
+      {"name": "shop-api/cmd/api.RegisterRoutes", "depth": 3, "test": false, "links": ["cmd/api/main.go:18", "cmd/api/main.go:19"]},
+      {"name": "shop-api/cmd/api.main", "depth": 4, "test": false, "links": ["cmd/api/main.go:12"]}
+    ]},
+    {"from": ["shop-api/internal/order.CalcTotal"], "limit": 1, "impacts": [
+      {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 1, "test": false, "links": ["internal/order/service.go:23"]},
+      {"name": "shop-api/internal/order.Quote", "depth": 1, "test": false, "links": ["internal/order/quote.go:41"]},
+      {"name": "shop-api/internal/order.TestCalcTotal", "depth": 1, "test": true, "links": ["internal/order/price_test.go:25"]}
+    ]},
+    {"from": ["shop-api/internal/order.applyDiscount"], "limit": 3, "impacts": [
+      {"name": "shop-api/internal/order.CalcTotal", "depth": 1, "test": false, "links": ["internal/order/price.go:11"]},
+      {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 2, "test": false, "links": ["internal/order/service.go:23"]},
+      {"name": "shop-api/internal/order.Quote", "depth": 2, "test": false, "links": ["internal/order/quote.go:41"]},
+      {"name": "shop-api/internal/order.TestCalcTotal", "depth": 2, "test": true, "links": ["internal/order/price_test.go:25"]},
+      {"name": "(*shop-api/internal/handler.OrderHandler).Create", "depth": 3, "test": false, "links": ["internal/handler/order.go:20"]},
+      {"name": "(*shop-api/internal/handler.QuoteHandler).Get", "depth": 3, "test": false, "links": ["internal/handler/quote.go:22"]},
+      {"name": "shop-api/internal/order.TestPlaceOrder", "depth": 3, "test": true, "links": ["internal/order/service_test.go:41"]}
+    ]},
+    {"from": ["shop-api/internal/db.InsertOrder"], "limit": 2, "impacts": [
+      {"name": "(*shop-api/internal/order.dbRepository).Save", "depth": 1, "test": false, "links": ["internal/order/repository.go:20"]},
+      {"name": "shop-api/internal/db_test.TestInsertOrder", "depth": 1, "test": true, "links": ["internal/db/db_test.go:11", "internal/db/db_test.go:14"]},
+      {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 2, "test": false, "links": ["internal/order/service.go:24"]}
+    ]}
+  ],
+  "fileImpacts": [
+    {"from": ["internal/order/service.go"], "limit": 0, "impacts": [
+      {"name": "internal/handler/order.go", "depth": 1, "test": false, "functions": ["(*shop-api/internal/handler.OrderHandler).Create"]},
+      {"name": "internal/order/service_test.go", "depth": 1, "test": true, "functions": ["shop-api/internal/order.TestPlaceOrder"]},
+      {"name": "cmd/api/main.go", "depth": 2, "test": false, "functions": ["shop-api/cmd/api.RegisterRoutes", "shop-api/cmd/api.main"]}
+    ]}
+  ],
+  "packageImpacts": [
+    {"from": ["shop-api/internal/model"], "limit": 0, "impacts": [
+      {"name": "shop-api/internal/auth", "depth": 1, "test": false, "links": ["internal/auth/auth.go:7"]},
+      {"name": "shop-api/internal/order", "depth": 1, "test": false, "links": ["internal/order/input.go:7", "internal/order/price.go:3", "internal/order/quote.go:10", "internal/order/repository.go:7", "internal/order/service.go:7"]},
+      {"name": "shop-api/internal/handler", "depth": 2, "test": false, "links": ["internal/handler/middleware.go:6", "internal/handler/middleware.go:7", "internal/handler/order.go:6", "internal/handler/quote.go:6"]},
+      {"name": "shop-api/cmd/api", "depth": 3, "test": false, "links": ["cmd/api/main.go:7"]}
+    ]},
+    {"from": ["shop-api/internal/order"], "limit": 0, "impacts": [
+      {"name": "shop-api/internal/handler", "depth": 1, "test": false, "links": ["internal/handler/middleware.go:7", "internal/handler/order.go:6", "internal/handler/quote.go:6"]},
+      {"name": "shop-api/cmd/api", "depth": 2, "test": false, "links": ["cmd/api/main.go:7"]}
+    ]}
   ],
   "entries": [
     {"method": "POST", "path": "/orders", "handler": "(*shop-api/internal/handler.OrderHandler).Create", "file": "cmd/api/main.go", "line": 18, "middleware": ["(*shop-api/internal/handler.Set).Middleware"]},
