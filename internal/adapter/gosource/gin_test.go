@@ -6,7 +6,7 @@ const ginStub = `package gin
 
 import "net/http"
 
-type Context struct{}
+type Context struct{ Request *http.Request }
 
 func (c *Context) Next() {}
 
@@ -116,12 +116,33 @@ func register2() {
 	var s gin.IRoutes = gin.New()
 	s.GET("/s", get)
 }
+
+func register3(r *gin.Engine) { r.GET("/users/:id", get).POST("/users/:id", create) }
 `,
 				"a_test.go": `package app
 
-import "github.com/gin-gonic/gin"
+import (
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
 
 func fake() { gin.New().GET("/no", get) }
+
+func TestServe(t *testing.T) {
+	r := gin.New()
+	register3(r)
+	req, _ := http.NewRequest("GET", "/users/1", nil)
+	r.ServeHTTP(nil, req)
+}
+
+func TestHandler(t *testing.T) {
+	register3(gin.New())
+	c := &gin.Context{}
+	c.Request, _ = http.NewRequest("POST", "/users/1", nil)
+	create(c)
+}
 `,
 			},
 			[]string{
@@ -136,6 +157,10 @@ func fake() { gin.New().GET("/no", get) }
 				"a.go:31 POST /i -> app.create",
 				"a.go:31 GET /i -> app.get",
 				"a.go:33 GET /s -> app.get",
+				"a.go:36 POST /users/:id -> app.create",
+				"a.go:36 GET /users/:id -> app.get",
+				"a_test.go app.TestServe sends GET /users/1",
+				"a.go:36 GET /users/:id is tested by [app.TestServe]",
 			},
 		},
 		{
@@ -784,6 +809,69 @@ func users(rg *gin.RouterGroup) { rg.GET("", get) }
 				"a.go:16 GET /common/x -> app.get [app.logging app.role]",
 				"a.go:24 GET /users -> app.get [app.logging app.auth]",
 				"a.go:24 GET /users -> app.get [app.logging app.audit]",
+			},
+		},
+		{
+			"Use に書いた関数リテラルからは、その中で呼ぶ関数だけが届く",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+func changedCheck()           {}
+func changedVersion()         {}
+func changedGet(*gin.Context) {}
+
+func New() {
+	r := gin.New()
+	r.Use(func(*gin.Context) { changedCheck() })
+	r.GET("/get", changedGet)
+	r.GET("/version", func(*gin.Context) { changedVersion() })
+	register(r.Group("/api"))
+}
+
+func register(rg *gin.RouterGroup) { rg.GET("/x", get) }
+`},
+			[]string{
+				"a.go:12 GET /get -> app.changedGet [app.New]",
+				"a.go:13 GET /version -> app.New [app.New]",
+				"a.go:17 GET /api/x -> app.get [app.New]",
+				"a.go:5 app.changedCheck reaches GET /get, GET /version, GET /api/x",
+				"a.go:6 app.changedVersion reaches GET /version",
+				"a.go:7 app.changedGet reaches GET /get",
+			},
+		},
+		{
+			"関数リテラルの位置だけが違う登録は 1 件にし、どのリテラルの中から呼ぶ関数も届く",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+func changedA() {}
+func changedB() {}
+
+type server struct{ group *gin.RouterGroup }
+
+func New(ok bool) {
+	r, s := gin.New(), &server{}
+	if ok {
+		mount(r.Group("/api", func(*gin.Context) { changedA() }))
+		s.group = r.Group("/field", func(*gin.Context) { changedA() })
+	} else {
+		mount(r.Group("/api", func(*gin.Context) { changedB() }))
+		s.group = r.Group("/field", func(*gin.Context) { changedB() })
+	}
+	s.routes()
+}
+
+func mount(g *gin.RouterGroup) { g.GET("/items", get) }
+
+func (s *server) routes() { s.group.GET("/x", get) }
+`},
+			[]string{
+				"a.go:22 GET /api/items -> app.get [app.New]",
+				"a.go:24 GET /field/x -> app.get [app.New]",
+				"a.go:5 app.changedA reaches GET /api/items, GET /field/x",
+				"a.go:6 app.changedB reaches GET /api/items, GET /field/x",
 			},
 		},
 		{

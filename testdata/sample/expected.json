@@ -20,7 +20,8 @@
     "functionImpacts、fileImpacts、packageImpacts には、from を直すと影響を受けるものを、並びのとおりにすべて書く。limit はたどる段の上限で、0 ならすべて。depth は段、test はテストかどうか。",
     "functionImpacts と packageImpacts の links は、1 つ手前の段を呼ぶ行と import する行。fileImpacts の functions は、そのファイルで影響を受ける関数。",
     "画面案の CalcTotal の一覧は、3 段先の RegisterRoutes を入口として分け、テストを TestCalcTotal の 1 件にしている。functionImpacts には、RegisterRoutes も、PlaceOrder を通して届く TestPlaceOrder も書く。",
-    "entries の middleware は、外側から順に書く。"
+    "entries の middleware は、外側から順に書く。",
+    "reachedEntries には、テスト以外の関数のすべてと、そこから届く入口（要件定義書の 3 章）を、登録の行の順に書く。"
   ],
   "packages": [
     {
@@ -344,5 +345,32 @@
     {"method": "POST", "path": "/orders", "handler": "(*shop-api/internal/handler.OrderHandler).Create", "file": "cmd/api/main.go", "line": 18, "middleware": ["(*shop-api/internal/handler.Set).Middleware"]},
     {"method": "GET", "path": "/quotes", "handler": "(*shop-api/internal/handler.QuoteHandler).Get", "file": "cmd/api/main.go", "line": 19, "middleware": ["(*shop-api/internal/handler.Set).Middleware"]},
     {"method": "GET", "path": "/health", "handler": "shop-api/internal/handler.Health", "file": "cmd/api/main.go", "line": 20, "middleware": []}
-  ]
+  ],
+  "reachedEntries": {
+    "shop-api/cmd/api.main": [],
+    "shop-api/cmd/api.RegisterRoutes": [],
+    "shop-api/internal/auth.Verify": ["POST /orders", "GET /quotes"],
+    "shop-api/internal/auth.CanCancel": [],
+    "shop-api/internal/db.InsertOrder": ["POST /orders"],
+    "shop-api/internal/handler.Health": ["GET /health"],
+    "shop-api/internal/handler.Default": [],
+    "(*shop-api/internal/handler.Set).Middleware": ["POST /orders", "GET /quotes"],
+    "(*shop-api/internal/handler.OrderHandler).Create": ["POST /orders"],
+    "(*shop-api/internal/handler.QuoteHandler).Get": ["GET /quotes"],
+    "(shop-api/internal/model.Item).Subtotal": ["POST /orders", "GET /quotes"],
+    "(*shop-api/internal/model.Order).ItemCount": [],
+    "(*shop-api/internal/model.Order).IsPaid": [],
+    "shop-api/internal/order.Validate": ["POST /orders"],
+    "shop-api/internal/order.newOrder": ["POST /orders"],
+    "shop-api/internal/order.CalcTotal": ["POST /orders", "GET /quotes"],
+    "shop-api/internal/order.applyDiscount": ["POST /orders", "GET /quotes"],
+    "shop-api/internal/order.ParseLines": ["GET /quotes"],
+    "shop-api/internal/order.Quote": ["GET /quotes"],
+    "(*shop-api/internal/order.dbRepository).Save": ["POST /orders"],
+    "shop-api/internal/order.NewService": [],
+    "(*shop-api/internal/order.Service).PlaceOrder": ["POST /orders"],
+    "(*shop-api/internal/payment.Client).Charge": ["POST /orders"],
+    "shop-api/internal/payment.NewClient": [],
+    "(*shop-api/internal/payment.Client).post": ["POST /orders"]
+  }
 }
