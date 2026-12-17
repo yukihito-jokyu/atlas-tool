@@ -154,6 +154,8 @@ func isSkipped(fromRoot string, skip []string) bool {
 	return slices.ContainsFunc(skip, func(folder string) bool {
 		folder = strings.TrimSuffix(folder, "/")
 		if strings.Contains(folder, "/") {
+			folder = filepath.ToSlash(filepath.Clean(folder))
+
 			return strings.HasPrefix(fromRoot+"/", "/"+strings.TrimPrefix(folder, "/")+"/")
 		}
 

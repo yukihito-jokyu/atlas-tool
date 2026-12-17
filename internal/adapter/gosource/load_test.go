@@ -697,6 +697,11 @@ func TestLoadSkip(t *testing.T) {
 			"先頭に / があれば、一番上のフォルダにだけ当たる", "/db",
 			[]string{".", "dbx", "internal/db", "internal/db/sub", "internal/dbx", "x/internal/db"},
 		},
+		{
+			"先頭に ./ がある名前は、一番上のフォルダにだけ当たる", "./db",
+			[]string{".", "dbx", "internal/db", "internal/db/sub", "internal/dbx", "x/internal/db"},
+		},
+		{"先頭に ./ がある場所も、一番上から数える", "./internal/db/", []string{".", "db", "dbx", "internal/dbx", "x/internal/db"}},
 		{"空の指定は、何も除かない", "", all},
 		{"/ だけの指定は、何も除かない", "/", all},
 		{". だけの指定は、何も除かない", ".", all},
