@@ -59,7 +59,18 @@ func findModules(ctx context.Context, root string, skip []string) ([]module, err
 		return nil, fmt.Errorf("%w in %s", domain.ErrNoGoMod, root)
 	}
 
-	return readModules(ctx, root, dirs)
+	modules, err := readModules(ctx, root, dirs)
+	if err != nil {
+		return nil, err
+	}
+
+	// 中身のない go.mod は、そのフォルダを ./... から外す印として置かれる。
+	modules = slices.DeleteFunc(modules, func(m module) bool { return m.path == "" })
+	if len(modules) == 0 {
+		return nil, fmt.Errorf("read %s: %w", goModFile(root, dirs[0]), errBroken)
+	}
+
+	return modules, nil
 }
 
 // go は、この名前のフォルダを ./... に含めない。
@@ -84,10 +95,6 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 
 		if err := readJSON(ctx, dir, &mod, "mod", "edit", "-json", "go.mod"); err != nil {
 			return nil, fmt.Errorf("read %s: %w", goModFile(root, dir), err)
-		}
-
-		if mod.Module.Path == "" {
-			return nil, fmt.Errorf("read %s: %w", goModFile(root, dir), errBroken)
 		}
 
 		modules = append(modules, module{

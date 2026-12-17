@@ -135,6 +135,10 @@ func TestLoadModulesSkip(t *testing.T) {
 		"old/a/go.mod":      "module example.com/a\n",
 		"old/a/p/p.go":      "package p\n",
 		"old/b/go.mod":      "broken\n",
+		"mark/go.mod":       "module example.com/mark\n",
+		"mark/p/p.go":       "package p\n",
+		"mark/out/go.mod":   "",
+		"mark/out/p/p.go":   "package p\n",
 	}
 
 	for dir, path := range map[string]string{
@@ -174,6 +178,7 @@ func TestLoadModulesSkip(t *testing.T) {
 			[]string{"p", "a/p", "z/p"},
 			[]domain.Unreadable{{Package: com + "/first/b/q q", Reason: domain.ReasonList}},
 		},
+		{"中身のない go.mod があるフォルダは読まない", "mark", nil, []string{"p"}, nil},
 		{"壊れた go.mod も、除けば読まない", "old", []string{"b/"}, []string{"a/p"}, nil},
 		{
 			"1 つだけの go.mod が一番上にない", "only", nil, nil,
