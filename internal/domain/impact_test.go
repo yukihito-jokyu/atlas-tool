@@ -305,7 +305,10 @@ func calling(lines []string) *Analysis {
 				a.Files = append(a.Files, file)
 			}
 
-			fn := Function{FullName: name, File: file.Path, StartLine: 1, EndLine: len(lines)}
+			fn := Function{
+				FullName: name, Name: name[strings.LastIndex(name, ".")+1:], Receiver: receiverOf(name),
+				File: file.Path, StartLine: 1, EndLine: len(lines),
+			}
 			if !slices.Contains(a.Functions, fn) {
 				a.Functions = append(a.Functions, fn)
 			}
@@ -313,6 +316,13 @@ func calling(lines []string) *Analysis {
 	}
 
 	return a
+}
+
+func receiverOf(name string) string {
+	_, rest, _ := strings.Cut(name, "(")
+	receiver, _, _ := strings.Cut(rest, ")")
+
+	return receiver
 }
 
 func fileOf(name string) string {

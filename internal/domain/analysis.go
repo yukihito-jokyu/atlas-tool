@@ -22,6 +22,8 @@ type Analysis struct {
 	Uses      []Use
 	Calls     []Call
 	Entries   []Entry
+	// Requests は、テストが送るリクエスト。ほかのテストの関数から呼ばれる補助の関数が送るものは、呼ぶ側のテストの関数ごとに入れる。
+	Requests []Request
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
 	Unreadable []Unreadable
 	// Missing は、取得できなかった依存のパッケージ。1 つのパッケージは 1 件だけにする。
@@ -137,6 +139,16 @@ type Literal struct {
 	File      string
 	StartLine int
 	EndLine   int
+}
+
+// Request は、テストがサーバーかルーターに送る HTTP のリクエスト。ハンドラーをじかに呼ぶときに渡すものは入れない。
+type Request struct {
+	// Test は、送るテストの関数の FullName。同じテストが送る、メソッドとパスが同じリクエストは 1 件だけにする。
+	Test string
+	// Method は、決まらなければ空にする。
+	Method string
+	// Path からは、ホストとクエリーを除く。決まらない部分は、/users/… や …/users のように … にする。
+	Path string
 }
 
 // Unreadable は、読めなかったパッケージ。読めなかったものの中身は、ほかの表に入れない。
