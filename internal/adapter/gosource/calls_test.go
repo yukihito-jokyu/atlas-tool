@@ -457,6 +457,7 @@ func TestLoadCgoCalls(t *testing.T) {
 package app
 
 // static int sum(void *a, int b) { return b; }
+// static int size(void) { return 1; }
 import "C"
 
 import "unsafe"
@@ -470,6 +471,7 @@ func Sum(a *int) C.int {
 
 		C.int(size()),
 	)
+	n += C.size()
 	size()
 
 	return n
@@ -492,10 +494,10 @@ func in() { Run(inside{}) }
 	})
 
 	assertSame(t, "calls", callsOf(t, dir), []string{
-		"c.go:12 1 direct app.Sum -> app.size",
-		"c.go:16 2 direct app.Sum -> app.size",
-		"c.go:18 3 direct app.Sum -> app.size",
-		"c.go:27 1 interface app.Run -> (app.inside).Save via (app.Store).Save",
+		"c.go:13 1 direct app.Sum -> app.size",
+		"c.go:17 2 direct app.Sum -> app.size",
+		"c.go:20 3 direct app.Sum -> app.size",
+		"c.go:29 1 interface app.Run -> (app.inside).Save via (app.Store).Save",
 		"c_test.go:7 1 direct app.in -> app.Run",
 	})
 }
