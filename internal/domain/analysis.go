@@ -14,6 +14,9 @@ func DefaultSkippedFolders() []string {
 // Analysis は、1 つのリポジトリの解析結果。
 // ファイルのパスとフォルダは、解析したフォルダからの相対パスで、区切りは / にする。
 type Analysis struct {
+	// Commit は、解析したコミット。未コミットの変更があったときと、git で管理していないフォルダでは、空にする。
+	Commit    string
+	Condition Condition
 	Packages  []Package
 	Files     []File
 	Functions []Function
@@ -28,6 +31,14 @@ type Analysis struct {
 	Unreadable []Unreadable
 	// Missing は、取得できなかった依存のパッケージ。1 つのパッケージは 1 件だけにする。
 	Missing []Missing
+}
+
+// Condition は、同じコミットでも解析結果を変える条件。
+type Condition struct {
+	// Skip は、解析しなかったフォルダ。書き方は Project の Skip と同じ。
+	Skip []string
+	// Analyzer は、解析したプログラムを見分ける値。わからなければ空にする。
+	Analyzer string
 }
 
 // Package は、Go のパッケージ。外部テストパッケージ（auth_test など）は、確かめる相手のパッケージに含める。

@@ -196,8 +196,10 @@ func TestSavingNoAnalysisIsAnError(t *testing.T) {
 
 func sampleAnalysis() *domain.Analysis {
 	return &domain.Analysis{
-		Packages: []domain.Package{{Path: "example.com/app/order", Dir: "order"}},
-		Files:    []domain.File{{Path: "order/handler.go", Package: "example.com/app/order"}},
+		Commit:    "0123456789abcdef0123456789abcdef01234567",
+		Condition: domain.Condition{Skip: []string{"vendor/"}, Analyzer: "build-1"},
+		Packages:  []domain.Package{{Path: "example.com/app/order", Dir: "order"}},
+		Files:     []domain.File{{Path: "order/handler.go", Package: "example.com/app/order"}},
 		Functions: []domain.Function{
 			{
 				FullName:  "example.com/app/order.Create",
