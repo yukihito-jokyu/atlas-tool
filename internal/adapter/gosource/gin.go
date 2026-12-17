@@ -126,11 +126,21 @@ func (c code) assigned(node ast.Node) []given {
 		return found
 	}
 
-	fields, _ := c.typeOf(literal).Underlying().(*types.Struct)
+	made := c.typeOf(literal).Underlying()
+	if pointer, isElided := made.(*types.Pointer); isElided {
+		// []*server{{group: g}} のように & を省いたリテラルの型は、ポインタになる。
+		made = pointer.Elem().Underlying()
+	}
+
+	fields, ok := made.(*types.Struct)
+	if !ok {
+		return found
+	}
+
 	for i, element := range literal.Elts {
 		if pair, ok := element.(*ast.KeyValueExpr); ok {
 			found = append(found, given{c.variable(pair.Key), pair.Value})
-		} else if fields != nil {
+		} else {
 			found = append(found, given{fields.Field(i), element})
 		}
 	}

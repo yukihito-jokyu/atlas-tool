@@ -690,6 +690,28 @@ func users(rg *gin.RouterGroup) { rg.GET("", get) }
 				"a.go:24 GET /users -> app.get [app.logging app.audit]",
 			},
 		},
+		{
+			"マップのキーに書いたルーターを、代入とみなさない",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+type server struct{ group *gin.RouterGroup }
+
+func register(r *gin.Engine) {
+	g := r.Group("/api")
+	_ = map[*gin.RouterGroup]string{g: "api"}
+	g.GET("/orders", get)
+
+	servers := []*server{{group: r.Group("/pointer")}}
+	servers[0].group.GET("/x", get)
+}
+`},
+			[]string{
+				"a.go:10 GET /api/orders -> app.get",
+				"a.go:13 GET /pointer/x -> app.get",
+			},
+		},
 	}
 
 	for _, tc := range tests {
