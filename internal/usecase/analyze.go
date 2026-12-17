@@ -40,7 +40,6 @@ func (u *AnalyzeUsecase) Open(ctx context.Context, project domain.Project) (*dom
 	commit := u.commit(ctx, project.Dir)
 	condition := domain.Condition{Skip: project.Skip, Analyzer: u.analyzer}
 
-	// 読めない結果は、解析し直して置き換える。
 	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) {
 		return saved, nil
 	}

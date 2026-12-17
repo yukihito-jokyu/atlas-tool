@@ -116,7 +116,6 @@ func TestOpenDoesNotReuseAnAnalysisWhoseCommitChangedWhileAnalyzing(t *testing.T
 	}
 }
 
-// 取得できなかった依存と、構文の誤り以外で読めなかったパッケージは、端末の様子しだいで変わる。
 func TestOpenAnalyzesAgainWhenTheResultMayDependOnTheMachine(t *testing.T) {
 	t.Parallel()
 
@@ -199,7 +198,6 @@ func open(t *testing.T, r *repository, analyzer string, project domain.Project) 
 
 // repository は、git、解析、保存の代わり。保存は gob を通し、本物と同じく空の slice を nil で読み戻す。
 type repository struct {
-	// commits は、commit が順に返す値。最後の値は、何度でも返す。
 	commits    []string
 	missing    []domain.Missing
 	unreadable []domain.Unreadable
