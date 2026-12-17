@@ -272,6 +272,97 @@ func routes() http.Handler { return wrap(http.HandlerFunc(serve)) }
 				"a.go:17 2 passed app.routes -> app.serve",
 			},
 		},
+		{
+			"壊れたパッケージの値を受け取る関数で作った実装にも、つながる",
+			map[string]string{
+				"b/b.go": "package b\n\nfunc B() (missing, error) { return 0, nil }\n",
+				"uses/uses.go": `package uses
+
+import "example.com/app/b"
+
+type runner interface{ Run() }
+
+func start(r runner) { r.Run() }
+
+type own struct{}
+
+func (own) Run() {}
+
+func Use() error {
+	_, err := b.B()
+	start(own{})
+
+	return err
+}
+`,
+			},
+			[]string{
+				"uses/uses.go:7 1 interface uses.start -> (uses.own).Run via (uses.runner).Run",
+				"uses/uses.go:15 1 direct uses.Use -> uses.start",
+			},
+		},
+		{
+			"壊れたパッケージを使うパッケージがあっても、残りの呼び出しを入れる",
+			map[string]string{
+				"b/b.go": `package b
+
+type W struct{}
+
+func (W) Run() {}
+
+type Lost = missing
+
+func B() missing { return 0 }
+`,
+				"uses/uses.go": `package uses
+
+import "example.com/app/b"
+
+type runner interface{ Run() }
+
+func start(r runner) { r.Run() }
+
+type own struct{}
+
+func (own) Run() {}
+
+func Use() {
+	start(b.W{})
+	start(own{})
+}
+`,
+				"lost/lost.go": `package lost
+
+import "example.com/app/b"
+
+func lost() {
+	x := b.B()
+	x.Run()
+	next()
+}
+
+func next() {}
+`,
+				"alias/alias.go": `package alias
+
+import "example.com/app/b"
+
+func alias(v any) {
+	_ = v.(b.Lost)
+	next()
+}
+
+func next() {}
+`,
+			},
+			[]string{
+				"alias/alias.go:7 1 direct alias.alias -> alias.next",
+				"lost/lost.go:8 1 direct lost.lost -> lost.next",
+				"uses/uses.go:7 1 interface uses.start -> (uses.own).Run via (uses.runner).Run",
+				"uses/uses.go:14 1 direct uses.Use -> uses.start",
+				"uses/uses.go:15 2 direct uses.Use -> uses.start",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

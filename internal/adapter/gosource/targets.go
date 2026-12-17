@@ -33,7 +33,7 @@ func findTargets(pkgs []*packages.Package, files map[string]string) targets {
 
 	t.fset = pkgs[0].Fset
 
-	for _, node := range resolve(buildFunctions(pkgs)).Nodes {
+	for _, node := range newCallGraph(pkgs).Nodes {
 		for _, edge := range node.Out {
 			if at, ok := t.locate(edge.Site.Common().Pos()); ok {
 				addTargets(t, t.sites, at, edge.Callee)
@@ -115,14 +115,68 @@ func isMethodValue(fn *ssa.Function) bool {
 	return strings.HasSuffix(fn.Name(), "$bound") || strings.HasSuffix(fn.Name(), "$thunk")
 }
 
-func buildFunctions(pkgs []*packages.Package) map[*ssa.Function]bool {
-	prog := ssa.NewProgram(pkgs[0].Fset, ssa.InstantiateGenerics)
+func newCallGraph(pkgs []*packages.Package) *callgraph.Graph {
+	var graph *callgraph.Graph
+
+	isIllTyped := func(pkg *packages.Package) bool { return pkg.IllTyped }
+	if slices.ContainsFunc(pkgs, isIllTyped) && survives(func() {
+		funcs := buildFunctions(pkgs, ssa.BuildSerially, func(pkg *packages.Package) bool {
+			return !pkg.IllTyped || canBuild(pkg)
+		})
+
+		if !survives(func() { graph = resolve(funcs) }) {
+			maps.DeleteFunc(funcs, func(fn *ssa.Function, _ bool) bool { return hasMissingType(fn) })
+
+			graph = resolve(funcs)
+		}
+	}) {
+		return graph
+	}
+
+	return resolve(buildFunctions(pkgs, 0, func(pkg *packages.Package) bool { return !pkg.IllTyped }))
+}
+
+func canBuild(pkg *packages.Package) bool {
+	only := func(p *packages.Package) bool { return p == pkg }
+
+	return !isBroken(pkg) && survives(func() {
+		buildFunctions([]*packages.Package{pkg}, ssa.BuildSerially, only)
+	})
+}
+
+func hasMissingType(fn *ssa.Function) bool {
+	return slices.ContainsFunc(fn.Blocks, func(block *ssa.BasicBlock) bool {
+		return slices.ContainsFunc(block.Instrs, func(instr ssa.Instruction) bool {
+			value, ok := instr.(ssa.Value)
+
+			return ok && (value.Type() == nil || value.Type() == types.Typ[types.Invalid])
+		})
+	})
+}
+
+// go/ssa と vta は、型の欠けた式があると panic する。ほかの goroutine の panic は受け取れないので、build は並行に作らない。
+func survives(build func()) bool {
+	survived := false
+
+	func() {
+		defer func() { survived = recover() == nil }()
+
+		build()
+	}()
+
+	return survived
+}
+
+func buildFunctions(
+	pkgs []*packages.Package, mode ssa.BuilderMode, hasBody func(*packages.Package) bool,
+) map[*ssa.Function]bool {
+	prog := ssa.NewProgram(pkgs[0].Fset, ssa.InstantiateGenerics|mode)
 
 	packages.Visit(pkgs, nil, func(pkg *packages.Package) {
-		if pkg.IllTyped {
-			prog.CreatePackage(pkg.Types, nil, nil, true)
-		} else {
+		if hasBody(pkg) {
 			prog.CreatePackage(pkg.Types, pkg.Syntax, pkg.TypesInfo, true)
+		} else {
+			prog.CreatePackage(pkg.Types, nil, nil, true)
 		}
 	})
 
