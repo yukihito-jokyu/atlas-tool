@@ -139,6 +139,35 @@ func TestImpactOfFunctionsWithSameName(t *testing.T) {
 	}
 }
 
+func TestImpactOrderOnSameLine(t *testing.T) {
+	t.Parallel()
+
+	changed := Function{FullName: "a.A", File: "a/a.go", StartLine: 3, EndLine: 3}
+	first := Function{FullName: "b.init", File: "b/b.go", StartLine: 3, EndLine: 4}
+	second := Function{FullName: "b.init", File: "b/b.go", StartLine: 3, EndLine: 5}
+	a := &Analysis{
+		Packages: []Package{{Path: "a"}, {Path: "b"}, {Path: "c"}},
+		Files:    []File{{Path: "b/b.go", Package: "b"}},
+		Functions: []Function{
+			changed, first, second,
+		},
+		Imports: []Import{{File: "b/b.go", Package: "a", Line: 1}, {File: "b/b.go", Package: "c", Line: 1}},
+		Calls:   []Call{{Caller: "b.init", Callee: "a.A", File: "b/b.go", Line: 4, Kind: CallDirect}},
+	}
+
+	for range 50 {
+		functions := ImpactOfFunctions(a, []Function{changed}, 0)
+		if len(functions) != 2 || functions[0].Target != first || functions[1].Target != second {
+			t.Fatalf("ImpactOfFunctions() = %v, want %v, %v", functions, first, second)
+		}
+
+		packages := ImpactOfPackages(a, []string{"a", "c"}, 0)
+		if len(packages) != 1 || !slices.Equal(packages[0].Links, a.Imports) {
+			t.Fatalf("ImpactOfPackages() = %v, want links %v", packages, a.Imports)
+		}
+	}
+}
+
 func TestImpactOfFiles(t *testing.T) {
 	t.Parallel()
 

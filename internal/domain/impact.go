@@ -52,12 +52,12 @@ func ImpactOfFunctions(a *Analysis, from []Function, limit int) []Impact[Functio
 
 	impacts := climb(a.Functions, callersOf(a, byName), starts, limit)
 	for _, impact := range impacts {
-		slices.SortFunc(impact.Links, func(x, y Call) int {
+		slices.SortStableFunc(impact.Links, func(x, y Call) int {
 			return cmp.Or(cmp.Compare(x.Line, y.Line), cmp.Compare(x.Order, y.Order), cmp.Compare(x.Callee, y.Callee))
 		})
 	}
 
-	slices.SortFunc(impacts, func(x, y Impact[Function, Call]) int {
+	slices.SortStableFunc(impacts, func(x, y Impact[Function, Call]) int {
 		return cmp.Or(
 			cmp.Compare(x.Depth, y.Depth),
 			cmp.Compare(x.Target.FullName, y.Target.FullName),
@@ -131,7 +131,7 @@ func ImpactOfPackages(a *Analysis, paths []string, limit int) []Impact[Package, 
 
 	impacts := climb(a.Packages, users, starts, limit)
 	for _, impact := range impacts {
-		slices.SortFunc(impact.Links, func(x, y Import) int {
+		slices.SortStableFunc(impact.Links, func(x, y Import) int {
 			return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line))
 		})
 	}
@@ -174,7 +174,7 @@ func climb[T, L any](targets []T, users map[int][]user[L], starts []int, limit i
 		found[start] = &Impact[T, L]{}
 	}
 
-	for queue := slices.Collect(maps.Keys(found)); len(queue) > 0; queue = queue[1:] {
+	for queue := slices.Sorted(maps.Keys(found)); len(queue) > 0; queue = queue[1:] {
 		depth := found[queue[0]].Depth + 1
 		if limit > 0 && depth > limit {
 			break
@@ -197,8 +197,8 @@ func climb[T, L any](targets []T, users map[int][]user[L], starts []int, limit i
 	}
 
 	var impacts []Impact[T, L]
-	for _, impact := range found {
-		impacts = append(impacts, *impact)
+	for _, i := range slices.Sorted(maps.Keys(found)) {
+		impacts = append(impacts, *found[i])
 	}
 
 	return impacts
