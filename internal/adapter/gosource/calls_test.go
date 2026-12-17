@@ -206,6 +206,63 @@ func main() { pass(&db{}, nil) }
 			},
 		},
 		{
+			"値にして渡した interface のメソッドは、その場所に届く実装にだけつながる",
+			map[string]string{"a.go": `package app
+
+type Store interface{ Save() }
+
+type (
+	a struct{}
+	b struct{}
+)
+
+func (a) Save() {}
+func (b) Save() {}
+
+func take(func())         {}
+func withA(f func(Store)) { f(a{}) }
+func withB(f func(Store)) { f(b{}) }
+
+func values() {
+	var one, two Store = a{}, b{}
+	take(one.Save)
+	take(two.Save)
+	func() { take(one.Save) }()
+}
+
+func exprs() {
+	withA(Store.Save)
+	withB(Store.Save)
+}
+
+func generic[T any](_ T, s Store) { take(s.Save) }
+
+func main() {
+	generic(1, a{})
+	generic("", b{})
+}
+`},
+			[]string{
+				"a.go:14 1 funcValue app.withA -> (app.a).Save",
+				"a.go:15 1 funcValue app.withB -> (app.b).Save",
+				"a.go:19 1 direct app.values -> app.take",
+				"a.go:19 2 passed app.values -> (app.a).Save via (app.Store).Save",
+				"a.go:20 3 direct app.values -> app.take",
+				"a.go:20 4 passed app.values -> (app.b).Save via (app.Store).Save",
+				"a.go:21 5 direct app.values -> app.take",
+				"a.go:21 6 passed app.values -> (app.a).Save via (app.Store).Save",
+				"a.go:25 1 direct app.exprs -> app.withA",
+				"a.go:25 2 passed app.exprs -> (app.a).Save via (app.Store).Save",
+				"a.go:26 3 direct app.exprs -> app.withB",
+				"a.go:26 4 passed app.exprs -> (app.b).Save via (app.Store).Save",
+				"a.go:29 1 direct app.generic -> app.take",
+				"a.go:29 2 passed app.generic -> (app.a).Save via (app.Store).Save",
+				"a.go:29 2 passed app.generic -> (app.b).Save via (app.Store).Save",
+				"a.go:32 1 direct app.main -> app.generic",
+				"a.go:33 2 direct app.main -> app.generic",
+			},
+		},
+		{
 			"昇格したメソッドとジェネリクスは、書かれた関数につながる",
 			map[string]string{"a.go": `package app
 
@@ -313,6 +370,8 @@ func (W) Run() {}
 
 type Lost = missing
 
+type Getter interface{ Get() missing }
+
 func B() missing { return 0 }
 `,
 				"uses/uses.go": `package uses
@@ -355,6 +414,14 @@ func alias(v any) {
 
 func next() {}
 `,
+				"value/value.go": `package value
+
+import "example.com/app/b"
+
+func value(g b.Getter) { take(g.Get) }
+
+func take(any) {}
+`,
 			},
 			[]string{
 				"alias/alias.go:7 1 direct alias.alias -> alias.next",
@@ -362,6 +429,7 @@ func next() {}
 				"uses/uses.go:7 1 interface uses.start -> (uses.own).Run via (uses.runner).Run",
 				"uses/uses.go:14 1 direct uses.Use -> uses.start",
 				"uses/uses.go:15 2 direct uses.Use -> uses.start",
+				"value/value.go:5 1 direct value.value -> value.take",
 			},
 		},
 	}

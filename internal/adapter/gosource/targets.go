@@ -1,60 +1,79 @@
 package gosource
 
 import (
+	"go/ast"
 	"go/token"
 	"go/types"
 	"maps"
 	"slices"
-	"strings"
 
 	"golang.org/x/tools/go/callgraph"
 	"golang.org/x/tools/go/callgraph/vta"
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/ssa/ssautil"
-
-	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
 type targets struct {
-	fset   *token.FileSet
-	files  map[string]string
-	sites  map[token.Position]map[string]bool
-	values map[string]map[string]bool
+	fset  *token.FileSet
+	files map[string]string
+	sites map[token.Position]map[string]bool
 }
 
 func findTargets(pkgs []*packages.Package, files map[string]string) targets {
-	t := targets{files: files, sites: map[token.Position]map[string]bool{}, values: map[string]map[string]bool{}}
+	t := targets{files: files, sites: map[token.Position]map[string]bool{}}
 	if len(pkgs) == 0 {
 		return t
 	}
 
 	t.fset = pkgs[0].Fset
 
-	for _, node := range newCallGraph(pkgs).Nodes {
+	graph := newCallGraph(pkgs)
+	for _, node := range graph.Nodes {
 		for _, edge := range node.Out {
-			if at, ok := t.locate(edge.Site.Common().Pos()); ok {
-				addTargets(t, t.sites, at, edge.Callee)
-			}
+			t.add(edge.Site.Common().Pos(), edge.Callee)
 		}
 
-		if fn, ok := node.Func.Object().(*types.Func); ok && isAbstract(fn) && isMethodValue(node.Func) {
-			addTargets(t, t.values, fn.Origin().FullName(), node)
+		for _, block := range node.Func.Blocks {
+			for _, instr := range block.Instrs {
+				if pos, fn := methodValue(instr); graph.Nodes[fn] != nil {
+					t.add(pos, graph.Nodes[fn])
+				}
+			}
 		}
 	}
 
 	return t
 }
 
+func methodValue(instr ssa.Instruction) (token.Pos, *ssa.Function) {
+	ref, ok := instr.(*ssa.DebugRef)
+	if !ok {
+		return token.NoPos, nil
+	}
+
+	selector, ok := ref.Expr.(*ast.SelectorExpr)
+	if !ok {
+		return token.NoPos, nil
+	}
+
+	value := ref.X
+	if closure, ok := value.(*ssa.MakeClosure); ok {
+		value = closure.Fn
+	}
+
+	fn, _ := value.(*ssa.Function)
+
+	return selector.Sel.Pos(), fn
+}
+
 func (t targets) of(m mention) []string {
 	switch {
-	case m.fn == nil || m.kind == domain.CallInterface:
-		at, _ := t.locate(m.call)
+	case m.fn == nil || isAbstract(m.fn):
+		at, _ := t.locate(m.site)
 
 		return slices.Sorted(maps.Keys(t.sites[at]))
 
-	case isAbstract(m.fn):
-		return slices.Sorted(maps.Keys(t.values[m.fn.Origin().FullName()]))
 	case t.isInside(m.fn):
 		return []string{m.fn.Origin().FullName()}
 	default:
@@ -79,12 +98,17 @@ func (t targets) isInside(fn *types.Func) bool {
 	return ok
 }
 
-func addTargets[K comparable](t targets, into map[K]map[string]bool, key K, node *callgraph.Node) {
-	if into[key] == nil {
-		into[key] = map[string]bool{}
+func (t targets) add(pos token.Pos, node *callgraph.Node) {
+	at, ok := t.locate(pos)
+	if !ok {
+		return
 	}
 
-	t.follow(node, into[key], map[*callgraph.Node]bool{})
+	if t.sites[at] == nil {
+		t.sites[at] = map[string]bool{}
+	}
+
+	t.follow(node, t.sites[at], map[*callgraph.Node]bool{})
 }
 
 // go/ssa は、埋め込んだ interface のメソッドなどを呼ぶ関数を自動で作るので、その先の本物の関数まで進む。
@@ -107,10 +131,6 @@ func (t targets) follow(node *callgraph.Node, found map[string]bool, seen map[*c
 	for _, edge := range node.Out {
 		t.follow(edge.Callee, found, seen)
 	}
-}
-
-func isMethodValue(fn *ssa.Function) bool {
-	return strings.HasSuffix(fn.Name(), "$bound") || strings.HasSuffix(fn.Name(), "$thunk")
 }
 
 func newCallGraph(pkgs []*packages.Package) *callgraph.Graph {
@@ -172,7 +192,7 @@ func buildFunctions(
 
 	packages.Visit(pkgs, nil, func(pkg *packages.Package) {
 		if hasBody(pkg) {
-			prog.CreatePackage(pkg.Types, pkg.Syntax, pkg.TypesInfo, true)
+			prog.CreatePackage(pkg.Types, pkg.Syntax, pkg.TypesInfo, true).SetDebugMode(slices.Contains(pkgs, pkg))
 		} else {
 			prog.CreatePackage(pkg.Types, nil, nil, true)
 		}
