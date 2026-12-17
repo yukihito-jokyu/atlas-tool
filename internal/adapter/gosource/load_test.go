@@ -56,6 +56,10 @@ func TestLoadSample(t *testing.T) {
 	assertSame(t, "imports", got.Imports, want.Imports)
 	assertSame(t, "uses", got.Uses, want.Uses)
 
+	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
+		t.Errorf("FolderCycles() = %v, want none", cycles)
+	}
+
 	if len(got.Packages) != len(want.Packages) {
 		t.Fatalf("packages: got %d, want %d", len(got.Packages), len(want.Packages))
 	}
