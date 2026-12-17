@@ -306,11 +306,20 @@ func (c code) typeOf(expr ast.Expr) types.Type {
 }
 
 func (c code) definition(expr ast.Expr) ast.Expr {
-	expr = ast.Unparen(expr)
+	expr = c.unconverted(expr)
 	if name, ok := expr.(*ast.Ident); ok {
 		if value := c.assignedOnce(name); value != nil {
-			return ast.Unparen(value)
+			return c.unconverted(value)
 		}
+	}
+
+	return expr
+}
+
+func (c code) unconverted(expr ast.Expr) ast.Expr {
+	expr = ast.Unparen(expr)
+	if call, ok := expr.(*ast.CallExpr); ok && c.info.Types[call.Fun].IsType() && len(call.Args) == 1 {
+		return c.unconverted(call.Args[0])
 	}
 
 	return expr

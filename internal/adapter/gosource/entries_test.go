@@ -868,6 +868,45 @@ func register(handlers []http.HandlerFunc, rest []http.Handler) {
 				"a.go:23 /slice -> ?",
 			},
 		},
+		{
+			"型変換した関数で包んでも、通る Middleware に入れる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type middleware func(http.Handler) http.Handler
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+func withHealth(health http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/health", health)
+	return mux
+}
+
+func register() {
+	http.Handle("/convert", middleware(logging)(http.HandlerFunc(get)))
+	byName := logging
+	http.Handle("/name", middleware(byName)(http.HandlerFunc(get)))
+	converted := middleware(logging)
+	http.Handle("/variable", converted(http.HandlerFunc(get)))
+	http.Handle("/mux", middleware(withHealth)(http.HandlerFunc(get)))
+	var loop middleware
+	loop = middleware(loop)
+	http.Handle("/loop", loop(http.HandlerFunc(get)))
+}
+`},
+			[]string{
+				"a.go:13 /health -> ?",
+				"a.go:18 /convert -> app.get [app.logging]",
+				"a.go:20 /name -> app.get [app.logging]",
+				"a.go:22 /variable -> app.get [app.logging]",
+				"a.go:23 /mux -> ?",
+				"a.go:26 /loop -> app.get",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
