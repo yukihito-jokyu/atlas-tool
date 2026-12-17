@@ -566,6 +566,42 @@ func users(rg *gin.RouterGroup) {
 				"a.go:45 GET /people -> app.get [app.logging app.audit app.auth app.role]",
 			},
 		},
+		{
+			"パッケージの変数の初めの値の中で渡したルーターも、たどる",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+type server struct{ group *gin.RouterGroup }
+
+type admin struct{ group *gin.RouterGroup }
+
+var app = server{group: gin.New().Group("/api")}
+
+var root = &admin{group: gin.New().Group("/admin")}
+
+var start = func(r *gin.Engine) { mount(r.Group("/start")) }
+
+func register() {
+	app.group.GET("/orders", get)
+	root.group.GET("/users", get)
+}
+
+func diagnostics(r *gin.Engine) server { return server{group: r.Group("/diagnostics")} }
+
+func mount(rg *gin.RouterGroup) { rg.GET("/x", get) }
+`, "a_test.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+var fake = admin{group: gin.New().Group("/no")}
+`},
+			[]string{
+				"a.go:16 GET …/orders -> app.get",
+				"a.go:17 GET /admin/users -> app.get",
+				"a.go:22 GET /start/x -> app.get",
+			},
+		},
 	}
 
 	for _, tc := range tests {

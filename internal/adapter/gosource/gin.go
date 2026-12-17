@@ -74,7 +74,7 @@ func (c *collector) newRouters(found targets, bodies map[string]body) routers {
 		used:    map[token.Pos][]string{token.NoPos: nil},
 	}
 
-	for _, b := range c.bodies {
+	for _, b := range slices.Concat(c.bodies, c.initials) {
 		if (domain.File{Path: b.src.file}).IsTest() {
 			continue
 		}
