@@ -90,14 +90,37 @@ func TestNothingSavedYet(t *testing.T) {
 	}
 }
 
-func TestAnalysisRejectsIDsThatAreNotOneName(t *testing.T) {
+func TestAnalysesOfDifferentIDsStaySeparate(t *testing.T) {
 	t.Parallel()
 
-	s := New(t.TempDir())
-	for _, id := range []string{"", ".", "..", "../p1", "a/b", `a\b`} {
-		if err := s.SaveAnalysis(id, sampleAnalysis()); err == nil {
-			t.Errorf("SaveAnalysis(%q) error = nil, want an error", id)
+	dir := t.TempDir()
+	s := New(dir)
+	// macOS のファイル名は、大文字と小文字や、Unicode の正規化の違いを区別しない。
+	ids := []string{"App", "app", "\u304c", "\u304b\u3099", "..", "../p1", "a/b", `a\b`}
+
+	for _, id := range ids {
+		if err := s.SaveAnalysis(id, &domain.Analysis{Files: []domain.File{{Path: id}}}); err != nil {
+			t.Fatalf("SaveAnalysis(%q) error = %v", id, err)
 		}
+	}
+
+	for _, id := range ids {
+		got, err := s.Analysis(id)
+		if err != nil {
+			t.Fatalf("Analysis(%q) error = %v", id, err)
+		}
+
+		if got.Files[0].Path != id {
+			t.Errorf("Analysis(%q) = analysis of %q", id, got.Files[0].Path)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "p1.gob")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("saved outside the folder: %v", err)
+	}
+
+	if err := s.SaveAnalysis("", sampleAnalysis()); err == nil {
+		t.Error("SaveAnalysis(\"\") error = nil, want an error")
 	}
 }
 
@@ -112,7 +135,7 @@ func TestAnalysisOfAnotherVersionAsksToAnalyzeAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		setVersion(t, filepath.Join(dir, analysesDir, "p1.gob"), version)
+		setVersion(t, analysisFile(t, s, "p1"), version)
 
 		got, err := s.Analysis("p1")
 		if !errors.Is(err, domain.ErrOutdatedAnalysis) || got != nil {
@@ -131,7 +154,7 @@ func TestBrokenAnalysisIsAnErrorButNotOutdated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.Truncate(filepath.Join(dir, analysesDir, "p1.gob"), 20); err != nil {
+	if err := os.Truncate(analysisFile(t, s, "p1"), 20); err != nil {
 		t.Fatal(err)
 	}
 
@@ -216,4 +239,15 @@ func setVersion(t *testing.T, path string, version uint32) {
 	if _, err := f.WriteAt(header, 0); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func analysisFile(t *testing.T, s *Store, id string) string {
+	t.Helper()
+
+	path, err := s.analysisPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return path
 }

@@ -4,15 +4,16 @@ package store
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/gob"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -35,7 +36,7 @@ var magic = [4]byte{'A', 'T', 'L', 'S'}
 var (
 	errVersion = errors.New("unsupported save format version")
 	errMagic   = errors.New("not a file saved by atlas-tool")
-	errID      = errors.New("project id must be one file name")
+	errID      = errors.New("project id is empty")
 )
 
 // Store は、1 つのフォルダに保存する。
@@ -113,16 +114,19 @@ func (s *Store) Analysis(id string) (*domain.Analysis, error) {
 }
 
 func (s *Store) analysisPath(id string) (string, error) {
-	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
-		return "", fmt.Errorf("%w: %q", errID, id)
+	if id == "" {
+		return "", errID
 	}
 
-	return filepath.Join(s.dir, analysesDir, id+".gob"), nil
+	// ID をそのまま名前にすると、macOS では大文字と小文字や正規化だけが違う ID が、同じファイルになる。
+	sum := sha256.Sum256([]byte(id))
+
+	return filepath.Join(s.dir, analysesDir, hex.EncodeToString(sum[:])+".gob"), nil
 }
 
 // 同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
 //
-//nolint:gosec // path は Store が組み立てる。プロジェクトの id は analysisPath で 1 つの名前に限っている
+//nolint:gosec // path は Store が組み立てる。プロジェクトの id は analysisPath でハッシュにしている
 func save(path string, version uint32, value any) (err error) {
 	dir := filepath.Dir(path)
 	if err = os.MkdirAll(dir, folderMode); err != nil {
