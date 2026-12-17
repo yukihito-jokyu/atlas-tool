@@ -27,6 +27,8 @@ func (c *collector) addEntries(found targets) {
 		bodies[b.caller] = b
 	}
 
+	gin := c.newRouters(found, bodies)
+
 	for _, b := range c.bodies {
 		if (domain.File{Path: b.src.file}).IsTest() {
 			continue
@@ -38,15 +40,14 @@ func (c *collector) addEntries(found targets) {
 				continue
 			}
 
+			c.analysis.Entries = append(c.analysis.Entries, gin.newEntries(b, call)...)
+
 			name, fn := b.function(call.Fun)
 			if !registrations[fullName(fn)] {
 				continue
 			}
 
-			r := resolver{
-				found: found, bodies: bodies, resolved: map[ast.Expr]served{}, passed: map[ast.Expr][]string{},
-			}
-			entry := r.newEntry(b, call.Args)
+			entry := newResolver(found, bodies).newEntry(b, call.Args)
 			entry.File, entry.Line = b.src.file, b.line(name.Pos())
 			c.analysis.Entries = append(c.analysis.Entries, entry)
 		}
@@ -77,6 +78,12 @@ type resolver struct {
 	bodies   map[string]body
 	resolved map[ast.Expr]served
 	passed   map[ast.Expr][]string
+}
+
+func newResolver(found targets, bodies map[string]body) resolver {
+	return resolver{
+		found: found, bodies: bodies, resolved: map[ast.Expr]served{}, passed: map[ast.Expr][]string{},
+	}
 }
 
 func (r resolver) newEntry(in body, args []ast.Expr) domain.Entry {
@@ -447,7 +454,9 @@ func isHandler(t types.Type) bool {
 		params[typeName(param.Type())] = true
 	}
 
-	return params["net/http.ResponseWriter"] && params["*net/http.Request"] && !params["error"]
+	isRequest := params["net/http.ResponseWriter"] && params["*net/http.Request"] || params[ginContext]
+
+	return isRequest && !params["error"]
 }
 
 func isMux(t types.Type) bool {
