@@ -10,14 +10,14 @@ func (f File) IsTest() bool {
 	return isTestFile(f.Path)
 }
 
-// IsTest は、テストのファイルに書いた関数かどうかを返す。TestXxx のほかに、補助の関数と、偽物の実装のメソッドも含む。
+// IsTest は、テストのファイルに書いた関数かどうかを返す。
 func (f Function) IsTest() bool {
 	return isTestFile(f.File)
 }
 
 // Tests は、テストありの関数の FullName ごとに、それを名前でじかに呼ぶテストの関数の FullName を、文字の順で返す。
-// interface 越し、受け取った関数、値として書いただけの所は、確かめていない関数にもつながるので数えない。
-// テストの関数は、ほかのテストの関数から呼ばれていても入れない。テストなしは、IsTest でない関数のうち、ここにないもの。
+// テストの関数は、ほかのテストの関数から呼ばれていても入れない。
+// Unreadable にあるパッケージのテストは読めていないので、そのテストが呼ぶ関数も、ここに入らない。
 func Tests(a *Analysis) map[string][]string {
 	isTarget := map[string]bool{}
 	for _, fn := range a.Functions {
