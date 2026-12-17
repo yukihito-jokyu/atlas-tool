@@ -286,6 +286,13 @@ func embedded(r *gin.Engine) {
 }
 
 func whole(rg *gin.RouterGroup) { rg.GET("/whole", get) }
+
+func expression(r *gin.Engine) { (*users).Both(nil, r.Group("/1"), r.Group("/2")) }
+
+func (*users) Both(one, two *gin.RouterGroup) {
+	one.GET("/one", get)
+	two.GET("/two", get)
+}
 `, "a_test.go": `package app
 
 import "github.com/gin-gonic/gin"
@@ -300,6 +307,8 @@ func fake(r *gin.Engine) { ping(r.Group("/no"), r) }
 				"a.go:31 GET /v2/nested/x -> app.get",
 				"a.go:36 GET /direct -> app.get [app.auth]",
 				"a.go:39 GET /whole -> app.get [app.auth]",
+				"a.go:44 GET /1/one -> app.get",
+				"a.go:45 GET /2/two -> app.get",
 			},
 		},
 		{
