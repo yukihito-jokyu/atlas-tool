@@ -181,14 +181,27 @@ type workspace struct {
 	sum     []byte
 }
 
-func readWorkspace(ctx context.Context, root string) (workspace, error) {
-	out, err := runGo(ctx, root, "env", "GOWORK")
+// readEnv は、dir で効いている go.work の場所と、GOFLAGS を返す。go.work がなければ、場所は空になる。
+func readEnv(ctx context.Context, dir string) (string, string, error) {
+	out, err := runGo(ctx, dir, "env", "GOWORK", "GOFLAGS")
 	if err != nil {
-		return workspace{}, err
+		return "", "", err
 	}
 
-	file := strings.TrimSpace(string(out))
+	file, goflags, _ := strings.Cut(string(out), "\n")
 	if !filepath.IsAbs(file) {
+		file = ""
+	}
+
+	return file, goflags, nil
+}
+
+func (w workspace) uses(dir string) bool {
+	return slices.ContainsFunc(w.use, func(used string) bool { return isSameFolder(used, dir) })
+}
+
+func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
+	if file == "" {
 		return workspace{}, nil
 	}
 
@@ -198,7 +211,7 @@ func readWorkspace(ctx context.Context, root string) (workspace, error) {
 		Replace []replacement
 	}
 
-	if err = readJSON(ctx, root, &work, "work", "edit", "-json", file); err != nil {
+	if err := readJSON(ctx, root, &work, "work", "edit", "-json", file); err != nil {
 		return workspace{}, fmt.Errorf("read go.work: %w", err)
 	}
 
@@ -219,6 +232,8 @@ func readWorkspace(ctx context.Context, root string) (workspace, error) {
 		found.use = append(found.use, resolved)
 	}
 
+	var err error
+
 	found.sum, err = os.ReadFile(strings.TrimSuffix(file, ".work") + ".work.sum")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return workspace{}, fmt.Errorf("read go.work.sum: %w", err)
@@ -236,12 +251,7 @@ type joined struct {
 func (j joined) file() string { return filepath.Join(j.dir, "go.work") }
 
 // 利用者の go.work をそのまま使うと、go が隣の go.work.sum に書き込むことがある。
-func writeWorkspace(ctx context.Context, root string, found []module) (joined, error) {
-	user, err := readWorkspace(ctx, root)
-	if err != nil {
-		return joined{}, err
-	}
-
+func writeWorkspace(ctx context.Context, root string, found []module, user workspace) (joined, error) {
 	outside := slices.DeleteFunc(user.use, func(dir string) bool {
 		return slices.ContainsFunc(found, func(m module) bool { return m.dir == dir })
 	})

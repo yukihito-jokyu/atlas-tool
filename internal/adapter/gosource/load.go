@@ -46,7 +46,7 @@ var (
 
 // Load は、dir とその下にある Go のモジュールのすべてを、テストも含めて 1 つの結果に解析する。
 // 下の skip と go の決まりで除いた残りに go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。
-// モジュールが 2 つ以上あると、利用者の go.work に足りないモジュールを足した workspace として読む。
+// モジュールが 2 つ以上あるか、1 つでも利用者の go.work の use になければ、利用者の go.work に足りないモジュールを足した workspace として読む。
 // 外の依存の版は全体で 1 つにそろい、モジュールの vendor は使わない。1 つの workspace にできなければ、エラーを返す。
 // 読めないパッケージがあれば、Unreadable に入れて、残りを解析する。go がフォルダをたどりきれなければ、エラーを返す。
 //
@@ -113,30 +113,37 @@ func resolveFolder(dir string) (string, error) {
 
 func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
 	config := &packages.Config{Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true}
-	patterns := []string{everyPackage}
 
-	var (
-		work joined
-		err  error
-	)
+	file, goflags, err := readEnv(ctx, r.dir)
+	if err != nil {
+		return nil, err
+	}
 
-	if len(r.modules) == 1 {
-		if config.BuildFlags, err = buildFlags(ctx, r.dir); err != nil {
+	user, err := readWorkspace(ctx, r.dir, file)
+	if err != nil {
+		return nil, err
+	}
+
+	var work joined
+
+	// 効いている go.work の use にないモジュールは、1 つだけでも、go がそのままでは読まない。
+	if len(r.modules) == 1 && (file == "" || user.uses(r.dir)) {
+		if config.BuildFlags, err = buildFlags(r.dir, file, goflags); err != nil {
 			return nil, err
 		}
 	} else {
-		if work, err = writeWorkspace(ctx, r.root, r.modules); err != nil {
+		if work, err = writeWorkspace(ctx, r.root, r.modules, user); err != nil {
 			return nil, err
 		}
 		defer os.RemoveAll(work.dir)
 
 		config.Env = append(exec.CommandContext(ctx, "go").Environ(), "GOWORK="+work.file())
 		config.BuildFlags = []string{readonly}
+	}
 
-		patterns = nil
-		for _, m := range r.modules {
-			patterns = append(patterns, "."+fromRoot(r.root, m.dir)+"/...")
-		}
+	patterns := make([]string, 0, len(r.modules))
+	for _, m := range r.modules {
+		patterns = append(patterns, "."+fromRoot(r.dir, m.dir)+"/...")
 	}
 
 	pkgs, err := packages.Load(config, patterns...)
@@ -162,18 +169,8 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
 
 // buildFlags は、利用者の GOFLAGS に -mod=mod があっても、go.mod と go.sum が書き換わらないようにする。
 // modules.txt のない vendor は go mod vendor が作ったものではないので、使わない。go の既定に任せると、使おうとして止まる。
-func buildFlags(ctx context.Context, root string) ([]string, error) {
-	cmd := exec.CommandContext(ctx, "go", "env", "GOWORK", "GOFLAGS")
-	cmd.Dir = root
-
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("go env: %w", err)
-	}
-
-	work, goflags, _ := strings.Cut(string(out), "\n")
-
-	inWork := filepath.IsAbs(work)
+func buildFlags(root, work, goflags string) ([]string, error) {
+	inWork := work != ""
 	if inWork {
 		// go.work があると、go はモジュールの vendor ではなく、go.work の隣の vendor を使う。
 		root = filepath.Dir(work)

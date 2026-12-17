@@ -297,6 +297,55 @@ func TestLoadModulesUnjoinable(t *testing.T) {
 	}
 }
 
+func TestLoadModulesUnused(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		work string
+		dir  string
+		skip []string
+		at   string
+	}{
+		{"除いたモジュールだけを use している", "go 1.27.0\n\nuse ./b\n", ".", []string{"b/"}, "a/"},
+		{"渡したフォルダの外のモジュールだけを use している", "go 1.27.0\n\nuse ./b\n", "a", nil, ""},
+		{"何も use していない", "go 1.27.0\n", ".", []string{"b/"}, "a/"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := writeModule(t, map[string]string{
+				"go.work":  tc.work,
+				"a/go.mod": "module example.com/a\n\ngo 1.27.0\n",
+				"a/a.go":   "package a\n\nfunc F() { g() }\n\nfunc g() {}\n",
+				"a/q/q.go": "package q\n\nimport _ \"embed\"\n\n//go:embed none\nvar s string\n",
+				"b/go.mod": "module example.com/b\n\ngo 1.27.0\n",
+				"b/b.go":   "package b\n",
+			})
+			before := contents(t, root)
+
+			got, err := Load(t.Context(), filepath.Join(root, tc.dir), tc.skip)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertSame(t, "files", filesOf(got), []string{tc.at + "a.go"})
+			assertSame(t, "calls", got.Calls, []domain.Call{{
+				Caller: "example.com/a.F", Callee: "example.com/a.g",
+				File: tc.at + "a.go", Line: 3, Order: 1, Kind: domain.CallDirect,
+			}})
+			assertSame(t, "unreadable", got.Unreadable, []domain.Unreadable{
+				{Package: "example.com/a/q", Reason: domain.ReasonList, File: tc.at + "q/q.go", Line: 5},
+			})
+
+			if after := contents(t, root); !maps.Equal(before, after) {
+				t.Errorf("folder = %v, want %v", after, before)
+			}
+		})
+	}
+}
+
 func TestLoadModulesStopped(t *testing.T) {
 	const (
 		a     = "module example.com/a\n\ngo 1.27.0\n"
