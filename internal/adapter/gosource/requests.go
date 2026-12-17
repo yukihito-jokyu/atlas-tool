@@ -568,8 +568,19 @@ func newRequests(methods, urls []string) []request {
 func (s senders) texts(v value) []string {
 	var found []string
 
+	wanted, unset := types.IsString, ""
+	if isBasic(v.in.typeOf(v.expr), types.IsInteger) {
+		wanted, unset = types.IsInteger, "0"
+	}
+
 	for _, held := range s.held(v) {
-		texts := s.textsOf(held)
+		if held.expr == nil {
+			found = append(found, unset)
+
+			continue
+		}
+
+		texts := s.textsOf(held, wanted)
 		if len(texts) == 0 || len(texts)+len(found) > maxTexts {
 			texts = []string{domain.UnknownPart}
 		}
@@ -582,11 +593,7 @@ func (s senders) texts(v value) []string {
 	return slices.Compact(found)
 }
 
-func (s senders) textsOf(v value) []string {
-	if v.expr == nil {
-		return []string{""}
-	}
-
+func (s senders) textsOf(v value, wanted types.BasicInfo) []string {
 	if found := v.in.info.Types[v.expr].Value; found != nil {
 		if found.Kind() == constant.String {
 			return []string{constant.StringVal(found)}
@@ -598,7 +605,7 @@ func (s senders) textsOf(v value) []string {
 	switch expr := v.expr.(type) {
 	case *ast.BinaryExpr:
 		// += のために作った式には型がないので、左の型で見る。数の計算はしない。
-		if isString(v.in.typeOf(expr.X)) {
+		if isBasic(v.in.typeOf(expr.X), types.IsString) {
 			return concat(s.texts(value{v.in, expr.X}), s.texts(value{v.in, expr.Y}))
 		}
 
@@ -613,7 +620,7 @@ func (s senders) textsOf(v value) []string {
 		}
 
 		var found []string
-		for _, result := range s.results(v, isString) {
+		for _, result := range s.results(v, func(t types.Type) bool { return isBasic(t, wanted) }) {
 			found = append(found, s.texts(result)...)
 		}
 
@@ -623,10 +630,10 @@ func (s senders) textsOf(v value) []string {
 	return nil
 }
 
-func isString(t types.Type) bool {
+func isBasic(t types.Type, info types.BasicInfo) bool {
 	basic, ok := t.Underlying().(*types.Basic)
 
-	return ok && basic.Info()&types.IsString != 0
+	return ok && basic.Info()&info != 0
 }
 
 func (s senders) formatted(in scope, args []ast.Expr) []string {
@@ -673,21 +680,18 @@ func (s senders) printed(in scope, verb string, args []ast.Expr) ([]string, []as
 }
 
 func isPrintedAsIs(verb string, t types.Type) bool {
-	basic, ok := t.Underlying().(*types.Basic)
 	// String や Error のメソッドがある型は、その結果が出る。
-	if !ok || types.NewMethodSet(t).Len() > 0 {
+	if types.NewMethodSet(t).Len() > 0 {
 		return false
 	}
 
-	isText, isInteger := basic.Info()&types.IsString != 0, basic.Info()&types.IsInteger != 0
-
 	switch verb {
 	case "%s":
-		return isText
+		return isBasic(t, types.IsString)
 	case "%d":
-		return isInteger
+		return isBasic(t, types.IsInteger)
 	case "%v":
-		return isText || isInteger
+		return isBasic(t, types.IsString|types.IsInteger)
 	default:
 		return false
 	}

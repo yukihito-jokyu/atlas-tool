@@ -791,6 +791,27 @@ func TestOther(t *testing.T) {
 	http.Get(fmt.Sprintf("/end/%", 1))
 }
 
+func order() (int, string)   { return 42, "admin" }
+func pair() (int, int)       { return 1, 2 }
+func failed() (int, error)   { return 7, nil }
+func named() (string, error) { return "name", nil }
+
+func TestResults(t *testing.T) {
+	id, role := order()
+	http.Get(fmt.Sprintf("/int/%d/%s", id, role))
+	first, _ := pair()
+	http.Get(fmt.Sprintf("/pair/%d", first))
+	only, _ := failed()
+	http.Get(fmt.Sprintf("/only/%v", only))
+	name, _ := named()
+	http.Get(fmt.Sprintf("/named/%v", name))
+	for _, unset := range []struct{ id int }{{}} {
+		http.Get(fmt.Sprintf("/unset/%d", unset.id))
+	}
+	size := len(name)
+	http.Get(fmt.Sprintf("/size/%d", size))
+}
+
 func TestSum(t *testing.T) {
 	id, name := 1, "a"
 	http.Get(fmt.Sprintf("/sum/%d", id+1))
@@ -817,6 +838,12 @@ func TestSum(t *testing.T) {
 				"a_test.go app.TestOther sends GET /width/…/…",
 				"a_test.go app.TestOther sends GET /zero/…/a",
 				"a_test.go app.TestPlain sends GET /a/1/b/2",
+				"a_test.go app.TestResults sends GET /int/42/admin",
+				"a_test.go app.TestResults sends GET /named/name",
+				"a_test.go app.TestResults sends GET /only/7",
+				"a_test.go app.TestResults sends GET /pair/…",
+				"a_test.go app.TestResults sends GET /size/…",
+				"a_test.go app.TestResults sends GET /unset/0",
 				"a_test.go app.TestSum sends GET /added/…",
 				"a_test.go app.TestSum sends GET /next/…",
 				"a_test.go app.TestSum sends GET /sum/…",
