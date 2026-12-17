@@ -76,12 +76,26 @@ type senders struct {
 	bodies  map[string]body
 	values  map[token.Pos]code
 	isFound map[string]bool
+	// handlers は、入口の受け付ける関数。ほかの ServeHTTP に渡すものは、ルーターとして使うこともあるので除く。
+	handlers map[string]bool
 }
 
 func (c *collector) addRequests() {
-	s := senders{bodies: map[string]body{}, values: c.values, isFound: map[string]bool{}}
+	s := senders{
+		bodies: map[string]body{}, values: c.values,
+		isFound: map[string]bool{}, handlers: map[string]bool{},
+	}
+
+	for _, entry := range c.analysis.Entries {
+		s.handlers[entry.Handler] = true
+	}
 
 	for _, b := range c.bodies {
+		if s.handlers[b.caller] &&
+			slices.ContainsFunc(b.mentions(), func(m mention) bool { return isServeHTTP(m.fn) }) {
+			delete(s.handlers, b.caller)
+		}
+
 		if (domain.File{Path: b.src.file}).IsTest() {
 			s.bodies[b.caller] = b
 		}
@@ -190,8 +204,7 @@ func (s senders) sent(in scope, call *ast.CallExpr) []request {
 		}
 
 		selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-		if !ok || typeName(in.typeOf(selector.X)) == "net/http.HandlerFunc" {
-			// http.HandlerFunc(get).ServeHTTP(w, r) は、ハンドラーをじかに呼ぶ。
+		if !ok || s.isHandler(value{in, selector.X}) {
 			return nil
 		}
 
@@ -208,6 +221,21 @@ func (s senders) sent(in scope, call *ast.CallExpr) []request {
 	}
 
 	return found
+}
+
+func (s senders) isHandler(v value) bool {
+	isDirect := func(v value) bool {
+		t := v.in.typeOf(v.expr)
+		if _, ok := t.Underlying().(*types.Signature); ok {
+			return true
+		}
+
+		fn := serveMethod(t)
+
+		return fn != nil && s.handlers[fullName(fn)]
+	}
+
+	return isDirect(v) || !slices.ContainsFunc(s.held(v), func(held value) bool { return !isDirect(held) })
 }
 
 func (s senders) callees(in scope, call *ast.CallExpr) []scope {

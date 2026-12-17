@@ -882,6 +882,67 @@ func TestParts(t *testing.T) {
 			},
 		},
 		{
+			"入口の受け付ける関数の ServeHTTP をじかに呼ぶリクエストは、数えない",
+			map[string]string{
+				"a.go": `package app
+
+import "net/http"
+
+type Handler struct{}
+
+func (Handler) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+type Server struct{ mux *http.ServeMux }
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+
+func New() *Server {
+	s := &Server{http.NewServeMux()}
+	s.mux.Handle("GET /items", Handler{})
+	return s
+}
+
+func register() { http.Handle("/", New()) }
+`,
+				"a_test.go": `package app
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func serve(h http.Handler) {
+	h.ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil))
+}
+
+func TestDirect(t *testing.T) {
+	New()
+	Handler{}.ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil))
+}
+
+func TestPassed(t *testing.T) {
+	New()
+	serve(Handler{})
+	serve(&Handler{})
+	serve(http.HandlerFunc(get))
+}
+
+func TestServer(t *testing.T) { New().ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil)) }
+func TestRouter(t *testing.T) { serve(New()) }
+`,
+			},
+			[]string{
+				"a.go:15 GET /items -> (app.Handler).ServeHTTP",
+				"a.go:19 / -> (*app.Server).ServeHTTP",
+				"a_test.go app.TestRouter sends GET /items",
+				"a_test.go app.TestServer sends GET /items",
+				"a.go:15 GET /items is tested by [app.TestRouter app.TestServer]",
+			},
+		},
+		{
 			"別の ServeMux を渡す登録は、受け付ける関数を空にし、つなげない",
 			map[string]string{"a.go": `package app
 
