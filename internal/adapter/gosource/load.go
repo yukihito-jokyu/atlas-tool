@@ -41,7 +41,12 @@ var (
 // Load は、dir にある Go のモジュールを、テストも含めて解析する。
 // dir の直下に go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。
 // 読めないパッケージが 1 つでもあれば、エラーを返す。
-func Load(ctx context.Context, dir string) (*domain.Analysis, error) {
+//
+// skip には、解析しないフォルダを書く。途中に / のない名前（testdata/）は、どの階層のフォルダにも当たる。
+// 途中か先頭に / があれば（internal/db/）、dir からの場所として読む。最後の / は、あってもなくても同じ。
+// 当たるフォルダがない指定と、空の指定は、何も除かない。
+// go は ./... に vendor、testdata、_ か . で始まるフォルダを含めないので、それらは skip になくても結果に入らない。
+func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, error) {
 	root, err := moduleRoot(dir)
 	if err != nil {
 		return nil, err
@@ -62,6 +67,10 @@ func Load(ctx context.Context, dir string) (*domain.Analysis, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load packages: %w", err)
 	}
+
+	pkgs = slices.DeleteFunc(pkgs, func(pkg *packages.Package) bool {
+		return isSkipped(filepath.ToSlash(strings.TrimPrefix(pkg.Dir, root)), skip)
+	})
 
 	if err := findError(root, pkgs); err != nil {
 		return nil, err
@@ -139,6 +148,19 @@ func buildFlags(ctx context.Context, root string) ([]string, error) {
 	}
 
 	return []string{"-mod=vendor"}, nil
+}
+
+func isSkipped(fromRoot string, skip []string) bool {
+	return slices.ContainsFunc(skip, func(folder string) bool {
+		folder = strings.TrimSuffix(folder, "/")
+		if strings.Contains(folder, "/") {
+			folder = filepath.ToSlash(filepath.Clean(folder))
+
+			return strings.HasPrefix(fromRoot+"/", "/"+strings.TrimPrefix(folder, "/")+"/")
+		}
+
+		return strings.Contains(fromRoot+"/", "/"+folder+"/")
+	})
 }
 
 func exists(name string) bool {
