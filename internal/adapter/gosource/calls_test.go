@@ -476,6 +476,18 @@ func Sum(a *int) C.int {
 }
 
 func size() int { return 1 }
+
+type Store interface{ Save() }
+
+func Run(s Store) { s.Save() }
+`,
+		"c_test.go": `package app
+
+type inside struct{}
+
+func (inside) Save() {}
+
+func in() { Run(inside{}) }
 `,
 	})
 
@@ -483,6 +495,8 @@ func size() int { return 1 }
 		"c.go:12 1 direct app.Sum -> app.size",
 		"c.go:16 2 direct app.Sum -> app.size",
 		"c.go:18 3 direct app.Sum -> app.size",
+		"c.go:27 1 interface app.Run -> (app.inside).Save via (app.Store).Save",
+		"c_test.go:7 1 direct app.in -> app.Run",
 	})
 }
 

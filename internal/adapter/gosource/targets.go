@@ -17,11 +17,11 @@ import (
 type targets struct {
 	fset  *token.FileSet
 	files map[string]string
-	sites map[token.Position]map[string]bool
+	sites map[token.Pos]map[string]bool
 }
 
 func findTargets(pkgs []*packages.Package, files map[string]string) targets {
-	t := targets{files: files, sites: map[token.Position]map[string]bool{}}
+	t := targets{files: files, sites: map[token.Pos]map[string]bool{token.NoPos: nil}}
 	if len(pkgs) == 0 {
 		return t
 	}
@@ -70,45 +70,35 @@ func methodValue(instr ssa.Instruction) (token.Pos, *ssa.Function) {
 func (t targets) of(m mention) []string {
 	switch {
 	case m.fn == nil || isAbstract(m.fn):
-		at, _ := t.locate(m.site)
-
-		return slices.Sorted(maps.Keys(t.sites[at]))
-
-	case t.isInside(m.fn):
+		return slices.Sorted(maps.Keys(t.sites[m.site]))
+	case t.isInside(m.fn.Origin().Pos()):
 		return []string{m.fn.Origin().FullName()}
 	default:
 		return nil
 	}
 }
 
-func (t targets) locate(pos token.Pos) (token.Position, bool) {
+func (t targets) isInside(pos token.Pos) bool {
 	file := t.fset.File(pos)
 	if file == nil {
-		return token.Position{}, false
+		return false
 	}
 
 	name, _ := locate(file, t.files)
 
-	return token.Position{Filename: name, Offset: file.Offset(pos)}, name != ""
-}
-
-func (t targets) isInside(fn *types.Func) bool {
-	_, ok := t.locate(fn.Origin().Pos())
-
-	return ok
+	return name != ""
 }
 
 func (t targets) add(pos token.Pos, node *callgraph.Node) {
-	at, ok := t.locate(pos)
-	if !ok {
+	if !t.isInside(pos) {
 		return
 	}
 
-	if t.sites[at] == nil {
-		t.sites[at] = map[string]bool{}
+	if t.sites[pos] == nil {
+		t.sites[pos] = map[string]bool{}
 	}
 
-	t.follow(node, t.sites[at], map[*callgraph.Node]bool{})
+	t.follow(node, t.sites[pos], map[*callgraph.Node]bool{})
 }
 
 // go/ssa は、埋め込んだ interface のメソッドなどを呼ぶ関数を自動で作るので、その先の本物の関数まで進む。
@@ -121,7 +111,7 @@ func (t targets) follow(node *callgraph.Node, found map[string]bool, seen map[*c
 	seen[node] = true
 
 	if !isAbstract(fn) {
-		if t.isInside(fn) {
+		if t.isInside(fn.Origin().Pos()) {
 			found[fn.Origin().FullName()] = true
 		}
 
