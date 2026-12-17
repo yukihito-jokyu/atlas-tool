@@ -110,7 +110,10 @@ func (r resolver) follow(in body, expr ast.Expr) served {
 	case *ast.CallExpr:
 		return r.resolveCall(in, expr)
 	case *ast.UnaryExpr:
-		return r.resolve(in, expr.X)
+		if expr.Op == token.AND {
+			return r.resolve(in, expr.X)
+		}
+
 	case *ast.CompositeLit:
 		if in.holdsHandler(expr) {
 			return served{}

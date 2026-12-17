@@ -797,6 +797,40 @@ func withMetrics(next http.Handler) http.Handler {
 				"a.go:32 /metrics -> ?",
 			},
 		},
+		{
+			"channel から受け取ったハンドラーを、channel を作る所の関数につなげない",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type pipe chan http.Handler
+
+func (pipe) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+type page struct{}
+
+func (*page) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func queue(http.Handler) chan http.Handler { return nil }
+
+func register(p pipe, pages chan *page) {
+	http.Handle("/pipe", <-p)
+	http.Handle("/queue", <-queue(http.HandlerFunc(get)))
+	http.Handle("/page", <-pages)
+	h, ok := <-p
+	http.Handle("/ok", h)
+	_ = ok
+}
+`},
+			[]string{
+				"a.go:18 /pipe -> ?",
+				"a.go:19 /queue -> ?",
+				"a.go:20 /page -> (*app.page).ServeHTTP",
+				"a.go:22 /ok -> ?",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
