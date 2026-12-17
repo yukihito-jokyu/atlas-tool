@@ -181,7 +181,6 @@ type workspace struct {
 	sum     []byte
 }
 
-// readEnv は、dir で効いている go.work の場所と、GOFLAGS を返す。go.work がなければ、場所は空になる。
 func readEnv(ctx context.Context, dir string) (string, string, error) {
 	out, err := runGo(ctx, dir, "env", "GOWORK", "GOFLAGS")
 	if err != nil {
@@ -288,7 +287,6 @@ func writeWorkspace(ctx context.Context, root string, found []module, user works
 	return work, nil
 }
 
-// findStopped は、go が全体を読めずに止まったとき、1 つだけでも go を止める go.mod の場所を付けた errList を返す。
 // どの go.mod で止まったかは、go の出した文にしか書かれないので、1 つだけの go.work に書き換えて確かめる。
 func (j joined) findStopped(ctx context.Context, root string) error {
 	stops := func(m module, replaces []replacement, args ...string) bool {
@@ -335,7 +333,6 @@ func checkNames(root string, all []module) error {
 	return nil
 }
 
-// replaces は、一時の go.work に書く replace を決める。手元のモジュールは、どの版も手元のフォルダに向ける。
 func (w workspace) replaces(all []module) []replacement {
 	dirs := map[string]string{}
 	for _, m := range all {
@@ -360,7 +357,7 @@ func (w workspace) replaces(all []module) []replacement {
 			point(r)
 		}
 
-		// go は、go.work に 1 つの版でも replace があるモジュールなら、go.mod どうしの replace の食い違いで止まらない。
+		// go は、go.work に 1 つの版でも replace があるモジュールなら、go.mod どうしの版のない replace の食い違いで止まらない。
 		for _, r := range m.replace {
 			point(moduleVersion{Path: r.Old.Path, Version: cmp.Or(r.Old.Version, anyVersion(r.Old.Path))})
 		}
@@ -369,7 +366,7 @@ func (w workspace) replaces(all []module) []replacement {
 	return decided
 }
 
-// anyVersion は、go がそのモジュールの版として受け付ける版を 1 つ返す。名前の末尾が /v2 なら、v2 の版しか受け付けない。
+// 名前の末尾が /v2 なら、go は v2 の版しか受け付けない。
 func anyVersion(path string) string {
 	major := regexp.MustCompile(`(?:/|^gopkg\.in/.*\.)(v\d+)$`).FindStringSubmatch(path)
 	if major == nil {
@@ -379,7 +376,6 @@ func anyVersion(path string) string {
 	return major[1] + ".0.0"
 }
 
-// undecided は、各モジュールの replace を、go.work の replace では置き換え先が決まらず、go が go.mod から読むものだけにする。
 func undecided(all []module, replaces []replacement) []module {
 	rest := slices.Clone(all)
 
