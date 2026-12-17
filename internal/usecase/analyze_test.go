@@ -116,18 +116,48 @@ func TestOpenDoesNotReuseAnAnalysisWhoseCommitChangedWhileAnalyzing(t *testing.T
 	}
 }
 
-func TestOpenAnalyzesAgainWhenDependenciesWereMissing(t *testing.T) {
+// 取得できなかった依存と、構文の誤り以外で読めなかったパッケージは、端末の様子しだいで変わる。
+func TestOpenAnalyzesAgainWhenTheResultMayDependOnTheMachine(t *testing.T) {
 	t.Parallel()
 
-	r := newRepository(commitA)
-	r.missing = []domain.Missing{{Package: "example.com/lib", Command: "go mod download"}}
-	project := domain.Project{ID: "p1", Dir: "/src/app"}
+	cases := map[string]struct {
+		missing    []domain.Missing
+		unreadable []domain.Unreadable
+		want       int
+	}{
+		"missing dependency": {
+			missing: []domain.Missing{{Package: "example.com/lib", Command: "go mod download"}},
+			want:    2,
+		},
+		"go list failed": {
+			unreadable: []domain.Unreadable{{Package: "example.com/app/a", Reason: domain.ReasonList}},
+			want:       2,
+		},
+		"type error": {
+			unreadable: []domain.Unreadable{{Package: "example.com/app/a", Reason: domain.ReasonType}},
+			want:       2,
+		},
+		"syntax error": {
+			unreadable: []domain.Unreadable{{Package: "example.com/app/a", Reason: domain.ReasonSyntax}},
+			want:       1,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	open(t, r, analyzer, project)
-	open(t, r, analyzer, project)
+			r := newRepository(commitA)
+			r.missing = c.missing
+			r.unreadable = c.unreadable
+			project := domain.Project{ID: "p1", Dir: "/src/app"}
 
-	if r.loads != 2 {
-		t.Errorf("analyzed %d times, want 2", r.loads)
+			open(t, r, analyzer, project)
+			open(t, r, analyzer, project)
+
+			if r.loads != c.want {
+				t.Errorf("analyzed %d times, want %d", r.loads, c.want)
+			}
+		})
 	}
 }
 
@@ -170,11 +200,12 @@ func open(t *testing.T, r *repository, analyzer string, project domain.Project) 
 // repository は、git、解析、保存の代わり。保存は gob を通し、本物と同じく空の slice を nil で読み戻す。
 type repository struct {
 	// commits は、commit が順に返す値。最後の値は、何度でも返す。
-	commits []string
-	missing []domain.Missing
-	loadErr error
-	loads   int
-	saved   map[string][]byte
+	commits    []string
+	missing    []domain.Missing
+	unreadable []domain.Unreadable
+	loadErr    error
+	loads      int
+	saved      map[string][]byte
 }
 
 func newRepository(commits ...string) *repository {
@@ -223,7 +254,8 @@ func (r *repository) load(_ context.Context, dir string, _ []string) (*domain.An
 	r.loads++
 
 	return &domain.Analysis{
-		Functions: []domain.Function{{FullName: fmt.Sprintf("%s.main%d", dir, r.loads), Name: "main"}},
-		Missing:   r.missing,
+		Functions:  []domain.Function{{FullName: fmt.Sprintf("%s.main%d", dir, r.loads), Name: "main"}},
+		Missing:    r.missing,
+		Unreadable: r.unreadable,
 	}, nil
 }
