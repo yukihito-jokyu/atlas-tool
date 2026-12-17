@@ -480,6 +480,59 @@ func main() { register(one{}, nil, true) }
 			},
 		},
 		{
+			"関数リテラルの入口には、そのリテラルの中から呼ぶ関数だけが届く",
+			map[string]string{
+				"a.go": `package app
+
+import "net/http"
+
+func changedCreate() {}
+func changedFirst()  {}
+func changedHeld()   {}
+func changedWrap()   {}
+func changedMade()   {}
+func changedSetup()  {}
+
+func create(http.ResponseWriter, *http.Request) { changedCreate() }
+
+func made() http.HandlerFunc {
+	changedMade()
+	return func(http.ResponseWriter, *http.Request) {}
+}
+
+func register() {
+	changedSetup()
+	http.HandleFunc("/create", create)
+	http.HandleFunc("/first", func(http.ResponseWriter, *http.Request) {
+		changedFirst()
+	})
+	held := func(http.ResponseWriter, *http.Request) {
+		changedHeld()
+	}
+	http.HandleFunc("/held", held)
+	wrap := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(http.ResponseWriter, *http.Request) { changedWrap() }
+	}
+	http.HandleFunc("/wrapped", wrap(create))
+	http.HandleFunc("/made", made())
+}
+`,
+			},
+			[]string{
+				"a.go:21 /create -> app.create",
+				"a.go:22 /first -> app.register",
+				"a.go:28 /held -> app.register",
+				"a.go:32 /wrapped -> app.create [app.register]",
+				"a.go:33 /made -> app.made",
+				"a.go:5 app.changedCreate reaches /create, /wrapped",
+				"a.go:6 app.changedFirst reaches /first",
+				"a.go:7 app.changedHeld reaches /held",
+				"a.go:8 app.changedWrap reaches /wrapped",
+				"a.go:9 app.changedMade reaches /made",
+				"a.go:10 app.changedSetup reaches ",
+			},
+		},
+		{
 			"別の ServeMux を渡す登録は、受け付ける関数を空にし、つなげない",
 			map[string]string{"a.go": `package app
 
@@ -1116,12 +1169,38 @@ func entriesOf(t *testing.T, dir string) []string {
 
 	assertSame(t, "unreadable", got.Unreadable, nil)
 
-	return entryLines(got.Entries)
+	return append(entryLines(got.Entries), reachLines(got)...)
+}
+
+// 名前が changed で始まる関数から届く入口を並べる。
+func reachLines(a *domain.Analysis) []string {
+	var lines []string
+
+	for _, fn := range a.Functions {
+		if strings.HasPrefix(fn.Name, "changed") {
+			lines = append(lines, shorten(fmt.Sprintf(
+				"%s:%d %s reaches %s", fn.File, fn.StartLine, fn.FullName, strings.Join(reachedFrom(a, fn), ", "),
+			)))
+		}
+	}
+
+	return lines
+}
+
+func reachedFrom(a *domain.Analysis, fn domain.Function) []string {
+	var patterns []string
+	for _, e := range domain.ReachedEntries(a, []domain.Function{fn}) {
+		patterns = append(patterns, strings.TrimSpace(e.Method+" "+e.Path))
+	}
+
+	return patterns
+}
+
+func shorten(line string) string {
+	return strings.NewReplacer("example.com/app/", "", "example.com/app", "app").Replace(line)
 }
 
 func entryLines(entries []domain.Entry) []string {
-	short := strings.NewReplacer("example.com/app/", "", "example.com/app", "app")
-
 	var lines []string
 
 	for _, e := range entries {
@@ -1140,7 +1219,7 @@ func entryLines(entries []domain.Entry) []string {
 			line += fmt.Sprintf(" %v", e.Middleware)
 		}
 
-		lines = append(lines, short.Replace(line))
+		lines = append(lines, shorten(line))
 	}
 
 	return lines

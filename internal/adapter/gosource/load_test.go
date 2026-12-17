@@ -49,6 +49,7 @@ func TestLoadSample(t *testing.T) {
 		FunctionImpacts []impactCase
 		FileImpacts     []impactCase
 		PackageImpacts  []impactCase
+		ReachedEntries  map[string][]string
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -85,6 +86,17 @@ func TestLoadSample(t *testing.T) {
 	assertImpacts(t, want.PackageImpacts, func(from []string, limit int) []impactItem {
 		return packageImpactsOf(got, from, limit)
 	})
+
+	for _, fn := range got.Functions {
+		if !fn.IsTest() {
+			assertSame(t, "entries reached from "+fn.FullName, reachedFrom(got, fn), want.ReachedEntries[fn.FullName])
+			delete(want.ReachedEntries, fn.FullName)
+		}
+	}
+
+	if len(want.ReachedEntries) > 0 {
+		t.Errorf("reached entries: unknown functions %v", want.ReachedEntries)
+	}
 
 	if len(got.Packages) != len(want.Packages) {
 		t.Fatalf("packages: got %d, want %d", len(got.Packages), len(want.Packages))

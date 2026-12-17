@@ -787,6 +787,35 @@ func users(rg *gin.RouterGroup) { rg.GET("", get) }
 			},
 		},
 		{
+			"Use に書いた関数リテラルからは、その中で呼ぶ関数だけが届く",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+func changedCheck()           {}
+func changedVersion()         {}
+func changedGet(*gin.Context) {}
+
+func New() {
+	r := gin.New()
+	r.Use(func(*gin.Context) { changedCheck() })
+	r.GET("/get", changedGet)
+	r.GET("/version", func(*gin.Context) { changedVersion() })
+	register(r.Group("/api"))
+}
+
+func register(rg *gin.RouterGroup) { rg.GET("/x", get) }
+`},
+			[]string{
+				"a.go:12 GET /get -> app.changedGet [app.New]",
+				"a.go:13 GET /version -> app.New [app.New]",
+				"a.go:17 GET /api/x -> app.get [app.New]",
+				"a.go:5 app.changedCheck reaches GET /get, GET /version, GET /api/x",
+				"a.go:6 app.changedVersion reaches GET /version",
+				"a.go:7 app.changedGet reaches GET /get",
+			},
+		},
+		{
 			"マップのキーに書いたルーターを、代入とみなさない",
 			map[string]string{"a.go": `package app
 

@@ -69,8 +69,14 @@ func (c code) pattern(expr ast.Expr) (string, string) {
 }
 
 type served struct {
-	handler    string
-	middleware []string
+	handler    step
+	middleware []step
+}
+
+// 関数リテラルでは、name はそれを囲む名前付きの関数になる。
+type step struct {
+	name    string
+	literal domain.Literal
 }
 
 type resolver struct {
@@ -78,13 +84,13 @@ type resolver struct {
 	bodies    map[string]body
 	isHandler func(types.Type) bool
 	resolved  map[ast.Expr]served
-	passed    map[ast.Expr][]string
+	passed    map[ast.Expr][]step
 }
 
 func newResolver(found targets, bodies map[string]body, isHandler func(types.Type) bool) resolver {
 	return resolver{
 		found: found, bodies: bodies, isHandler: isHandler,
-		resolved: map[ast.Expr]served{}, passed: map[ast.Expr][]string{},
+		resolved: map[ast.Expr]served{}, passed: map[ast.Expr][]step{},
 	}
 }
 
@@ -96,9 +102,24 @@ func (r resolver) newEntry(in body, args []ast.Expr) domain.Entry {
 	}
 
 	method, path := in.pattern(args[last-1])
-	value := r.resolve(in, args[last])
 
-	return domain.Entry{Method: method, Path: path, Handler: value.handler, Middleware: value.middleware}
+	return r.resolve(in, args[last]).newEntry(method, path)
+}
+
+func (s served) newEntry(method, path string) domain.Entry {
+	entry := domain.Entry{Method: method, Path: path, Handler: s.handler.name}
+
+	for _, m := range s.middleware {
+		entry.Middleware = append(entry.Middleware, m.name)
+	}
+
+	for _, part := range append([]step{s.handler}, s.middleware...) {
+		if part.literal != (domain.Literal{}) && !slices.Contains(entry.Literals, part.literal) {
+			entry.Literals = append(entry.Literals, part.literal)
+		}
+	}
+
+	return entry
 }
 
 func (r resolver) resolve(in body, expr ast.Expr) served {
@@ -115,7 +136,7 @@ func (r resolver) resolve(in body, expr ast.Expr) served {
 func (r resolver) follow(in body, expr ast.Expr) served {
 	switch expr := expr.(type) {
 	case *ast.FuncLit:
-		return served{handler: in.caller}
+		return served{handler: in.literal(expr)}
 	case *ast.CallExpr:
 		return r.resolveCall(in, expr)
 	case *ast.UnaryExpr:
@@ -148,21 +169,21 @@ func (r resolver) follow(in body, expr ast.Expr) served {
 	}
 
 	if name, fn := in.function(expr); fn != nil {
-		return served{handler: r.name(fn, name.Pos())}
+		return served{handler: step{name: r.name(fn, name.Pos())}}
 	}
 
-	return served{handler: r.method(in.typeOf(expr))}
+	return served{handler: step{name: r.method(in.typeOf(expr))}}
 }
 
 func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 	callee := in.typeOf(call.Fun)
 	if in.info.Types[call.Fun].IsType() {
-		return r.resolve(in, call.Args[0]).through(r.method(callee))
+		return r.resolve(in, call.Args[0]).through(step{name: r.method(callee)})
 	}
 
 	signature, ok := callee.Underlying().(*types.Signature)
 	if !ok || in.info.Types[call.Fun].IsBuiltin() {
-		return served{handler: r.method(in.typeOf(call))}
+		return served{handler: step{name: r.method(in.typeOf(call))}}
 	}
 
 	_, fn := in.function(in.definition(call.Fun))
@@ -174,15 +195,15 @@ func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 	case len(wrapped) == 1:
 		return r.resolve(in, wrapped[0]).through(r.middleware(in, call)...)
 	case made.decl == nil:
-		return served{handler: r.method(in.typeOf(call))}
+		return served{handler: step{name: r.method(in.typeOf(call))}}
 	default:
 		return r.returned(made, made.typed.Body, signature).or(r.method(in.typeOf(call)))
 	}
 }
 
-func (r resolver) middleware(in body, call *ast.CallExpr) []string {
+func (r resolver) middleware(in body, call *ast.CallExpr) []step {
 	if _, fn := in.function(call.Fun); fn != nil {
-		return []string{r.name(fn, call.Lparen)}
+		return []step{{name: r.name(fn, call.Lparen)}}
 	}
 
 	made := in.definition(call.Fun)
@@ -194,19 +215,23 @@ func (r resolver) middleware(in body, call *ast.CallExpr) []string {
 	return r.passed[made]
 }
 
-func (r resolver) followMiddleware(in body, made ast.Expr) []string {
+func (r resolver) followMiddleware(in body, made ast.Expr) []step {
 	switch made := made.(type) {
 	case *ast.CallExpr:
 		return r.middleware(in, made)
 	case *ast.FuncLit:
 		signature, _ := in.typeOf(made).(*types.Signature)
-		inside := r.returned(in, made.Body, signature)
 
-		return slices.Concat(inside.middleware, []string{inside.handler})
+		inside := r.returned(in, made.Body, signature)
+		if inside.handler.name == in.caller {
+			inside.handler = in.literal(made)
+		}
+
+		return slices.Concat(inside.middleware, []step{inside.handler})
 
 	default:
 		if name, fn := in.function(made); fn != nil {
-			return []string{r.name(fn, name.Pos())}
+			return []step{{name: r.name(fn, name.Pos())}}
 		}
 
 		return nil
@@ -236,7 +261,7 @@ func (r resolver) returned(in body, block *ast.BlockStmt, signature *types.Signa
 		}
 
 		if !in.info.Types[values[index]].IsNil() {
-			found = append(found, r.resolve(in, values[index]))
+			found = append(found, r.resolve(in, values[index]).named())
 		}
 	}
 
@@ -265,18 +290,37 @@ func (r resolver) method(t types.Type) string {
 }
 
 func (s served) or(handler string) served {
-	if s.handler == "" && len(s.middleware) == 0 {
-		return served{handler: handler}
+	if s.handler.name == "" && len(s.middleware) == 0 {
+		return served{handler: step{name: handler}}
 	}
 
 	return s
 }
 
-func (s served) through(middleware ...string) served {
-	names := slices.DeleteFunc(slices.Clone(middleware), func(name string) bool { return name == "" })
-	s.middleware = slices.Concat(names, s.middleware)
+func (s served) through(middleware ...step) served {
+	known := slices.DeleteFunc(slices.Clone(middleware), func(m step) bool { return m.name == "" })
+	s.middleware = slices.Concat(known, s.middleware)
 
 	return s
+}
+
+func (s served) named() served {
+	middleware := slices.Clone(s.middleware)
+	for i := range middleware {
+		middleware[i].literal = domain.Literal{}
+	}
+
+	return served{step{name: s.handler.name}, middleware}
+}
+
+func (b body) literal(expr *ast.FuncLit) step {
+	if b.caller == "" {
+		return step{}
+	}
+
+	return step{b.caller, domain.Literal{
+		Function: b.caller, File: b.src.file, StartLine: b.line(expr.Pos()), EndLine: b.line(expr.End()),
+	}}
 }
 
 func (b body) buildsMux() bool {

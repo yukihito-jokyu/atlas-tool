@@ -31,7 +31,7 @@ var routerTypes = map[string]bool{
 
 type router struct {
 	prefix     string
-	middleware []string
+	middleware []step
 }
 
 // a.rg と b.rg は同じフィールドの別のルーターなので、書き方でも見分ける。
@@ -65,7 +65,7 @@ type routers struct {
 	values  map[token.Pos]code
 	origins map[token.Pos][]origin
 	traced  map[token.Pos][]router
-	used    map[token.Pos][]string
+	used    map[token.Pos][]step
 }
 
 func (c *collector) newRouters(found targets, bodies map[string]body) routers {
@@ -73,7 +73,7 @@ func (c *collector) newRouters(found targets, bodies map[string]body) routers {
 		found: found, bodies: bodies, values: c.values,
 		origins: map[token.Pos][]origin{token.NoPos: nil},
 		traced:  map[token.Pos][]router{token.NoPos: {{prefix: unknownPrefix}}},
-		used:    map[token.Pos][]string{token.NoPos: nil},
+		used:    map[token.Pos][]step{token.NoPos: nil},
 	}
 
 	for _, b := range slices.Concat(c.bodies, c.initials) {
@@ -209,19 +209,19 @@ func (r routers) newEntries(in body, call *ast.CallExpr) []domain.Entry {
 		handlers = handlers[:len(handlers)-1]
 	}
 
-	inner := slices.Concat(r.names(in, handlers), last.middleware)
+	inner := slices.Concat(r.steps(in, handlers), last.middleware)
 
 	var entries []domain.Entry
 
 	for _, to := range r.trace(in, selector.X) {
 		for _, method := range written.methods {
-			entry := domain.Entry{
-				Method: method, Handler: last.handler, File: in.src.file, Line: in.line(name.Pos()),
-				Middleware: slices.Concat(to.middleware, inner),
-			}
+			pattern := ""
 			if written.path != nil {
-				entry.Path = joinPaths(to.prefix, *written.path)
+				pattern = joinPaths(to.prefix, *written.path)
 			}
+
+			entry := served{last.handler, slices.Concat(to.middleware, inner)}.newEntry(method, pattern)
+			entry.File, entry.Line = in.src.file, in.line(name.Pos())
 
 			entries = append(entries, entry)
 		}
@@ -319,7 +319,7 @@ func (r routers) after(in body, on []router, name string, call *ast.CallExpr) []
 		args = args[1:]
 	}
 
-	added := r.names(in, in.handlers(args, call))
+	added := r.steps(in, in.handlers(args, call))
 
 	var found []router
 
@@ -382,12 +382,12 @@ func isLocal(variable *types.Var) bool {
 	return variable != nil && !variable.IsField() && variable.Parent() != variable.Pkg().Scope()
 }
 
-func common(names, others []string) []string {
-	var found []string
+func common(steps, others []step) []step {
+	var found []step
 
-	for _, name := range names {
-		if i := slices.Index(others, name); i >= 0 {
-			found = append(found, name)
+	for _, one := range steps {
+		if i := slices.Index(others, one); i >= 0 {
+			found = append(found, one)
 			others = others[i+1:]
 		}
 	}
@@ -395,7 +395,7 @@ func common(names, others []string) []string {
 	return found
 }
 
-func (r routers) uses(in body, on place, before token.Pos) []string {
+func (r routers) uses(in body, on place, before token.Pos) []step {
 	var calls []*ast.CallExpr
 
 	for node := range ast.Preorder(in.root) {
@@ -406,7 +406,7 @@ func (r routers) uses(in body, on place, before token.Pos) []string {
 
 	slices.SortFunc(calls, func(x, y *ast.CallExpr) int { return cmp.Compare(x.Rparen, y.Rparen) })
 
-	var found []string
+	var found []step
 	for _, call := range calls {
 		found = append(found, r.usesIn(in, call, on)...)
 	}
@@ -414,13 +414,13 @@ func (r routers) uses(in body, on place, before token.Pos) []string {
 	return found
 }
 
-func (r routers) usesIn(in body, call *ast.CallExpr, on place) []string {
+func (r routers) usesIn(in body, call *ast.CallExpr, on place) []step {
 	if _, fn := in.function(call.Fun); isRouterMethod(fn) {
 		if fn.Name() != ginUse || !on.isSame(in.receiver(call)) {
 			return nil
 		}
 
-		return r.names(in, in.handlers(call.Args, call))
+		return r.steps(in, in.handlers(call.Args, call))
 	}
 
 	callees := r.callees(in, call)
@@ -428,7 +428,7 @@ func (r routers) usesIn(in body, call *ast.CallExpr, on place) []string {
 		return nil
 	}
 
-	var found []string
+	var found []step
 
 	for _, value := range callees[0].passed(in, call) {
 		if on.isSame(in.place(value.expr)) {
@@ -439,7 +439,7 @@ func (r routers) usesIn(in body, call *ast.CallExpr, on place) []string {
 	return found
 }
 
-func (r routers) usesInside(callee body, param place) []string {
+func (r routers) usesInside(callee body, param place) []step {
 	if _, ok := r.used[param.variable]; !ok {
 		r.used[param.variable] = nil
 		r.used[param.variable] = r.uses(callee, param, callee.root.End())
@@ -559,14 +559,14 @@ func (c code) text(expr ast.Expr) (string, bool) {
 	return constant.StringVal(value), true
 }
 
-func (r routers) names(in body, handlers []ast.Expr) []string {
-	var found []string
+func (r routers) steps(in body, handlers []ast.Expr) []step {
+	var found []step
 
 	for _, handler := range handlers {
 		value := r.newResolver().resolve(in, handler)
 		found = append(found, value.middleware...)
 
-		if value.handler != "" {
+		if value.handler.name != "" {
 			found = append(found, value.handler)
 		}
 	}
