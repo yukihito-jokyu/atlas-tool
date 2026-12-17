@@ -673,15 +673,22 @@ func newRouter(health http.HandlerFunc) http.Handler {
 	return r
 }
 
+func grouped(next http.HandlerFunc) http.Handler {
+	gin.New().Group("/internal").Use(auth)
+	return next
+}
+
 func register(mux *http.ServeMux, r *gin.Engine) {
+	mux.Handle("/grouped", grouped(serve))
 	mux.Handle("/", newRouter(serve))
 	r.GET("/outer", gin.WrapH(newRouter(serve)))
 }
 `},
 			[]string{
 				"a.go:13 GET /health -> ?",
-				"a.go:18 / -> ?",
-				"a.go:19 GET /outer -> ?",
+				"a.go:23 /grouped -> app.serve [app.grouped]",
+				"a.go:24 / -> ?",
+				"a.go:25 GET /outer -> ?",
 			},
 		},
 		{

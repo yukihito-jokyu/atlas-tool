@@ -18,6 +18,7 @@ import (
 const (
 	ginEngine     = "*github.com/gin-gonic/gin.Engine"
 	ginContext    = "*github.com/gin-gonic/gin.Context"
+	ginUse        = "Use"
 	unknownPrefix = "…"
 )
 
@@ -308,7 +309,7 @@ func (r routers) follow(in body, expr ast.Expr) []router {
 
 func (r routers) after(in body, on []router, name string, call *ast.CallExpr) []router {
 	args, isGroup := call.Args, name == "Group"
-	if !isGroup && name != "Use" {
+	if !isGroup && name != ginUse {
 		return on
 	}
 
@@ -415,7 +416,7 @@ func (r routers) uses(in body, on place, before token.Pos) []string {
 
 func (r routers) usesIn(in body, call *ast.CallExpr, on place) []string {
 	if _, fn := in.function(call.Fun); isRouterMethod(fn) {
-		if fn.Name() != "Use" || !on.isSame(in.receiver(call)) {
+		if fn.Name() != ginUse || !on.isSame(in.receiver(call)) {
 			return nil
 		}
 
@@ -587,6 +588,17 @@ func isRouter(t types.Type) bool {
 
 func isRouterMethod(fn *types.Func) bool {
 	return fn != nil && fn.Signature().Recv() != nil && isRouter(fn.Signature().Recv().Type())
+}
+
+// Gin では、パスを登録するメソッドと Use だけが IRoutes を返す。
+func isRegistration(fn *types.Func) bool {
+	if !isRouterMethod(fn) || fn.Name() == ginUse {
+		return false
+	}
+
+	results := fn.Signature().Results()
+
+	return results.Len() == 1 && typeName(results.At(0).Type()) == "github.com/gin-gonic/gin.IRoutes"
 }
 
 // joinPaths は、Gin の同じ名前の関数と同じ結果にする。
