@@ -685,6 +685,66 @@ func register(mux *http.ServeMux, r *gin.Engine) {
 			},
 		},
 		{
+			"補助の関数を通って、どの接頭辞が届くかわからなくなれば、決まらない部分を … にする",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+type module interface{ register(*gin.RouterGroup) }
+
+type login struct{}
+
+func (login) register(rg *gin.RouterGroup) { rg.POST("/login", create) }
+
+type users struct{}
+
+func (users) register(rg *gin.RouterGroup) { rg.GET("/users", get) }
+
+func mount(rg *gin.RouterGroup, modules ...module) {
+	for _, m := range modules {
+		m.register(rg)
+	}
+}
+
+type base struct{ rg *gin.RouterGroup }
+
+func newBase(rg *gin.RouterGroup) base { return base{rg: rg} }
+
+type orders struct{ base }
+
+type items struct{ base }
+
+func (o *orders) routes() { o.rg.GET("/orders", get) }
+
+func (i *items) routes() {
+	sub := i.rg.Group("/sub")
+	sub.GET("/items", get)
+}
+
+func local(rg *gin.RouterGroup) {
+	sub := rg.Group("/sub")
+	sub.GET("/local", get)
+}
+
+func run(r *gin.Engine) {
+	mount(r.Group("/public"), login{})
+	mount(r.Group("/private", auth), users{})
+	(&orders{newBase(r.Group("/a"))}).routes()
+	(&items{newBase(r.Group("/b"))}).routes()
+	local(r.Group("/a"))
+	local(r.Group("/b"))
+}
+`},
+			[]string{
+				"a.go:9 POST …/login -> app.create",
+				"a.go:13 GET …/users -> app.get",
+				"a.go:29 GET …/orders -> app.get",
+				"a.go:33 GET …/sub/items -> app.get",
+				"a.go:38 GET /a/sub/local -> app.get",
+				"a.go:38 GET /b/sub/local -> app.get",
+			},
+		},
+		{
 			"1 つの変数に 2 回以上入れたルーターの登録は、1 つの入口にし、決まらない Middleware を並べない",
 			map[string]string{"a.go": `package app
 

@@ -48,6 +48,7 @@ type origin struct {
 	in               body
 	expr             ast.Expr
 	isArgOfNamedCall bool
+	isLocal          bool
 }
 
 // メソッドかパスが決まらない登録と、パスのない登録では、path を nil にする。
@@ -89,7 +90,7 @@ func (c *collector) newRouters(found targets, bodies map[string]body) routers {
 
 func (r routers) addOrigins(in body, node ast.Node) {
 	for _, value := range in.assigned(node) {
-		r.add(value, origin{in: in, expr: value.expr})
+		r.add(value, origin{in: in, expr: value.expr, isLocal: isLocal(value.variable)})
 	}
 
 	call, ok := node.(*ast.CallExpr)
@@ -356,9 +357,10 @@ func (r routers) followOrigins(variable token.Pos) []router {
 		found = append(found, r.trace(o.in, o.expr)...)
 	}
 
-	// 名前で呼んだ関数の引数だけは、どの呼び出しも実際に登録する。
+	// 名前で呼んだ関数の引数は、どの呼び出しも実際に登録する。1 回だけ入れた関数の中の変数は、入れた値のとおりになる。
+	// ほかは、どの値がどの登録に届くかわからないので、たどった先が 2 つ以上なら 1 つに決めない。
 	isCalledByName := !slices.ContainsFunc(origins, func(o origin) bool { return !o.isArgOfNamedCall })
-	if len(origins) == 1 || len(origins) > 1 && isCalledByName {
+	if len(origins) > 0 && isCalledByName || len(origins) == 1 && origins[0].isLocal {
 		return distinct(found)
 	}
 
@@ -373,6 +375,10 @@ func (r routers) followOrigins(variable token.Pos) []router {
 	}
 
 	return []router{one}
+}
+
+func isLocal(variable *types.Var) bool {
+	return variable != nil && !variable.IsField() && variable.Parent() != variable.Pkg().Scope()
 }
 
 func common(names, others []string) []string {
