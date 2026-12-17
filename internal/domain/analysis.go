@@ -20,6 +20,7 @@ type Analysis struct {
 	Types     []Type
 	Imports   []Import
 	Uses      []Use
+	Calls     []Call
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
 	Unreadable []Unreadable
 }
@@ -73,6 +74,34 @@ type Use struct {
 	File     string
 	UsedFile string
 }
+
+// Call は、関数の呼び出し。解析したリポジトリの関数どうしの呼び出しだけを入れる。
+type Call struct {
+	// Caller と Callee は、関数の FullName。関数リテラルの中の呼び出しでは、Caller は、それを囲む名前付きの関数にする。
+	Caller string
+	Callee string
+	File   string
+	Line   int
+	// Order は、Caller の中で関数の名前が書かれている順で、1 から始まる。1 か所から複数の関数につながるときは、同じ番号にする。
+	Order int
+	Kind  CallKind
+	// Via は、interface のメソッドの FullName。interface 越しでなければ空にする。
+	Via string
+}
+
+// CallKind は、呼び出しの種類。
+type CallKind string
+
+const (
+	// CallDirect は、関数やメソッドを名前で呼ぶこと。
+	CallDirect CallKind = "direct"
+	// CallInterface は、interface 越しに呼ぶこと。Callee は、実際に使われている実装。
+	CallInterface CallKind = "interface"
+	// CallFuncValue は、変数や引数で受け取った関数を呼ぶこと。Callee は、渡されうる関数。
+	CallFuncValue CallKind = "funcValue"
+	// CallPassed は、関数を呼ばずに引数として渡すこと。
+	CallPassed CallKind = "passed"
+)
 
 // Unreadable は、読めなかったパッケージ。読めなかったものの中身は、ほかの表に入れない。
 type Unreadable struct {

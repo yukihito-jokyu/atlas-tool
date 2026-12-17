@@ -41,6 +41,7 @@ func TestLoadSample(t *testing.T) {
 		Types     []domain.Type
 		Imports   []domain.Import
 		Uses      []domain.Use
+		Calls     []domain.Call
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestLoadSample(t *testing.T) {
 	assertSame(t, "types", got.Types, want.Types)
 	assertSame(t, "imports", got.Imports, want.Imports)
 	assertSame(t, "uses", got.Uses, want.Uses)
+	assertSame(t, "calls", got.Calls, want.Calls)
 
 	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
 		t.Errorf("FolderCycles() = %v, want none", cycles)
@@ -1113,6 +1115,16 @@ func B() { two.A() }
 	})
 	assertSame(t, "uses", got.Uses, []domain.Use{
 		{File: "b/two/two.go", UsedFile: "a/two/two.go"},
+	})
+	assertSame(t, "calls", got.Calls, []domain.Call{
+		{
+			Caller: app + "/b/two.B",
+			Callee: app + "/a/two.A",
+			File:   "b/two/two.go",
+			Line:   5,
+			Order:  1,
+			Kind:   domain.CallDirect,
+		},
 	})
 
 	if cycles := domain.FolderCycles(got); len(cycles) > 0 {

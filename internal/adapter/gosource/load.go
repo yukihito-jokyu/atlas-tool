@@ -22,10 +22,13 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
+// NeedExportFile がないと、NeedDeps のときの go list は、embed などの誤りを出さない。
 const loadMode = packages.NeedName |
 	packages.NeedFiles |
 	packages.NeedCompiledGoFiles |
 	packages.NeedImports |
+	packages.NeedDeps |
+	packages.NeedExportFile |
 	packages.NeedForTest |
 	packages.NeedSyntax |
 	packages.NeedTypes |
@@ -91,6 +94,8 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 			return nil, err
 		}
 	}
+
+	c.addCalls(findTargets(pkgs, c.files))
 
 	return c.sorted(), nil
 }
@@ -182,6 +187,7 @@ type collector struct {
 	root     string
 	files    map[string]string
 	uses     map[reference]bool
+	bodies   []body
 	analysis domain.Analysis
 }
 
@@ -268,24 +274,29 @@ func (c *collector) relative(name string) (string, error) {
 }
 
 func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) error {
-	var defs []*types.Func
+	var typed []*ast.FuncDecl
 
 	for _, decl := range syntax.Decls {
 		if decl, ok := decl.(*ast.FuncDecl); ok {
-			fn, _ := info.Defs[decl.Name].(*types.Func)
-			defs = append(defs, fn)
+			typed = append(typed, decl)
 		}
 	}
 
 	for _, decl := range src.syntax.Decls {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
-			if len(defs) == 0 || defs[0] == nil {
+			var fn *types.Func
+			if len(typed) > 0 {
+				fn, _ = info.Defs[typed[0].Name].(*types.Func)
+			}
+
+			if fn == nil {
 				return fmt.Errorf("%w: %s:%d", errNoDefinition, src.file, src.line(decl.Pos()))
 			}
 
-			c.analysis.Functions = append(c.analysis.Functions, newFunction(src, decl, defs[0]))
-			defs = defs[1:]
+			c.analysis.Functions = append(c.analysis.Functions, newFunction(src, decl, fn))
+			c.bodies = append(c.bodies, body{src: src, info: info, decl: decl, typed: typed[0], caller: fn.FullName()})
+			typed = typed[1:]
 
 		case *ast.GenDecl:
 			c.analysis.Types = append(c.analysis.Types, newTypes(src, decl)...)
@@ -321,6 +332,7 @@ func (c *collector) sorted() *domain.Analysis {
 	slices.SortFunc(a.Uses, func(x, y domain.Use) int {
 		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.UsedFile, y.UsedFile))
 	})
+	slices.SortStableFunc(a.Calls, func(x, y domain.Call) int { return cmp.Compare(x.File, y.File) })
 
 	return a
 }
