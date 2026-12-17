@@ -28,13 +28,13 @@ func matchPath(request, pattern string, under certainty) certainty {
 		switch found := matchSegments(rest, pattern, under); {
 		case found != never && isSuffix && hasName(pattern):
 			return found
-		case found != never && isSuffix, found == certain && hasName(pattern):
+		case found != never && isSuffix, found > unsure && hasName(pattern):
 			return unsure
 		}
 	}
 
 	for _, rest := range suffixes(pattern) {
-		if hasName(rest) && matchSegments(request, rest, under) == certain {
+		if hasName(rest) && matchSegments(request, rest, under) > unsure {
 			return unsure
 		}
 	}
@@ -62,7 +62,11 @@ func hasName(pattern string) bool {
 
 func matchSegments(request, pattern string, under certainty) certainty {
 	given, wanted := strings.Split(request, "/"), strings.Split(pattern, "/")
-	found := certain
+	found, rest := certain, certain
+
+	if slices.ContainsFunc(given[min(len(given), len(wanted)-1):], isUnknown) {
+		rest = wide
+	}
 
 	for i, segment := range wanted {
 		isLast := i == len(wanted)-1
@@ -71,9 +75,9 @@ func matchSegments(request, pattern string, under certainty) certainty {
 		case i >= len(given):
 			return never
 		case isLast && widthOf(segment) == anyPath:
-			return found
+			return min(found, rest)
 		case isLast && segment == "" && (given[i] != "" || len(given) > len(wanted)):
-			return min(found, under)
+			return min(found, rest, under)
 		case widthOf(segment) > oneName && given[i] == "":
 			return never
 		case widthOf(segment) > oneName, given[i] == segment, segment == "{$}" && given[i] == "":
@@ -90,6 +94,8 @@ func matchSegments(request, pattern string, under certainty) certainty {
 
 	return found
 }
+
+func isUnknown(segment string) bool { return strings.Contains(segment, UnknownPart) }
 
 func fits(given, name string) bool {
 	before, after, isPartial := strings.Cut(given, UnknownPart)

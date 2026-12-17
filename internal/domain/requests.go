@@ -24,13 +24,15 @@ type certainty int
 const (
 	never certainty = iota
 	unsure
+	// wide は、合うことは確かだが、決まらない部分を広く受けているので、より狭い入口に合うかもしれないもの。
+	wide
 	certain
 )
 
 // TestsOfEntries は、入口ごとに、通しで確かめるテストを返す。並びは a.Entries と同じ。
 //
 // 入口を登録する関数まで名前を書いてたどれ、入口のメソッドとパスに合う Request を送るテストの関数を、通しで確かめるテストとする。
-// 合う入口がいくつもあれば、パスが最も狭い 1 つだけを確かめるとし、同じパスならメソッドのあるほうを選ぶ。1 つに決まらなければ、どれも Unsure に入れる。
+// 合う入口がいくつもあれば、パスが最も狭い 1 つだけを確かめるとし、同じパスならメソッドのあるほうを選ぶ。1 つに決まらないか、決まらない部分しだいで、より狭い入口に合うなら、どれも Unsure に入れる。
 func TestsOfEntries(a *Analysis) []EntryTests {
 	found := make([]EntryTests, 0, len(a.Entries))
 	for _, entry := range a.Entries {
@@ -40,30 +42,14 @@ func TestsOfEntries(a *Analysis) []EntryTests {
 	reaches := testsReachingEntries(a)
 
 	for _, request := range a.Requests {
-		sure, maybe := []int{}, []int{}
-
-		for i, entry := range a.Entries {
-			switch min(reaches[i][request.Test], request.reaches(entry)) {
-			case certain:
-				sure = append(sure, i)
-			case unsure:
-				maybe = append(maybe, i)
-			case never:
-			}
-		}
-
-		sure = narrowest(a.Entries, sure)
-		if len(sure) == 1 {
+		sure, maybe := request.candidates(a.Entries, reaches)
+		if len(sure) == 1 && len(maybe) == 0 {
 			found[sure[0]].Tests = append(found[sure[0]].Tests, request.Test)
 
 			continue
 		}
 
-		if len(sure) > 0 {
-			maybe = sure
-		}
-
-		for _, i := range maybe {
+		for _, i := range slices.Concat(sure, maybe) {
 			found[i].Unsure = append(found[i].Unsure, request.Test)
 		}
 	}
@@ -77,6 +63,35 @@ func TestsOfEntries(a *Analysis) []EntryTests {
 	}
 
 	return found
+}
+
+// candidates は、確かに合う入口のうち最も狭いものと、代わりに合うかもしれない入口を返す。
+func (r Request) candidates(entries []Entry, reaches []map[string]certainty) ([]int, []int) {
+	var sure, maybe []int
+
+	isWide := map[int]bool{}
+
+	for i, entry := range entries {
+		switch found := min(reaches[i][r.Test], r.reaches(entry)); found {
+		case wide, certain:
+			sure = append(sure, i)
+			isWide[i] = found == wide
+		case unsure:
+			maybe = append(maybe, i)
+		case never:
+		}
+	}
+
+	sure = narrowest(entries, sure)
+	if len(sure) == 0 {
+		return nil, maybe
+	}
+
+	return sure, slices.DeleteFunc(maybe, func(i int) bool {
+		isOpen := isWide[sure[0]] || r.Method == "" && entries[i].Method != ""
+
+		return !isOpen || compareWidth(entries[i].Path, entries[sure[0]].Path) > 0
+	})
 }
 
 func sortedSet(names []string) []string {
