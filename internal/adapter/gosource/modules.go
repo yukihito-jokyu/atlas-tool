@@ -185,6 +185,8 @@ type workspace struct {
 	sum     []byte
 	// use にあり、解析しないモジュール。
 	others []module
+	// go.work を作り直さずに、そのまま使って読んだ。
+	isKept bool
 }
 
 func readEnv(ctx context.Context, dir string) (string, string, error) {

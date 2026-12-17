@@ -133,6 +133,8 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 
 	// 効いている go.work の use にないモジュールは、1 つだけでも、go がそのままでは読まない。
 	if len(r.modules) == 1 && (file == "" || user.uses(r.dir)) {
+		user.isKept = true
+
 		if config.BuildFlags, err = buildFlags(r.dir, file, goflags); err != nil {
 			return nil, workspace{}, err
 		}

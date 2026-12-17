@@ -211,8 +211,15 @@ func (r repository) findReplace(of moduleVersion) (replacement, string) {
 
 	file := ""
 
-	// go は、go.mod どうしの replace が違っても止まらないとき、後のモジュールのものを使う。
-	for _, m := range r.modules {
+	modules := slices.Clone(r.modules)
+	if r.work.isKept {
+		slices.SortFunc(modules, func(x, y module) int {
+			return cmp.Compare(slices.Index(r.work.use, x.dir), slices.Index(r.work.use, y.dir))
+		})
+	}
+
+	// go は、go.mod どうしの replace が違っても止まらないとき、go.work の use の並びで、後のモジュールのものを使う。
+	for _, m := range modules {
 		if to, ok := choose(m.replace, of); ok {
 			found, file = to, goModFile(r.root, m.dir)
 		}

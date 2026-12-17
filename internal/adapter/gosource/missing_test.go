@@ -148,6 +148,25 @@ func TestLoadMissingDependency(t *testing.T) {
 			nil, missing("", "lib/go.mod"),
 		},
 		{
+			"利用者の go.work をそのまま使うと、go は、use の並びで後のモジュールの replace を使う",
+			map[string]string{
+				"go.work":    "go 1.27.0\n\nuse (\n\t./lib\n\t./app\n)\n",
+				"app/go.mod": requires + "replace " + dep + " => ../none\n", "app/a.go": uses,
+				"lib/go.mod": lib + "replace " + dep + " v1.0.0 => ../nothing\n", "lib/l.go": "package lib\n",
+			},
+			[]string{"lib/"},
+			missing("", "app/go.mod"),
+		},
+		{
+			"go.work を作り直すと、go は、use の並びに依らず、見つけた順で後のモジュールの replace を使う",
+			map[string]string{
+				"go.work":    "go 1.27.0\n\nuse (\n\t./lib\n\t./app\n)\n",
+				"app/go.mod": requires + "replace " + dep + " v1.0.0 => ../none\n", "app/a.go": uses,
+				"lib/go.mod": lib + "replace " + dep + " => ../nothing\n", "lib/l.go": "package lib\n",
+			},
+			nil, missing("", "lib/go.mod"),
+		},
+		{
 			"依存の依存が求める版の replace の先がない",
 			map[string]string{
 				"go.mod": app + "require example.com/z v1.0.0\nreplace example.com/z => ./_z\n" +
