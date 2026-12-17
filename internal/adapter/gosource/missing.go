@@ -78,7 +78,6 @@ func (r repository) isDependency(path string) bool {
 	return own == "" && strings.Contains(first, ".") && !strings.HasPrefix(first, ".")
 }
 
-// go.mod に書かれた依存のうち、名前の頭が path に最も長く合うものを返す。
 func (r repository) provider(path string) string {
 	longest := ""
 
@@ -106,7 +105,6 @@ func (m module) dependencies() []string {
 	return names
 }
 
-// 取得とは別の、import の書き方か、モジュールの選び方の誤り。
 func isMisused(msg string) bool {
 	return strings.HasPrefix(msg, "malformed import path ") ||
 		strings.HasPrefix(msg, "can only use path@version ") ||
@@ -157,7 +155,7 @@ func (r repository) fetchCommand(path, msg string, from module) (string, module)
 	// 効いている go.work の use にないフォルダでは、go mod download は、そのモジュールの依存を取得しない。
 	case !isRequired || r.work.file != "" && !r.work.uses(stopped.dir):
 		return tidy, stopped
-	// モジュールをつなぐと、go は、1 つのときには読まない依存の依存の go.mod も読む。
+	// 同じ依存の版がモジュールどうしで違うと、go は、1 つのときには読まない依存の依存の go.mod も読む。
 	case len(r.modules) > 1:
 		return downloadAll, stopped
 	default:

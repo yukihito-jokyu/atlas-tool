@@ -611,7 +611,6 @@ func TestLoadKeepsGoWorkSum(t *testing.T) {
 	}
 }
 
-// writeProxy は、example.com/dep の v1.0.0 だけを配る proxy を作り、その URL を返す。
 func writeProxy(t *testing.T) string {
 	t.Helper()
 
