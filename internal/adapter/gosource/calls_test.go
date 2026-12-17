@@ -263,6 +263,75 @@ func main() {
 			},
 		},
 		{
+			"range に渡した関数の呼び出しは、その場所に届く関数にだけつながる",
+			map[string]string{"a.go": `package app
+
+type iter interface {
+	all(yield func(int) bool)
+	make() func(func(int) bool)
+}
+
+type (
+	a     struct{}
+	b     struct{}
+	spare struct{}
+)
+
+func (a) all(func(int) bool)           {}
+func (b) all(func(int) bool)           {}
+func (spare) all(func(int) bool)       {}
+func (a) make() func(func(int) bool)     { return walk }
+func (b) make() func(func(int) bool)     { return nil }
+func (spare) make() func(func(int) bool) { return skip }
+
+func walk(func(int) bool) {}
+func skip(func(int) bool) {}
+
+var other iter = spare{}
+
+func methods() {
+	var one, two iter = a{}, b{}
+	for range one.all {
+		for range two.all {
+		}
+	}
+	for range one.make() {
+	}
+}
+
+func values(n int, list []int, set map[int]int) {
+	f, g := walk, skip
+	for range f {
+	}
+	for range (g) {
+	}
+	for range n {
+	}
+	for range list {
+	}
+	for range set {
+	}
+}
+
+func main() {
+	other.all(nil)
+	other.make()
+	values(1, nil, nil)
+}
+`},
+			[]string{
+				"a.go:28 1 interface app.methods -> (app.a).all via (app.iter).all",
+				"a.go:29 2 interface app.methods -> (app.b).all via (app.iter).all",
+				"a.go:32 3 interface app.methods -> (app.a).make via (app.iter).make",
+				"a.go:32 4 funcValue app.methods -> app.walk",
+				"a.go:38 1 funcValue app.values -> app.walk",
+				"a.go:40 2 funcValue app.values -> app.skip",
+				"a.go:51 1 interface app.main -> (app.spare).all via (app.iter).all",
+				"a.go:52 2 interface app.main -> (app.spare).make via (app.iter).make",
+				"a.go:53 3 direct app.main -> app.values",
+			},
+		},
+		{
 			"昇格したメソッドとジェネリクスは、書かれた関数につながる",
 			map[string]string{"a.go": `package app
 

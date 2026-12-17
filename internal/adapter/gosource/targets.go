@@ -31,7 +31,7 @@ func findTargets(pkgs []*packages.Package, files map[string]string) targets {
 	graph := newCallGraph(pkgs)
 	for _, node := range graph.Nodes {
 		for _, edge := range node.Out {
-			t.add(edge.Site.Common().Pos(), edge.Callee)
+			t.add(sitePos(edge.Site.Common()), edge.Callee)
 		}
 
 		for _, block := range node.Func.Blocks {
@@ -44,6 +44,19 @@ func findTargets(pkgs []*packages.Package, files map[string]string) targets {
 	}
 
 	return t
+}
+
+// go/ssa は、range に渡した関数の呼び出しに位置を付けないので、ループの中身から作られた引数をたどる。
+func sitePos(call *ssa.CallCommon) token.Pos {
+	if !call.Pos().IsValid() && len(call.Args) == 1 {
+		if body, ok := call.Args[0].(*ssa.MakeClosure); ok {
+			if loop, ok := body.Fn.(*ssa.Function).Syntax().(*ast.RangeStmt); ok {
+				return loop.X.End()
+			}
+		}
+	}
+
+	return call.Pos()
 }
 
 func methodValue(instr ssa.Instruction) (token.Pos, *ssa.Function) {

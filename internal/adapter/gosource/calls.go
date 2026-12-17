@@ -23,7 +23,7 @@ type mention struct {
 	pos  token.Pos
 	kind domain.CallKind
 	fn   *types.Func
-	// go/ssa は、呼び出しの位置を開き括弧に、値にしたメソッドの位置をその名前にする。
+	// 呼び出しは開き括弧、range に渡した関数は式の終わり、値にしたメソッドはその名前の位置。
 	site token.Pos
 }
 
@@ -69,9 +69,7 @@ func (b body) mentions() []mention {
 			}
 
 		case *ast.RangeStmt:
-			if name, fn := b.function(node.X); fn != nil && !isAbstract(fn) {
-				found = append(found, mention{pos: name.Pos(), kind: domain.CallDirect, fn: fn})
-			}
+			found = append(found, b.newCall(&ast.CallExpr{Fun: node.X, Lparen: node.X.End()}))
 		}
 	}
 
