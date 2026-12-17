@@ -389,14 +389,14 @@ func isHandler(t types.Type) bool {
 
 	params := map[string]bool{}
 	for param := range signature.Params().Variables() {
-		params[types.Unalias(param.Type()).String()] = true
+		params[typeName(param.Type())] = true
 	}
 
 	return params["net/http.ResponseWriter"] && params["*net/http.Request"] && !params["error"]
 }
 
 func isMux(t types.Type) bool {
-	return types.Unalias(t).String() == "*net/http.ServeMux"
+	return typeName(t) == "*net/http.ServeMux"
 }
 
 func serveMethod(t types.Type) *types.Func {

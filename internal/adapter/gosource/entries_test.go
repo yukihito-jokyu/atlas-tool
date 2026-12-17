@@ -666,6 +666,43 @@ func main() { register(app{}, app{}, true) }
 				"a.go:27 /changed -> app.get",
 			},
 		},
+		{
+			"ポインタの先に型の別名を使っても、元の型と同じに扱う",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type (
+	request = http.Request
+	router  = http.ServeMux
+)
+
+func fail(http.ResponseWriter, *request) error { return nil }
+
+func adapt(func(http.ResponseWriter, *request) error) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func withMux(*router) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func withRouter(health http.HandlerFunc, mux *router) http.Handler { return mux }
+
+func register(mux *router) {
+	http.Handle("/adapt", adapt(fail))
+	http.Handle("/mux", withMux(mux))
+	http.Handle("/router", withRouter(get, mux))
+}
+`},
+			[]string{
+				"a.go:25 /adapt -> app.fail [app.adapt]",
+				"a.go:26 /mux -> ? [app.withMux]",
+				"a.go:27 /router -> ?",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
