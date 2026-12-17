@@ -105,6 +105,68 @@ func TestLoadMissingDependency(t *testing.T) {
 			missing("", "go.work"),
 		},
 		{
+			"先のフォルダがない replace は、使わない版のもの",
+			map[string]string{
+				"go.mod": requires + "replace " + dep + " v1.1.0 => ./none\n", "go.sum": sums, "a.go": uses,
+			},
+			nil, missing("go mod download", "go.mod"),
+		},
+		{
+			"go.work の replace は、使わない版のもの",
+			map[string]string{
+				"go.work":   "go 1.27.0\n\nuse ./in\n\nreplace " + dep + " v1.1.0 => ./none\n",
+				"in/go.mod": requires + "replace " + dep + " => ../none\n",
+				"in/a.go":   uses,
+			},
+			nil, missing("", "in/go.mod"),
+		},
+		{
+			"go.work の replace が、go.mod の同じ版の replace より先に使われる",
+			map[string]string{
+				"go.work":   "go 1.27.0\n\nuse ./in\n\nreplace " + dep + " => ./none\n",
+				"in/go.mod": requires + "replace " + dep + " v1.0.0 => ../_dep\n", "in/a.go": uses,
+				"_dep/go.mod": "module " + dep + "\n", "_dep/dep.go": "package dep\n",
+			},
+			nil, missing("", "go.work"),
+		},
+		{
+			"使う版の replace があり、版のない replace の先のフォルダがない",
+			map[string]string{
+				"go.mod": requires + "replace " + dep + " => ./none\n" +
+					"replace " + dep + " v1.0.0 => " + dep + " v1.0.1\n",
+				"a.go": uses,
+			},
+			nil, missing("go mod tidy", "go.mod"),
+		},
+		{
+			"2 つの go.mod の replace の先がどちらもない。go は、後のモジュールのものを使う",
+			map[string]string{
+				"app/go.mod": requires + "replace " + dep + " v1.0.0 => ../none\n", "app/a.go": uses,
+				"lib/go.mod": lib + "replace " + dep + " => ../nothing\n", "lib/l.go": "package lib\n",
+			},
+			nil, missing("", "lib/go.mod"),
+		},
+		{
+			"依存の依存が求める版の replace の先がない",
+			map[string]string{
+				"go.mod": app + "require example.com/z v1.0.0\nreplace example.com/z => ./_z\n" +
+					"replace " + dep + " v1.0.0 => ./none\n",
+				"a.go":       "package app\n\nimport _ \"example.com/z\"\n",
+				"_z/go.mod":  "module example.com/z\n\ngo 1.27.0\n\nrequire " + dep + " v1.0.0\n",
+				"_z/code.go": uses,
+			},
+			nil, missing("", "go.mod"),
+		},
+		{
+			"取得していない版のほかに、別のモジュールが求める版の replace の先もない",
+			map[string]string{
+				"app/go.mod": requires, "app/go.sum": sums, "app/a.go": uses,
+				"lib/go.mod": lib + "require " + dep + " v1.1.0\nreplace " + dep + " v1.1.0 => ../none\n",
+				"lib/l.go":   "package lib\n",
+			},
+			nil, missing("", "lib/go.mod"),
+		},
+		{
 			"vendor にない",
 			map[string]string{
 				"go.mod": requires, "go.sum": sums, "a.go": uses,

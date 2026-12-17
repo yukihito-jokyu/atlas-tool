@@ -3,6 +3,7 @@ package gosource
 import (
 	"cmp"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -16,6 +17,8 @@ const (
 	download    = "go mod download"
 	downloadAll = "go mod download all"
 )
+
+var namedVersion = regexp.MustCompile(`(\S+)@(v[^\s:]+)`)
 
 // go は、取得できなかった依存を、フォルダのないパッケージとして返す。
 func (r repository) findMissing(pkgs []*packages.Package, skip []string) []domain.Missing {
@@ -113,7 +116,7 @@ func isMisused(msg string) bool {
 
 // msg には proxy の URL や手元のパスが入るので、直し方を選ぶためにだけ使う。
 func (r repository) newMissing(path, msg string, from module) domain.Missing {
-	if file := r.brokenReplace(r.provider(path)); file != "" {
+	if file := r.brokenReplace(path, msg); file != "" {
 		return domain.Missing{Package: path, File: file}
 	}
 
@@ -163,27 +166,62 @@ func (r repository) fetchCommand(path, msg string, from module) (string, module)
 	}
 }
 
-// go は、go.work に同じモジュールの replace があれば、go.mod のものを使わない。
-func (r repository) brokenReplace(name string) string {
-	for _, to := range r.work.replace {
-		if to.Old.Path == name {
-			if to.isBroken() {
-				return relativeName(r.root, r.work.file)
-			}
+// 使う版は、依存の依存が決めることがあり、go の出した文にしか書かれない。
+// ほかのモジュールが求める版の replace の先がないときは、文に書かれないまま、コマンドが失敗する。
+func (r repository) brokenReplace(path, msg string) string {
+	var used []moduleVersion
+	for _, named := range namedVersion.FindAllStringSubmatch(msg, -1) {
+		used = append(used, moduleVersion{Path: named[1], Version: named[2]})
+	}
 
-			return ""
+	name := r.provider(path)
+
+	for _, m := range r.modules {
+		for _, required := range m.require {
+			if required.Path == name {
+				used = append(used, required)
+			}
 		}
 	}
 
-	for _, m := range r.modules {
-		for _, to := range m.replace {
-			if to.Old.Path == name && to.isBroken() {
-				return goModFile(r.root, m.dir)
-			}
+	for _, dependency := range used {
+		if to, file := r.findReplace(dependency); file != "" && to.isBroken() {
+			return file
 		}
 	}
 
 	return ""
+}
+
+func (r repository) findReplace(of moduleVersion) (replacement, string) {
+	if to, ok := choose(r.work.replace, of); ok {
+		return to, relativeName(r.root, r.work.file)
+	}
+
+	var found replacement
+
+	file := ""
+
+	// go は、go.mod どうしの replace が違っても止まらないとき、後のモジュールのものを使う。
+	for _, m := range r.modules {
+		if to, ok := choose(m.replace, of); ok {
+			found, file = to, goModFile(r.root, m.dir)
+		}
+	}
+
+	return found, file
+}
+
+func choose(replaces []replacement, of moduleVersion) (replacement, bool) {
+	for _, old := range []moduleVersion{of, {Path: of.Path}} {
+		for _, to := range replaces {
+			if to.Old == old {
+				return to, true
+			}
+		}
+	}
+
+	return replacement{}, false
 }
 
 func (r replacement) isBroken() bool {
