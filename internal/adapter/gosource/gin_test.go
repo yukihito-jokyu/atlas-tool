@@ -841,6 +841,40 @@ func register(rg *gin.RouterGroup) { rg.GET("/x", get) }
 			},
 		},
 		{
+			"関数リテラルの位置だけが違う登録は 1 件にし、どのリテラルの中から呼ぶ関数も届く",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+func changedA() {}
+func changedB() {}
+
+type server struct{ group *gin.RouterGroup }
+
+func New(ok bool) {
+	r, s := gin.New(), &server{}
+	if ok {
+		mount(r.Group("/api", func(*gin.Context) { changedA() }))
+		s.group = r.Group("/field", func(*gin.Context) { changedA() })
+	} else {
+		mount(r.Group("/api", func(*gin.Context) { changedB() }))
+		s.group = r.Group("/field", func(*gin.Context) { changedB() })
+	}
+	s.routes()
+}
+
+func mount(g *gin.RouterGroup) { g.GET("/items", get) }
+
+func (s *server) routes() { s.group.GET("/x", get) }
+`},
+			[]string{
+				"a.go:22 GET /api/items -> app.get [app.New]",
+				"a.go:24 GET /field/x -> app.get [app.New]",
+				"a.go:5 app.changedA reaches GET /api/items, GET /field/x",
+				"a.go:6 app.changedB reaches GET /api/items, GET /field/x",
+			},
+		},
+		{
 			"マップのキーに書いたルーターを、代入とみなさない",
 			map[string]string{"a.go": `package app
 

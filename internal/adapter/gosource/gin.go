@@ -210,16 +210,20 @@ func (r routers) newEntries(in body, call *ast.CallExpr) []domain.Entry {
 
 	inner := slices.Concat(r.steps(in, handlers), last.middleware)
 
+	on := r.trace(in, selector.X)
+	for i := range on {
+		if written.path == nil {
+			on[i].prefix = ""
+		} else {
+			on[i].prefix = joinPaths(on[i].prefix, *written.path)
+		}
+	}
+
 	var entries []domain.Entry
 
-	for _, to := range r.trace(in, selector.X) {
+	for _, to := range merged(on) {
 		for _, method := range written.methods {
-			pattern := ""
-			if written.path != nil {
-				pattern = joinPaths(to.prefix, *written.path)
-			}
-
-			entry := served{last.handler, slices.Concat(to.middleware, inner)}.newEntry(method, pattern)
+			entry := served{last.handler, slices.Concat(to.middleware, inner)}.newEntry(method, to.prefix)
 			entry.File, entry.Line = in.src.file, in.line(name.Pos())
 
 			entries = append(entries, entry)
@@ -275,18 +279,39 @@ func (r routers) route(in body, name string, call *ast.CallExpr) (route, bool) {
 
 func (r routers) trace(in body, expr ast.Expr) []router {
 	expr = in.wholeRouter(expr)
-	found := r.follow(in, expr)
+	found := slices.Clone(r.follow(in, expr))
 
 	// gin.New が作る Engine のパスは / で、変わらない。
 	if typeName(in.typeOf(expr)) == ginEngine {
-		found = slices.Clone(found)
 		for i := range found {
 			found[i].prefix = "/"
 		}
 	}
 
-	return distinct(found)
+	return merged(found)
 }
+
+// 関数リテラルの位置だけが違うルーターは、同じ登録になるので、1 つにまとめる。
+func merged(routers []router) []router {
+	var found []router
+
+	for _, next := range routers {
+		i := slices.IndexFunc(found, func(other router) bool {
+			return next.prefix == other.prefix && slices.EqualFunc(next.middleware, other.middleware, step.isSame)
+		})
+		if i < 0 {
+			found = append(found, next)
+
+			continue
+		}
+
+		found[i].middleware = common(found[i].middleware, next.middleware)
+	}
+
+	return found
+}
+
+func (s step) isSame(other step) bool { return s.name == other.name }
 
 func (r routers) follow(in body, expr ast.Expr) []router {
 	if call, ok := expr.(*ast.CallExpr); ok {
@@ -361,7 +386,7 @@ func (r routers) followOrigins(variable token.Pos) []router {
 	// ほかは、どの値がどの登録に届くかわからないので、たどった先が 2 つ以上なら 1 つに決めない。
 	isCalledByName := !slices.ContainsFunc(origins, func(o origin) bool { return !o.isArgOfNamedCall })
 	if len(origins) > 0 && isCalledByName || len(origins) == 1 && origins[0].isLocal {
-		return distinct(found)
+		return merged(found)
 	}
 
 	isOther := func(next router) bool { return next.prefix != found[0].prefix }
@@ -385,8 +410,8 @@ func common(steps, others []step) []step {
 	var found []step
 
 	for _, one := range steps {
-		if i := slices.Index(others, one); i >= 0 {
-			found = append(found, one)
+		if i := slices.IndexFunc(others, one.isSame); i >= 0 {
+			found = append(found, step{one.name, union(one.literals, others[i].literals)})
 			others = others[i+1:]
 		}
 	}

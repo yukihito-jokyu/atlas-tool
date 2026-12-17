@@ -74,8 +74,8 @@ type served struct {
 }
 
 type step struct {
-	name    string
-	literal domain.Literal
+	name     string
+	literals []domain.Literal
 }
 
 type resolver struct {
@@ -113,12 +113,16 @@ func (s served) newEntry(method, path string) domain.Entry {
 	}
 
 	for _, part := range append([]step{s.handler}, s.middleware...) {
-		if part.literal != (domain.Literal{}) && !slices.Contains(entry.Literals, part.literal) {
-			entry.Literals = append(entry.Literals, part.literal)
-		}
+		entry.Literals = union(entry.Literals, part.literals)
 	}
 
 	return entry
+}
+
+func union(literals, others []domain.Literal) []domain.Literal {
+	isKnown := func(literal domain.Literal) bool { return slices.Contains(literals, literal) }
+
+	return slices.Concat(literals, slices.DeleteFunc(slices.Clone(others), isKnown))
 }
 
 func (r resolver) resolve(in body, expr ast.Expr) served {
@@ -306,7 +310,7 @@ func (s served) through(middleware ...step) served {
 func (s served) named() served {
 	middleware := slices.Clone(s.middleware)
 	for i := range middleware {
-		middleware[i].literal = domain.Literal{}
+		middleware[i].literals = nil
 	}
 
 	return served{step{name: s.handler.name}, middleware}
@@ -317,9 +321,9 @@ func (b body) literal(expr *ast.FuncLit) step {
 		return step{}
 	}
 
-	return step{b.caller, domain.Literal{
+	return step{b.caller, []domain.Literal{{
 		Function: b.caller, File: b.src.file, StartLine: b.line(expr.Pos()), EndLine: b.line(expr.End()),
-	}}
+	}}}
 }
 
 func (b body) buildsMux() bool {
