@@ -15,6 +15,8 @@
     "kind: interface は、interface 越しに呼ぶ。callee は実際に使われている実装、via は interface のメソッド。",
     "kind: funcValue は、変数や引数で受け取った関数を呼ぶ。callee は、渡されうる関数のすべて。",
     "kind: passed は、関数を呼ばずに値として書く。引数、リテラルの要素、代入、return など、書く所は問わない。パッケージの変数の名前を書いた行には、変数の初めの値に書いた関数を、初めの値を作るために呼ぶ関数も含めて書く。対象は名前付きの関数とメソッドだけで、関数リテラルそのものは載せない。画面案では、main.go:18 のような登録の行を、受け付ける関数を呼ぶ行として出す。",
+    "tests には、テストあり（要件定義書の 3 章）の関数のすべてと、それをじかに呼ぶテストの関数を書く。ここにない、テスト以外の関数は、テストなし。",
+    "testedFiles には、テストありのファイルのすべてを書く。",
     "entries の middleware は、外側から順に書く。"
   ],
   "packages": [
@@ -267,6 +269,23 @@
     {"caller": "shop-api/internal/payment_test.TestCharge", "callee": "shop-api/internal/payment.NewClient", "file": "internal/payment/client_test.go", "line": 17, "order": 1, "kind": "direct"},
     {"caller": "shop-api/internal/payment_test.TestCharge", "callee": "(*shop-api/internal/payment.Client).Charge", "file": "internal/payment/client_test.go", "line": 19, "order": 2, "kind": "direct"},
     {"caller": "shop-api/internal/payment_test.TestCharge", "callee": "(*shop-api/internal/payment.Client).Charge", "file": "internal/payment/client_test.go", "line": 22, "order": 3, "kind": "direct"}
+  ],
+  "tests": {
+    "(*shop-api/internal/order.Service).PlaceOrder": ["shop-api/internal/order.TestPlaceOrder"],
+    "(*shop-api/internal/payment.Client).Charge": ["shop-api/internal/payment_test.TestCharge"],
+    "shop-api/internal/auth.CanCancel": ["shop-api/internal/auth_test.TestCanCancel"],
+    "shop-api/internal/auth.Verify": ["shop-api/internal/auth_test.TestVerify"],
+    "shop-api/internal/db.InsertOrder": ["shop-api/internal/db_test.TestInsertOrder"],
+    "shop-api/internal/order.CalcTotal": ["shop-api/internal/order.TestCalcTotal"],
+    "shop-api/internal/payment.NewClient": ["shop-api/internal/order.TestPlaceOrder", "shop-api/internal/payment_test.TestCharge"]
+  },
+  "testedFiles": [
+    "internal/auth/auth.go",
+    "internal/db/db.go",
+    "internal/order/price.go",
+    "internal/order/service.go",
+    "internal/payment/client.go",
+    "internal/payment/post.go"
   ],
   "entries": [
     {"method": "POST", "path": "/orders", "handler": "(*shop-api/internal/handler.OrderHandler).Create", "file": "cmd/api/main.go", "line": 18, "middleware": ["(*shop-api/internal/handler.Set).Middleware"]},
