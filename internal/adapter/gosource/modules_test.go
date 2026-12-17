@@ -133,6 +133,7 @@ func TestLoadModulesSkip(t *testing.T) {
 	files := map[string]string{
 		"only/top/a/go.mod": "module example.com/only\n",
 		"only/top/a/p/p.go": "package p\n\nfunc\n",
+		"only/top/a/q/q.go": "package q\n\nimport _ \"embed\"\n\n//go:embed none\nvar s string\n",
 		"old/a/go.mod":      "module example.com/a\n",
 		"old/a/p/p.go":      "package p\n",
 		"old/b/go.mod":      "broken\n",
@@ -185,7 +186,10 @@ func TestLoadModulesSkip(t *testing.T) {
 		{"壊れた go.mod も、除けば読まない", "old", []string{"b/"}, []string{"a/p"}, nil},
 		{
 			"1 つだけの go.mod が一番上にない", "only", nil, nil,
-			[]domain.Unreadable{{Package: com + "/only/p", Reason: domain.ReasonSyntax, File: "top/a/p/p.go", Line: 3}},
+			[]domain.Unreadable{
+				{Package: com + "/only/p", Reason: domain.ReasonSyntax, File: "top/a/p/p.go", Line: 3},
+				{Package: com + "/only/q", Reason: domain.ReasonList, File: "top/a/q/q.go", Line: 5},
+			},
 		},
 	}
 	for _, tc := range tests {
