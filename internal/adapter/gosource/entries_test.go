@@ -703,6 +703,55 @@ func register(mux *router) {
 				"a.go:27 /router -> ?",
 			},
 		},
+		{
+			"ServeHTTP を値にして渡しても、レシーバーを渡したときと同じ関数につなげる",
+			map[string]string{
+				"a.go": `package app
+
+import (
+	"net/http"
+
+	"example.com/app/api"
+)
+
+type logger struct{ next http.Handler }
+
+func (l *logger) ServeHTTP(w http.ResponseWriter, r *http.Request) { l.next.ServeHTTP(w, r) }
+
+func newLogger(next http.Handler) *logger { return &logger{next} }
+
+type failing func(http.ResponseWriter, *http.Request) error
+
+func (f failing) ServeHTTP(w http.ResponseWriter, r *http.Request) { _ = f(w, r) }
+
+func get(http.ResponseWriter, *http.Request)        {}
+func fail(http.ResponseWriter, *http.Request) error { return nil }
+
+func register(l *logger) {
+	http.Handle("/value", newLogger(http.HandlerFunc(get)))
+	http.HandleFunc("/method", newLogger(http.HandlerFunc(get)).ServeHTTP)
+	http.HandleFunc("/convert", failing(fail).ServeHTTP)
+	http.HandleFunc("/literal", (&logger{http.HandlerFunc(get)}).ServeHTTP)
+	http.HandleFunc("/param", l.ServeHTTP)
+	http.HandleFunc("/package", api.ServeHTTP)
+}
+`,
+				"api/api.go": `package api
+
+import "net/http"
+
+func ServeHTTP(http.ResponseWriter, *http.Request) {}
+`,
+			},
+			[]string{
+				"a.go:23 /value -> app.get [app.newLogger]",
+				"a.go:24 /method -> app.get [app.newLogger]",
+				"a.go:25 /convert -> app.fail [(app.failing).ServeHTTP]",
+				"a.go:26 /literal -> ?",
+				"a.go:27 /param -> (*app.logger).ServeHTTP",
+				"a.go:28 /package -> api.ServeHTTP",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

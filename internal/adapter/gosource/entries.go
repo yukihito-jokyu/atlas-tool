@@ -117,7 +117,7 @@ func (r resolver) follow(in body, expr ast.Expr) served {
 		}
 
 	case *ast.SelectorExpr:
-		if _, fn := in.function(expr); isServeHTTP(fn) && r.name(fn, token.NoPos) == "" {
+		if _, fn := in.function(expr); isServeHTTP(fn) && fn.Signature().Recv() != nil {
 			return r.resolve(in, expr.X)
 		}
 
