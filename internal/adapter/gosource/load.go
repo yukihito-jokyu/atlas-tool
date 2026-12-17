@@ -76,7 +76,12 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 		return nil, fmt.Errorf("load packages: %w", errList)
 	}
 
-	pkgs, unreadable := splitUnreadable(root, pkgs, skip)
+	module, err := modulePath(ctx, root, pkgs)
+	if err != nil {
+		return nil, err
+	}
+
+	pkgs, unreadable := splitUnreadable(root, module, pkgs, skip)
 
 	c := collector{root: root, files: map[string]string{}, uses: map[reference]bool{}}
 	c.analysis.Unreadable = unreadable

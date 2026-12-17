@@ -1120,6 +1120,40 @@ func B() { two.A() }
 	}
 }
 
+func TestLoadSkipUnlistable(t *testing.T) {
+	t.Parallel()
+
+	const app = "example.com/testdata/app"
+
+	dir := writeModule(t, map[string]string{
+		"go.mod":   "module " + app + "\n\ngo 1.27.0\n",
+		"b d/b.go": "package b\n",
+	})
+
+	listed := []domain.Unreadable{{Package: app + "/b d", Reason: domain.ReasonList}}
+
+	tests := []struct {
+		name string
+		skip []string
+		want []domain.Unreadable
+	}{
+		{"モジュールの名前の一部には当たらない", domain.DefaultSkippedFolders(), listed},
+		{"一番上からの場所で除ける", []string{"/b d"}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := Load(t.Context(), dir, tc.skip)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertSame(t, "unreadable", got.Unreadable, tc.want)
+		})
+	}
+}
+
 func filesOf(a *domain.Analysis) []string {
 	var found []string
 	for _, file := range a.Files {

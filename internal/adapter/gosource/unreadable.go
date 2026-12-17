@@ -2,7 +2,11 @@ package gosource
 
 import (
 	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
 	"maps"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -14,10 +18,9 @@ import (
 )
 
 func splitUnreadable(
-	root string, pkgs []*packages.Package, skip []string,
+	root, module string, pkgs []*packages.Package, skip []string,
 ) ([]*packages.Package, []domain.Unreadable) {
 	pkgs = slices.DeleteFunc(pkgs, isGeneratedMain)
-	module := modulePath(root, pkgs)
 	isOut := func(pkg *packages.Package) bool { return isSkipped(folder(root, module, pkg), skip) }
 
 	r := repository{root: root, packages: map[string]bool{}}
@@ -73,14 +76,26 @@ func packagePath(pkg *packages.Package) string {
 	}
 }
 
-func modulePath(root string, pkgs []*packages.Package) string {
-	for _, pkg := range pkgs {
-		if pkg.Dir != "" && pkg.ForTest == "" {
-			return strings.TrimSuffix(pkg.PkgPath, folder(root, "", pkg))
-		}
+// go/packages は、Dir が空のパッケージにモジュールを付けないので、go.mod から読む。
+func modulePath(ctx context.Context, root string, pkgs []*packages.Package) (string, error) {
+	if !slices.ContainsFunc(pkgs, func(pkg *packages.Package) bool { return pkg.Dir == "" }) {
+		return "", nil
 	}
 
-	return ""
+	cmd := exec.CommandContext(ctx, "go", "mod", "edit", "-json", "go.mod")
+	cmd.Dir = root
+
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("go mod edit: %w", err)
+	}
+
+	var mod struct{ Module packages.Module }
+	if err := json.Unmarshal(out, &mod); err != nil {
+		return "", fmt.Errorf("read go.mod: %w", err)
+	}
+
+	return mod.Module.Path, nil
 }
 
 func folder(root, module string, pkg *packages.Package) string {
