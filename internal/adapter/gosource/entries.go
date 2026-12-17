@@ -43,7 +43,9 @@ func (c *collector) addEntries(found targets) {
 				continue
 			}
 
-			r := resolver{found: found, bodies: bodies, resolving: map[ast.Node]bool{}}
+			r := resolver{
+				found: found, bodies: bodies, resolved: map[ast.Expr]served{}, passed: map[ast.Expr][]string{},
+			}
 			entry := r.newEntry(b, call.Args)
 			entry.File, entry.Line = b.src.file, b.line(name.Pos())
 			c.analysis.Entries = append(c.analysis.Entries, entry)
@@ -71,9 +73,10 @@ type served struct {
 }
 
 type resolver struct {
-	found     targets
-	bodies    map[string]body
-	resolving map[ast.Node]bool
+	found    targets
+	bodies   map[string]body
+	resolved map[ast.Expr]served
+	passed   map[ast.Expr][]string
 }
 
 func (r resolver) newEntry(in body, args []ast.Expr) domain.Entry {
@@ -91,13 +94,16 @@ func (r resolver) newEntry(in body, args []ast.Expr) domain.Entry {
 
 func (r resolver) resolve(in body, expr ast.Expr) served {
 	expr = ast.Unparen(expr)
-	if r.resolving[expr] {
-		return served{}
+	if _, ok := r.resolved[expr]; !ok {
+		// 自分に戻る書き方でも終わるように、たどる前に空の結果を入れておく。
+		r.resolved[expr] = served{}
+		r.resolved[expr] = r.follow(in, expr)
 	}
 
-	r.resolving[expr] = true
-	defer delete(r.resolving, expr)
+	return r.resolved[expr]
+}
 
+func (r resolver) follow(in body, expr ast.Expr) served {
 	switch expr := expr.(type) {
 	case *ast.FuncLit:
 		return served{handler: in.caller}
@@ -164,13 +170,15 @@ func (r resolver) middleware(in body, call *ast.CallExpr) []string {
 		made = in.assignedOnce(name)
 	}
 
-	if r.resolving[made] {
-		return nil
+	if _, ok := r.passed[made]; !ok {
+		r.passed[made] = nil
+		r.passed[made] = r.followMiddleware(in, made)
 	}
 
-	r.resolving[made] = true
-	defer delete(r.resolving, made)
+	return r.passed[made]
+}
 
+func (r resolver) followMiddleware(in body, made ast.Expr) []string {
 	switch made := made.(type) {
 	case *ast.CallExpr:
 		return r.middleware(in, made)
@@ -178,7 +186,7 @@ func (r resolver) middleware(in body, call *ast.CallExpr) []string {
 		signature, _ := in.typeOf(made).(*types.Signature)
 		inside := r.returned(in, made.Body, signature)
 
-		return append(inside.middleware, inside.handler)
+		return slices.Concat(inside.middleware, []string{inside.handler})
 
 	default:
 		return nil
@@ -237,11 +245,8 @@ func (r resolver) method(t types.Type) string {
 }
 
 func (s served) through(middleware ...string) served {
-	for _, name := range slices.Backward(middleware) {
-		if name != "" {
-			s.middleware = slices.Insert(s.middleware, 0, name)
-		}
-	}
+	names := slices.DeleteFunc(slices.Clone(middleware), func(name string) bool { return name == "" })
+	s.middleware = slices.Concat(names, s.middleware)
 
 	return s
 }

@@ -694,6 +694,69 @@ func register() {
 	})
 }
 
+func TestLoadEntriesWithManyBranches(t *testing.T) {
+	t.Parallel()
+
+	const depth = 64
+
+	var funcs, wraps strings.Builder
+	for i := range depth {
+		fmt.Fprintf(&funcs, `func h%d(ok bool) http.Handler {
+	if ok { return h%[2]d(ok) }
+	return h%[2]d(ok)
+}
+`, i, i+1)
+		// defer がないと、Go のコンパイラーが関数リテラルを次々に展開し、サンプルのコンパイルが終わらない。
+		fmt.Fprintf(&wraps, `w%d := func(h http.Handler) http.Handler {
+	defer print()
+	if ok { return w%[2]d(h) }
+	return w%[2]d(h)
+}
+`, i+1, i)
+	}
+
+	got, err := Load(t.Context(), writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"a.go": fmt.Sprintf(`package app
+
+import "net/http"
+
+func register(ok bool) {
+	http.Handle("/func", h0(ok))
+	http.Handle("/shared", shared(ok))
+	w0 := func(h http.Handler) http.Handler { return logging(h) }
+	%s
+	http.Handle("/wrap", w%d(http.HandlerFunc(get)))
+}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(h http.Handler) http.Handler { return h }
+func auth(h http.Handler) http.Handler    { return h }
+
+func shared(ok bool) http.Handler {
+	h := logging(logging(logging(http.HandlerFunc(get))))
+	if ok {
+		return auth(h)
+	}
+	return logging(h)
+}
+
+%s
+func h%d(bool) http.Handler { return http.HandlerFunc(get) }
+`, wraps.String(), depth, funcs.String(), depth),
+	}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "entries", entryLines(got.Entries), []string{
+		"a.go:6 /func -> app.get",
+		"a.go:7 /shared -> ?",
+		fmt.Sprintf("a.go:%d /wrap -> app.get [app.logging]", 5*depth+10),
+	})
+}
+
 func entryLines(entries []domain.Entry) []string {
 	short := strings.NewReplacer("example.com/app/", "", "example.com/app", "app")
 
