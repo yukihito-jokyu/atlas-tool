@@ -152,7 +152,10 @@ func runGo(ctx context.Context, dir string, args ...string) ([]byte, error) {
 }
 
 func goModFile(root, dir string) string {
-	name := filepath.Join(dir, "go.mod")
+	return relativeName(root, filepath.Join(dir, "go.mod"))
+}
+
+func relativeName(root, name string) string {
 	if rel, err := filepath.Rel(root, name); err == nil {
 		return filepath.ToSlash(rel)
 	}
@@ -175,10 +178,13 @@ const ownerOnly = 0o600
 type usedFolder struct{ DiskPath string }
 
 type workspace struct {
-	version string
-	use     []string
-	replace []replacement
-	sum     []byte
+	file        string
+	version     string
+	use         []string
+	replace     []replacement
+	sum         []byte
+	notAnalyzed []module
+	isReadAsIs  bool
 }
 
 func readEnv(ctx context.Context, dir string) (string, string, error) {
@@ -199,7 +205,7 @@ func (w workspace) uses(dir string) bool {
 	return slices.ContainsFunc(w.use, func(used string) bool { return isSameFolder(used, dir) })
 }
 
-func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
+func (r repository) readWorkspace(ctx context.Context, file string) (workspace, error) {
 	if file == "" {
 		return workspace{}, nil
 	}
@@ -210,12 +216,12 @@ func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
 		Replace []replacement
 	}
 
-	if err := readJSON(ctx, root, &work, "work", "edit", "-json", file); err != nil {
+	if err := readJSON(ctx, r.dir, &work, "work", "edit", "-json", file); err != nil {
 		return workspace{}, fmt.Errorf("read go.work: %w", err)
 	}
 
 	dir := filepath.Dir(file)
-	found := workspace{version: work.Go, replace: absolute(dir, work.Replace)}
+	found := workspace{file: file, version: work.Go, replace: absolute(dir, work.Replace)}
 
 	for _, use := range work.Use {
 		used := use.DiskPath
@@ -238,6 +244,14 @@ func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
 		return workspace{}, fmt.Errorf("read go.work.sum: %w", err)
 	}
 
+	others := slices.DeleteFunc(slices.Clone(found.use), func(dir string) bool {
+		return slices.ContainsFunc(r.modules, func(m module) bool { return m.dir == dir })
+	})
+
+	if found.notAnalyzed, err = readModules(ctx, r.root, others); err != nil {
+		return workspace{}, err
+	}
+
 	return found, nil
 }
 
@@ -250,21 +264,12 @@ type joined struct {
 func (j joined) file() string { return filepath.Join(j.dir, "go.work") }
 
 // 利用者の go.work をそのまま使うと、go が隣の go.work.sum に書き込むことがある。
-func writeWorkspace(ctx context.Context, root string, found []module, user workspace) (joined, error) {
-	outside := slices.DeleteFunc(user.use, func(dir string) bool {
-		return slices.ContainsFunc(found, func(m module) bool { return m.dir == dir })
-	})
-
-	others, err := readModules(ctx, root, outside)
-	if err != nil {
-		return joined{}, err
-	}
-
-	all := slices.Concat(found, others)
+func writeWorkspace(root string, found []module, user workspace) (joined, error) {
+	all := slices.Concat(found, user.notAnalyzed)
 	replaces := user.replaces(all)
 	rest := undecided(all, replaces)
 
-	err = cmp.Or(checkNames(root, all), checkRenamed(root, found, rest, replaces), checkReplaces(root, rest, replaces))
+	err := cmp.Or(checkNames(root, all), checkRenamed(root, found, rest, replaces), checkReplaces(root, rest, replaces))
 	if err != nil {
 		return joined{}, fmt.Errorf("join modules: %w", err)
 	}

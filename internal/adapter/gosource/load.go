@@ -31,7 +31,8 @@ const loadMode = packages.NeedName |
 	packages.NeedForTest |
 	packages.NeedSyntax |
 	packages.NeedTypes |
-	packages.NeedTypesInfo
+	packages.NeedTypesInfo |
+	packages.NeedModule
 
 const (
 	everyPackage = "./..."
@@ -48,7 +49,7 @@ var (
 // 下の skip と go の決まりで除いた残りに go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。
 // モジュールが 2 つ以上あるか、1 つでも利用者の go.work の use になければ、利用者の go.work に足りないモジュールを足した workspace として読む。
 // 外の依存の版は全体で 1 つにそろい、モジュールの vendor は使わない。1 つの workspace にできなければ、エラーを返す。
-// 読めないパッケージがあれば、Unreadable に入れて、残りを解析する。go がフォルダをたどりきれなければ、エラーを返す。
+// 読めないパッケージがあれば、Unreadable に入れて、残りを解析する。取得できなかった依存は、Missing に入れる。go がフォルダをたどりきれなければ、エラーを返す。
 //
 // skip には、解析しないフォルダを書く。途中に / のない名前（testdata/）は、どの階層のフォルダにも当たる。
 // 途中か先頭に / があれば（internal/db/）、dir からの場所として読む。最後の / は、あってもなくても同じ。
@@ -71,11 +72,14 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 		r.dir = modules[0].dir
 	}
 
-	pkgs, err := r.load(ctx)
+	pkgs, work, err := r.load(ctx)
 	if err != nil {
 		return nil, err
 	}
 
+	r.work = work
+	r.modules = append(r.modules, work.notAnalyzed...)
+	missing := r.findMissing(pkgs, skip)
 	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
 	c := collector{
@@ -85,6 +89,7 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 		values: map[token.Pos]code{token.NoPos: {}},
 	}
 	c.analysis.Unreadable = unreadable
+	c.analysis.Missing = missing
 
 	for _, pkg := range pkgs {
 		if err := c.addPackage(pkg); err != nil {
@@ -111,29 +116,31 @@ func resolveFolder(dir string) (string, error) {
 	return root, nil
 }
 
-func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
+func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, error) {
 	config := &packages.Config{Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true}
 
 	file, goflags, err := readEnv(ctx, r.dir)
 	if err != nil {
-		return nil, err
+		return nil, workspace{}, err
 	}
 
-	user, err := readWorkspace(ctx, r.dir, file)
+	user, err := r.readWorkspace(ctx, file)
 	if err != nil {
-		return nil, err
+		return nil, workspace{}, err
 	}
 
 	var work joined
 
 	// 効いている go.work の use にないモジュールは、1 つだけでも、go がそのままでは読まない。
 	if len(r.modules) == 1 && (file == "" || user.uses(r.dir)) {
+		user.isReadAsIs = true
+
 		if config.BuildFlags, err = buildFlags(r.dir, file, goflags); err != nil {
-			return nil, err
+			return nil, workspace{}, err
 		}
 	} else {
-		if work, err = writeWorkspace(ctx, r.root, r.modules, user); err != nil {
-			return nil, err
+		if work, err = writeWorkspace(r.root, r.modules, user); err != nil {
+			return nil, workspace{}, err
 		}
 		defer os.RemoveAll(work.dir)
 
@@ -154,17 +161,17 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
 	}
 
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("load packages: %w", ctx.Err())
+		return nil, workspace{}, fmt.Errorf("load packages: %w", ctx.Err())
 	}
 
 	// go の出した文には go.mod やコードの中身が入ることがあるので、エラーに入れない。
 	// go は、フォルダを途中までしかたどれないと、指定そのものを名前にしたパッケージを返す。
 	isPattern := func(pkg *packages.Package) bool { return strings.HasSuffix(pkg.ID, "/...") }
 	if err != nil || slices.ContainsFunc(pkgs, isPattern) {
-		return nil, fmt.Errorf("load packages: %w", failed)
+		return nil, workspace{}, fmt.Errorf("load packages: %w", failed)
 	}
 
-	return pkgs, nil
+	return pkgs, user, nil
 }
 
 // buildFlags は、利用者の GOFLAGS に -mod=mod があっても、go.mod と go.sum が書き換わらないようにする。

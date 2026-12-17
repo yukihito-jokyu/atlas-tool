@@ -585,12 +585,44 @@ func TestLoadModulesLinked(t *testing.T) {
 }
 
 func TestLoadKeepsGoWorkSum(t *testing.T) {
-	const version = "example.com/dep/@v/v1.0.0"
+	t.Setenv("GOPROXY", writeProxy(t))
+	t.Setenv("GOSUMDB", "off")
+	t.Setenv("GOMODCACHE", t.TempDir())
+	t.Setenv("GOFLAGS", "-modcacherw")
 
-	depGoMod := "module example.com/dep\n\ngo 1.27.0\n"
+	dir := writeModule(t, map[string]string{
+		"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n)\n",
+		"app/go.mod": goMod + "\nrequire example.com/dep v1.0.0\n",
+		"app/a.go":   "package app\n\nimport _ \"example.com/dep\"\n",
+		"lib/go.mod": "module example.com/lib\n",
+		"lib/lib.go": "package lib\n",
+	})
+	before := contents(t, dir)
+
+	got, err := Load(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "unreadable", got.Unreadable, nil)
+
+	if after := contents(t, dir); !maps.Equal(before, after) {
+		t.Errorf("folder = %v, want %v", after, before)
+	}
+}
+
+func writeProxy(t *testing.T) string {
+	t.Helper()
+
+	const (
+		version  = "example.com/dep/@v/v1.0.0"
+		depGoMod = "module example.com/dep\n\ngo 1.27.0\n"
+	)
+
 	proxy := writeModule(t, map[string]string{
-		version + ".info": `{"Version":"v1.0.0"}`,
-		version + ".mod":  depGoMod,
+		"example.com/dep/@v/list": "v1.0.0\n",
+		version + ".info":         `{"Version":"v1.0.0"}`,
+		version + ".mod":          depGoMod,
 	})
 
 	archive, err := os.Create(filepath.Join(proxy, filepath.FromSlash(version+".zip")))
@@ -616,30 +648,7 @@ func TestLoadKeepsGoWorkSum(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Setenv("GOPROXY", "file://"+filepath.ToSlash(proxy))
-	t.Setenv("GOSUMDB", "off")
-	t.Setenv("GOMODCACHE", t.TempDir())
-	t.Setenv("GOFLAGS", "-modcacherw")
-
-	dir := writeModule(t, map[string]string{
-		"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n)\n",
-		"app/go.mod": goMod + "\nrequire example.com/dep v1.0.0\n",
-		"app/a.go":   "package app\n\nimport _ \"example.com/dep\"\n",
-		"lib/go.mod": "module example.com/lib\n",
-		"lib/lib.go": "package lib\n",
-	})
-	before := contents(t, dir)
-
-	got, err := Load(t.Context(), dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	assertSame(t, "unreadable", got.Unreadable, nil)
-
-	if after := contents(t, dir); !maps.Equal(before, after) {
-		t.Errorf("folder = %v, want %v", after, before)
-	}
+	return "file://" + filepath.ToSlash(proxy)
 }
 
 func contents(t *testing.T, dir string) map[string]string {
