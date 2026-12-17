@@ -125,9 +125,17 @@ func (r resolver) follow(in body, expr ast.Expr) served {
 		}
 
 	case *ast.Ident:
-		if value := in.assignedOnce(expr); value != nil {
-			return r.resolve(in, value)
+		value := in.assignedOnce(expr)
+		if value == nil {
+			break
 		}
+
+		found := r.resolve(in, value)
+		if _, ok := in.typeOf(value).(*types.Tuple); ok {
+			return found.or(r.method(in.typeOf(expr)))
+		}
+
+		return found
 	}
 
 	if name, fn := in.function(expr); fn != nil {
@@ -159,7 +167,7 @@ func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 	case made.decl == nil:
 		return served{handler: r.method(in.typeOf(call))}
 	default:
-		return r.returned(made, made.typed.Body, signature)
+		return r.returned(made, made.typed.Body, signature).or(r.method(in.typeOf(call)))
 	}
 }
 
@@ -245,6 +253,14 @@ func (r resolver) method(t types.Type) string {
 	}
 
 	return ""
+}
+
+func (s served) or(handler string) served {
+	if s.handler == "" && len(s.middleware) == 0 {
+		return served{handler: handler}
+	}
+
+	return s
 }
 
 func (s served) through(middleware ...string) served {

@@ -536,6 +536,48 @@ func register(root *http.ServeMux) {
 			},
 		},
 		{
+			"値をたどれなくても、型が ServeHTTP を持てばつなげる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type page struct{}
+
+func (*page) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+type server struct{ mux *http.ServeMux }
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+
+func newPage() (*page, error) { return &page{}, nil }
+
+func newServer() *server { return &server{mux: http.NewServeMux()} }
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func register(pages map[string]*page, handlers map[string]http.Handler) {
+	http.Handle("/must", must(newPage()))
+	http.Handle("/server", newServer())
+	p, ok := pages["x"]
+	http.Handle("/found", p)
+	h, ok := handlers["x"]
+	http.Handle("/unknown", h)
+	_ = ok
+}
+`},
+			[]string{
+				"a.go:25 /must -> (*app.page).ServeHTTP",
+				"a.go:26 /server -> (*app.server).ServeHTTP",
+				"a.go:28 /found -> (*app.page).ServeHTTP",
+				"a.go:30 /unknown -> ?",
+			},
+		},
+		{
 			"range で代入した変数は、受け付ける関数を空にする",
 			map[string]string{"a.go": `package app
 
