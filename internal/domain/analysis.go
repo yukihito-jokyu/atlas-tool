@@ -85,7 +85,6 @@ type Unreadable struct {
 	File string
 	Line int
 	// Cause は、このパッケージが使っている、壊れたパッケージの Path。なければ空にする。
-	// Cause を直すと、このパッケージも読めるようになることがある。
 	Cause string
 }
 
