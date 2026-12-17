@@ -203,7 +203,50 @@ func buildFunctions(
 
 	prog.Build()
 
-	return ssautil.AllFunctions(prog)
+	funcs := ssautil.AllFunctions(prog)
+	linkReceived(funcs)
+
+	return funcs
+}
+
+// vta（x/tools v0.54.0）は、range と v, ok で channel から受け取った値に、送った値を流さないので、代入の命令を足して流す。
+// ok の値と channel 自身も混じるが、vta は bool と channel には値を流さない。
+func linkReceived(funcs map[*ssa.Function]bool) {
+	received, sends := channelUses(funcs)
+	for _, to := range received {
+		for _, send := range sends {
+			for _, from := range send.Operands(nil) {
+				if *from != nil && types.Identical((*from).Type(), to.Type()) {
+					to.Block().Instrs = append(to.Block().Instrs, &ssa.Store{Addr: to, Val: *from})
+				}
+			}
+		}
+	}
+}
+
+func channelUses(funcs map[*ssa.Function]bool) ([]*ssa.Extract, []ssa.Instruction) {
+	var (
+		received []*ssa.Extract
+		sends    []ssa.Instruction
+	)
+
+	for fn := range funcs {
+		for _, block := range fn.Blocks {
+			for _, instr := range block.Instrs {
+				switch instr := instr.(type) {
+				case *ssa.Extract:
+					if _, ok := instr.Tuple.(*ssa.UnOp); ok {
+						received = append(received, instr)
+					}
+
+				case *ssa.Send, *ssa.Select:
+					sends = append(sends, instr)
+				}
+			}
+		}
+	}
+
+	return received, sends
 }
 
 // 1 回目は、interface 越しの呼び出しが、同じメソッドを持つ型のすべてにつながるとみなすので、2 回目で絞る。

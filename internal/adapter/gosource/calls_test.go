@@ -332,6 +332,96 @@ func main() {
 			},
 		},
 		{
+			"channel から受け取った値の呼び出しは、受け取り方によらず、同じ型の channel に送った実装につながる",
+			map[string]string{"a.go": `package app
+
+type (
+	job    interface{ run() }
+	task   interface{ run() }
+	mail   struct{}
+	report struct{}
+	other  struct{}
+	unused struct{}
+)
+
+func (mail) run()   {}
+func (report) run() {}
+func (other) run()  {}
+func (unused) run() {}
+func spare() job    { return unused{} }
+
+func plain(jobs chan job) {
+	j := <-jobs
+	j.run()
+}
+
+func loop(jobs <-chan job) {
+	for j := range jobs {
+		j.run()
+	}
+}
+
+func commaOk(jobs chan job) {
+	if j, ok := <-jobs; ok {
+		start(j)
+	}
+}
+
+func start(j job) { j.run() }
+
+func each[T job](jobs chan T) {
+	for j := range jobs {
+		j.run()
+	}
+}
+
+func funcs(c chan func()) {
+	for f := range c {
+		f()
+	}
+}
+
+func hello() {}
+
+func send(jobs chan job, tasks chan task, c chan func()) {
+	jobs <- mail{}
+	select {
+	case jobs <- report{}:
+	case tasks <- other{}:
+	case c <- hello:
+	case j := <-jobs:
+		j.run()
+	}
+}
+
+func one(tasks chan task) {
+	select {
+	case j, ok := <-tasks:
+		_ = ok
+		j.run()
+	}
+}
+
+func generic(jobs chan job) { each(jobs) }
+`},
+			[]string{
+				"a.go:20 1 interface app.plain -> (app.mail).run via (app.job).run",
+				"a.go:20 1 interface app.plain -> (app.report).run via (app.job).run",
+				"a.go:25 1 interface app.loop -> (app.mail).run via (app.job).run",
+				"a.go:25 1 interface app.loop -> (app.report).run via (app.job).run",
+				"a.go:31 1 direct app.commaOk -> app.start",
+				"a.go:35 1 interface app.start -> (app.mail).run via (app.job).run",
+				"a.go:35 1 interface app.start -> (app.report).run via (app.job).run",
+				"a.go:39 1 interface app.each -> (app.mail).run via (app.job).run",
+				"a.go:39 1 interface app.each -> (app.report).run via (app.job).run",
+				"a.go:45 1 funcValue app.funcs -> app.hello",
+				"a.go:58 1 interface app.send -> (app.mail).run via (app.job).run",
+				"a.go:58 1 interface app.send -> (app.report).run via (app.job).run",
+				"a.go:66 1 interface app.one -> (app.other).run via (app.task).run",
+				"a.go:70 1 direct app.generic -> app.each",
+			},
+		},
+		{
 			"昇格したメソッドとジェネリクスは、書かれた関数につながる",
 			map[string]string{"a.go": `package app
 
