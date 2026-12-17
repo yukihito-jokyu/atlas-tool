@@ -805,6 +805,83 @@ func TestOther(t *testing.T) {
 			},
 		},
 		{
+			"候補が 2 つ以上あるものどうしは、組み合わせが決まらないとする",
+			map[string]string{
+				"a.go": `package app
+
+import "net/http"
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func New() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /a", get)
+	mux.HandleFunc("GET /b", get)
+	mux.HandleFunc("POST /a", get)
+	mux.HandleFunc("POST /b", get)
+	return mux
+}
+`,
+				"a_test.go": `package app
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestMethodAndPath(t *testing.T) {
+	method, path := "GET", "/a"
+	if testing.Short() {
+		method, path = "POST", "/b"
+	}
+	New().ServeHTTP(nil, httptest.NewRequest(method, path, nil))
+}
+
+func TestPath(t *testing.T) {
+	method, path := "GET", "/a"
+	if testing.Short() {
+		method, path = "GET", "/b"
+	}
+	New().ServeHTTP(nil, httptest.NewRequest(method, path, nil))
+}
+
+func TestParts(t *testing.T) {
+	base, id, format := "/x", "/1", "/f/%s"
+	if testing.Short() {
+		base, id, format = "/y", "/2", "/g/%s"
+	}
+	http.Get(base + id)
+	http.Get(fmt.Sprintf("/s%s%s", base, id))
+	http.Get(fmt.Sprintf(format, id))
+}
+`,
+			},
+			[]string{
+				"a.go:9 GET /a -> app.get",
+				"a.go:10 GET /b -> app.get",
+				"a.go:11 POST /a -> app.get",
+				"a.go:12 POST /b -> app.get",
+				"a_test.go app.TestMethodAndPath sends  /a",
+				"a_test.go app.TestMethodAndPath sends  /b",
+				"a_test.go app.TestParts sends GET /f/…",
+				"a_test.go app.TestParts sends GET /g/…",
+				"a_test.go app.TestParts sends GET /s/x…",
+				"a_test.go app.TestParts sends GET /s/y…",
+				"a_test.go app.TestParts sends GET /x…",
+				"a_test.go app.TestParts sends GET /y…",
+				"a_test.go app.TestPath sends GET /a",
+				"a_test.go app.TestPath sends GET /b",
+				"a.go:9 GET /a is tested by [app.TestPath]",
+				"a.go:9 GET /a may be tested by [app.TestMethodAndPath]",
+				"a.go:10 GET /b is tested by [app.TestPath]",
+				"a.go:10 GET /b may be tested by [app.TestMethodAndPath]",
+				"a.go:11 POST /a may be tested by [app.TestMethodAndPath]",
+				"a.go:12 POST /b may be tested by [app.TestMethodAndPath]",
+			},
+		},
+		{
 			"別の ServeMux を渡す登録は、受け付ける関数を空にし、つなげない",
 			map[string]string{"a.go": `package app
 

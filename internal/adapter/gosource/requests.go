@@ -477,6 +477,11 @@ func (s senders) results(v value, isWanted func(types.Type) bool) []value {
 }
 
 func newRequests(methods, urls []string) []request {
+	if len(methods) > 1 && len(urls) > 1 {
+		// どのメソッドとどのパスを一緒に送るかは、わからない。
+		methods = []string{domain.UnknownPart}
+	}
+
 	var found []request
 
 	for _, method := range methods {
@@ -507,7 +512,9 @@ func (s senders) texts(v value) []string {
 		found = append(found, texts...)
 	}
 
-	return found
+	slices.Sort(found)
+
+	return slices.Compact(found)
 }
 
 func (s senders) textsOf(v value) []string {
@@ -556,13 +563,18 @@ func isString(t types.Type) bool {
 func (s senders) formatted(in scope, args []ast.Expr) []string {
 	var found []string
 
-	for _, format := range s.texts(value{in, args[0]}) {
+	formats := s.texts(value{in, args[0]})
+	for _, format := range formats {
 		texts, rest, end := []string{""}, args[1:], 0
 
 		for _, at := range formatVerb.FindAllStringIndex(format, -1) {
 			var part []string
 
 			part, rest = s.printed(in, format[at[0]:at[1]], rest)
+
+			if len(formats) > 1 && len(part) > 1 {
+				part = []string{domain.UnknownPart}
+			}
 
 			texts = concat(concat(texts, []string{format[end:at[0]]}), part)
 			end = at[1]
@@ -613,8 +625,8 @@ func isPrintedAsIs(verb string, t types.Type) bool {
 }
 
 func concat(lefts, rights []string) []string {
-	if len(lefts)*len(rights) > maxTexts {
-		return []string{domain.UnknownPart}
+	if len(lefts) > 1 && len(rights) > 1 {
+		rights = []string{domain.UnknownPart}
 	}
 
 	var found []string
