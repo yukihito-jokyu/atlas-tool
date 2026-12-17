@@ -189,6 +189,10 @@ func (r resolver) followMiddleware(in body, made ast.Expr) []string {
 		return slices.Concat(inside.middleware, []string{inside.handler})
 
 	default:
+		if name, fn := in.function(made); fn != nil {
+			return []string{r.name(fn, name.Pos())}
+		}
+
 		return nil
 	}
 }

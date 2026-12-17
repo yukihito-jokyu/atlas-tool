@@ -622,6 +622,47 @@ func register(s swapped) {
 				"a.go:46 /renamed -> (*app.renamed).ServeHTTP",
 			},
 		},
+		{
+			"変数に入れた関数で包んでも、通る Middleware に入れる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type guard interface{ check(http.Handler) http.Handler }
+
+type app struct{}
+
+func (app) check(next http.Handler) http.Handler { return next }
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+func typed[T any](next http.Handler) http.Handler { return next }
+
+func register(a app, g guard, ok bool) {
+	byName, byMethod, byInterface, byType := logging, a.check, g.check, typed[int]
+	http.Handle("/name", byName(http.HandlerFunc(get)))
+	http.Handle("/method", byMethod(http.HandlerFunc(get)))
+	http.Handle("/interface", byInterface(http.HandlerFunc(get)))
+	http.Handle("/type", byType(http.HandlerFunc(get)))
+	changed := logging
+	if ok {
+		changed = a.check
+	}
+	http.Handle("/changed", changed(http.HandlerFunc(get)))
+}
+
+func main() { register(app{}, app{}, true) }
+`},
+			[]string{
+				"a.go:19 /name -> app.get [app.logging]",
+				"a.go:20 /method -> app.get [(app.app).check]",
+				"a.go:21 /interface -> app.get [(app.app).check]",
+				"a.go:22 /type -> app.get [app.typed]",
+				"a.go:27 /changed -> app.get",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
