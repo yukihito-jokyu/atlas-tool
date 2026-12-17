@@ -752,6 +752,51 @@ func ServeHTTP(http.ResponseWriter, *http.Request) {}
 				"a.go:28 /package -> api.ServeHTTP",
 			},
 		},
+		{
+			"中で ServeMux に登録する関数で包むと、受け付ける関数を空にする",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type app struct{ mux *http.ServeMux }
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func logging(next http.Handler) http.Handler { return next }
+
+func withHealth(health http.HandlerFunc) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", health)
+	return logging(mux)
+}
+
+func (a app) named(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, pattern := a.mux.Handler(r)
+		w.Header().Set("Pattern", pattern)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func register(a app) {
+	http.Handle("/health", withHealth(get))
+	http.Handle("/named", a.named(http.HandlerFunc(get)))
+	http.Handle("/default", withMetrics(http.HandlerFunc(get)))
+}
+
+func withMetrics(next http.Handler) http.Handler {
+	http.Handle("/metrics", http.NotFoundHandler())
+	return next
+}
+`},
+			[]string{
+				"a.go:13 /health -> ?",
+				"a.go:26 /health -> ?",
+				"a.go:27 /named -> app.get [(app.app).named]",
+				"a.go:28 /default -> app.get [app.withMetrics]",
+				"a.go:32 /metrics -> ?",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

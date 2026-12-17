@@ -149,7 +149,7 @@ func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 	made := r.bodies[fullName(fn)]
 
 	switch wrapped := handlerArgs(signature, call.Args); {
-	case len(wrapped) > 1 || len(wrapped) == 1 && made.returnsMux():
+	case len(wrapped) > 1 || len(wrapped) == 1 && made.buildsMux():
 		return served{}
 	case len(wrapped) == 1:
 		return r.resolve(in, wrapped[0]).through(r.middleware(in, call)...)
@@ -251,8 +251,24 @@ func (s served) through(middleware ...string) served {
 	return s
 }
 
-func (b body) returnsMux() bool {
-	return b.decl != nil && slices.ContainsFunc(returns(b.typed.Body), func(values []ast.Expr) bool {
+func (b body) buildsMux() bool {
+	if b.decl == nil {
+		return false
+	}
+
+	for node := range ast.Preorder(b.typed.Body) {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+
+		// http.Handle は別の ServeMux を組み立てないので、メソッドの登録だけを見る。
+		if _, fn := b.function(call.Fun); registrations[fullName(fn)] && fn.Signature().Recv() != nil {
+			return true
+		}
+	}
+
+	return slices.ContainsFunc(returns(b.typed.Body), func(values []ast.Expr) bool {
 		return slices.ContainsFunc(values, func(value ast.Expr) bool { return isMux(b.typeOf(value)) })
 	})
 }
