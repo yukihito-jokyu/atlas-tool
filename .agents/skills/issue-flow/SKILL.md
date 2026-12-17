@@ -39,6 +39,8 @@ base プラグインのルートは、`~/.claude/plugins/cache/*/base/*/skills/b
       - develop に merge 済みの PR の題の末尾が ` #<番号>` である（`gh pr list --state merged --base develop --limit 1000 --json title`）
       - `## 決めたこと` で始まるコメントがある
       - 閉じている（`gh issue list --state closed --limit 1000 --json number`）。人が要らないと決めた「案」もこれに当たる
+
+      済んだ issue が開いたままなら、#1 を除いて、手順 7 のコマンドで閉じる（merge の直後に中断したとき）
    4. 一覧の上から、済んでいない最初の issue を選ぶ。本文の「先に終える issue」に済んでいない issue がある issue は飛ばし、飛ばした理由を記録に書く
    5. 選べる issue が無く、済んでいない issue が残っているときは、それぞれを止めている issue の一覧を書いて止まる（手順 8）
 4. 題の頭の言葉でプレイブックを振り分け、Read して従う。枝は develop から切った `feature/<issue番号>` にする。作るものは、issue に書かれた要件の番号を `docs/requirements.md` で引き、画面は issue のリンク先の画面案で確かめる。
