@@ -180,6 +180,20 @@ func TestProjectsOfAnotherVersionAreAnError(t *testing.T) {
 	}
 }
 
+func TestSavingNoAnalysisIsAnError(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := New(dir).SaveAnalysis("p1", nil); err == nil {
+		t.Error("SaveAnalysis(nil) error = nil, want an error")
+	}
+
+	left, err := filepath.Glob(filepath.Join(dir, "*", "*"))
+	if err != nil || len(left) > 0 {
+		t.Errorf("left files %v, %v", left, err)
+	}
+}
+
 func sampleAnalysis() *domain.Analysis {
 	return &domain.Analysis{
 		Packages: []domain.Package{{Path: "example.com/app/order", Dir: "order"}},

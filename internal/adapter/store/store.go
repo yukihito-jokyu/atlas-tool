@@ -34,9 +34,10 @@ const (
 var magic = [4]byte{'A', 'T', 'L', 'S'}
 
 var (
-	errVersion = errors.New("unsupported save format version")
-	errMagic   = errors.New("not a file saved by atlas-tool")
-	errID      = errors.New("project id is empty")
+	errVersion    = errors.New("unsupported save format version")
+	errMagic      = errors.New("not a file saved by atlas-tool")
+	errID         = errors.New("project id is empty")
+	errNoAnalysis = errors.New("no analysis to save")
 )
 
 // Store は、1 つのフォルダに保存する。
@@ -83,6 +84,10 @@ func (s *Store) Projects() ([]domain.Project, error) {
 
 // SaveAnalysis は、プロジェクト id の解析結果を置き換える。
 func (s *Store) SaveAnalysis(id string, analysis *domain.Analysis) error {
+	if analysis == nil {
+		return errNoAnalysis
+	}
+
 	path, err := s.analysisPath(id)
 	if err != nil {
 		return err
