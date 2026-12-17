@@ -37,14 +37,17 @@ func TestLoadSample(t *testing.T) {
 	}
 
 	var want struct {
-		Packages    []packageImports
-		Functions   []domain.Function
-		Types       []domain.Type
-		Imports     []domain.Import
-		Uses        []domain.Use
-		Calls       []domain.Call
-		Tests       map[string][]string
-		TestedFiles []string
+		Packages        []packageImports
+		Functions       []domain.Function
+		Types           []domain.Type
+		Imports         []domain.Import
+		Uses            []domain.Use
+		Calls           []domain.Call
+		Tests           map[string][]string
+		TestedFiles     []string
+		FunctionImpacts []impactCase
+		FileImpacts     []impactCase
+		PackageImpacts  []impactCase
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -70,6 +73,16 @@ func TestLoadSample(t *testing.T) {
 	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
 		t.Errorf("FolderCycles() = %v, want none", cycles)
 	}
+
+	assertImpacts(t, want.FunctionImpacts, func(from []string, limit int) []impactItem {
+		return functionImpactsOf(got, from, limit)
+	})
+	assertImpacts(t, want.FileImpacts, func(from []string, limit int) []impactItem {
+		return fileImpactsOf(got, from, limit)
+	})
+	assertImpacts(t, want.PackageImpacts, func(from []string, limit int) []impactItem {
+		return packageImpactsOf(got, from, limit)
+	})
 
 	if len(got.Packages) != len(want.Packages) {
 		t.Fatalf("packages: got %d, want %d", len(got.Packages), len(want.Packages))
