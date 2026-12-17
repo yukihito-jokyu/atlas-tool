@@ -178,15 +178,13 @@ const ownerOnly = 0o600
 type usedFolder struct{ DiskPath string }
 
 type workspace struct {
-	file    string
-	version string
-	use     []string
-	replace []replacement
-	sum     []byte
-	// use にあり、解析しないモジュール。
-	others []module
-	// go.work を作り直さずに、そのまま使って読んだ。
-	isKept bool
+	file        string
+	version     string
+	use         []string
+	replace     []replacement
+	sum         []byte
+	notAnalyzed []module
+	isReadAsIs  bool
 }
 
 func readEnv(ctx context.Context, dir string) (string, string, error) {
@@ -250,7 +248,7 @@ func (r repository) readWorkspace(ctx context.Context, file string) (workspace, 
 		return slices.ContainsFunc(r.modules, func(m module) bool { return m.dir == dir })
 	})
 
-	if found.others, err = readModules(ctx, r.root, others); err != nil {
+	if found.notAnalyzed, err = readModules(ctx, r.root, others); err != nil {
 		return workspace{}, err
 	}
 
@@ -267,7 +265,7 @@ func (j joined) file() string { return filepath.Join(j.dir, "go.work") }
 
 // 利用者の go.work をそのまま使うと、go が隣の go.work.sum に書き込むことがある。
 func writeWorkspace(root string, found []module, user workspace) (joined, error) {
-	all := slices.Concat(found, user.others)
+	all := slices.Concat(found, user.notAnalyzed)
 	replaces := user.replaces(all)
 	rest := undecided(all, replaces)
 

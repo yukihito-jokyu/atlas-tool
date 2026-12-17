@@ -398,7 +398,6 @@ func TestLoadMissingDependencyUsers(t *testing.T) {
 
 	dir := writeModule(t, files)
 
-	// 実行のたびに変わらないことは、1 回では確かめられない。
 	for range 5 {
 		got, err := Load(t.Context(), dir, []string{"skipped/"})
 		if err != nil {

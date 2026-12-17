@@ -78,7 +78,7 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 	}
 
 	r.work = work
-	r.modules = append(r.modules, work.others...)
+	r.modules = append(r.modules, work.notAnalyzed...)
 	missing := r.findMissing(pkgs, skip)
 	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
@@ -133,7 +133,7 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 
 	// 効いている go.work の use にないモジュールは、1 つだけでも、go がそのままでは読まない。
 	if len(r.modules) == 1 && (file == "" || user.uses(r.dir)) {
-		user.isKept = true
+		user.isReadAsIs = true
 
 		if config.BuildFlags, err = buildFlags(r.dir, file, goflags); err != nil {
 			return nil, workspace{}, err

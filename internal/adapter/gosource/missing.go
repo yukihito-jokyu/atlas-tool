@@ -36,7 +36,6 @@ func (r repository) findMissing(pkgs []*packages.Package, skip []string) []domai
 
 		seen[pkg.ID] = true
 
-		// 直すのは、依存を使っているモジュール。外の依存の先で足りないときは、その外の依存を使っているモジュール。
 		if pkg.Module != nil && pkg.Module.Main {
 			from = r.moduleOf(pkg.Module.Path)
 		}
@@ -152,7 +151,6 @@ func (r repository) newMissing(path, msg string, from module) domain.Missing {
 func (r repository) fetchCommand(path, msg string, from module) (string, module) {
 	isRequired, stopped := false, from
 
-	// 依存の依存を取得できないときも、最初に出る名前と版は、モジュールが求める依存のもの。
 	named := namedVersion.FindString(msg)
 
 	for _, m := range r.modules {
@@ -215,7 +213,7 @@ func (r repository) findReplace(of moduleVersion) (replacement, string) {
 	file := ""
 
 	modules := slices.Clone(r.modules)
-	if r.work.isKept {
+	if r.work.isReadAsIs {
 		slices.SortFunc(modules, func(x, y module) int {
 			return cmp.Compare(slices.Index(r.work.use, x.dir), slices.Index(r.work.use, y.dir))
 		})
