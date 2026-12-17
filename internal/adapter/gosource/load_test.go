@@ -886,10 +886,10 @@ func TestLoadUnlistedFolder(t *testing.T) {
 }
 
 func TestLoadKeepsGoMod(t *testing.T) {
-	const modulesTxt = "# example.com/dep v0.0.0 => ./dep\n## explicit; go 1.27.0\nexample.com/dep\n" +
-		"# example.com/dep => ./dep\n"
+	const modulesTxt = "# example.com/dep v0.0.0 => ../dep\n## explicit; go 1.27.0\nexample.com/dep\n" +
+		"# example.com/dep => ../dep\n"
 
-	mod := goMod + "\nreplace example.com/dep => ./dep\n"
+	mod := goMod + "\nreplace example.com/dep => ../dep\n"
 
 	tests := []struct {
 		name   string
@@ -897,8 +897,8 @@ func TestLoadKeepsGoMod(t *testing.T) {
 	}{
 		{"vendor がない", nil},
 		{"vendor がある", map[string]string{
-			"vendor/modules.txt":            modulesTxt,
-			"vendor/example.com/dep/dep.go": "package dep\n",
+			"app/vendor/modules.txt":            modulesTxt,
+			"app/vendor/example.com/dep/dep.go": "package dep\n",
 		}},
 	}
 	for _, tc := range tests {
@@ -906,14 +906,14 @@ func TestLoadKeepsGoMod(t *testing.T) {
 			t.Setenv("GOFLAGS", "-mod=mod")
 
 			files := map[string]string{
-				"go.mod":     mod,
-				"a.go":       "package app\n\nimport _ \"example.com/dep\"\n",
+				"app/go.mod": mod,
+				"app/a.go":   "package app\n\nimport _ \"example.com/dep\"\n",
 				"dep/go.mod": "module example.com/dep\n\ngo 1.27.0\n",
 				"dep/dep.go": "package dep\n",
 			}
 			maps.Copy(files, tc.vendor)
 
-			dir := writeModule(t, files)
+			dir := filepath.Join(writeModule(t, files), "app")
 
 			loaded, err := Load(t.Context(), dir, nil)
 			if err == nil && len(loaded.Unreadable) == 0 {
@@ -940,7 +940,7 @@ func TestLoadVendor(t *testing.T) {
 		work       = "go 1.27.0\n\nuse ./app\n"
 		dep        = "package dep\n"
 		depGoMod   = "module example.com/dep\n\ngo 1.27.0\n"
-		replaced   = mod + "\nreplace example.com/dep => ./dep\n"
+		replaced   = mod + "\nreplace example.com/dep => ../dep\n"
 	)
 
 	tests := []struct {
@@ -953,11 +953,11 @@ func TestLoadVendor(t *testing.T) {
 		}},
 		{"vendor が go mod vendor で作ったものではない", map[string]string{
 			"app/go.mod": replaced, "app/a.go": code, "app/vendor/README": "",
-			"app/dep/go.mod": depGoMod, "app/dep/dep.go": dep,
+			"dep/go.mod": depGoMod, "dep/dep.go": dep,
 		}},
 		{"go.work の下のモジュールに vendor がある", map[string]string{
 			"go.work": work, "app/go.mod": replaced, "app/a.go": code,
-			"app/dep/go.mod": depGoMod, "app/dep/dep.go": dep,
+			"dep/go.mod": depGoMod, "dep/dep.go": dep,
 			"app/vendor/modules.txt": modulesTxt, "app/vendor/example.com/dep/dep.go": dep,
 		}},
 		{"依存が go.work の隣の vendor にだけある", map[string]string{
@@ -970,7 +970,7 @@ func TestLoadVendor(t *testing.T) {
 		}},
 		{"go.work の隣の vendor が go work vendor で作ったものではない", map[string]string{
 			"go.work": work, "app/go.mod": replaced, "app/a.go": code,
-			"app/dep/go.mod": depGoMod, "app/dep/dep.go": dep,
+			"dep/go.mod": depGoMod, "dep/dep.go": dep,
 			"vendor/modules.txt": modulesTxt, "vendor/example.com/dep/dep.go": dep,
 		}},
 	}

@@ -3,7 +3,7 @@ package domain
 
 import "errors"
 
-// ErrNoGoMod は、解析するフォルダの直下に go.mod がないことを表す。
+// ErrNoGoMod は、解析するフォルダと、その下の解析するフォルダのどこにも go.mod がないことを表す。
 var ErrNoGoMod = errors.New("go.mod not found")
 
 // DefaultSkippedFolders は、解析しないフォルダの初めの値を返す。

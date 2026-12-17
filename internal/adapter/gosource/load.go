@@ -10,7 +10,6 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +33,10 @@ const loadMode = packages.NeedName |
 	packages.NeedTypes |
 	packages.NeedTypesInfo
 
-const everyPackage = "./..."
+const (
+	everyPackage = "./..."
+	readonly     = "-mod=readonly"
+)
 
 var (
 	errSyntax       = errors.New("syntax error")
@@ -42,8 +44,10 @@ var (
 	errNoDefinition = errors.New("function has no type information")
 )
 
-// Load は、dir にある Go のモジュールを、テストも含めて解析する。
-// dir の直下に go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。
+// Load は、dir とその下にある Go のモジュールのすべてを、テストも含めて 1 つの結果に解析する。
+// 下の skip と go の決まりで除いた残りに go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。
+// モジュールが 2 つ以上あると、利用者の go.work に足りないモジュールを足した workspace として読む。
+// 外の依存の版は全体で 1 つにそろい、モジュールの vendor は使わない。1 つの workspace にできなければ、エラーを返す。
 // 読めないパッケージがあれば、Unreadable に入れて、残りを解析する。go がフォルダをたどりきれなければ、エラーを返す。
 //
 // skip には、解析しないフォルダを書く。途中に / のない名前（testdata/）は、どの階層のフォルダにも当たる。
@@ -52,39 +56,27 @@ var (
 // 当たるフォルダの壊れたパッケージは、残したパッケージが直接 import しているものだけを Unreadable に入れる。
 // go は ./... に vendor、testdata、_ か . で始まるフォルダを含めないので、それらは skip になくても結果に入らない。
 func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, error) {
-	root, err := moduleRoot(dir)
+	root, err := resolveFolder(dir)
 	if err != nil {
 		return nil, err
 	}
 
-	flags, err := buildFlags(ctx, root)
+	modules, err := findModules(ctx, root, skip)
 	if err != nil {
 		return nil, err
 	}
 
-	pkgs, err := packages.Load(&packages.Config{
-		Context:    ctx,
-		Mode:       loadMode,
-		Dir:        root,
-		Tests:      true,
-		BuildFlags: flags,
-	}, everyPackage)
-	if ctx.Err() != nil {
-		return nil, fmt.Errorf("load packages: %w", ctx.Err())
+	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}}
+	if len(modules) == 1 {
+		r.dir = modules[0].dir
 	}
 
-	// go の出した文には go.mod やコードの中身が入ることがあるので、エラーに入れない。
-	// go は、フォルダを途中までしかたどれないと、指定そのものを名前にしたパッケージを返す。
-	if err != nil || slices.ContainsFunc(pkgs, func(pkg *packages.Package) bool { return pkg.ID == everyPackage }) {
-		return nil, fmt.Errorf("load packages: %w", errList)
-	}
-
-	module, err := modulePath(ctx, root, pkgs)
+	pkgs, err := r.load(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	pkgs, unreadable := splitUnreadable(root, module, pkgs, skip)
+	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
 	c := collector{
 		root:   root,
@@ -105,7 +97,7 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 	return c.sorted(), nil
 }
 
-func moduleRoot(dir string) (string, error) {
+func resolveFolder(dir string) (string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return "", fmt.Errorf("resolve folder: %w", err)
@@ -116,16 +108,50 @@ func moduleRoot(dir string) (string, error) {
 		return "", fmt.Errorf("open folder: %w", err)
 	}
 
-	_, err = os.Stat(filepath.Join(root, "go.mod"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%w in %s", domain.ErrNoGoMod, dir)
-	}
-
-	if err != nil {
-		return "", fmt.Errorf("open go.mod: %w", err)
-	}
-
 	return root, nil
+}
+
+func (r repository) load(ctx context.Context) ([]*packages.Package, error) {
+	config := &packages.Config{Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true}
+	patterns := []string{everyPackage}
+
+	if len(r.modules) == 1 {
+		flags, err := buildFlags(ctx, r.dir)
+		if err != nil {
+			return nil, err
+		}
+
+		config.BuildFlags = flags
+	} else {
+		work, err := writeWorkspace(ctx, r.root, r.modules)
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(work)
+
+		config.Env = append(exec.CommandContext(ctx, "go").Environ(), "GOWORK="+filepath.Join(work, "go.work"))
+		config.BuildFlags = []string{readonly}
+
+		patterns = nil
+		for _, m := range r.modules {
+			patterns = append(patterns, "."+fromRoot(r.root, m.dir)+"/...")
+		}
+	}
+
+	pkgs, err := packages.Load(config, patterns...)
+
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("load packages: %w", ctx.Err())
+	}
+
+	// go の出した文には go.mod やコードの中身が入ることがあるので、エラーに入れない。
+	// go は、フォルダを途中までしかたどれないと、指定そのものを名前にしたパッケージを返す。
+	isPattern := func(pkg *packages.Package) bool { return strings.HasSuffix(pkg.ID, "/...") }
+	if err != nil || slices.ContainsFunc(pkgs, isPattern) {
+		return nil, fmt.Errorf("load packages: %w", errList)
+	}
+
+	return pkgs, nil
 }
 
 // buildFlags は、利用者の GOFLAGS に -mod=mod があっても、go.mod と go.sum が書き換わらないようにする。
@@ -149,7 +175,7 @@ func buildFlags(ctx context.Context, root string) ([]string, error) {
 
 	list := filepath.Join(root, "vendor", "modules.txt")
 	if !exists(list) {
-		return []string{"-mod=readonly"}, nil
+		return []string{readonly}, nil
 	}
 
 	if !strings.Contains(goflags, "-mod=mod") {
@@ -163,7 +189,7 @@ func buildFlags(ctx context.Context, root string) ([]string, error) {
 
 	// go は、go mod vendor と go work vendor のうち、今の動き方に合うほうで作った vendor だけを使う。
 	if strings.HasPrefix(string(modules), "## workspace") != inWork {
-		return []string{"-mod=readonly"}, nil
+		return []string{readonly}, nil
 	}
 
 	return []string{"-mod=vendor"}, nil
