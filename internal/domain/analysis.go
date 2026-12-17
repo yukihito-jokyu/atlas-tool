@@ -20,6 +20,8 @@ type Analysis struct {
 	Types     []Type
 	Imports   []Import
 	Uses      []Use
+	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
+	Unreadable []Unreadable
 }
 
 // Package は、Go のパッケージ。外部テストパッケージ（auth_test など）は、確かめる相手のパッケージに含める。
@@ -71,3 +73,30 @@ type Use struct {
 	File     string
 	UsedFile string
 }
+
+// Unreadable は、読めなかったパッケージ。読めなかったものの中身は、ほかの表に入れない。
+type Unreadable struct {
+	// Package は、パッケージの Path。外部テストパッケージ（auth_test など）では、確かめる相手の Path にする。
+	Package string
+	// Test は、読めなかったのがテストだけであること。本体は、あればほかの表に入っている。
+	Test   bool
+	Reason Reason
+	// File と Line は、誤りの場所。わからなければ空と 0 にする。
+	File string
+	Line int
+	// Cause は、このパッケージが使っている、壊れたパッケージの Path。なければ空にする。
+	// Cause を直すと、このパッケージも読めるようになることがある。
+	Cause string
+}
+
+// Reason は、パッケージを読めなかった理由の種類。
+type Reason string
+
+const (
+	// ReasonSyntax は、構文の誤り。
+	ReasonSyntax Reason = "syntax"
+	// ReasonType は、型の誤り。import したパッケージが見つからないこと、import の循環、cgo の誤りも含む。
+	ReasonType Reason = "type"
+	// ReasonList は、go がパッケージとして扱えないこと。フォルダの名前を import のパスにできないことも含む。
+	ReasonList Reason = "list"
+)

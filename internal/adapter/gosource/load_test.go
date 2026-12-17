@@ -51,6 +51,7 @@ func TestLoadSample(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	assertSame(t, "unreadable", got.Unreadable, nil)
 	assertSame(t, "functions", got.Functions, want.Functions)
 	assertSame(t, "types", got.Types, want.Types)
 	assertSame(t, "imports", got.Imports, want.Imports)
@@ -541,34 +542,199 @@ func TestLoadMissing(t *testing.T) {
 func TestLoadUnreadable(t *testing.T) {
 	t.Parallel()
 
+	const (
+		app  = "example.com/app"
+		body = "package b\n\nfunc B() {}\n"
+	)
+
 	tests := []struct {
 		name  string
-		file  string
-		code  string
-		place string
+		files map[string]string
+		want  domain.Unreadable
+		rest  []string
 	}{
-		{"構文が壊れている", "b/b.go", "package b\n\nfunc B() { leaked extra }\n", "b/b.go:3"},
-		{"package の行が壊れている", "b/b.go", "leaked b\n", "b/b.go:1"},
-		{"型が合わない", "b/b.go", "package b\n\nvar x int = \"leaked\"\n", "b/b.go:3"},
-		{"依存パッケージがない", "b/b.go", "package b\n\nimport _ \"example.com/none\"\n", "b/b.go:3"},
-		{"テストだけが壊れている", "b/b_test.go", "package b\n\nfunc b() { leaked( }\n", "b/b_test.go:3"},
+		{
+			"構文が壊れている",
+			map[string]string{
+				"b/b.go": "package b\n\nfunc B() { leaked extra }\n",
+				"b/c.go": "package b\n\ntype C int\n",
+			},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonSyntax, File: "b/b.go", Line: 3},
+			nil,
+		},
+		{
+			"package の行が壊れている",
+			map[string]string{"b/b.go": "leaked b\n"},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonSyntax, File: "b/b.go", Line: 1},
+			nil,
+		},
+		{
+			"型が合わず、テストは正しい",
+			map[string]string{
+				"b/b.go":       "package b\n\nvar x int = \"leaked\"\n",
+				"b/b_test.go":  "package b\n\nfunc in() {}\n",
+				"b/bx_test.go": "package b_test\n\nfunc out() {}\n",
+			},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonType, File: "b/b.go", Line: 3},
+			nil,
+		},
+		{
+			"import したパッケージがない",
+			map[string]string{"b/b.go": "package b\n\nimport _ \"example.com/leaked\"\n"},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonType, File: "b/b.go", Line: 3},
+			nil,
+		},
+		{
+			"埋め込むファイルがない",
+			map[string]string{"b/b.go": "package b\n\nimport _ \"embed\"\n\n//go:embed leaked\nvar s string\n"},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonList, File: "b/b.go", Line: 5},
+			nil,
+		},
+		{
+			"誤りの場所が //line でほかの名前になっている",
+			map[string]string{"b/b.go": "//line leaked.y:9\npackage b\n\nvar x int = \"\"\n"},
+			domain.Unreadable{Package: app + "/b", Reason: domain.ReasonType},
+			nil,
+		},
+		{
+			"テストだけが壊れている",
+			map[string]string{"b/b.go": body, "b/b_test.go": "package b\n\nfunc b() { leaked( }\n"},
+			domain.Unreadable{
+				Package: app + "/b", Test: true, Reason: domain.ReasonSyntax, File: "b/b_test.go", Line: 3,
+			},
+			[]string{"b/b.go"},
+		},
+		{
+			"テストの package の行だけが壊れている",
+			map[string]string{"b/b.go": body, "b/b_test.go": "leaked b\n"},
+			domain.Unreadable{
+				Package: app + "/b", Test: true, Reason: domain.ReasonSyntax, File: "b/b_test.go", Line: 1,
+			},
+			[]string{"b/b.go"},
+		},
+		{
+			"テストのパッケージの名前だけが違う",
+			map[string]string{"b/b.go": body, "b/b_test.go": "package leaked\n"},
+			domain.Unreadable{
+				Package: app + "/b", Test: true, Reason: domain.ReasonType, File: "b/b_test.go", Line: 1,
+			},
+			[]string{"b/b.go"},
+		},
+		{
+			"外部テストだけが壊れている",
+			map[string]string{
+				"b/b.go":       body,
+				"b/b_test.go":  "package b\n\nfunc in() {}\n",
+				"b/bx_test.go": "package b_test\n\nvar x int = \"leaked\"\n",
+			},
+			domain.Unreadable{
+				Package: app + "/b", Test: true, Reason: domain.ReasonType, File: "b/bx_test.go", Line: 3,
+			},
+			[]string{"b/b.go", "b/b_test.go"},
+		},
+		{
+			"フォルダの名前に空白があり、空白の前が同じ名前のフォルダは正しい",
+			map[string]string{"b/b.go": body, "b d/b.go": "package b\n"},
+			domain.Unreadable{Package: app + "/b d", Reason: domain.ReasonList},
+			[]string{"b/b.go"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			dir := writeModule(t, map[string]string{"go.mod": goMod, "a/a.go": "package a\n", tc.file: tc.code})
+			files := map[string]string{"go.mod": goMod, "a/a.go": "package a\n\nfunc A() {}\n"}
+			maps.Copy(files, tc.files)
 
-			got, err := Load(t.Context(), dir, nil)
-			if got != nil || err == nil {
-				t.Fatalf("Load() = %v, %v, want error", got, err)
+			got, err := Load(t.Context(), writeModule(t, files), nil)
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			if !strings.Contains(err.Error(), tc.place) || strings.Contains(err.Error(), "leaked") {
-				t.Errorf("Load() error = %q, want the place %s without the code", err, tc.place)
+			want := append([]string{"a/a.go"}, tc.rest...)
+
+			assertSame(t, "unreadable", got.Unreadable, []domain.Unreadable{tc.want})
+			assertSame(t, "files", filesOf(got), want)
+
+			for _, fn := range got.Functions {
+				if !slices.Contains(want, fn.File) {
+					t.Errorf("function %s is in the unreadable file %s", fn.FullName, fn.File)
+				}
+			}
+
+			if len(got.Types) > 0 || len(got.Imports) > 0 {
+				t.Errorf("Load() has the types %v and the imports %v of the unreadable package", got.Types, got.Imports)
 			}
 		})
 	}
+}
+
+func TestLoadUsesUnreadable(t *testing.T) {
+	t.Parallel()
+
+	const app = "example.com/app"
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"b/b.go": "package b\n\ntype W struct{ missing }\n\nfunc B() {}\n",
+		"good/good.go": `package good
+
+import "example.com/app/b"
+
+func Good() b.W {
+	b.B()
+
+	return b.W{}
+}
+`,
+		"next/next.go": `package next
+
+import "example.com/app/good"
+
+func Next() { good.Good().Run() }
+`,
+		"last/last.go": `package last
+
+import "example.com/app/next"
+
+func Last() { next.Next() }
+`,
+	})
+
+	got, err := Load(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "unreadable", got.Unreadable, []domain.Unreadable{
+		{Package: app + "/b", Reason: domain.ReasonType, File: "b/b.go", Line: 3},
+		{Package: app + "/next", Reason: domain.ReasonType, File: "next/next.go", Line: 5, Cause: app + "/b"},
+	})
+	assertSame(t, "files", filesOf(got), []string{"good/good.go", "last/last.go"})
+	assertSame(t, "imports", got.Imports, []domain.Import{
+		{File: "good/good.go", Package: app + "/b", Line: 3},
+		{File: "last/last.go", Package: app + "/next", Line: 3},
+	})
+	assertSame(t, "uses", got.Uses, nil)
+}
+
+func TestLoadAllUnreadable(t *testing.T) {
+	t.Parallel()
+
+	got, err := Load(t.Context(), writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"a/a.go": "",
+		"b/b.go": "package b\n\nfunc B() {\n",
+	}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "files", filesOf(got), nil)
+	assertSame(t, "unreadable", got.Unreadable, []domain.Unreadable{
+		{Package: "example.com/app/a", Reason: domain.ReasonSyntax, File: "a/a.go", Line: 1},
+		{Package: "example.com/app/b", Reason: domain.ReasonSyntax, File: "b/b.go", Line: 3},
+	})
 }
 
 func TestLoadBrokenGoMod(t *testing.T) {
@@ -584,6 +750,23 @@ func TestLoadBrokenGoMod(t *testing.T) {
 
 	if strings.Contains(err.Error(), "leaked") {
 		t.Errorf("Load() error = %q, want no contents of go.mod", err)
+	}
+}
+
+func TestLoadUnlistedFolder(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root は、権限のないフォルダも開ける")
+	}
+
+	dir := writeModule(t, map[string]string{"go.mod": goMod, "a/a.go": "package a\n", "z/z.go": "package z\n"})
+	if err := os.Mkdir(filepath.Join(dir, "closed"), 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := Load(t.Context(), dir, nil); got != nil || err == nil {
+		t.Errorf("Load() = %v, %v, want error because z is not listed", got, err)
 	}
 }
 
@@ -617,8 +800,9 @@ func TestLoadKeepsGoMod(t *testing.T) {
 
 			dir := writeModule(t, files)
 
-			if _, err := Load(t.Context(), dir, nil); err == nil {
-				t.Error("Load() without the requirement = nil, want error")
+			loaded, err := Load(t.Context(), dir, nil)
+			if err == nil && len(loaded.Unreadable) == 0 {
+				t.Error("Load() without the requirement has no unreadable package")
 			}
 
 			got, err := os.ReadFile(filepath.Join(dir, "go.mod"))
@@ -680,9 +864,12 @@ func TestLoadVendor(t *testing.T) {
 			t.Run(tc.name+" GOFLAGS="+goflags, func(t *testing.T) {
 				t.Setenv("GOFLAGS", goflags)
 
-				if _, err := Load(t.Context(), filepath.Join(writeModule(t, tc.files), "app"), nil); err != nil {
-					t.Errorf("Load() = %v, want no error", err)
+				got, err := Load(t.Context(), filepath.Join(writeModule(t, tc.files), "app"), nil)
+				if err != nil {
+					t.Fatal(err)
 				}
+
+				assertSame(t, "unreadable", got.Unreadable, nil)
 			})
 		}
 	}
@@ -777,6 +964,8 @@ import "example.com/app/a/two"
 
 func B() { two.A() }
 `,
+		"b/one/unused/unused.go": "package unused\n\nvar broken int = \"\"\n",
+		"b/one/s p/sp.go":        "package sp\n",
 	})
 
 	got, err := Load(t.Context(), dir, []string{"b/one/"})
@@ -786,6 +975,9 @@ func B() { two.A() }
 
 	const app = "example.com/app"
 
+	assertSame(t, "unreadable", got.Unreadable, []domain.Unreadable{
+		{Package: app + "/b/one", Reason: domain.ReasonType, File: "b/one/one.go", Line: 7},
+	})
 	assertSame(t, "packages", got.Packages, []domain.Package{
 		{Path: app + "/a/one", Dir: "a/one"},
 		{Path: app + "/a/two", Dir: "a/two"},
@@ -813,6 +1005,15 @@ func B() { two.A() }
 	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
 		t.Errorf("FolderCycles() = %v, want none", cycles)
 	}
+}
+
+func filesOf(a *domain.Analysis) []string {
+	var found []string
+	for _, file := range a.Files {
+		found = append(found, file.Path)
+	}
+
+	return found
 }
 
 func importsOf(a *domain.Analysis, pkg domain.Package, test, inside bool) []string {
