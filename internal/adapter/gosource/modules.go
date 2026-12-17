@@ -233,7 +233,7 @@ func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
 
 	var err error
 
-	found.sum, err = os.ReadFile(strings.TrimSuffix(file, ".work") + ".work.sum")
+	found.sum, err = os.ReadFile(file + ".sum")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return workspace{}, fmt.Errorf("read go.work.sum: %w", err)
 	}
