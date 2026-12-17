@@ -288,13 +288,20 @@ func checkNames(root string, all []module) error {
 func checkRenamed(root string, found []module, replaces []replacement) error {
 	for _, m := range found {
 		for _, r := range replaces {
-			if r.New.Path == m.dir && r.Old.Path != m.path {
+			if r.New.Version == "" && r.Old.Path != m.path && isSameFolder(r.New.Path, m.dir) {
 				return fmt.Errorf("%w: %s", errRenamed, goModFile(root, m.dir))
 			}
 		}
 	}
 
 	return nil
+}
+
+func isSameFolder(a, b string) bool {
+	x, errA := os.Stat(a)
+	y, errB := os.Stat(b)
+
+	return errA == nil && errB == nil && os.SameFile(x, y)
 }
 
 func checkReplaces(root string, all []module, user []replacement) error {

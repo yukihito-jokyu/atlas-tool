@@ -2,6 +2,7 @@ package gosource
 
 import (
 	"archive/zip"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -279,6 +280,56 @@ func TestLoadModulesUnjoinable(t *testing.T) {
 			if strings.Contains(err.Error(), leak) {
 				t.Errorf("Load() error = %q, want no contents of go.mod", err)
 			}
+		})
+	}
+}
+
+func TestLoadModulesLinked(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		path    string
+		calls   []domain.Call
+		wantErr bool
+	}{
+		{"同じ名前で置き換えている", "example.com/lib", []domain.Call{{
+			Caller: "example.com/app.Run", Callee: "example.com/lib.Run",
+			File: "app/a.go", Line: 5, Order: 1, Kind: domain.CallDirect,
+		}}, false},
+		{"別の名前で置き換えている", "example.com/alias", nil, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := writeModule(t, map[string]string{
+				"app/go.mod": "module example.com/app\n\ngo 1.27.0\n\nrequire " + tc.path + " v0.0.0\n\n" +
+					"replace " + tc.path + " => ../lib-link\n",
+				"app/a.go":   "package app\n\nimport lib \"" + tc.path + "\"\n\nfunc Run() { lib.Run() }\n",
+				"lib/go.mod": "module example.com/lib\n\ngo 1.27.0\n",
+				"lib/lib.go": "package lib\n\nfunc Run() {}\n",
+			})
+			if err := os.Symlink("lib", filepath.Join(dir, "lib-link")); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := Load(t.Context(), dir, nil)
+			if tc.wantErr {
+				if got != nil || !errors.Is(err, errRenamed) || !strings.Contains(err.Error(), "lib/go.mod") {
+					t.Errorf("Load() = %v, %v, want %v with lib/go.mod", got, err, errRenamed)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertSame(t, "unreadable", got.Unreadable, nil)
+			assertSame(t, "files", filesOf(got), []string{"app/a.go", "lib/lib.go"})
+			assertSame(t, "calls", got.Calls, tc.calls)
 		})
 	}
 }
