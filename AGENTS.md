@@ -11,7 +11,7 @@ atlas-tool は、Go のリポジトリを解析し、ここを直すとどこに
 - PR の向き先は `develop`
 - `main` に入れるのは、人が確かめて承認してから
 - 完了を報告する前に `task check` を通す。PR を出すと CI でも動く
-- `close #<issue番号>` を書いた issue は、`main` に入ったときに閉じる。`develop` に merge した時点では、開いたまま残る
+- `develop` に merge したら、その issue を `gh issue close` で閉じる。`close #<issue番号>` は、`main` に入ったときにしか効かない
 
 戻せる作業（issue、枝、コミット、push、PR の作成など）は、聞かずに進めて、確かめた結果を見せる。止まって人に聞くのは、次のとき。
 
