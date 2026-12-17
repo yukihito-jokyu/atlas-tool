@@ -152,7 +152,10 @@ func runGo(ctx context.Context, dir string, args ...string) ([]byte, error) {
 }
 
 func goModFile(root, dir string) string {
-	name := filepath.Join(dir, "go.mod")
+	return relativeName(root, filepath.Join(dir, "go.mod"))
+}
+
+func relativeName(root, name string) string {
 	if rel, err := filepath.Rel(root, name); err == nil {
 		return filepath.ToSlash(rel)
 	}
@@ -175,6 +178,7 @@ const ownerOnly = 0o600
 type usedFolder struct{ DiskPath string }
 
 type workspace struct {
+	file    string
 	version string
 	use     []string
 	replace []replacement
@@ -215,7 +219,7 @@ func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
 	}
 
 	dir := filepath.Dir(file)
-	found := workspace{version: work.Go, replace: absolute(dir, work.Replace)}
+	found := workspace{file: file, version: work.Go, replace: absolute(dir, work.Replace)}
 
 	for _, use := range work.Use {
 		used := use.DiskPath
@@ -251,7 +255,7 @@ func (j joined) file() string { return filepath.Join(j.dir, "go.work") }
 
 // 利用者の go.work をそのまま使うと、go が隣の go.work.sum に書き込むことがある。
 func writeWorkspace(ctx context.Context, root string, found []module, user workspace) (joined, error) {
-	outside := slices.DeleteFunc(user.use, func(dir string) bool {
+	outside := slices.DeleteFunc(slices.Clone(user.use), func(dir string) bool {
 		return slices.ContainsFunc(found, func(m module) bool { return m.dir == dir })
 	})
 

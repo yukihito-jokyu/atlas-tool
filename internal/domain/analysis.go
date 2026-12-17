@@ -23,6 +23,8 @@ type Analysis struct {
 	Calls     []Call
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
 	Unreadable []Unreadable
+	// Missing は、取得できなかった依存のパッケージ。1 つのパッケージは 1 件だけにする。
+	Missing []Missing
 }
 
 // Package は、Go のパッケージ。外部テストパッケージ（auth_test など）は、確かめる相手のパッケージに含める。
@@ -116,6 +118,16 @@ type Unreadable struct {
 	Line int
 	// Cause は、このパッケージが使っている、壊れたパッケージの Path。なければ空にする。
 	Cause string
+}
+
+// Missing は、取得できなかった依存のパッケージと、その直し方。
+type Missing struct {
+	// Package は、import のパス。
+	Package string
+	// Command は、File のあるフォルダで打つコマンド。File の replace の先を直すときは空にする。
+	Command string
+	// File は、直す go.mod か go.work。解析したフォルダの外にあれば、../ で始まる。
+	File string
 }
 
 // Reason は、パッケージを読めなかった理由の種類。

@@ -19,6 +19,7 @@ type repository struct {
 	dir      string
 	modules  []module
 	packages map[string]bool
+	work     workspace
 }
 
 func (r repository) splitUnreadable(
@@ -85,13 +86,7 @@ func (r repository) folder(pkg *packages.Package) string {
 	}
 
 	// go/packages は、Dir が空のパッケージにモジュールを付けないので、名前の頭が最も長く合うモジュールから求める。
-	var in module
-
-	for _, m := range r.modules {
-		if strings.HasPrefix(pkg.ID, m.path+"/") && len(m.path) > len(in.path) {
-			in = m
-		}
-	}
+	in := r.moduleOf(pkg.ID)
 
 	return fromRoot(r.root, in.dir) + strings.TrimPrefix(pkg.ID, in.path)
 }
