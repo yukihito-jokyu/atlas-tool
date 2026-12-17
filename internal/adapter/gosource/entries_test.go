@@ -991,6 +991,10 @@ func New() *Server {
 }
 
 func register() { http.Handle("/", New()) }
+
+func withAuth(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next.ServeHTTP(w, r) }
+}
 `,
 				"a_test.go": `package app
 
@@ -1004,6 +1008,29 @@ func get(http.ResponseWriter, *http.Request) {}
 
 func serve(h http.Handler) {
 	h.ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil))
+}
+
+func made(name string) http.HandlerFunc { return get }
+
+func TestWrapped(t *testing.T) {
+	mux := New()
+	h := withAuth(mux)
+	h.ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil))
+}
+
+func TestWrappedTwice(t *testing.T) { serve(withAuth(withAuth(New()))) }
+
+func TestWrappedHandler(t *testing.T) {
+	New()
+	serve(withAuth(Handler{}))
+	serve(withAuth(withAuth(http.HandlerFunc(get))))
+	withAuth(made("a")).ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil))
+}
+
+func TestMade(t *testing.T) {
+	New()
+	made("a").ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil))
+	http.HandlerFunc(get).ServeHTTP(nil, httptest.NewRequest("GET", "/items", nil))
 }
 
 func TestDirect(t *testing.T) {
@@ -1027,7 +1054,9 @@ func TestRouter(t *testing.T) { serve(New()) }
 				"a.go:19 / -> (*app.Server).ServeHTTP",
 				"a_test.go app.TestRouter sends GET /items",
 				"a_test.go app.TestServer sends GET /items",
-				"a.go:15 GET /items is tested by [app.TestRouter app.TestServer]",
+				"a_test.go app.TestWrapped sends GET /items",
+				"a_test.go app.TestWrappedTwice sends GET /items",
+				"a.go:15 GET /items is tested by [app.TestRouter app.TestServer app.TestWrapped app.TestWrappedTwice]",
 			},
 		},
 		{

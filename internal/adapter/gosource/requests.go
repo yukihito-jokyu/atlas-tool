@@ -241,7 +241,7 @@ func (s senders) isHandler(v value) bool {
 	isDirect := func(v value) bool {
 		t := v.in.typeOf(v.expr)
 		if _, ok := t.Underlying().(*types.Signature); ok {
-			return true
+			return !slices.ContainsFunc(s.held(v), s.wrapsRouter)
 		}
 
 		fn := serveMethod(t)
@@ -250,6 +250,15 @@ func (s senders) isHandler(v value) bool {
 	}
 
 	return isDirect(v) || !slices.ContainsFunc(s.held(v), func(held value) bool { return !isDirect(held) })
+}
+
+// wrapsRouter は、withAuth(router) のように、じかに呼ぶものではないハンドラーを包む呼び出しか。
+func (s senders) wrapsRouter(v value) bool {
+	call, ok := v.expr.(*ast.CallExpr)
+
+	return ok && slices.ContainsFunc(call.Args, func(arg ast.Expr) bool {
+		return serveMethod(v.in.typeOf(arg)) != nil && !s.isHandler(value{v.in, arg})
+	})
 }
 
 func (s senders) callees(in scope, call *ast.CallExpr) []scope {
