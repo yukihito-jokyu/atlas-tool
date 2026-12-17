@@ -73,7 +73,6 @@ func findModules(ctx context.Context, root string, skip []string) ([]module, err
 	return modules, nil
 }
 
-// go は、この名前のフォルダを ./... に含めない。
 func isUnlisted(name string) bool {
 	return name == "vendor" || name == "testdata" || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")
 }
@@ -106,7 +105,6 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 	return modules, nil
 }
 
-// go の出した文には go.mod の中身が入るので、エラーに入れない。
 func readJSON(ctx context.Context, dir string, to any, args ...string) error {
 	out, err := runGo(ctx, dir, args...)
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && ctx.Err() == nil {
@@ -166,7 +164,6 @@ type workspace struct {
 	sum     []byte
 }
 
-// readWorkspace は、root で効いている go.work を読む。なければ空のものを返す。
 func readWorkspace(ctx context.Context, root string) (workspace, error) {
 	out, err := runGo(ctx, root, "env", "GOWORK")
 	if err != nil {
@@ -213,7 +210,6 @@ func readWorkspace(ctx context.Context, root string) (workspace, error) {
 	return found, nil
 }
 
-// writeWorkspace は、found と利用者の go.work を合わせた go.work を、一時フォルダに作る。消すのは呼び出し元。
 // 利用者の go.work をそのまま使うと、go が隣の go.work.sum に書き込むことがある。
 func writeWorkspace(ctx context.Context, root string, found []module) (string, error) {
 	user, err := readWorkspace(ctx, root)
