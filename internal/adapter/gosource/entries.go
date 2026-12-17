@@ -145,7 +145,7 @@ func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 		return served{handler: r.method(in.typeOf(call))}
 	}
 
-	_, fn := in.function(call.Fun)
+	_, fn := in.function(in.definition(call.Fun))
 	made := r.bodies[fullName(fn)]
 
 	switch wrapped := handlerArgs(signature, call.Args); {
@@ -165,11 +165,7 @@ func (r resolver) middleware(in body, call *ast.CallExpr) []string {
 		return []string{r.name(fn, call.Lparen)}
 	}
 
-	made := ast.Unparen(call.Fun)
-	if name, ok := made.(*ast.Ident); ok {
-		made = in.assignedOnce(name)
-	}
-
+	made := in.definition(call.Fun)
 	if _, ok := r.passed[made]; !ok {
 		r.passed[made] = nil
 		r.passed[made] = r.followMiddleware(in, made)
@@ -288,6 +284,17 @@ func (c code) typeOf(expr ast.Expr) types.Type {
 	}
 
 	return types.Typ[types.Invalid]
+}
+
+func (c code) definition(expr ast.Expr) ast.Expr {
+	expr = ast.Unparen(expr)
+	if name, ok := expr.(*ast.Ident); ok {
+		if value := c.assignedOnce(name); value != nil {
+			return ast.Unparen(value)
+		}
+	}
+
+	return expr
 }
 
 func (c code) assignedOnce(name *ast.Ident) ast.Expr {

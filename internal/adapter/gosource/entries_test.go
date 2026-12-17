@@ -518,6 +518,8 @@ func register(root *http.ServeMux) {
 	root.Handle("/routes/", routes())
 	root.Handle("/health/", withHealth(get))
 	root.Handle("/mux/", withMux(sub))
+	health := withHealth
+	root.Handle("/named/", health(get))
 }
 `},
 			[]string{
@@ -530,6 +532,7 @@ func register(root *http.ServeMux) {
 				"a.go:31 /routes/ -> ? [app.logging]",
 				"a.go:32 /health/ -> ?",
 				"a.go:33 /mux/ -> ? [app.withMux]",
+				"a.go:35 /named/ -> ?",
 			},
 		},
 		{
