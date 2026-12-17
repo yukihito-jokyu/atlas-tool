@@ -269,6 +269,72 @@ func main() { literals(db{}) }
 			},
 		},
 		{
+			"パッケージの変数の初めの値に書いた関数は、変数の名前を書いた所につながる",
+			map[string]string{
+				"cmd/cmd.go": `package cmd
+
+type Store interface{ Save() }
+
+type db struct{}
+
+func (db) Save() {}
+
+type Command struct {
+	Run  func()
+	Subs []*Command
+}
+
+var Root = &Command{Run: run, Subs: []*Command{sub}}
+
+var (
+	sub         = &Command{Run: func() { serve() }}
+	first, next = pair()
+	store Store = db{}
+	saves       = []func(){store.Save}
+	plain       = 1
+	_           = alone
+)
+
+func run()              {}
+func serve()            {}
+func pair() (int, int)  { return plain, 0 }
+func alone()            {}
+
+func local(sub int) int { return sub }
+
+func use() (int, any) {
+	Root.Subs = append(Root.Subs, sub)
+	return next, saves
+}
+`,
+				"main.go": `package main
+
+import "example.com/app/cmd"
+
+func main() { print(cmd.Root) }
+`,
+				"main_test.go": `package main
+
+import "example.com/app/cmd"
+
+func check() *cmd.Command { return cmd.Root }
+`,
+			},
+			[]string{
+				"cmd/cmd.go:33 1 passed cmd.use -> cmd.run",
+				"cmd/cmd.go:33 1 passed cmd.use -> cmd.serve",
+				"cmd/cmd.go:33 2 passed cmd.use -> cmd.run",
+				"cmd/cmd.go:33 2 passed cmd.use -> cmd.serve",
+				"cmd/cmd.go:33 3 passed cmd.use -> cmd.serve",
+				"cmd/cmd.go:34 4 passed cmd.use -> cmd.pair",
+				"cmd/cmd.go:34 5 passed cmd.use -> (cmd.db).Save",
+				"main.go:5 1 passed app.main -> cmd.run",
+				"main.go:5 1 passed app.main -> cmd.serve",
+				"main_test.go:5 1 passed app.check -> cmd.run",
+				"main_test.go:5 1 passed app.check -> cmd.serve",
+			},
+		},
+		{
 			"Middleware を重ねても、包んだ関数につながる",
 			map[string]string{"a.go": `package app
 

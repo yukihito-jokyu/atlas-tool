@@ -10,10 +10,16 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
+type code struct {
+	root ast.Node
+	info *types.Info
+}
+
 // cgo を使うファイルでは、decl は元のファイルの構文木、typed は cgo が書き換えた写しの構文木で、型の情報は typed にだけある。
 type body struct {
+	code
+
 	src    source
-	info   *types.Info
 	decl   *ast.FuncDecl
 	typed  *ast.FuncDecl
 	caller string
@@ -23,6 +29,8 @@ type mention struct {
 	pos  token.Pos
 	kind domain.CallKind
 	fn   *types.Func
+	// 値として書いた変数の、宣言の位置。
+	held token.Pos
 	// 呼び出しは開き括弧、range に渡した関数は式の終わり、値にしたメソッドはその名前の位置。
 	site token.Pos
 }
@@ -37,7 +45,7 @@ func (c *collector) addCalls(found targets) {
 				call.Via = m.fn.Origin().FullName()
 			}
 
-			callees := found.of(m)
+			callees := c.callees(found, m)
 			for _, callee := range callees {
 				call.Callee = callee
 				c.analysis.Calls = append(c.analysis.Calls, call)
@@ -50,24 +58,51 @@ func (c *collector) addCalls(found targets) {
 	}
 }
 
-func (b body) mentions() []mention {
-	var found []mention
+// 囲む関数のない、パッケージの変数の初めの値に書いた関数は、変数の名前を書いた所につなげる。
+func (c *collector) callees(found targets, m mention) []string {
+	var names []string
 
-	if b.typed.Body == nil {
-		return nil
+	seen := map[token.Pos]bool{token.NoPos: true}
+	mentions := []mention{m}
+
+	for i := 0; i < len(mentions); i++ {
+		names = append(names, found.of(mentions[i])...)
+
+		held := mentions[i].held
+		if value, ok := c.values[held]; ok && !seen[held] {
+			mentions = append(mentions, value.mentions()...)
+			seen[held] = true
+		}
 	}
+
+	slices.Sort(names)
+
+	return slices.Compact(names)
+}
+
+func (c code) mentions() []mention {
+	var found []mention
 
 	called := map[*ast.Ident]bool{}
 
-	for node := range ast.Preorder(b.typed.Body) {
+	for node := range ast.Preorder(c.root) {
 		switch node := node.(type) {
 		case *ast.CallExpr:
-			found = append(found, b.newCall(node.Fun, node.Lparen, called))
+			found = append(found, c.newCall(node.Fun, node.Lparen, called))
 		case *ast.RangeStmt:
-			found = append(found, b.newCall(node.X, node.X.End(), called))
+			found = append(found, c.newCall(node.X, node.X.End(), called))
 		case *ast.Ident:
-			if _, fn := b.function(node); fn != nil && !called[node] {
-				found = append(found, mention{pos: node.Pos(), kind: domain.CallPassed, fn: fn, site: node.Pos()})
+			m := mention{pos: node.Pos(), kind: domain.CallPassed, site: node.Pos()}
+
+			switch object := c.info.Uses[node].(type) {
+			case *types.Func:
+				m.fn = object
+			case *types.Var:
+				m.held = object.Pos()
+			}
+
+			if m.held.IsValid() || m.fn != nil && !called[node] {
+				found = append(found, m)
 			}
 		}
 	}
@@ -77,10 +112,10 @@ func (b body) mentions() []mention {
 	return found
 }
 
-func (b body) newCall(callee ast.Expr, site token.Pos, called map[*ast.Ident]bool) mention {
+func (c code) newCall(callee ast.Expr, site token.Pos, called map[*ast.Ident]bool) mention {
 	m := mention{pos: site, kind: domain.CallFuncValue, site: site}
 
-	name, fn := b.function(callee)
+	name, fn := c.function(callee)
 	if name != nil {
 		m.pos = name.Pos()
 		called[name] = true
@@ -98,19 +133,19 @@ func (b body) newCall(callee ast.Expr, site token.Pos, called map[*ast.Ident]boo
 	return m
 }
 
-func (b body) function(expr ast.Expr) (*ast.Ident, *types.Func) {
+func (c code) function(expr ast.Expr) (*ast.Ident, *types.Func) {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
-		fn, _ := b.info.Uses[expr].(*types.Func)
+		fn, _ := c.info.Uses[expr].(*types.Func)
 
 		return expr, fn
 
 	case *ast.SelectorExpr:
-		return b.function(expr.Sel)
+		return c.function(expr.Sel)
 	case *ast.IndexExpr:
-		return b.function(expr.X)
+		return c.function(expr.X)
 	case *ast.IndexListExpr:
-		return b.function(expr.X)
+		return c.function(expr.X)
 	default:
 		return nil, nil
 	}
