@@ -59,18 +59,30 @@ func findModules(ctx context.Context, root string, skip []string) ([]module, err
 		return nil, fmt.Errorf("%w in %s", domain.ErrNoGoMod, root)
 	}
 
-	modules, err := readModules(ctx, root, dirs)
+	first := dirs[0]
+
+	dirs = slices.DeleteFunc(dirs, isMarker)
+	if len(dirs) == 0 {
+		return nil, fmt.Errorf("read %s: %w", goModFile(root, first), errBroken)
+	}
+
+	return readModules(ctx, root, dirs)
+}
+
+// 中身のない go.mod は、そのフォルダを ./... から外す印として置かれる。空白とコメントだけのものも、go は同じに扱う。
+func isMarker(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "go.mod"))
 	if err != nil {
-		return nil, err
+		return false
 	}
 
-	// 中身のない go.mod は、そのフォルダを ./... から外す印として置かれる。
-	modules = slices.DeleteFunc(modules, func(m module) bool { return m.path == "" })
-	if len(modules) == 0 {
-		return nil, fmt.Errorf("read %s: %w", goModFile(root, dirs[0]), errBroken)
+	for line := range strings.Lines(string(raw)) {
+		if line = strings.Trim(line, " \t\r\n"); line != "" && !strings.HasPrefix(line, "//") {
+			return false
+		}
 	}
 
-	return modules, nil
+	return true
 }
 
 func isUnlisted(name string) bool {
@@ -94,6 +106,10 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 
 		if err := readJSON(ctx, dir, &mod, "mod", "edit", "-json", "go.mod"); err != nil {
 			return nil, fmt.Errorf("read %s: %w", goModFile(root, dir), err)
+		}
+
+		if mod.Module.Path == "" {
+			return nil, fmt.Errorf("read %s: %w", goModFile(root, dir), errBroken)
 		}
 
 		modules = append(modules, module{

@@ -139,6 +139,8 @@ func TestLoadModulesSkip(t *testing.T) {
 		"mark/p/p.go":       "package p\n",
 		"mark/out/go.mod":   "",
 		"mark/out/p/p.go":   "package p\n",
+		"mark/note/go.mod":  "\r\n\t// module example.com/note\n",
+		"mark/note/p/p.go":  "package p\n",
 	}
 
 	for dir, path := range map[string]string{
@@ -224,6 +226,21 @@ func TestLoadModulesUnjoinable(t *testing.T) {
 		{
 			"go.mod が壊れている",
 			map[string]string{"a/go.mod": a, "b/go.mod": b + "\n" + leak + "\n"},
+			[]string{"b/go.mod"},
+		},
+		{
+			"go.mod に中身があるのに、module の行がない",
+			map[string]string{"a/go.mod": a, "b/go.mod": "toolchain go1.27.0\n"},
+			[]string{"b/go.mod"},
+		},
+		{
+			"go.mod の module の名前が空",
+			map[string]string{"a/go.mod": a, "b/go.mod": "module \"\"\n"},
+			[]string{"b/go.mod"},
+		},
+		{
+			"1 つだけの go.mod に、module の行がない",
+			map[string]string{"b/go.mod": "go 1.27.0\n"},
 			[]string{"b/go.mod"},
 		},
 		{
