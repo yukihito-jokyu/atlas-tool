@@ -151,7 +151,7 @@ func (r repository) newUnreadable(pkg *packages.Package) domain.Unreadable {
 	u := domain.Unreadable{Package: path, Test: pkg.ForTest != "" || !isBroken(pkg), Reason: mainReason(pkg)}
 
 	if u.Reason == domain.ReasonType {
-		u.Cause = r.cause(pkg, map[string]bool{path: true})
+		u.Cause = r.cause(pkg, path, map[string]bool{})
 	}
 
 	for _, e := range pkg.Errors {
@@ -167,20 +167,20 @@ func (r repository) newUnreadable(pkg *packages.Package) domain.Unreadable {
 	return u
 }
 
-func (r repository) cause(pkg *packages.Package, seen map[string]bool) string {
+func (r repository) cause(pkg *packages.Package, self string, seen map[string]bool) string {
 	for _, name := range slices.Sorted(maps.Keys(pkg.Imports)) {
 		imp := pkg.Imports[name]
 
 		path := packagePath(imp)
-		if !r.packages[path] || seen[path] {
+		if !r.packages[path] || seen[imp.ID] {
 			continue
 		}
 
-		seen[path] = true
-		broken := isBroken(imp)
+		seen[imp.ID] = true
+		broken := path != self && isBroken(imp)
 
 		if !broken || mainReason(imp) == domain.ReasonType {
-			if cause := r.cause(imp, seen); cause != "" {
+			if cause := r.cause(imp, self, seen); cause != "" {
 				return cause
 			}
 		}

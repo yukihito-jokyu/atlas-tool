@@ -748,6 +748,89 @@ func Last() { next.Next() }
 	assertSame(t, "uses", got.Uses, nil)
 }
 
+func TestLoadTestUsesUnreadable(t *testing.T) {
+	t.Parallel()
+
+	const (
+		app    = "example.com/app"
+		b      = "package b\n\ntype W struct{ missing }\n"
+		a      = "package a\n\nimport \"example.com/app/b\"\n\nfunc A() b.W { return b.W{} }\n"
+		inside = "package a\n\nfunc in() { A().Run() }\n"
+		out    = "package a_test\n\nimport \"example.com/app/a\"\n\nfunc out() { a.A().Run() }\n"
+	)
+
+	broken := domain.Unreadable{Package: app + "/b", Reason: domain.ReasonType, File: "b/b.go", Line: 3}
+
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  []domain.Unreadable
+	}{
+		{
+			"外部テストが、本体を通して使う",
+			map[string]string{"b/b.go": b, "a/a.go": a, "a/ax_test.go": out},
+			[]domain.Unreadable{
+				{
+					Package: app + "/a", Test: true, Reason: domain.ReasonType,
+					File: "a/ax_test.go", Line: 5, Cause: app + "/b",
+				},
+				broken,
+			},
+		},
+		{
+			"内部テストが使う",
+			map[string]string{"b/b.go": b, "a/a.go": a, "a/a_test.go": inside},
+			[]domain.Unreadable{
+				{
+					Package: app + "/a", Test: true, Reason: domain.ReasonType,
+					File: "a/a_test.go", Line: 3, Cause: app + "/b",
+				},
+				broken,
+			},
+		},
+		{
+			"外部テストが、内部テストと合わせた本体を通して使う",
+			map[string]string{
+				"b/b.go": b, "a/a.go": a, "a/ax_test.go": out,
+				"a/a_test.go": "package a\n\nimport _ \"embed\"\n\n//go:embed leaked\nvar s string\n",
+			},
+			[]domain.Unreadable{
+				{
+					Package: app + "/a", Test: true, Reason: domain.ReasonType,
+					File: "a/ax_test.go", Line: 5, Cause: app + "/b",
+				},
+				broken,
+			},
+		},
+		{
+			"外部テストが自分で壊れていて、使う内部テストも壊れている",
+			map[string]string{
+				"a/a.go":       "package a\n",
+				"a/a_test.go":  "package a\n\nimport _ \"embed\"\n\n//go:embed leaked\nvar s string\n",
+				"a/ax_test.go": "package a_test\n\nimport _ \"example.com/app/a\"\n\nvar x int = \"\"\n",
+			},
+			[]domain.Unreadable{
+				{Package: app + "/a", Test: true, Reason: domain.ReasonType, File: "a/ax_test.go", Line: 5},
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			files := map[string]string{"go.mod": goMod}
+			maps.Copy(files, tc.files)
+
+			got, err := Load(t.Context(), writeModule(t, files), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertSame(t, "unreadable", got.Unreadable, tc.want)
+		})
+	}
+}
+
 func TestLoadAllUnreadable(t *testing.T) {
 	t.Parallel()
 
