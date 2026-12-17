@@ -182,7 +182,6 @@ type collector struct {
 	analysis domain.Analysis
 }
 
-// go/packages が返す順番では、使われる側のファイルをまだ読んでいないことがあるので、全部を読み終えてからパスにする。
 type reference struct {
 	file string
 	used *token.File
