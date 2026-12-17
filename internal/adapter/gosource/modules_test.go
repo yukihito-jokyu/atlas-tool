@@ -1,0 +1,353 @@
+package gosource
+
+import (
+	"archive/zip"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+func TestLoadModules(t *testing.T) {
+	const app = "module example.com/app\n\ngo 1.27.0\n"
+
+	code := map[string]string{
+		"lib/go.mod": "module example.com/lib\n\ngo 1.26.0\n",
+		"lib/lib.go": `package lib
+
+type Store interface{ Save() }
+
+func Run(s Store) { s.Save() }
+`,
+		"app/main.go": `package main
+
+import "example.com/lib"
+
+type db struct{}
+
+func (db) Save() {}
+
+func main() { lib.Run(db{}) }
+`,
+		"lib/tools/go.mod": "module example.com/tools\n\ngo 1.27.0\n",
+		"lib/tools/tools.go": `package tools
+
+import "example.com/lib"
+
+func Use(s lib.Store) { lib.Run(s) }
+`,
+	}
+
+	tests := []struct {
+		name  string
+		files map[string]string
+	}{
+		{"つなぐものがない", map[string]string{"app/go.mod": app}},
+		{"replace でつなぐ", map[string]string{
+			"app/go.mod": app + "require example.com/lib v0.0.0\nreplace example.com/lib => ../lib\n",
+		}},
+		{"公開していない版を require し、外の依存もある", map[string]string{
+			"app/go.mod": app + "require (\n\texample.com/lib v0.1.0\n\texample.com/dep v1.0.0\n)\n" +
+				"replace example.com/dep => ./testdata/dep\n",
+			"app/dep.go":              "package main\n\nimport _ \"example.com/dep\"\n",
+			"app/testdata/dep/go.mod": "module example.com/dep\n\ngo 1.27.0\n",
+			"app/testdata/dep/dep.go": "package dep\n",
+		}},
+		{"go.work が全部を含む", map[string]string{
+			"app/go.mod": app, "go.work": "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n\t./lib/tools\n)\n",
+		}},
+		{"go.work が一部だけを含み、replace と低い go の版を持つ", map[string]string{
+			"app/go.mod":        app + "require example.com/dep v1.0.0\n",
+			"app/dep.go":        "package main\n\nimport _ \"example.com/dep\"\n",
+			"testdata/d/go.mod": "module example.com/dep\n",
+			"testdata/d/dep.go": "package dep\n",
+			"go.work": "go 1.26.0\n\nuse ./lib\n\nreplace example.com/dep => ./testdata/d\n\n" +
+				"replace example.com/app => ./app\n",
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GOPROXY", "off")
+			t.Setenv("GOFLAGS", "-mod=mod")
+
+			temp := t.TempDir()
+			t.Setenv("TMPDIR", temp)
+
+			files := maps.Clone(code)
+			maps.Copy(files, tc.files)
+
+			dir := writeModule(t, files)
+			before := contents(t, dir)
+
+			got, err := Load(t.Context(), dir, domain.DefaultSkippedFolders())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if after := contents(t, dir); !maps.Equal(before, after) {
+				t.Errorf("folder = %v, want %v", after, before)
+			}
+
+			if left := contents(t, temp); len(left) > 0 {
+				t.Errorf("temporary files = %v, want none", left)
+			}
+
+			assertSame(t, "unreadable", got.Unreadable, nil)
+			assertSame(t, "packages", got.Packages, []domain.Package{
+				{Path: "example.com/app", Dir: "app"},
+				{Path: "example.com/lib", Dir: "lib"},
+				{Path: "example.com/tools", Dir: "lib/tools"},
+			})
+			assertSame(t, "uses", got.Uses, []domain.Use{
+				{File: "app/main.go", UsedFile: "lib/lib.go"},
+				{File: "lib/tools/tools.go", UsedFile: "lib/lib.go"},
+			})
+			assertSame(t, "calls", got.Calls, []domain.Call{
+				{
+					Caller: "example.com/app.main", Callee: "example.com/lib.Run",
+					File: "app/main.go", Line: 9, Order: 1, Kind: domain.CallDirect,
+				},
+				{
+					Caller: "example.com/lib.Run", Callee: "(example.com/app.db).Save",
+					File: "lib/lib.go", Line: 5, Order: 1, Kind: domain.CallInterface,
+					Via: "(example.com/lib.Store).Save",
+				},
+				{
+					Caller: "example.com/tools.Use", Callee: "example.com/lib.Run",
+					File: "lib/tools/tools.go", Line: 5, Order: 1, Kind: domain.CallDirect,
+				},
+			})
+		})
+	}
+}
+
+func TestLoadModulesSkip(t *testing.T) {
+	t.Parallel()
+
+	files := map[string]string{
+		"only/top/a/go.mod": "module example.com/only\n",
+		"only/top/a/p/p.go": "package p\n\nfunc\n",
+		"old/a/go.mod":      "module example.com/a\n",
+		"old/a/p/p.go":      "package p\n",
+		"old/b/go.mod":      "broken\n",
+	}
+
+	for dir, path := range map[string]string{
+		".": "", "a": "/first", "a/b": "/first/b", "z": "/third",
+		"vendor/v": "/v", "testdata/t": "/t", "_u": "/u", ".d": "/d",
+	} {
+		files["all/"+dir+"/go.mod"] = "module example.com" + path + "\n\ngo 1.27.0\n"
+		files["all/"+dir+"/p/p.go"] = "package p\n"
+		files["all/"+dir+"/q q/q.go"] = "package q\n"
+	}
+
+	root := writeModule(t, files)
+
+	const com = "example.com"
+
+	tests := []struct {
+		name       string
+		dir        string
+		skip       []string
+		want       []string
+		unreadable []domain.Unreadable
+	}{
+		{
+			"go が ./... に含めないフォルダの go.mod は読まない", "all", nil,
+			[]string{"p", "a/p", "a/b/p", "z/p"},
+			[]domain.Unreadable{
+				{Package: com + "/first/b/q q", Reason: domain.ReasonList},
+				{Package: com + "/first/q q", Reason: domain.ReasonList},
+				{Package: com + "/q q", Reason: domain.ReasonList},
+				{Package: com + "/third/q q", Reason: domain.ReasonList},
+			},
+		},
+		{"モジュールのフォルダを除く", "all", []string{"a/", "q q"}, []string{"p", "z/p"}, nil},
+		{
+			"モジュールの中のフォルダを除く", "all",
+			[]string{"/a/b/p", "/a/q q", "/z/q q", "/q q"},
+			[]string{"p", "a/p", "z/p"},
+			[]domain.Unreadable{{Package: com + "/first/b/q q", Reason: domain.ReasonList}},
+		},
+		{"壊れた go.mod も、除けば読まない", "old", []string{"b/"}, []string{"a/p"}, nil},
+		{
+			"1 つだけの go.mod が一番上にない", "only", nil, nil,
+			[]domain.Unreadable{{Package: com + "/only/p", Reason: domain.ReasonSyntax, File: "top/a/p/p.go", Line: 3}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := Load(t.Context(), filepath.Join(root, tc.dir), tc.skip)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var dirs []string
+			for _, pkg := range got.Packages {
+				dirs = append(dirs, pkg.Dir)
+			}
+
+			slices.Sort(dirs)
+			slices.Sort(tc.want)
+			assertSame(t, "folders", dirs, tc.want)
+			assertSame(t, "unreadable", got.Unreadable, tc.unreadable)
+		})
+	}
+}
+
+func TestLoadModulesUnjoinable(t *testing.T) {
+	t.Parallel()
+
+	const (
+		a    = "module example.com/a\n\ngo 1.27.0\n"
+		b    = "module example.com/b\n\ngo 1.27.0\n"
+		leak = "example.com/leaked"
+	)
+
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{
+			"go.mod が壊れている",
+			map[string]string{"a/go.mod": a, "b/go.mod": b + "\n" + leak + "\n"},
+			[]string{"b/go.mod"},
+		},
+		{
+			"モジュールの名前が重なっている",
+			map[string]string{"a/go.mod": "module " + leak + "\n", "b/go.mod": "module " + leak + "\n"},
+			[]string{"a/go.mod", "b/go.mod"},
+		},
+		{
+			"replace が食い違う",
+			map[string]string{
+				"a/go.mod": a + "replace " + leak + " => ../x\n", "b/go.mod": b + "replace " + leak + " => ../y\n",
+			},
+			[]string{"a/go.mod", "b/go.mod"},
+		},
+		{
+			"手元のモジュールを、別の名前で置き換えている",
+			map[string]string{"a/go.mod": a + "replace " + leak + " => ../b\n", "b/go.mod": b},
+			[]string{"b/go.mod"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := Load(t.Context(), writeModule(t, tc.files), nil)
+			if got != nil || err == nil {
+				t.Fatalf("Load() = %v, %v, want error", got, err)
+			}
+
+			for _, name := range tc.want {
+				if !strings.Contains(err.Error(), name) {
+					t.Errorf("Load() error = %q, want the place %s", err, name)
+				}
+			}
+
+			if strings.Contains(err.Error(), leak) {
+				t.Errorf("Load() error = %q, want no contents of go.mod", err)
+			}
+		})
+	}
+}
+
+func TestLoadKeepsGoWorkSum(t *testing.T) {
+	const version = "example.com/dep/@v/v1.0.0"
+
+	depGoMod := "module example.com/dep\n\ngo 1.27.0\n"
+	proxy := writeModule(t, map[string]string{
+		version + ".info": `{"Version":"v1.0.0"}`,
+		version + ".mod":  depGoMod,
+	})
+
+	archive, err := os.Create(filepath.Join(proxy, filepath.FromSlash(version+".zip")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+
+	zipped := zip.NewWriter(archive)
+
+	for name, content := range map[string]string{"go.mod": depGoMod, "dep.go": "package dep\n"} {
+		file, createErr := zipped.Create("example.com/dep@v1.0.0/" + name)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+
+		if _, err = file.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err = zipped.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GOPROXY", "file://"+filepath.ToSlash(proxy))
+	t.Setenv("GOSUMDB", "off")
+	t.Setenv("GOMODCACHE", t.TempDir())
+	t.Setenv("GOFLAGS", "-modcacherw")
+
+	dir := writeModule(t, map[string]string{
+		"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n)\n",
+		"app/go.mod": goMod + "\nrequire example.com/dep v1.0.0\n",
+		"app/a.go":   "package app\n\nimport _ \"example.com/dep\"\n",
+		"lib/go.mod": "module example.com/lib\n",
+		"lib/lib.go": "package lib\n",
+	})
+	before := contents(t, dir)
+
+	got, err := Load(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "unreadable", got.Unreadable, nil)
+
+	if after := contents(t, dir); !maps.Equal(before, after) {
+		t.Errorf("folder = %v, want %v", after, before)
+	}
+}
+
+func contents(t *testing.T, dir string) map[string]string {
+	t.Helper()
+
+	found := map[string]string{}
+	folder := os.DirFS(dir)
+
+	err := fs.WalkDir(folder, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || name == "." {
+			return err
+		}
+
+		if entry.IsDir() {
+			found[name] = ""
+
+			return nil
+		}
+
+		raw, readErr := fs.ReadFile(folder, name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+
+		found[name] = string(raw)
+
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return found
+}
