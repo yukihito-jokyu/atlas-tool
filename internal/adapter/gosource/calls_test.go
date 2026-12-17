@@ -164,6 +164,48 @@ func pong(n int) { ping(n) }
 			},
 		},
 		{
+			"go と defer で後から動く処理も、その場で呼ぶときと同じ関数につながる",
+			map[string]string{"a.go": `package app
+
+type Store interface{ Save() }
+
+type db struct{}
+
+func (db) Save()    {}
+func work()         {}
+func stop()         {}
+func start() func() { return stop }
+
+func save(s Store) {
+	go s.Save()
+	defer s.Save()
+}
+
+func call(f func()) {
+	go f()
+	defer f()
+}
+
+func main() {
+	go save(db{})
+	defer call(work)
+	defer start()()
+}
+`},
+			[]string{
+				"a.go:10 1 passed app.start -> app.stop",
+				"a.go:13 1 interface app.save -> (app.db).Save via (app.Store).Save",
+				"a.go:14 2 interface app.save -> (app.db).Save via (app.Store).Save",
+				"a.go:18 1 funcValue app.call -> app.work",
+				"a.go:19 2 funcValue app.call -> app.work",
+				"a.go:23 1 direct app.main -> app.save",
+				"a.go:24 2 direct app.main -> app.call",
+				"a.go:24 3 passed app.main -> app.work",
+				"a.go:25 4 direct app.main -> app.start",
+				"a.go:25 5 funcValue app.main -> app.stop",
+			},
+		},
+		{
 			"関数を値にして渡す",
 			map[string]string{"a.go": `package app
 
