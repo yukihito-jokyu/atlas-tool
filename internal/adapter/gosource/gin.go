@@ -267,7 +267,7 @@ func (r routers) route(in body, name string, call *ast.CallExpr) (route, bool) {
 }
 
 func (r routers) trace(in body, expr ast.Expr) []router {
-	expr = in.unconverted(expr)
+	expr = in.whole(expr)
 	found := r.follow(in, expr)
 
 	// gin.New が作る Engine のパスは / で、変わらない。
@@ -432,9 +432,27 @@ func (c code) receiver(call *ast.CallExpr) place {
 	return c.place(selector.X)
 }
 
+// whole は、Engine の一部を書いた &r.RouterGroup を、同じルーターの r にする。
+func (c code) whole(expr ast.Expr) ast.Expr {
+	expr = c.unconverted(expr)
+
+	part := expr
+	if address, ok := part.(*ast.UnaryExpr); ok && address.Op == token.AND {
+		part = ast.Unparen(address.X)
+	}
+
+	if selector, ok := part.(*ast.SelectorExpr); ok && selector.Sel.Name == "RouterGroup" &&
+		typeName(c.typeOf(selector.X)) == ginEngine {
+		return ast.Unparen(selector.X)
+	}
+
+	return expr
+}
+
 func (c code) place(expr ast.Expr) place {
+	expr = c.whole(expr)
 	if variable := c.variable(expr); variable != nil {
-		return place{variable.Pos(), types.ExprString(ast.Unparen(expr))}
+		return place{variable.Pos(), types.ExprString(expr)}
 	}
 
 	return place{}

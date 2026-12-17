@@ -278,6 +278,14 @@ func ping(rg *gin.RouterGroup, root gin.IRouter) {
 }
 
 func nested(rg gin.IRoutes) { rg.GET("/x", get) }
+
+func embedded(r *gin.Engine) {
+	r.Use(auth)
+	whole(&r.RouterGroup)
+	r.RouterGroup.GET("/direct", get)
+}
+
+func whole(rg *gin.RouterGroup) { rg.GET("/whole", get) }
 `, "a_test.go": `package app
 
 import "github.com/gin-gonic/gin"
@@ -290,6 +298,8 @@ func fake(r *gin.Engine) { ping(r.Group("/no"), r) }
 				"a.go:28 GET /ping -> app.get",
 				"a.go:31 GET /v1/nested/x -> app.get",
 				"a.go:31 GET /v2/nested/x -> app.get",
+				"a.go:36 GET /direct -> app.get [app.auth]",
+				"a.go:39 GET /whole -> app.get [app.auth]",
 			},
 		},
 		{
