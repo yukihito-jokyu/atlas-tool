@@ -231,6 +231,7 @@ type collector struct {
 	files    map[string]string
 	uses     map[reference]bool
 	bodies   []body
+	initials []body
 	values   map[token.Pos]code
 	analysis domain.Analysis
 }
@@ -325,7 +326,7 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 		case *ast.FuncDecl:
 			typed = append(typed, decl)
 		case *ast.GenDecl:
-			c.addValues(decl, info)
+			c.addValues(src, decl, info)
 		}
 	}
 
@@ -361,7 +362,7 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 	return nil
 }
 
-func (c *collector) addValues(decl *ast.GenDecl, info *types.Info) {
+func (c *collector) addValues(src source, decl *ast.GenDecl, info *types.Info) {
 	for _, spec := range decl.Specs {
 		spec, ok := spec.(*ast.ValueSpec)
 		if !ok || len(spec.Values) == 0 {
@@ -371,6 +372,10 @@ func (c *collector) addValues(decl *ast.GenDecl, info *types.Info) {
 		for i, name := range spec.Names {
 			value := spec.Values[min(i, len(spec.Values)-1)]
 			c.values[name.Pos()] = code{root: value, info: info}
+		}
+
+		for _, value := range spec.Values {
+			c.initials = append(c.initials, body{root: value, info: info, src: src})
 		}
 	}
 }

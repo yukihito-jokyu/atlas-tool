@@ -206,111 +206,6 @@ func main() {
 			},
 		},
 		{
-			"関数を値にして渡す",
-			map[string]string{"a.go": `package app
-
-import "net/http"
-
-type Store interface{ Save() }
-
-type db struct{}
-
-func (*db) Save() {}
-
-func take(f func()) { f() }
-func walk(yield func(int) bool) { yield(1) }
-func serve(http.ResponseWriter, *http.Request) {}
-
-func pass(s Store, mux *http.ServeMux) {
-	take(s.Save)
-	take((&db{}).Save)
-	(*db).Save(nil)
-	mux.Handle("/", http.HandlerFunc(serve))
-	f := walk
-	for range walk {
-		f(nil)
-	}
-}
-
-func main() { pass(&db{}, nil) }
-`},
-			[]string{
-				"a.go:11 1 funcValue app.take -> (*app.db).Save",
-				"a.go:16 1 direct app.pass -> app.take",
-				"a.go:16 2 passed app.pass -> (*app.db).Save via (app.Store).Save",
-				"a.go:17 3 direct app.pass -> app.take",
-				"a.go:17 4 passed app.pass -> (*app.db).Save",
-				"a.go:18 5 direct app.pass -> (*app.db).Save",
-				"a.go:19 6 passed app.pass -> app.serve",
-				"a.go:20 7 passed app.pass -> app.walk",
-				"a.go:21 8 direct app.pass -> app.walk",
-				"a.go:22 9 funcValue app.pass -> app.walk",
-				"a.go:26 1 direct app.main -> app.pass",
-			},
-		},
-		{
-			"関数を値として書いた所は、呼ぶのがライブラリだけでも、つながる",
-			map[string]string{"a.go": `package app
-
-import (
-	"net/http"
-	"sync"
-)
-
-type Store interface{ Save() }
-
-type db struct{}
-
-func (db) Save() {}
-
-type command struct {
-	Run  func()
-	Subs []func()
-}
-
-func a()       {}
-func b()       {}
-func c[T any]() {}
-func serve(http.ResponseWriter, *http.Request) {}
-
-func literals(s Store) (any, any) {
-	_ = http.Server{Handler: http.HandlerFunc(serve)}
-	_ = sync.Pool{New: func() any { return a }}
-	return &command{Run: a, Subs: []func(){b, s.Save, c[int]}}, map[string]func(){"a": (a)}
-}
-
-func assigns(cmd *command, queue chan func()) func() {
-	var f = a
-	cmd.Run, cmd.Subs[0] = b, db{}.Save
-	queue <- a
-	if cmd.Run == nil {
-		(b)()
-	}
-	_, _ = f, b
-	return a
-}
-
-func main() { literals(db{}) }
-`},
-			[]string{
-				"a.go:25 1 passed app.literals -> app.serve",
-				"a.go:26 2 passed app.literals -> app.a",
-				"a.go:27 3 passed app.literals -> app.a",
-				"a.go:27 4 passed app.literals -> app.b",
-				"a.go:27 5 passed app.literals -> (app.db).Save via (app.Store).Save",
-				"a.go:27 6 passed app.literals -> app.c",
-				"a.go:27 7 passed app.literals -> app.a",
-				"a.go:31 1 passed app.assigns -> app.a",
-				"a.go:32 2 passed app.assigns -> app.b",
-				"a.go:32 3 passed app.assigns -> (app.db).Save",
-				"a.go:33 4 passed app.assigns -> app.a",
-				"a.go:35 5 direct app.assigns -> app.b",
-				"a.go:37 6 passed app.assigns -> app.b",
-				"a.go:38 7 passed app.assigns -> app.a",
-				"a.go:41 1 direct app.main -> app.literals",
-			},
-		},
-		{
 			"パッケージの変数の初めの値に書いた関数は、変数の名前を書いた所につながる",
 			map[string]string{
 				"cmd/cmd.go": `package cmd
@@ -392,67 +287,6 @@ func check() *cmd.Command { return cmd.Root }
 				"main.go:5 1 passed app.main -> cmd.serve",
 				"main_test.go:5 1 passed app.check -> cmd.run",
 				"main_test.go:5 1 passed app.check -> cmd.serve",
-			},
-		},
-		{
-			"Middleware を重ねても、包んだ関数につながる",
-			map[string]string{"a.go": `package app
-
-import "net/http"
-
-type middleware func(http.Handler) http.Handler
-
-type router struct{ use []middleware }
-
-func (r *router) handle(h http.Handler) http.Handler {
-	for _, m := range r.use {
-		h = m(h)
-	}
-	return h
-}
-
-func chain(h http.HandlerFunc, all ...func(http.HandlerFunc) http.HandlerFunc) http.HandlerFunc {
-	for _, m := range all {
-		h = m(h)
-	}
-	return h
-}
-
-func inner(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) { next(w, r) }
-}
-
-func outer(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) { next(w, r) }
-}
-
-func auth(next http.Handler) http.Handler { return next }
-
-func serve(http.ResponseWriter, *http.Request) {}
-
-func routes(mux *http.ServeMux) {
-	mux.Handle("/nested", outer(inner(serve)))
-	mux.Handle("/chain", chain(serve, inner, outer))
-	r := &router{use: []middleware{auth}}
-	mux.Handle("/router", r.handle(http.HandlerFunc(serve)))
-}
-`},
-			[]string{
-				"a.go:11 1 funcValue (*app.router).handle -> app.auth",
-				"a.go:18 1 funcValue app.chain -> app.inner",
-				"a.go:18 1 funcValue app.chain -> app.outer",
-				"a.go:24 1 funcValue app.inner -> app.serve",
-				"a.go:28 1 funcValue app.outer -> app.serve",
-				"a.go:36 1 direct app.routes -> app.outer",
-				"a.go:36 2 direct app.routes -> app.inner",
-				"a.go:36 3 passed app.routes -> app.serve",
-				"a.go:37 4 direct app.routes -> app.chain",
-				"a.go:37 5 passed app.routes -> app.serve",
-				"a.go:37 6 passed app.routes -> app.inner",
-				"a.go:37 7 passed app.routes -> app.outer",
-				"a.go:38 8 passed app.routes -> app.auth",
-				"a.go:39 9 direct app.routes -> (*app.router).handle",
-				"a.go:39 10 passed app.routes -> app.serve",
 			},
 		},
 		{
@@ -719,32 +553,6 @@ func run() {
 			},
 		},
 		{
-			"標準ライブラリを通った値への呼び出しも、実装につながる",
-			map[string]string{"a.go": `package app
-
-import "net/http"
-
-type rec struct{ http.ResponseWriter }
-
-func (*rec) WriteHeader(int) {}
-
-func wrap(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(&rec{w}, r)
-	})
-}
-
-func serve(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
-
-func routes() http.Handler { return wrap(http.HandlerFunc(serve)) }
-`},
-			[]string{
-				"a.go:15 1 interface app.serve -> (*app.rec).WriteHeader via (net/http.ResponseWriter).WriteHeader",
-				"a.go:17 1 direct app.routes -> app.wrap",
-				"a.go:17 2 passed app.routes -> app.serve",
-			},
-		},
-		{
 			"壊れたパッケージの値を受け取る関数で作った実装にも、つながる",
 			map[string]string{
 				"b/b.go": "package b\n\nfunc B() (missing, error) { return 0, nil }\n",
@@ -856,6 +664,205 @@ func take(any) {}
 			assertSame(t, "calls", callsOf(t, writeModule(t, tc.files)), tc.want)
 		})
 	}
+}
+
+func TestLoadCallsWithNetHTTP(t *testing.T) {
+	t.Parallel()
+
+	assertCases(t, "calls", callsOf, map[string]string{"go.mod": goMod}, []folderCase{
+		{
+			"関数を値にして渡す",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type Store interface{ Save() }
+
+type db struct{}
+
+func (*db) Save() {}
+
+func take(f func()) { f() }
+func walk(yield func(int) bool) { yield(1) }
+func serve(http.ResponseWriter, *http.Request) {}
+
+func pass(s Store, mux *http.ServeMux) {
+	take(s.Save)
+	take((&db{}).Save)
+	(*db).Save(nil)
+	mux.Handle("/", http.HandlerFunc(serve))
+	f := walk
+	for range walk {
+		f(nil)
+	}
+}
+
+func main() { pass(&db{}, nil) }
+`},
+			[]string{
+				"a.go:11 1 funcValue app.take -> (*app.db).Save",
+				"a.go:16 1 direct app.pass -> app.take",
+				"a.go:16 2 passed app.pass -> (*app.db).Save via (app.Store).Save",
+				"a.go:17 3 direct app.pass -> app.take",
+				"a.go:17 4 passed app.pass -> (*app.db).Save",
+				"a.go:18 5 direct app.pass -> (*app.db).Save",
+				"a.go:19 6 passed app.pass -> app.serve",
+				"a.go:20 7 passed app.pass -> app.walk",
+				"a.go:21 8 direct app.pass -> app.walk",
+				"a.go:22 9 funcValue app.pass -> app.walk",
+				"a.go:26 1 direct app.main -> app.pass",
+			},
+		},
+		{
+			"関数を値として書いた所は、呼ぶのがライブラリだけでも、つながる",
+			map[string]string{"a.go": `package app
+
+import (
+	"net/http"
+	"sync"
+)
+
+type Store interface{ Save() }
+
+type db struct{}
+
+func (db) Save() {}
+
+type command struct {
+	Run  func()
+	Subs []func()
+}
+
+func a()       {}
+func b()       {}
+func c[T any]() {}
+func serve(http.ResponseWriter, *http.Request) {}
+
+func literals(s Store) (any, any) {
+	_ = http.Server{Handler: http.HandlerFunc(serve)}
+	_ = sync.Pool{New: func() any { return a }}
+	return &command{Run: a, Subs: []func(){b, s.Save, c[int]}}, map[string]func(){"a": (a)}
+}
+
+func assigns(cmd *command, queue chan func()) func() {
+	var f = a
+	cmd.Run, cmd.Subs[0] = b, db{}.Save
+	queue <- a
+	if cmd.Run == nil {
+		(b)()
+	}
+	_, _ = f, b
+	return a
+}
+
+func main() { literals(db{}) }
+`},
+			[]string{
+				"a.go:25 1 passed app.literals -> app.serve",
+				"a.go:26 2 passed app.literals -> app.a",
+				"a.go:27 3 passed app.literals -> app.a",
+				"a.go:27 4 passed app.literals -> app.b",
+				"a.go:27 5 passed app.literals -> (app.db).Save via (app.Store).Save",
+				"a.go:27 6 passed app.literals -> app.c",
+				"a.go:27 7 passed app.literals -> app.a",
+				"a.go:31 1 passed app.assigns -> app.a",
+				"a.go:32 2 passed app.assigns -> app.b",
+				"a.go:32 3 passed app.assigns -> (app.db).Save",
+				"a.go:33 4 passed app.assigns -> app.a",
+				"a.go:35 5 direct app.assigns -> app.b",
+				"a.go:37 6 passed app.assigns -> app.b",
+				"a.go:38 7 passed app.assigns -> app.a",
+				"a.go:41 1 direct app.main -> app.literals",
+			},
+		},
+		{
+			"Middleware を重ねても、包んだ関数につながる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type middleware func(http.Handler) http.Handler
+
+type router struct{ use []middleware }
+
+func (r *router) handle(h http.Handler) http.Handler {
+	for _, m := range r.use {
+		h = m(h)
+	}
+	return h
+}
+
+func chain(h http.HandlerFunc, all ...func(http.HandlerFunc) http.HandlerFunc) http.HandlerFunc {
+	for _, m := range all {
+		h = m(h)
+	}
+	return h
+}
+
+func inner(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r) }
+}
+
+func outer(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r) }
+}
+
+func auth(next http.Handler) http.Handler { return next }
+
+func serve(http.ResponseWriter, *http.Request) {}
+
+func routes(mux *http.ServeMux) {
+	mux.Handle("/nested", outer(inner(serve)))
+	mux.Handle("/chain", chain(serve, inner, outer))
+	r := &router{use: []middleware{auth}}
+	mux.Handle("/router", r.handle(http.HandlerFunc(serve)))
+}
+`},
+			[]string{
+				"a.go:11 1 funcValue (*app.router).handle -> app.auth",
+				"a.go:18 1 funcValue app.chain -> app.inner",
+				"a.go:18 1 funcValue app.chain -> app.outer",
+				"a.go:24 1 funcValue app.inner -> app.serve",
+				"a.go:28 1 funcValue app.outer -> app.serve",
+				"a.go:36 1 direct app.routes -> app.outer",
+				"a.go:36 2 direct app.routes -> app.inner",
+				"a.go:36 3 passed app.routes -> app.serve",
+				"a.go:37 4 direct app.routes -> app.chain",
+				"a.go:37 5 passed app.routes -> app.serve",
+				"a.go:37 6 passed app.routes -> app.inner",
+				"a.go:37 7 passed app.routes -> app.outer",
+				"a.go:38 8 passed app.routes -> app.auth",
+				"a.go:39 9 direct app.routes -> (*app.router).handle",
+				"a.go:39 10 passed app.routes -> app.serve",
+			},
+		},
+		{
+			"標準ライブラリを通った値への呼び出しも、実装につながる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type rec struct{ http.ResponseWriter }
+
+func (*rec) WriteHeader(int) {}
+
+func wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&rec{w}, r)
+	})
+}
+
+func serve(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
+
+func routes() http.Handler { return wrap(http.HandlerFunc(serve)) }
+`},
+			[]string{
+				"a.go:15 1 interface app.serve -> (*app.rec).WriteHeader via (net/http.ResponseWriter).WriteHeader",
+				"a.go:17 1 direct app.routes -> app.wrap",
+				"a.go:17 2 passed app.routes -> app.serve",
+			},
+		},
+	})
 }
 
 func TestLoadCgoCalls(t *testing.T) {
