@@ -532,6 +532,38 @@ func register(root *http.ServeMux) {
 				"a.go:33 /mux/ -> ? [app.withMux]",
 			},
 		},
+		{
+			"range で代入した変数は、受け付ける関数を空にする",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type pages []http.HandlerFunc
+
+func (pages) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func register(all pages, byHandler map[http.Handler]int) {
+	h := get
+	for _, h = range all {
+	}
+	http.HandleFunc("/value", h)
+	var key http.Handler = http.HandlerFunc(get)
+	for key = range byHandler {
+	}
+	http.Handle("/key", key)
+	for _, each := range all {
+		http.HandleFunc("/each", each)
+	}
+}
+`},
+			[]string{
+				"a.go:15 /value -> ?",
+				"a.go:19 /key -> ?",
+				"a.go:21 /each -> ?",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

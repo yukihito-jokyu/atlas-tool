@@ -327,6 +327,10 @@ func assignment(node ast.Node) ([]ast.Expr, []ast.Expr) {
 		if node.Op == token.AND {
 			return []ast.Expr{node.X, node.X}, []ast.Expr{node}
 		}
+
+	case *ast.RangeStmt:
+		// 値は繰り返しのたびに変わるので、2 回代入したとみなす。
+		return []ast.Expr{node.Key, node.Value, node.Key, node.Value}, []ast.Expr{node.X}
 	}
 
 	return nil, nil
