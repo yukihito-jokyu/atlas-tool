@@ -34,7 +34,7 @@ const loadMode = packages.NeedName |
 var (
 	errSyntax       = errors.New("syntax error")
 	errType         = errors.New("type error")
-	errList         = errors.New("go list cannot load the package")
+	errList         = errors.New("go list failed")
 	errNoDefinition = errors.New("function has no type information")
 )
 
@@ -64,8 +64,13 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 		Tests:      true,
 		BuildFlags: flags,
 	}, "./...")
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("load packages: %w", ctx.Err())
+	}
+
+	// go の出した文には go.mod やコードの中身が入ることがあるので、エラーに入れない。
 	if err != nil {
-		return nil, fmt.Errorf("load packages: %w", err)
+		return nil, fmt.Errorf("load packages: %w", errList)
 	}
 
 	pkgs = slices.DeleteFunc(pkgs, func(pkg *packages.Package) bool {

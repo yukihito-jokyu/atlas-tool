@@ -571,6 +571,22 @@ func TestLoadUnreadable(t *testing.T) {
 	}
 }
 
+func TestLoadBrokenGoMod(t *testing.T) {
+	t.Parallel()
+
+	got, err := Load(t.Context(), writeModule(t, map[string]string{
+		"go.mod": goMod + "\nleaked\n",
+		"a/a.go": "package a\n",
+	}), nil)
+	if got != nil || err == nil {
+		t.Fatalf("Load() = %v, %v, want error", got, err)
+	}
+
+	if strings.Contains(err.Error(), "leaked") {
+		t.Errorf("Load() error = %q, want no contents of go.mod", err)
+	}
+}
+
 func TestLoadKeepsGoMod(t *testing.T) {
 	const modulesTxt = "# example.com/dep v0.0.0 => ./dep\n## explicit; go 1.27.0\nexample.com/dep\n" +
 		"# example.com/dep => ./dep\n"
