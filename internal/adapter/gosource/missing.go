@@ -2,6 +2,7 @@ package gosource
 
 import (
 	"cmp"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -26,25 +27,33 @@ func (r repository) findMissing(pkgs []*packages.Package, skip []string) []domai
 
 	seen := map[string]bool{}
 
-	for _, root := range pkgs {
-		if isGeneratedMain(root) || isSkipped(r.folder(root), skip) {
-			continue
+	var visit func(pkg *packages.Package, from module)
+
+	visit = func(pkg *packages.Package, from module) {
+		if seen[pkg.ID] {
+			return
 		}
 
-		from := r.moduleOf(packagePath(root))
+		seen[pkg.ID] = true
 
-		packages.Visit([]*packages.Package{root}, func(pkg *packages.Package) bool {
-			if seen[pkg.ID] {
-				return false
-			}
+		// 直すのは、依存を使っているモジュール。外の依存の先で足りないときは、その外の依存を使っているモジュール。
+		if pkg.Module != nil && pkg.Module.Main {
+			from = r.moduleOf(pkg.Module.Path)
+		}
 
-			seen[pkg.ID] = true
-			if pkg.Dir == "" && len(pkg.Errors) > 0 && r.isDependency(pkg.ID) && !isMisused(pkg.Errors[0].Msg) {
-				found = append(found, r.newMissing(pkg.ID, pkg.Errors[0].Msg, from))
-			}
+		if pkg.Dir == "" && len(pkg.Errors) > 0 && r.isDependency(pkg.ID) && !isMisused(pkg.Errors[0].Msg) {
+			found = append(found, r.newMissing(pkg.ID, pkg.Errors[0].Msg, from))
+		}
 
-			return true
-		}, nil)
+		for _, name := range slices.Sorted(maps.Keys(pkg.Imports)) {
+			visit(pkg.Imports[name], from)
+		}
+	}
+
+	for _, root := range pkgs {
+		if !isGeneratedMain(root) && !isSkipped(r.folder(root), skip) {
+			visit(root, module{})
+		}
 	}
 
 	slices.SortFunc(found, func(x, y domain.Missing) int { return cmp.Compare(x.Package, y.Package) })

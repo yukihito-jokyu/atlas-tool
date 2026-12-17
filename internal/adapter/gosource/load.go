@@ -31,7 +31,8 @@ const loadMode = packages.NeedName |
 	packages.NeedForTest |
 	packages.NeedSyntax |
 	packages.NeedTypes |
-	packages.NeedTypesInfo
+	packages.NeedTypesInfo |
+	packages.NeedModule
 
 const (
 	everyPackage = "./..."

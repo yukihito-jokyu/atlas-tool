@@ -18,6 +18,7 @@ func TestLoadMissingDependency(t *testing.T) {
 		requires = app + "require " + dep + " v1.0.0\n"
 		sums     = dep + " v1.0.0" + sum + dep + " v1.0.0/go.mod" + sum
 		uses     = "package app\n\nimport _ \"" + dep + "\"\n"
+		usesLib  = "package app\n\nimport _ \"example.com/lib/b\"\n"
 	)
 
 	missing := func(command, file string) []domain.Missing {
@@ -190,6 +191,42 @@ func TestLoadMissingDependency(t *testing.T) {
 			nil, missing("go mod tidy", "lib/go.mod"),
 		},
 		{
+			"別のモジュールから、使っているモジュールの除いたフォルダに着く",
+			map[string]string{
+				"app/go.mod": app, "app/a.go": usesLib, "lib/go.mod": lib, "lib/b/b.go": uses,
+			},
+			[]string{"b/"},
+			missing("go mod tidy", "lib/go.mod"),
+		},
+		{
+			"別のモジュールから、go.work が use している、除いたフォルダのモジュールに着く",
+			map[string]string{
+				"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n)\n",
+				"app/go.mod": app, "app/a.go": usesLib, "lib/go.mod": lib, "lib/b/b.go": uses,
+			},
+			[]string{"lib/"},
+			missing("go mod tidy", "lib/go.mod"),
+		},
+		{
+			"着いた先のモジュールが使う依存の、依存が足りない。使う依存の名前は、別のモジュールの名前で始まる",
+			map[string]string{
+				"app/go.mod": app, "app/a.go": usesLib,
+				"lib/go.mod": lib + "require example.com/app/z v1.0.0\nreplace example.com/app/z => ../_z\n",
+				"lib/b/b.go": "package b\n\nimport _ \"example.com/app/z\"\n",
+				"_z/go.mod":  "module example.com/app/z\n\ngo 1.27.0\n",
+				"_z/code.go": uses,
+			},
+			[]string{"b/"},
+			missing("go mod tidy", "lib/go.mod"),
+		},
+		{
+			"2 つのモジュールが使っている",
+			map[string]string{
+				"app/go.mod": app, "app/a.go": uses, "lib/go.mod": lib, "lib/l.go": uses,
+			},
+			nil, missing("go mod tidy", "app/go.mod"),
+		},
+		{
 			"モジュールごとに求める版が違う",
 			map[string]string{
 				"app/go.mod": app + "require " + dep + " v0.9.0\n", "app/a.go": "package app\n",
@@ -310,6 +347,31 @@ func TestLoadMissingDependency(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestLoadMissingDependencyUsers(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
+
+	files := map[string]string{"app/go.mod": "module example.com/app\n\ngo 1.27.0\n"}
+
+	for _, name := range []string{"h", "g", "f", "e", "d", "c", "b", "a"} {
+		files["app/"+name+".go"] = "package app\n\nimport _ \"example.com/" + name + "/skipped\"\n"
+		files[name+"/go.mod"] = "module example.com/" + name + "\n\ngo 1.27.0\n"
+		files[name+"/skipped/code.go"] = "package skipped\n\nimport _ \"example.com/dep\"\n"
+	}
+
+	dir := writeModule(t, files)
+
+	// 実行のたびに変わらないことは、1 回では確かめられない。
+	for range 5 {
+		got, err := Load(t.Context(), dir, []string{"skipped/"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		want := domain.Missing{Package: "example.com/dep", Command: "go mod tidy", File: "a/go.mod"}
+		assertSame(t, "missing", got.Missing, []domain.Missing{want})
 	}
 }
 
