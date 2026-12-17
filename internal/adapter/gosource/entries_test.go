@@ -831,6 +831,43 @@ func register(p pipe, pages chan *page) {
 				"a.go:22 /ok -> ?",
 			},
 		},
+		{
+			"可変長の引数に渡したハンドラーも数える",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+func get(http.ResponseWriter, *http.Request)  {}
+func post(http.ResponseWriter, *http.Request) {}
+
+func either(first http.Handler, rest ...http.Handler) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func all(handlers ...http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func register(handlers []http.HandlerFunc, rest []http.Handler) {
+	http.Handle("/first", either(http.HandlerFunc(get)))
+	http.Handle("/both", either(http.HandlerFunc(get), http.HandlerFunc(post)))
+	http.Handle("/rest", either(http.HandlerFunc(get), rest...))
+	http.Handle("/none", all())
+	http.Handle("/one", all(get))
+	http.Handle("/two", all(get, post))
+	http.Handle("/slice", all(handlers...))
+}
+`},
+			[]string{
+				"a.go:17 /first -> app.get [app.either]",
+				"a.go:18 /both -> ?",
+				"a.go:19 /rest -> ?",
+				"a.go:20 /none -> app.all",
+				"a.go:21 /one -> app.get [app.all]",
+				"a.go:22 /two -> ?",
+				"a.go:23 /slice -> ?",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

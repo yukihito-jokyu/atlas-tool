@@ -151,7 +151,7 @@ func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 	_, fn := in.function(in.definition(call.Fun))
 	made := r.bodies[fullName(fn)]
 
-	switch wrapped := handlerArgs(signature, call.Args); {
+	switch wrapped := handlerArgs(signature, call); {
 	case len(wrapped) > 1 || len(wrapped) == 1 && made.buildsMux():
 		return served{}
 	case len(wrapped) == 1:
@@ -387,12 +387,23 @@ func returns(block *ast.BlockStmt) [][]ast.Expr {
 	return found
 }
 
-func handlerArgs(signature *types.Signature, args []ast.Expr) []ast.Expr {
+func handlerArgs(signature *types.Signature, call *ast.CallExpr) []ast.Expr {
 	var found []ast.Expr
 
-	for i, param := range slices.Collect(signature.Params().Variables()) {
-		if i < len(args) && isHandler(param.Type()) {
-			found = append(found, args[i])
+	params := slices.Collect(signature.Params().Variables())
+	for i, arg := range call.Args[:min(len(call.Args), len(params))] {
+		given, param := []ast.Expr{arg}, params[i].Type()
+
+		if rest, ok := param.(*types.Slice); ok && signature.Variadic() && i == len(params)-1 {
+			given, param = call.Args[i:], rest.Elem()
+			if call.Ellipsis.IsValid() {
+				// スライスの中の数はわからないので、2 つ渡したとみなす。
+				given = []ast.Expr{arg, arg}
+			}
+		}
+
+		if isHandler(param) {
+			found = append(found, given...)
 		}
 	}
 
