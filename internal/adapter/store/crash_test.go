@@ -16,8 +16,6 @@ const (
 	bigCalls    = 50000
 )
 
-// TestSaveInALoop は、TestKilledWhileSaving が別のプロセスとして動かし、止めるまで保存し続ける。
-//
 //nolint:paralleltest // 子のプロセスとしてだけ動く
 func TestSaveInALoop(t *testing.T) {
 	dir := os.Getenv(childDirEnv)

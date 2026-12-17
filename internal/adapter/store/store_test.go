@@ -197,7 +197,6 @@ func sampleAnalysis() *domain.Analysis {
 	}
 }
 
-// 保存したファイルの版を書き換えて、古い版や新しい版のファイルを作る。
 func setVersion(t *testing.T, path string, version uint32) {
 	t.Helper()
 

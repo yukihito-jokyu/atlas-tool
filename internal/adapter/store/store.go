@@ -30,7 +30,6 @@ const (
 	appDir       = "atlas-tool"
 )
 
-// magic で、atlas-tool が書いたファイルかどうかを見分ける。
 var magic = [4]byte{'A', 'T', 'L', 'S'}
 
 var (
@@ -121,7 +120,7 @@ func (s *Store) analysisPath(id string) (string, error) {
 	return filepath.Join(s.dir, analysesDir, id+".gob"), nil
 }
 
-// save は、同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
+// 同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
 //
 //nolint:gosec // path は Store が組み立てる。プロジェクトの id は analysisPath で 1 つの名前に限っている
 func save(path string, version uint32, value any) (err error) {
@@ -172,7 +171,6 @@ func save(path string, version uint32, value any) (err error) {
 	return nil
 }
 
-// load は、版が version と違えば、中身を読まずに errVersion を返す。
 func load(path string, version uint32, value any) error {
 	f, err := os.Open(path)
 	if err != nil {
