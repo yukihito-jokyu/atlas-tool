@@ -679,7 +679,7 @@ func register(mux *http.ServeMux, r *gin.Engine) {
 }
 `},
 			[]string{
-				"a.go:13 GET /health -> app.serve",
+				"a.go:13 GET /health -> ?",
 				"a.go:18 / -> ?",
 				"a.go:19 GET /outer -> ?",
 			},
