@@ -111,7 +111,7 @@ func (r resolver) resolve(in body, expr ast.Expr) served {
 		}
 
 	case *ast.SelectorExpr:
-		if _, fn := in.function(expr); fn != nil && fn.Name() == serveHTTP && r.name(fn, token.NoPos) == "" {
+		if _, fn := in.function(expr); isServeHTTP(fn) && r.name(fn, token.NoPos) == "" {
 			return r.resolve(in, expr.X)
 		}
 
@@ -385,9 +385,33 @@ func isMux(t types.Type) bool {
 
 func serveMethod(t types.Type) *types.Func {
 	object, _, _ := types.LookupFieldOrMethod(t, true, nil, serveHTTP)
+
 	fn, _ := object.(*types.Func)
+	if !isServeHTTP(fn) {
+		return nil
+	}
 
 	return fn
+}
+
+func isServeHTTP(fn *types.Func) bool {
+	if fn == nil || fn.Name() != serveHTTP {
+		return false
+	}
+
+	params, results := fn.Signature().Params(), fn.Signature().Results()
+
+	return params.Len() == 2 && results.Len() == 0 &&
+		typeName(params.At(0).Type()) == "net/http.ResponseWriter" &&
+		typeName(params.At(1).Type()) == "*net/http.Request"
+}
+
+func typeName(t types.Type) string {
+	if pointer, ok := types.Unalias(t).(*types.Pointer); ok {
+		return "*" + typeName(pointer.Elem())
+	}
+
+	return types.Unalias(t).String()
 }
 
 func fullName(fn *types.Func) string {

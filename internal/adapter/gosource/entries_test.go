@@ -564,6 +564,64 @@ func register(all pages, byHandler map[http.Handler]int) {
 				"a.go:21 /each -> ?",
 			},
 		},
+		{
+			"http.Handler と形の違う ServeHTTP を持つ型を、ハンドラーにしない",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type (
+	writer  = http.ResponseWriter
+	request = http.Request
+)
+
+type config interface{ ServeHTTP() }
+
+type swapped interface {
+	ServeHTTP(*http.Request, http.ResponseWriter)
+}
+
+type failing interface {
+	ServeHTTP(http.ResponseWriter, *http.Request) error
+}
+
+type settings struct{}
+
+func (settings) ServeHTTP() {}
+
+type page struct{}
+
+func (page) ServeHTTP(http.ResponseWriter, *http.Request) error { return nil }
+
+type renamed struct{}
+
+func (*renamed) ServeHTTP(writer, *request) {}
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func build(config) http.Handler         { return http.HandlerFunc(get) }
+func buildSwapped(swapped) http.Handler { return http.HandlerFunc(get) }
+func buildFailing(failing) http.Handler { return http.HandlerFunc(get) }
+
+func adapt(func(http.ResponseWriter, *http.Request) error) http.Handler { return nil }
+
+func register(s swapped) {
+	http.Handle("/empty", build(settings{}))
+	http.Handle("/swapped", buildSwapped(s))
+	http.Handle("/failing", buildFailing(page{}))
+	var f failing = page{}
+	http.Handle("/adapt", adapt(f.ServeHTTP))
+	http.Handle("/renamed", &renamed{})
+}
+`},
+			[]string{
+				"a.go:41 /empty -> app.get",
+				"a.go:42 /swapped -> app.get",
+				"a.go:43 /failing -> app.get",
+				"a.go:45 /adapt -> (app.page).ServeHTTP [app.adapt]",
+				"a.go:46 /renamed -> (*app.renamed).ServeHTTP",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
