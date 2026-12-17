@@ -1,0 +1,5 @@
+[]Project {
+  ID string
+  Dir string
+  Skip []string
+}

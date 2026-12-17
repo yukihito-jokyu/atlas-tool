@@ -1,0 +1,210 @@
+// Package store は、プロジェクトと解析結果を、端末のフォルダに保存する。
+package store
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/gob"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+// 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
+const (
+	AnalysisVersion uint32 = 1
+	ProjectsVersion uint32 = 1
+)
+
+const (
+	folderMode   = 0o700
+	projectsFile = "projects.gob"
+	analysesDir  = "analyses"
+	appDir       = "atlas-tool"
+)
+
+var magic = [4]byte{'A', 'T', 'L', 'S'}
+
+var (
+	errVersion    = errors.New("unsupported save format version")
+	errMagic      = errors.New("not a file saved by atlas-tool")
+	errID         = errors.New("project id is empty")
+	errNoAnalysis = errors.New("no analysis to save")
+)
+
+// Store は、1 つのフォルダに保存する。
+type Store struct {
+	dir string
+}
+
+// DefaultDir は、利用者の設定のフォルダの下にある、atlas-tool の保存先を返す。
+// キャッシュのフォルダは OS が消すことがあり、作り直せない確認した印や設定も置くので使わない。
+func DefaultDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("find user config folder: %w", err)
+	}
+
+	return filepath.Join(base, appDir), nil
+}
+
+// New は、dir に保存する Store を返す。dir は、初めて保存するときに作る。
+func New(dir string) *Store {
+	return &Store{dir: dir}
+}
+
+// SaveProjects は、プロジェクトの一覧を置き換える。
+func (s *Store) SaveProjects(projects []domain.Project) error {
+	return save(filepath.Join(s.dir, projectsFile), ProjectsVersion, projects)
+}
+
+// Projects は、保存したプロジェクトの一覧を返す。まだ保存していなければ、空を返す。
+func (s *Store) Projects() ([]domain.Project, error) {
+	var projects []domain.Project
+
+	err := load(filepath.Join(s.dir, projectsFile), ProjectsVersion, &projects)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return projects, nil
+}
+
+// SaveAnalysis は、プロジェクト id の解析結果を置き換える。
+func (s *Store) SaveAnalysis(id string, analysis *domain.Analysis) error {
+	if analysis == nil {
+		return errNoAnalysis
+	}
+
+	path, err := s.analysisPath(id)
+	if err != nil {
+		return err
+	}
+
+	return save(path, AnalysisVersion, analysis)
+}
+
+// Analysis は、プロジェクト id の解析結果を返す。
+// 保存していなければ fs.ErrNotExist を、保存の形の版が今と違えば domain.ErrOutdatedAnalysis を包んで返す。
+func (s *Store) Analysis(id string) (*domain.Analysis, error) {
+	path, err := s.analysisPath(id)
+	if err != nil {
+		return nil, err
+	}
+
+	var analysis domain.Analysis
+
+	err = load(path, AnalysisVersion, &analysis)
+	if errors.Is(err, errVersion) {
+		return nil, fmt.Errorf("open analysis of %s: %w", id, domain.ErrOutdatedAnalysis)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &analysis, nil
+}
+
+func (s *Store) analysisPath(id string) (string, error) {
+	if id == "" {
+		return "", errID
+	}
+
+	// ID をそのまま名前にすると、macOS では大文字と小文字や正規化だけが違う ID が、同じファイルになる。
+	sum := sha256.Sum256([]byte(id))
+
+	return filepath.Join(s.dir, analysesDir, hex.EncodeToString(sum[:])+".gob"), nil
+}
+
+// 同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
+//
+//nolint:gosec // path は Store が組み立てる。プロジェクトの id は analysisPath でハッシュにしている
+func save(path string, version uint32, value any) (err error) {
+	dir := filepath.Dir(path)
+	if err = os.MkdirAll(dir, folderMode); err != nil {
+		return fmt.Errorf("create save folder: %w", err)
+	}
+
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temporary file: %w", err)
+	}
+
+	defer func() {
+		if err != nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+		}
+	}()
+
+	w := bufio.NewWriter(f)
+	header := binary.BigEndian.AppendUint32(magic[:], version)
+
+	if _, err = w.Write(header); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+
+	if err = gob.NewEncoder(w).Encode(value); err != nil {
+		return fmt.Errorf("encode %s: %w", path, err)
+	}
+
+	if err = w.Flush(); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+
+	if err = f.Sync(); err != nil {
+		return fmt.Errorf("sync %s: %w", path, err)
+	}
+
+	if err = f.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", path, err)
+	}
+
+	if err = os.Rename(f.Name(), path); err != nil {
+		return fmt.Errorf("replace %s: %w", path, err)
+	}
+
+	return nil
+}
+
+func load(path string, version uint32, value any) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", path, err)
+	}
+	defer f.Close()
+
+	r := bufio.NewReader(f)
+
+	var header [8]byte
+	if _, err = io.ReadFull(r, header[:]); err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+
+	if !bytes.Equal(header[:4], magic[:]) {
+		return fmt.Errorf("read %s: %w", path, errMagic)
+	}
+
+	if v := binary.BigEndian.Uint32(header[4:]); v != version {
+		return fmt.Errorf("read %s: %w %d", path, errVersion, v)
+	}
+
+	if err = gob.NewDecoder(r).Decode(value); err != nil {
+		return fmt.Errorf("decode %s: %w", path, err)
+	}
+
+	return nil
+}
