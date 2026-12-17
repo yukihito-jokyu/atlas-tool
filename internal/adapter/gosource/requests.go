@@ -349,11 +349,7 @@ func (s senders) held(v value) []value {
 		}
 
 	case *ast.SelectorExpr:
-		for _, holder := range s.held(value{v.in, expr.X}) {
-			if literal, ok := holder.expr.(*ast.CompositeLit); ok {
-				found = append(found, s.held(value{holder.in, holder.in.field(literal, expr.Sel.Name)})...)
-			}
-		}
+		found = s.fields(v.in, expr)
 	}
 
 	if len(found) == 0 {
@@ -363,9 +359,33 @@ func (s senders) held(v value) []value {
 	return found
 }
 
+func (s senders) fields(in scope, selected *ast.SelectorExpr) []value {
+	if in.isShared(selected) {
+		return nil
+	}
+
+	var found []value
+
+	for _, holder := range s.held(value{in, selected.X}) {
+		literal, ok := holder.expr.(*ast.CompositeLit)
+		if !ok {
+			continue
+		}
+
+		field := holder.in.field(literal, selected.Sel.Name)
+		if field == nil && in.isPassed(selected.X) {
+			found = append(found, value{in, selected})
+		} else {
+			found = append(found, s.held(value{holder.in, field})...)
+		}
+	}
+
+	return found
+}
+
 func (s senders) assigned(in scope, name *ast.Ident) []value {
 	object := in.info.ObjectOf(name)
-	if object == nil {
+	if object == nil || in.isShared(name) {
 		return nil
 	}
 
@@ -385,6 +405,52 @@ func (s senders) assigned(in scope, name *ast.Ident) []value {
 	}
 
 	return found
+}
+
+// isShared は、expr を読む前に &expr があるか。その後の値は、渡した先で書き換えられるので決まらない。
+func (c code) isShared(expr ast.Expr) bool {
+	for node := range ast.Preorder(c.root) {
+		address, ok := node.(*ast.UnaryExpr)
+		if ok && address.Op == token.AND && address.End() <= expr.Pos() && c.isSame(address.X, expr) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// isPassed は、expr を読む前に、ポインタの expr を関数に渡しているか。書いていないフィールドは、渡した先で埋まることがある。
+func (c code) isPassed(expr ast.Expr) bool {
+	if _, ok := c.typeOf(expr).Underlying().(*types.Pointer); !ok {
+		return false
+	}
+
+	for node := range ast.Preorder(c.root) {
+		call, ok := node.(*ast.CallExpr)
+		if ok && call.End() <= expr.Pos() &&
+			slices.ContainsFunc(call.Args, func(arg ast.Expr) bool { return c.isSame(arg, expr) }) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (c code) isSame(x, y ast.Expr) bool {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		y, ok := ast.Unparen(y).(*ast.Ident)
+
+		return ok && c.info.ObjectOf(x) == c.info.ObjectOf(y)
+
+	case *ast.SelectorExpr:
+		y, ok := ast.Unparen(y).(*ast.SelectorExpr)
+
+		return ok && c.isSame(x.Sel, y.Sel) && c.isSame(x.X, y.X)
+
+	default:
+		return false
+	}
 }
 
 func (c code) reaching(name *ast.Ident) []ast.Expr {

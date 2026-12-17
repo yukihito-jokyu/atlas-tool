@@ -611,6 +611,7 @@ func TestServer(t *testing.T) {
 			map[string]string{"a_test.go": `package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -677,6 +678,37 @@ func TestHelper(t *testing.T) {
 	http.Get(env{"https://example.com"}.url("/url", true))
 }
 
+type order struct {
+	ID    string
+	Owner struct{ ID string }
+}
+
+func TestAddress(t *testing.T) {
+	made := order{}
+	http.Get("/before/" + made.ID)
+	json.Unmarshal(nil, &made)
+	http.Get("/made/" + made.ID)
+	var declared order
+	json.NewDecoder(nil).Decode(&declared)
+	http.Get("/declared/" + declared.ID)
+	pointer := &order{}
+	json.Unmarshal(nil, pointer)
+	http.Get("/pointer/" + pointer.ID)
+	text := "a"
+	fmt.Sscan("", &text)
+	http.Get("/text/" + text)
+	part := order{ID: "1"}
+	json.Unmarshal(nil, &part.Owner)
+	http.Get("/part/" + part.ID + "/" + part.Owner.ID)
+	for _, row := range []order{{}} {
+		json.Unmarshal(nil, &row)
+		http.Get("/row/" + row.ID)
+	}
+	e := &env{base: "https://example.com/env"}
+	fmt.Println(e)
+	http.Get(e.base + "/x")
+}
+
 func TestUnknown(t *testing.T) {
 	id, e := t.Name(), &env{}
 	e.base = id
@@ -694,6 +726,14 @@ func TestUnknown(t *testing.T) {
 }
 `},
 			[]string{
+				"a_test.go app.TestAddress sends GET /before/",
+				"a_test.go app.TestAddress sends GET /declared/…",
+				"a_test.go app.TestAddress sends GET /env/x",
+				"a_test.go app.TestAddress sends GET /made/…",
+				"a_test.go app.TestAddress sends GET /part/1/…",
+				"a_test.go app.TestAddress sends GET /pointer/…",
+				"a_test.go app.TestAddress sends GET /row/…",
+				"a_test.go app.TestAddress sends GET /text/…",
 				"a_test.go app.TestHelper sends GET /check",
 				"a_test.go app.TestHelper sends GET /literal",
 				"a_test.go app.TestHelper sends GET /second",
