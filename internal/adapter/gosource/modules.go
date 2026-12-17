@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -243,13 +244,10 @@ func writeWorkspace(ctx context.Context, root string, found []module) (string, e
 	}
 
 	all := slices.Concat(found, others)
-	replaces := slices.Clone(user.replace)
+	replaces := user.replaces(all)
+	rest := undecided(all, replaces)
 
-	for _, m := range all {
-		replaces = append(replaces, m.replace...)
-	}
-
-	err = cmp.Or(checkNames(root, all), checkRenamed(root, found, replaces), checkReplaces(root, all, user.replace))
+	err = cmp.Or(checkNames(root, all), checkRenamed(root, found, rest, replaces), checkReplaces(root, rest, replaces))
 	if err != nil {
 		return "", fmt.Errorf("join modules: %w", err)
 	}
@@ -260,7 +258,7 @@ func writeWorkspace(ctx context.Context, root string, found []module) (string, e
 	}
 
 	err = errors.Join(
-		os.WriteFile(filepath.Join(dir, "go.work"), user.format(all), ownerOnly),
+		os.WriteFile(filepath.Join(dir, "go.work"), format(user.version, all, replaces), ownerOnly),
 		os.WriteFile(filepath.Join(dir, "go.work.sum"), user.sum, ownerOnly),
 	)
 	if err != nil {
@@ -284,13 +282,81 @@ func checkNames(root string, all []module) error {
 	return nil
 }
 
+// replaces は、一時の go.work に書く replace を決める。手元のモジュールは、どの版も手元のフォルダに向ける。
+func (w workspace) replaces(all []module) []replacement {
+	dirs := map[string]string{}
+	for _, m := range all {
+		dirs[m.path] = m.dir
+	}
+
+	// go は、use したモジュールを、すべての版でまとめて置き換える replace が go.work にあると止まる。
+	decided := slices.DeleteFunc(slices.Clone(w.replace), func(r replacement) bool {
+		return r.Old.Version == "" && dirs[r.Old.Path] != ""
+	})
+
+	point := func(old moduleVersion) {
+		dir := dirs[old.Path]
+		if dir != "" && !slices.ContainsFunc(decided, func(r replacement) bool { return r.Old == old }) {
+			decided = append(decided, replacement{Old: old, New: moduleVersion{Path: dir}})
+		}
+	}
+
+	for _, m := range all {
+		// go は、use したモジュールでも、require に書かれた版の go.mod を取りに行くことがあり、公開されていないと止まる。
+		for _, r := range m.require {
+			point(r)
+		}
+
+		// go は、go.work に 1 つの版でも replace があるモジュールなら、go.mod どうしの replace の食い違いで止まらない。
+		for _, r := range m.replace {
+			point(moduleVersion{Path: r.Old.Path, Version: cmp.Or(r.Old.Version, anyVersion(r.Old.Path))})
+		}
+	}
+
+	return decided
+}
+
+// anyVersion は、go がそのモジュールの版として受け付ける版を 1 つ返す。名前の末尾が /v2 なら、v2 の版しか受け付けない。
+func anyVersion(path string) string {
+	major := regexp.MustCompile(`(?:/|^gopkg\.in/.*\.)(v\d+)$`).FindStringSubmatch(path)
+	if major == nil {
+		return "v0.0.0"
+	}
+
+	return major[1] + ".0.0"
+}
+
+// undecided は、各モジュールの replace を、go.work の replace では置き換え先が決まらず、go が go.mod から読むものだけにする。
+func undecided(all []module, replaces []replacement) []module {
+	rest := slices.Clone(all)
+
+	for i, m := range rest {
+		rest[i].replace = slices.DeleteFunc(slices.Clone(m.replace), func(inMod replacement) bool {
+			return slices.ContainsFunc(replaces, func(r replacement) bool {
+				return r.Old == inMod.Old || r.Old == moduleVersion{Path: inMod.Old.Path}
+			})
+		})
+	}
+
+	return rest
+}
+
 // 見つけたモジュールを別の名前で置き換えていると、同じファイルが 2 つの名前で読まれ、呼び出しの先が関数の表と合わなくなる。
-func checkRenamed(root string, found []module, replaces []replacement) error {
+// 置き換えられる側も手元にあれば、go は replace の先ではなく手元のコードを読む。
+func checkRenamed(root string, found, all []module, replaces []replacement) error {
+	used := slices.Clone(replaces)
+
+	for _, m := range all {
+		used = append(used, m.replace...)
+	}
+
+	used = slices.DeleteFunc(used, func(r replacement) bool {
+		return r.New.Version != "" || slices.ContainsFunc(all, func(m module) bool { return m.path == r.Old.Path })
+	})
+
 	for _, m := range found {
-		for _, r := range replaces {
-			if r.New.Version == "" && r.Old.Path != m.path && isSameFolder(r.New.Path, m.dir) {
-				return fmt.Errorf("%w: %s", errRenamed, goModFile(root, m.dir))
-			}
+		if slices.ContainsFunc(used, func(r replacement) bool { return isSameFolder(r.New.Path, m.dir) }) {
+			return fmt.Errorf("%w: %s", errRenamed, goModFile(root, m.dir))
 		}
 	}
 
@@ -304,22 +370,28 @@ func isSameFolder(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(x, y)
 }
 
-func checkReplaces(root string, all []module, user []replacement) error {
-	first := map[moduleVersion]string{}
-	to := map[moduleVersion]moduleVersion{}
-
-	for _, r := range user {
-		to[r.Old] = r.New
+func checkReplaces(root string, all []module, replaces []replacement) error {
+	// go は、go.work に別の版の replace だけがあるとき、require された版の食い違いでだけ止まる。
+	isRead := func(old moduleVersion) bool {
+		return !slices.ContainsFunc(replaces, func(r replacement) bool { return r.Old.Path == old.Path }) ||
+			slices.ContainsFunc(all, func(m module) bool { return slices.Contains(m.require, old) })
 	}
+
+	type origin struct {
+		dir string
+		to  moduleVersion
+	}
+
+	first := map[moduleVersion]origin{}
 
 	for _, m := range all {
 		for _, r := range m.replace {
-			if _, ok := to[r.Old]; !ok {
-				first[r.Old], to[r.Old] = m.dir, r.New
+			if _, ok := first[r.Old]; !ok {
+				first[r.Old] = origin{m.dir, r.New}
 			}
 
-			if first[r.Old] != "" && to[r.Old] != r.New {
-				return fmt.Errorf("%w: %s, %s", errReplace, goModFile(root, first[r.Old]), goModFile(root, m.dir))
+			if first[r.Old].to != r.New && isRead(r.Old) {
+				return fmt.Errorf("%w: %s, %s", errReplace, goModFile(root, first[r.Old].dir), goModFile(root, m.dir))
 			}
 		}
 	}
@@ -327,29 +399,13 @@ func checkReplaces(root string, all []module, user []replacement) error {
 	return nil
 }
 
-func (w workspace) format(all []module) []byte {
+func format(oldest string, all []module, replaces []replacement) []byte {
 	// go は、go.work の go の版が、どのモジュールの版よりも低いと止まる。
-	newest := cmp.Or(w.version, "1.18")
-	dirs := map[string]string{}
+	newest := cmp.Or(oldest, "1.18")
 
 	for _, m := range all {
-		dirs[m.path] = m.dir
-
 		if version.Compare("go"+m.version, "go"+newest) > 0 {
 			newest = m.version
-		}
-	}
-
-	// go は、use したモジュールを、すべての版でまとめて置き換える replace があると止まる。
-	replaces := slices.DeleteFunc(w.replace, func(r replacement) bool { return dirs[r.Old.Path] != "" })
-
-	// go は、use したモジュールでも、require に書かれた版の go.mod を取りに行くことがあり、公開されていないと止まる。
-	for _, m := range all {
-		for _, r := range m.require {
-			to := replacement{Old: r, New: moduleVersion{Path: dirs[r.Path]}}
-			if to.New.Path != "" && !slices.Contains(replaces, to) {
-				replaces = append(replaces, to)
-			}
 		}
 	}
 

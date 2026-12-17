@@ -261,6 +261,15 @@ func TestLoadModulesUnjoinable(t *testing.T) {
 			[]string{"a/go.mod", "b/go.mod"},
 		},
 		{
+			"go.work が決めていない版の replace が食い違う",
+			map[string]string{
+				"go.work":  "go 1.27.0\n\nuse (\n\t./a\n\t./b\n)\n\nreplace " + leak + " v1.0.0 => ./z\n",
+				"a/go.mod": a + "require " + leak + " v1.1.0\nreplace " + leak + " v1.1.0 => ../x\n",
+				"b/go.mod": b + "replace " + leak + " v1.1.0 => ../y\n",
+			},
+			[]string{"a/go.mod", "b/go.mod"},
+		},
+		{
 			"手元のモジュールを、別の名前で置き換えている",
 			map[string]string{"a/go.mod": a + "replace " + leak + " => ../b\n", "b/go.mod": b},
 			[]string{"b/go.mod"},
@@ -284,6 +293,127 @@ func TestLoadModulesUnjoinable(t *testing.T) {
 			if strings.Contains(err.Error(), leak) {
 				t.Errorf("Load() error = %q, want no contents of go.mod", err)
 			}
+		})
+	}
+}
+
+func TestLoadModulesReplaced(t *testing.T) {
+	t.Parallel()
+
+	const (
+		lib  = "example.com/lib"
+		dep  = "example.com/dep"
+		use  = "go 1.27.0\n\nuse (\n\t./a\n\t./b\n)\n\n"
+		fake = " => ./testdata/fake\n"
+	)
+
+	tests := []struct {
+		name string
+		path string
+		work string
+		a, b string
+	}{
+		{
+			name: "手元のモジュールの版を書いた replace が、食い違いを決めている", path: lib,
+			work: use + "use ./lib\nreplace " + lib + " v0.1.0 => ./lib\n",
+			a:    "replace " + lib + " v0.1.0" + fake, b: "replace " + lib + " v0.1.0 => ./testdata/other\n",
+		},
+		{
+			name: "手元のモジュールの require した版を、別の手元のモジュールに置き換えている", path: lib,
+			work: use + "use (\n\t./lib\n\t./fork\n)\nreplace " + lib + " v0.1.0 => ./fork\n",
+			a:    "require " + lib + " v0.1.0\n",
+		},
+		{
+			name: "use していない手元のモジュールの、版のない食い違いを決めている", path: lib,
+			work: use + "replace " + lib + " => ./lib\n",
+			a:    "replace " + lib + fake, b: "replace " + lib + " => ./testdata/other\n",
+		},
+		{
+			name: "use していない手元のモジュールの、版のある食い違いを決めている", path: lib,
+			work: use + "replace " + lib + " => ./lib\n",
+			a:    "replace " + lib + " v0.1.0" + fake, b: "replace " + lib + " v0.1.0 => ./testdata/other\n",
+		},
+		{
+			name: "名前に v2 が付く手元のモジュールの食い違いを決めている", path: lib + "/v2",
+			work: use + "replace " + lib + "/v2 => ./lib\n",
+			a:    "replace " + lib + "/v2" + fake, b: "replace " + lib + "/v2 => ./testdata/other\n",
+		},
+		{
+			name: "外の依存の版のない replace が、版のある食い違いを決めている", path: dep,
+			work: use + "replace " + dep + " => ./testdata/dep\n",
+			a:    "require " + dep + " v1.0.0\nreplace " + dep + " v1.0.0" + fake,
+			b:    "require " + dep + " v1.0.0\nreplace " + dep + " v1.0.0 => ./testdata/other\n",
+		},
+		{
+			name: "外の依存の版のある replace が、版のない食い違いを決めている", path: dep,
+			work: use + "replace " + dep + " v1.0.0 => ./testdata/dep\n",
+			a:    "require " + dep + " v1.0.0\nreplace " + dep + fake,
+			b:    "require " + dep + " v1.0.0\nreplace " + dep + " => ./testdata/other\n",
+		},
+		{
+			name: "外の依存の版のある replace が、同じ版の食い違いを決めている", path: dep,
+			work: use + "replace " + dep + " v1.0.0 => ./testdata/dep\n",
+			a:    "require " + dep + " v1.0.0\nreplace " + dep + " v1.0.0" + fake,
+			b:    "require " + dep + " v1.0.0\nreplace " + dep + " v1.0.0 => ./testdata/other\n",
+		},
+		{
+			name: "外の依存だけが require する手元のモジュールの版を、go.work が置き換えている", path: dep,
+			work: use + "use ./lib\nreplace (\n\t" + dep + " => ./testdata/old\n\t" + lib + " v0.9.0 => ./lib\n)\n",
+			a:    "require " + dep + " v1.0.0\n",
+		},
+		{
+			name: "外の依存の、require していない版だけが食い違う", path: dep,
+			work: use + "replace " + dep + " v1.0.0 => ./testdata/dep\n",
+			a:    "require " + dep + " v1.0.0\nreplace " + dep + " v0.9.0" + fake,
+			b:    "replace " + dep + " v0.9.0 => ./testdata/other\n",
+		},
+		{
+			name: "手元のモジュールを指す別の名前の replace を、go.work が上書きしている", path: dep,
+			work: use + "replace " + dep + " => ./testdata/dep\n",
+			a:    "require " + dep + " v1.0.0\nreplace " + dep + " => ../lib\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			libPath := lib
+			if tc.path != dep {
+				libPath = tc.path
+			}
+
+			code := "package p\n\nimport p \"" + tc.path + "\"\n\nvar V int = p.V\n"
+			dir := writeModule(t, map[string]string{
+				"go.work":             tc.work,
+				"a/go.mod":            "module example.com/a\n\ngo 1.27.0\n\n" + tc.a,
+				"a/a.go":              code,
+				"b/go.mod":            "module example.com/b\n\ngo 1.27.0\n\n" + tc.b,
+				"b/b.go":              code,
+				"lib/go.mod":          "module " + libPath + "\n\ngo 1.27.0\n",
+				"lib/lib.go":          "package p\n\nvar V int\n",
+				"fork/go.mod":         "module example.com/fork\n\ngo 1.27.0\n",
+				"fork/fork.go":        "package p\n",
+				"testdata/dep/go.mod": "module " + dep + "\n\ngo 1.27.0\n",
+				"testdata/dep/dep.go": "package p\n\nvar V int\n",
+				"testdata/old/go.mod": "module " + dep + "\n\ngo 1.16\n\nrequire " + lib + " v0.9.0\n",
+				"testdata/old/old.go": "package p\n\nimport p \"" + lib + "\"\n\nvar V int = p.V\n",
+			})
+
+			got, err := Load(t.Context(), dir, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			assertSame(t, "unreadable", got.Unreadable, nil)
+			assertSame(t, "files", filesOf(got), []string{"a/a.go", "b/b.go", "fork/fork.go", "lib/lib.go"})
+
+			if tc.path == dep {
+				return
+			}
+
+			assertSame(t, "uses", got.Uses, []domain.Use{
+				{File: "a/a.go", UsedFile: "lib/lib.go"}, {File: "b/b.go", UsedFile: "lib/lib.go"},
+			})
 		})
 	}
 }
