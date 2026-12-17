@@ -77,6 +77,7 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 	}
 
 	r.work = work
+	r.modules = append(r.modules, work.others...)
 	missing := r.findMissing(pkgs, skip)
 	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
@@ -122,7 +123,7 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 		return nil, workspace{}, err
 	}
 
-	user, err := readWorkspace(ctx, r.dir, file)
+	user, err := r.readWorkspace(ctx, file)
 	if err != nil {
 		return nil, workspace{}, err
 	}
@@ -135,7 +136,7 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 			return nil, workspace{}, err
 		}
 	} else {
-		if work, err = writeWorkspace(ctx, r.root, r.modules, user); err != nil {
+		if work, err = writeWorkspace(r.root, r.modules, user); err != nil {
 			return nil, workspace{}, err
 		}
 		defer os.RemoveAll(work.dir)

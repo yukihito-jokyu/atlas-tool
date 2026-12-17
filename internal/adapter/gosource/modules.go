@@ -183,6 +183,8 @@ type workspace struct {
 	use     []string
 	replace []replacement
 	sum     []byte
+	// use にあり、解析しないモジュール。
+	others []module
 }
 
 func readEnv(ctx context.Context, dir string) (string, string, error) {
@@ -203,7 +205,7 @@ func (w workspace) uses(dir string) bool {
 	return slices.ContainsFunc(w.use, func(used string) bool { return isSameFolder(used, dir) })
 }
 
-func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
+func (r repository) readWorkspace(ctx context.Context, file string) (workspace, error) {
 	if file == "" {
 		return workspace{}, nil
 	}
@@ -214,7 +216,7 @@ func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
 		Replace []replacement
 	}
 
-	if err := readJSON(ctx, root, &work, "work", "edit", "-json", file); err != nil {
+	if err := readJSON(ctx, r.dir, &work, "work", "edit", "-json", file); err != nil {
 		return workspace{}, fmt.Errorf("read go.work: %w", err)
 	}
 
@@ -242,6 +244,14 @@ func readWorkspace(ctx context.Context, root, file string) (workspace, error) {
 		return workspace{}, fmt.Errorf("read go.work.sum: %w", err)
 	}
 
+	others := slices.DeleteFunc(slices.Clone(found.use), func(dir string) bool {
+		return slices.ContainsFunc(r.modules, func(m module) bool { return m.dir == dir })
+	})
+
+	if found.others, err = readModules(ctx, r.root, others); err != nil {
+		return workspace{}, err
+	}
+
 	return found, nil
 }
 
@@ -254,21 +264,12 @@ type joined struct {
 func (j joined) file() string { return filepath.Join(j.dir, "go.work") }
 
 // 利用者の go.work をそのまま使うと、go が隣の go.work.sum に書き込むことがある。
-func writeWorkspace(ctx context.Context, root string, found []module, user workspace) (joined, error) {
-	outside := slices.DeleteFunc(slices.Clone(user.use), func(dir string) bool {
-		return slices.ContainsFunc(found, func(m module) bool { return m.dir == dir })
-	})
-
-	others, err := readModules(ctx, root, outside)
-	if err != nil {
-		return joined{}, err
-	}
-
-	all := slices.Concat(found, others)
+func writeWorkspace(root string, found []module, user workspace) (joined, error) {
+	all := slices.Concat(found, user.others)
 	replaces := user.replaces(all)
 	rest := undecided(all, replaces)
 
-	err = cmp.Or(checkNames(root, all), checkRenamed(root, found, rest, replaces), checkReplaces(root, rest, replaces))
+	err := cmp.Or(checkNames(root, all), checkRenamed(root, found, rest, replaces), checkReplaces(root, rest, replaces))
 	if err != nil {
 		return joined{}, fmt.Errorf("join modules: %w", err)
 	}

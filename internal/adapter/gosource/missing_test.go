@@ -232,6 +232,36 @@ func TestLoadMissingDependency(t *testing.T) {
 			missing("go mod tidy", "go.mod"),
 		},
 		{
+			"go.work が use している、_ で始まるフォルダのモジュールに、パッケージがない",
+			map[string]string{
+				"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./_lib\n)\n",
+				"app/go.mod": app, "app/a.go": "package app\n\nimport _ \"example.com/lib/none\"\n",
+				"_lib/go.mod": lib, "_lib/l.go": "package lib\n",
+			},
+			nil, nil,
+		},
+		{
+			"go.work が use している、除いたフォルダのモジュールに、パッケージがない",
+			map[string]string{
+				"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n)\n",
+				"app/go.mod": app, "app/a.go": "package app\n\nimport _ \"example.com/lib/none\"\n",
+				"lib/go.mod": lib, "lib/l.go": "package lib\n",
+				"z/go.mod": "module example.com/z\n", "z/z.go": "package z\n",
+			},
+			[]string{"lib/"},
+			nil,
+		},
+		{
+			"go.work が use している、除いたフォルダのモジュールの replace の先がない",
+			map[string]string{
+				"go.work":    "go 1.27.0\n\nuse (\n\t./app\n\t./lib\n)\n",
+				"app/go.mod": requires, "app/a.go": uses,
+				"lib/go.mod": lib + "replace " + dep + " => ../none\n", "lib/l.go": "package lib\n",
+			},
+			[]string{"lib/"},
+			missing("", "lib/go.mod"),
+		},
+		{
 			"replace の先がないモジュールの名前に、点がない",
 			map[string]string{
 				"go.mod": app + "require dep v1.0.0\nreplace dep => ./none\n",
