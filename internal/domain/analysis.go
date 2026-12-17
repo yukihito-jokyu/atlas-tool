@@ -1,7 +1,10 @@
 // Package domain は、解析結果の形を決める。
 package domain
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // ErrNoGoMod は、解析するフォルダと、その下の解析するフォルダのどこにも go.mod がないことを表す。
 var ErrNoGoMod = errors.New("go.mod not found")
@@ -39,6 +42,17 @@ type Condition struct {
 	Skip []string
 	// Analyzer は、解析したプログラムを見分ける値。わからなければ空にする。
 	Analyzer string
+}
+
+// Reusable は、commit と condition で解析し直す代わりに、a を使えるかを返す。
+// コミットか解析したプログラムがわからなければ、中身が同じとは言えないので、使えないとする。
+// 取得できなかった依存があれば、取得し直すと結果が変わるので、使えないとする。
+func (a *Analysis) Reusable(commit string, condition Condition) bool {
+	return commit != "" && condition.Analyzer != "" &&
+		a.Commit == commit &&
+		a.Condition.Analyzer == condition.Analyzer &&
+		slices.Equal(a.Condition.Skip, condition.Skip) &&
+		len(a.Missing) == 0
 }
 
 // Package は、Go のパッケージ。外部テストパッケージ（auth_test など）は、確かめる相手のパッケージに含める。
