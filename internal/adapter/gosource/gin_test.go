@@ -493,6 +493,69 @@ func init() { changed = append(changed, get) }
 			},
 		},
 		{
+			"Middleware を、外側から順に並べる。Use は、後の登録と Group にだけ効く",
+			map[string]string{"a.go": `package app
+
+import "github.com/gin-gonic/gin"
+
+func role(string) gin.HandlerFunc { return func(*gin.Context) {} }
+
+func register() {
+	r := gin.Default()
+	r.GET("/before", get)
+	r.Use(gin.Logger(), logging)
+	early := r.Group("/early")
+	r.Use(audit)
+	late := r.Group("/late", auth)
+	late.Use(role("a")).Use(audit)
+	early.GET("/x", get)
+	late.GET("/x", role("b"), get)
+	r.GET("/x", get)
+	r.Group("/chain").Use(auth).GET("/x", audit, get)
+
+	setup(late)
+	late.GET("/y", get)
+	users(r.Group("/users"))
+	r.GET("/z", get)
+	r.Use([]gin.HandlerFunc{auth}...)
+	users(r.Group("/people"))
+}
+
+type server struct{ rg *gin.RouterGroup }
+
+func two(a, b server, groups []*gin.RouterGroup) {
+	a.rg.Use(auth)
+	b.rg.GET("/b", get)
+	groups[0].Use(auth)
+	groups[1].GET("/c", get)
+}
+
+func setup(rg *gin.RouterGroup) {
+	setup(rg)
+	rg.Use(logging)
+	rg.Group("/other").Use(auth)
+}
+
+func users(rg *gin.RouterGroup) {
+	rg.Use(role("c"))
+	rg.GET("", get)
+}
+`},
+			[]string{
+				"a.go:9 GET /before -> app.get",
+				"a.go:15 GET /early/x -> app.get [app.logging]",
+				"a.go:16 GET /late/x -> app.get [app.logging app.audit app.auth app.role app.audit app.role]",
+				"a.go:17 GET /x -> app.get [app.logging app.audit]",
+				"a.go:18 GET /chain/x -> app.get [app.logging app.audit app.auth app.audit]",
+				"a.go:21 GET /late/y -> app.get [app.logging app.audit app.auth app.role app.audit app.logging]",
+				"a.go:23 GET /z -> app.get [app.logging app.audit]",
+				"a.go:32 GET …/b -> app.get",
+				"a.go:34 GET …/c -> app.get",
+				"a.go:45 GET /users -> app.get [app.logging app.audit app.role]",
+				"a.go:45 GET /people -> app.get [app.logging app.audit app.auth app.role]",
+			},
+		},
+		{
 			"型の合わないパッケージがあっても、残りの入口を見つける",
 			map[string]string{
 				"a.go": `package app

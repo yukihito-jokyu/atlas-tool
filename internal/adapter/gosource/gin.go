@@ -1,6 +1,7 @@
 package gosource
 
 import (
+	"cmp"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -32,6 +33,12 @@ type router struct {
 	middleware []string
 }
 
+// place は、ルーターを入れた変数。フィールドは、a.rg と b.rg のように、書き方でも見分ける。
+type place struct {
+	variable token.Pos
+	text     string
+}
+
 // given は、variable に入れる値。
 type given struct {
 	variable *types.Var
@@ -58,6 +65,7 @@ type routers struct {
 	values  map[token.Pos]code
 	origins map[token.Pos][]origin
 	traced  map[token.Pos][]router
+	used    map[token.Pos][]string
 }
 
 func (c *collector) newRouters(found targets, bodies map[string]body) routers {
@@ -65,6 +73,7 @@ func (c *collector) newRouters(found targets, bodies map[string]body) routers {
 		found: found, bodies: bodies, values: c.values,
 		origins: map[token.Pos][]origin{token.NoPos: nil},
 		traced:  map[token.Pos][]router{token.NoPos: {{prefix: unknownPrefix}}},
+		used:    map[token.Pos][]string{token.NoPos: nil},
 	}
 
 	for _, b := range c.bodies {
@@ -280,12 +289,14 @@ func (r routers) follow(in body, expr ast.Expr) []router {
 		}
 	}
 
-	variable := in.variable(expr)
-	if variable == nil {
-		return []router{{prefix: unknownPrefix}}
+	to := in.place(expr)
+	found := slices.Clone(r.origin(to.variable))
+
+	for i := range found {
+		found[i].middleware = slices.Concat(found[i].middleware, r.uses(in, to, expr.Pos()))
 	}
 
-	return r.origin(variable.Pos())
+	return found
 }
 
 // after は、on のメソッドを呼んだ結果のルーター。Group のほかは、on をそのまま返す。
@@ -349,6 +360,88 @@ func (r routers) followOrigins(variable token.Pos) []router {
 	}
 
 	return distinct(found)
+}
+
+// uses は、in の中で、before より前に on の Use に渡した Middleware。on を渡した関数の中の Use も含む。
+func (r routers) uses(in body, on place, before token.Pos) []string {
+	var calls []*ast.CallExpr
+
+	for node := range ast.Preorder(in.root) {
+		if call, ok := node.(*ast.CallExpr); ok && call.Rparen < before {
+			calls = append(calls, call)
+		}
+	}
+
+	slices.SortFunc(calls, func(x, y *ast.CallExpr) int { return cmp.Compare(x.Rparen, y.Rparen) })
+
+	var found []string
+	for _, call := range calls {
+		found = append(found, r.usesIn(in, call, on)...)
+	}
+
+	return found
+}
+
+func (r routers) usesIn(in body, call *ast.CallExpr, on place) []string {
+	if _, fn := in.function(call.Fun); isRouterMethod(fn) {
+		if fn.Name() != "Use" || !on.isSame(in.receiver(call)) {
+			return nil
+		}
+
+		return r.names(in, in.handlers(call.Args, call))
+	}
+
+	callees := r.callees(in, call)
+	if len(callees) != 1 {
+		return nil
+	}
+
+	var found []string
+
+	for _, value := range callees[0].passed(in, call) {
+		if on.isSame(in.place(value.expr)) {
+			found = append(found, r.usesInside(callees[0], place{value.variable.Pos(), value.variable.Name()})...)
+		}
+	}
+
+	return found
+}
+
+func (r routers) usesInside(callee body, param place) []string {
+	if _, ok := r.used[param.variable]; !ok {
+		r.used[param.variable] = nil
+		r.used[param.variable] = r.uses(callee, param, callee.root.End())
+	}
+
+	return r.used[param.variable]
+}
+
+// receiver は、v.Use(a).Use(b) のように続けた呼び出しの、初めの変数。間に Group があれば、別のルーターなので空にする。
+func (c code) receiver(call *ast.CallExpr) place {
+	selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return place{}
+	}
+
+	if before, ok := ast.Unparen(selector.X).(*ast.CallExpr); ok {
+		if _, fn := c.function(before.Fun); isRouterMethod(fn) && fn.Name() != "Group" {
+			return c.receiver(before)
+		}
+	}
+
+	return c.place(selector.X)
+}
+
+func (c code) place(expr ast.Expr) place {
+	if variable := c.variable(expr); variable != nil {
+		return place{variable.Pos(), types.ExprString(ast.Unparen(expr))}
+	}
+
+	return place{}
+}
+
+func (p place) isSame(other place) bool {
+	return p.variable.IsValid() && p.variable == other.variable && p.text == other.text
 }
 
 func (c code) variable(expr ast.Expr) *types.Var {
