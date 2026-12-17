@@ -1470,8 +1470,18 @@ func TestLoadEntriesWithManyBranches(t *testing.T) {
 
 	const depth = 64
 
-	var funcs, wraps strings.Builder
+	var funcs, wraps, tests, loops, assigns strings.Builder
 	for i := range depth {
+		fmt.Fprintf(&tests, `func path%d(ok bool) string {
+	if ok { return path%[2]d(ok) }
+	return path%[2]d(ok)
+}
+func send%[1]d(ok bool) {
+	if ok { send%[2]d(ok) } else { send%[2]d(ok) }
+}
+`, i, i+1)
+		fmt.Fprintf(&loops, "for range []int{1, 2} {\n")
+		fmt.Fprintf(&assigns, "p%d := p%d\nif ok { p%[1]d = p%[2]d }\n", i+1, i)
 		fmt.Fprintf(&funcs, `func h%d(ok bool) http.Handler {
 	if ok { return h%[2]d(ok) }
 	return h%[2]d(ok)
@@ -1516,6 +1526,31 @@ func shared(ok bool) http.Handler {
 %s
 func h%d(bool) http.Handler { return http.HandlerFunc(get) }
 `, wraps.String(), depth, funcs.String(), depth),
+		"a_test.go": fmt.Sprintf(`package app
+
+import (
+	"net/http"
+	"testing"
+)
+
+%s
+func path%d(bool) string { return "/get" }
+func send%[2]d(bool)     { http.Get("/get") }
+
+func TestAssign(t *testing.T) {
+	ok, p0 := testing.Short(), "/get"
+	%[3]s
+	http.Get(p%[2]d)
+}
+
+func TestLoop(t *testing.T) {
+	%[4]s http.Get("/get") %[5]s
+}
+
+func TestPath(t *testing.T)  { http.Get(path0(testing.Short())) }
+func TestSend(t *testing.T)  { send0(testing.Short()) }
+func TestShort(t *testing.T) { http.Get("/get") }
+`, tests.String(), depth, assigns.String(), loops.String(), strings.Repeat("}", depth)),
 	}), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -1525,6 +1560,13 @@ func h%d(bool) http.Handler { return http.HandlerFunc(get) }
 		"a.go:6 /func -> app.get",
 		"a.go:7 /shared -> ?",
 		fmt.Sprintf("a.go:%d /wrap -> app.get [app.logging]", 5*depth+10),
+	})
+	assertSame(t, "requests", requestLines(got), []string{
+		"a_test.go app.TestAssign sends  …",
+		"a_test.go app.TestLoop sends  …",
+		"a_test.go app.TestPath sends  …",
+		"a_test.go app.TestSend sends  …",
+		"a_test.go app.TestShort sends GET /get",
 	})
 }
 

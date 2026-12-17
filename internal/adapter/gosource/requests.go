@@ -19,6 +19,7 @@ const (
 	serverURL   = "https://server"
 	httpRequest = "*net/http.Request"
 	maxTexts    = 64
+	maxSteps    = 100_000
 )
 
 var (
@@ -78,12 +79,14 @@ type senders struct {
 	isFound map[string]bool
 	// handlers は、入口の受け付ける関数。ほかの ServeHTTP に渡すものは、ルーターとして使うこともあるので除く。
 	handlers map[string]bool
+	// left は、1 つのテストでたどれる残りの回数。分岐のたびに同じ関数や変数をたどり直すと、回数が段の数だけ倍になる。
+	left *int
 }
 
 func (c *collector) addRequests() {
 	s := senders{
 		bodies: map[string]body{}, values: c.values,
-		isFound: map[string]bool{}, handlers: map[string]bool{},
+		isFound: map[string]bool{}, handlers: map[string]bool{}, left: new(int),
 	}
 
 	for _, entry := range c.analysis.Entries {
@@ -110,7 +113,12 @@ func (c *collector) addRequests() {
 		}
 
 		b := s.bodies[name]
+		*s.left = maxSteps
+
 		sent := s.requests(scope{body: b, block: b.typed.Body}, b.root)
+		if *s.left < 0 {
+			sent = []request{{path: domain.UnknownPart}}
+		}
 
 		slices.SortFunc(sent, func(x, y request) int {
 			return cmp.Or(cmp.Compare(x.path, y.path), cmp.Compare(x.method, y.method))
@@ -223,6 +231,12 @@ func (s senders) sent(in scope, call *ast.CallExpr) []request {
 	return found
 }
 
+func (s senders) canFollow() bool {
+	*s.left--
+
+	return *s.left >= 0
+}
+
 func (s senders) isHandler(v value) bool {
 	isDirect := func(v value) bool {
 		t := v.in.typeOf(v.expr)
@@ -239,6 +253,10 @@ func (s senders) isHandler(v value) bool {
 }
 
 func (s senders) callees(in scope, call *ast.CallExpr) []scope {
+	if !s.canFollow() {
+		return nil
+	}
+
 	var found []scope
 
 	add := func(callee scope, to *ast.FuncType, block *ast.BlockStmt) {
@@ -313,6 +331,10 @@ func (s senders) rows(in scope, loop *ast.RangeStmt) []scope {
 }
 
 func (s senders) held(v value) []value {
+	if !s.canFollow() {
+		return nil
+	}
+
 	expr := v.in.unconverted(v.expr)
 	if address, ok := expr.(*ast.UnaryExpr); ok && address.Op == token.AND {
 		expr = ast.Unparen(address.X)
