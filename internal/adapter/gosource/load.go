@@ -86,7 +86,12 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 
 	pkgs, unreadable := splitUnreadable(root, module, pkgs, skip)
 
-	c := collector{root: root, files: map[string]string{}, uses: map[reference]bool{}}
+	c := collector{
+		root:   root,
+		files:  map[string]string{},
+		uses:   map[reference]bool{},
+		values: map[token.Pos]code{token.NoPos: {}},
+	}
 	c.analysis.Unreadable = unreadable
 
 	for _, pkg := range pkgs {
@@ -188,6 +193,7 @@ type collector struct {
 	files    map[string]string
 	uses     map[reference]bool
 	bodies   []body
+	values   map[token.Pos]code
 	analysis domain.Analysis
 }
 
@@ -277,8 +283,11 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 	var typed []*ast.FuncDecl
 
 	for _, decl := range syntax.Decls {
-		if decl, ok := decl.(*ast.FuncDecl); ok {
+		switch decl := decl.(type) {
+		case *ast.FuncDecl:
 			typed = append(typed, decl)
+		case *ast.GenDecl:
+			c.addValues(decl, info)
 		}
 	}
 
@@ -295,7 +304,15 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 			}
 
 			c.analysis.Functions = append(c.analysis.Functions, newFunction(src, decl, fn))
-			c.bodies = append(c.bodies, body{src: src, info: info, decl: decl, typed: typed[0], caller: fn.FullName()})
+
+			if typed[0].Body != nil {
+				in := code{root: typed[0].Body, info: info}
+				c.bodies = append(
+					c.bodies,
+					body{code: in, src: src, decl: decl, typed: typed[0], caller: fn.FullName()},
+				)
+			}
+
 			typed = typed[1:]
 
 		case *ast.GenDecl:
@@ -304,6 +321,20 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 	}
 
 	return nil
+}
+
+func (c *collector) addValues(decl *ast.GenDecl, info *types.Info) {
+	for _, spec := range decl.Specs {
+		spec, ok := spec.(*ast.ValueSpec)
+		if !ok || len(spec.Values) == 0 {
+			continue
+		}
+
+		for i, name := range spec.Names {
+			value := spec.Values[min(i, len(spec.Values)-1)]
+			c.values[name.Pos()] = code{root: value, info: info}
+		}
+	}
 }
 
 func (c *collector) sorted() *domain.Analysis {

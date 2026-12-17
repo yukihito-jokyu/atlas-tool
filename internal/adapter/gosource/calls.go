@@ -10,10 +10,16 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
+type code struct {
+	root ast.Node
+	info *types.Info
+}
+
 // cgo を使うファイルでは、decl は元のファイルの構文木、typed は cgo が書き換えた写しの構文木で、型の情報は typed にだけある。
 type body struct {
+	code
+
 	src    source
-	info   *types.Info
 	decl   *ast.FuncDecl
 	typed  *ast.FuncDecl
 	caller string
@@ -23,53 +29,80 @@ type mention struct {
 	pos  token.Pos
 	kind domain.CallKind
 	fn   *types.Func
+	held token.Pos
 	// 呼び出しは開き括弧、range に渡した関数は式の終わり、値にしたメソッドはその名前の位置。
 	site token.Pos
 }
 
 func (c *collector) addCalls(found targets) {
 	for _, b := range c.bodies {
-		order := 1
+		order, last := 0, token.NoPos
 
 		for _, m := range b.mentions() {
+			callees := c.callees(found, m)
+			if len(callees) > 0 && m.pos != last {
+				order++
+				last = m.pos
+			}
+
 			call := domain.Call{Caller: b.caller, File: b.src.file, Line: b.line(m.pos), Order: order, Kind: m.kind}
 			if m.fn != nil && isAbstract(m.fn) {
 				call.Via = m.fn.Origin().FullName()
 			}
 
-			callees := found.of(m)
 			for _, callee := range callees {
 				call.Callee = callee
 				c.analysis.Calls = append(c.analysis.Calls, call)
-			}
-
-			if len(callees) > 0 {
-				order++
 			}
 		}
 	}
 }
 
-func (b body) mentions() []mention {
-	var found []mention
+func (c *collector) callees(found targets, m mention) []string {
+	var names []string
 
-	if b.typed.Body == nil {
-		return nil
+	seen := map[token.Pos]bool{token.NoPos: true}
+	mentions := []mention{m}
+
+	for i := 0; i < len(mentions); i++ {
+		names = append(names, found.of(mentions[i])...)
+
+		held := mentions[i].held
+		if value, ok := c.values[held]; ok && !seen[held] {
+			mentions = append(mentions, value.mentions()...)
+			seen[held] = true
+		}
 	}
 
-	for node := range ast.Preorder(b.typed.Body) {
+	slices.Sort(names)
+
+	return slices.Compact(names)
+}
+
+func (c code) mentions() []mention {
+	var found []mention
+
+	called := map[*ast.Ident]bool{}
+
+	for node := range ast.Preorder(c.root) {
 		switch node := node.(type) {
 		case *ast.CallExpr:
-			found = append(found, b.newCall(node))
+			found = append(found, c.newCall(node.Fun, node.Lparen, called))
+		case *ast.RangeStmt:
+			found = append(found, c.newCall(node.X, node.X.End(), called))
+		case *ast.Ident:
+			m := mention{pos: node.Pos(), kind: domain.CallPassed, site: node.Pos()}
 
-			for _, arg := range node.Args {
-				if name, fn := b.function(arg); fn != nil {
-					found = append(found, mention{pos: name.Pos(), kind: domain.CallPassed, fn: fn, site: name.Pos()})
-				}
+			switch object := c.info.Uses[node].(type) {
+			case *types.Func:
+				m.fn = object
+			case *types.Var:
+				m.held = object.Pos()
 			}
 
-		case *ast.RangeStmt:
-			found = append(found, b.newCall(&ast.CallExpr{Fun: node.X, Lparen: node.X.End()}))
+			if m.held.IsValid() || m.fn != nil && !called[node] {
+				found = append(found, m)
+			}
 		}
 	}
 
@@ -78,12 +111,13 @@ func (b body) mentions() []mention {
 	return found
 }
 
-func (b body) newCall(call *ast.CallExpr) mention {
-	m := mention{pos: call.Lparen, kind: domain.CallFuncValue, site: call.Lparen}
+func (c code) newCall(callee ast.Expr, site token.Pos, called map[*ast.Ident]bool) mention {
+	m := mention{pos: site, kind: domain.CallFuncValue, site: site}
 
-	name, fn := b.function(call.Fun)
+	name, fn := c.function(callee)
 	if name != nil {
 		m.pos = name.Pos()
+		called[name] = true
 	}
 
 	if fn != nil {
@@ -98,19 +132,19 @@ func (b body) newCall(call *ast.CallExpr) mention {
 	return m
 }
 
-func (b body) function(expr ast.Expr) (*ast.Ident, *types.Func) {
+func (c code) function(expr ast.Expr) (*ast.Ident, *types.Func) {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
-		fn, _ := b.info.Uses[expr].(*types.Func)
+		fn, _ := c.info.Uses[expr].(*types.Func)
 
 		return expr, fn
 
 	case *ast.SelectorExpr:
-		return b.function(expr.Sel)
+		return c.function(expr.Sel)
 	case *ast.IndexExpr:
-		return b.function(expr.X)
+		return c.function(expr.X)
 	case *ast.IndexListExpr:
-		return b.function(expr.X)
+		return c.function(expr.X)
 	default:
 		return nil, nil
 	}
