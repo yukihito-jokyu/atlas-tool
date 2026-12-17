@@ -1,0 +1,80 @@
+[]Project {
+  ID string
+  Dir string
+  Skip []string
+}
+Analysis {
+  Packages []Package {
+    Path string
+    Dir string
+  }
+  Files []File {
+    Path string
+    Package string
+  }
+  Functions []Function {
+    FullName string
+    Name string
+    Receiver string
+    File string
+    StartLine int
+    EndLine int
+    Comment string
+  }
+  Types []Type {
+    Name string
+    File string
+    Line int
+    Comment string
+  }
+  Imports []Import {
+    File string
+    Package string
+    Line int
+  }
+  Uses []Use {
+    File string
+    UsedFile string
+  }
+  Calls []Call {
+    Caller string
+    Callee string
+    File string
+    Line int
+    Order int
+    Kind string
+    Via string
+  }
+  Entries []Entry {
+    Method string
+    Path string
+    Handler string
+    File string
+    Line int
+    Middleware []string
+    Literals []Literal {
+      Function string
+      File string
+      StartLine int
+      EndLine int
+    }
+  }
+  Requests []Request {
+    Test string
+    Method string
+    Path string
+  }
+  Unreadable []Unreadable {
+    Package string
+    Test bool
+    Reason string
+    File string
+    Line int
+    Cause string
+  }
+  Missing []Missing {
+    Package string
+    Command string
+    File string
+  }
+}
