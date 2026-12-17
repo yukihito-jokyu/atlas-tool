@@ -602,6 +602,59 @@ var fake = admin{group: gin.New().Group("/no")}
 				"a.go:22 GET /start/x -> app.get",
 			},
 		},
+		{
+			"Gin と net/http のハンドラーを両方受け取る関数では、返すものと同じ種類のほうにつなげる",
+			map[string]string{"a.go": `package app
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type page struct{ audit gin.HandlerFunc }
+
+func (*page) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+func serve(http.ResponseWriter, *http.Request) {}
+
+func bridge(audit func(*gin.Context), next http.HandlerFunc) http.Handler { return next }
+
+func toGin(log http.HandlerFunc, next gin.HandlerFunc) gin.HandlerFunc { return next }
+
+func each(next http.HandlerFunc, audits ...gin.HandlerFunc) http.Handler { return next }
+
+func hooked(audit func(*gin.Context)) http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func pair() (http.Handler, gin.HandlerFunc) { return http.HandlerFunc(serve), get }
+
+func register(mux *http.ServeMux, r *gin.Engine) {
+	mux.Handle("GET /orders", bridge(audit, serve))
+	mux.Handle("/each", each(serve, audit, auth))
+	mux.Handle("/hooked", hooked(audit))
+	mux.Handle("/literal", &page{audit: audit})
+	h, _ := pair()
+	mux.Handle("/pair", h)
+
+	r.GET("/gin", toGin(serve, get))
+	r.GET("/wrapped", gin.WrapH(bridge(audit, serve)))
+	_, g := pair()
+	r.GET("/pair", g)
+}
+`},
+			[]string{
+				"a.go:28 GET /orders -> app.serve [app.bridge]",
+				"a.go:29 /each -> app.serve [app.each]",
+				"a.go:30 /hooked -> app.hooked",
+				"a.go:31 /literal -> (*app.page).ServeHTTP",
+				"a.go:33 /pair -> app.serve",
+				"a.go:35 GET /gin -> app.get [app.toGin]",
+				"a.go:36 GET /wrapped -> app.serve [app.bridge]",
+				"a.go:38 GET /pair -> ?",
+			},
+		},
 	}
 
 	for _, tc := range tests {

@@ -47,7 +47,7 @@ func (c *collector) addEntries(found targets) {
 				continue
 			}
 
-			entry := newResolver(found, bodies).newEntry(b, call.Args)
+			entry := newResolver(found, bodies, isHTTPHandler).newEntry(b, call.Args)
 			entry.File, entry.Line = b.src.file, b.line(name.Pos())
 			c.analysis.Entries = append(c.analysis.Entries, entry)
 		}
@@ -74,15 +74,17 @@ type served struct {
 }
 
 type resolver struct {
-	found    targets
-	bodies   map[string]body
-	resolved map[ast.Expr]served
-	passed   map[ast.Expr][]string
+	found     targets
+	bodies    map[string]body
+	isHandler func(types.Type) bool
+	resolved  map[ast.Expr]served
+	passed    map[ast.Expr][]string
 }
 
-func newResolver(found targets, bodies map[string]body) resolver {
+func newResolver(found targets, bodies map[string]body, isHandler func(types.Type) bool) resolver {
 	return resolver{
-		found: found, bodies: bodies, resolved: map[ast.Expr]served{}, passed: map[ast.Expr][]string{},
+		found: found, bodies: bodies, isHandler: isHandler,
+		resolved: map[ast.Expr]served{}, passed: map[ast.Expr][]string{},
 	}
 }
 
@@ -122,7 +124,7 @@ func (r resolver) follow(in body, expr ast.Expr) served {
 		}
 
 	case *ast.CompositeLit:
-		if in.holdsHandler(expr) {
+		if r.holdsHandler(in, expr) {
 			return served{}
 		}
 
@@ -166,7 +168,7 @@ func (r resolver) resolveCall(in body, call *ast.CallExpr) served {
 	_, fn := in.function(in.definition(call.Fun))
 	made := r.bodies[fullName(fn)]
 
-	switch wrapped := handlerArgs(signature, call); {
+	switch wrapped := r.handlerArgs(signature, call); {
 	case len(wrapped) > 1 || len(wrapped) == 1 && made.buildsMux():
 		return served{}
 	case len(wrapped) == 1:
@@ -215,7 +217,7 @@ func (r resolver) returned(in body, block *ast.BlockStmt, signature *types.Signa
 	var handlers []int
 
 	for i, result := range slices.Collect(signature.Results().Variables()) {
-		if isHandler(result.Type()) || r.method(result.Type()) != "" {
+		if r.isHandler(result.Type()) || r.method(result.Type()) != "" {
 			handlers = append(handlers, i)
 		}
 	}
@@ -299,8 +301,8 @@ func (b body) buildsMux() bool {
 	})
 }
 
-func (c code) holdsHandler(literal *ast.CompositeLit) bool {
-	fields, ok := c.typeOf(literal).Underlying().(*types.Struct)
+func (r resolver) holdsHandler(in body, literal *ast.CompositeLit) bool {
+	fields, ok := in.typeOf(literal).Underlying().(*types.Struct)
 	if !ok {
 		return false
 	}
@@ -308,10 +310,10 @@ func (c code) holdsHandler(literal *ast.CompositeLit) bool {
 	for i, element := range literal.Elts {
 		field := fields.Field(i).Type()
 		if pair, ok := element.(*ast.KeyValueExpr); ok {
-			field = c.typeOf(pair.Key)
+			field = in.typeOf(pair.Key)
 		}
 
-		if isHandler(field) {
+		if r.isHandler(field) {
 			return true
 		}
 	}
@@ -419,8 +421,13 @@ func returns(block *ast.BlockStmt) [][]ast.Expr {
 	return found
 }
 
-func handlerArgs(signature *types.Signature, call *ast.CallExpr) []ast.Expr {
-	var found []ast.Expr
+// Gin と net/http のハンドラーを両方渡すと、返すものと同じ種類のほうだけを数える。
+func (r resolver) handlerArgs(signature *types.Signature, call *ast.CallExpr) []ast.Expr {
+	var same, other []ast.Expr
+
+	returnsGin := slices.ContainsFunc(slices.Collect(signature.Results().Variables()), func(result *types.Var) bool {
+		return isGinHandler(result.Type())
+	})
 
 	params := slices.Collect(signature.Params().Variables())
 	for i, arg := range call.Args[:min(len(call.Args), len(params))] {
@@ -434,19 +441,35 @@ func handlerArgs(signature *types.Signature, call *ast.CallExpr) []ast.Expr {
 			}
 		}
 
-		if isHandler(param) {
-			found = append(found, given...)
+		switch {
+		case !r.isHandler(param):
+		case isGinHandler(param) == returnsGin:
+			same = append(same, given...)
+		default:
+			other = append(other, given...)
 		}
 	}
 
-	return found
+	if len(same) > 0 {
+		return same
+	}
+
+	return other
+}
+
+func isHTTPHandler(t types.Type) bool {
+	if _, ok := t.Underlying().(*types.Signature); !ok {
+		return isMux(t) || types.IsInterface(t) && serveMethod(t) != nil
+	}
+
+	return takes(t, "net/http.ResponseWriter", "*net/http.Request")
 }
 
 // エラーを受け取る関数は、失敗したときの処理なので含めない。
-func isHandler(t types.Type) bool {
+func takes(t types.Type, names ...string) bool {
 	signature, ok := t.Underlying().(*types.Signature)
 	if !ok {
-		return isMux(t) || types.IsInterface(t) && serveMethod(t) != nil
+		return false
 	}
 
 	params := map[string]bool{}
@@ -454,9 +477,7 @@ func isHandler(t types.Type) bool {
 		params[typeName(param.Type())] = true
 	}
 
-	isRequest := params["net/http.ResponseWriter"] && params["*net/http.Request"] || params[ginContext]
-
-	return isRequest && !params["error"]
+	return !params["error"] && !slices.ContainsFunc(names, func(name string) bool { return !params[name] })
 }
 
 func isMux(t types.Type) bool {

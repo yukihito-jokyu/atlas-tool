@@ -193,7 +193,7 @@ func (r routers) newEntries(in body, call *ast.CallExpr) []domain.Entry {
 
 	handlers := written.handlers
 	if len(handlers) > 0 {
-		last = newResolver(r.found, r.bodies).resolve(in, handlers[len(handlers)-1])
+		last = r.newResolver().resolve(in, handlers[len(handlers)-1])
 		handlers = handlers[:len(handlers)-1]
 	}
 
@@ -525,7 +525,7 @@ func (r routers) names(in body, handlers []ast.Expr) []string {
 	var found []string
 
 	for _, handler := range handlers {
-		value := newResolver(r.found, r.bodies).resolve(in, handler)
+		value := r.newResolver().resolve(in, handler)
 		found = append(found, value.middleware...)
 
 		if value.handler != "" {
@@ -534,6 +534,14 @@ func (r routers) names(in body, handlers []ast.Expr) []string {
 	}
 
 	return found
+}
+
+func (r routers) newResolver() resolver {
+	return newResolver(r.found, r.bodies, func(t types.Type) bool { return isGinHandler(t) || isHTTPHandler(t) })
+}
+
+func isGinHandler(t types.Type) bool {
+	return takes(t, ginContext)
 }
 
 func isRouter(t types.Type) bool {
