@@ -31,8 +31,8 @@ type user[L any] struct {
 // ImpactOfFunctions は、from の関数を呼んでいる側へたどり、影響を受ける関数を返す。
 //
 // limit は、たどる段の上限で、0 ならすべてたどる。段は、最も近い from の関数から数える。from の関数は、結果に入れない。
-// CallFuncValue はたどらない。渡した関数は、名前を書いた所の CallPassed でたどる。
-// テストの関数からは、テストの関数にだけ進む。interface 越しの呼び出しは、テストの偽物にもつながるため。
+// CallFuncValue はたどらない。
+// テストの関数からは、テストの関数にだけ進む。
 // 並びは、段、FullName、File、行の順にする。
 func ImpactOfFunctions(a *Analysis, from []Function, limit int) []Impact[Function, Call] {
 	byName := map[string][]int{}
@@ -69,8 +69,8 @@ func ImpactOfFunctions(a *Analysis, from []Function, limit int) []Impact[Functio
 	return impacts
 }
 
-// ImpactOfFiles は、Path が paths にあるファイルの関数から ImpactOfFunctions と同じようにたどり、ファイルごとにまとめて返す。
-// 型、定数、変数だけを使うファイルは、入らない。並びは、段、Path の順にする。
+// ImpactOfFiles は、Path が paths にあるファイルの関数から ImpactOfFunctions と同じようにたどり、ファイルごとにまとめて返す。型や定数だけを使うファイルは、入らない。
+// 並びは、段、Path の順にする。
 func ImpactOfFiles(a *Analysis, paths []string, limit int) []FileImpact {
 	var from []Function
 

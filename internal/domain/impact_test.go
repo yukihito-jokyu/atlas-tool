@@ -262,7 +262,6 @@ func TestImpactOfPackages(t *testing.T) {
 	}
 }
 
-// 1 行は「呼ぶ関数 > 呼ばれる関数 種類」。a.A は、a.go に書いた関数 A を表す。種類を書かなければ、名前で呼ぶ。
 func calling(lines []string) *Analysis {
 	a := &Analysis{}
 
