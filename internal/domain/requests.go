@@ -85,7 +85,6 @@ func sortedSet(names []string) []string {
 	return slices.Compact(names)
 }
 
-// testsReachingEntries は、入口ごとに、登録する関数までたどれるテストの関数を返す。
 func testsReachingEntries(a *Analysis) []map[string]certainty {
 	// interface 越しの呼び出しは、確かめていないサーバーにもつながるので、たどらない。
 	named := *a
@@ -114,7 +113,6 @@ func testsReachingEntries(a *Analysis) []map[string]certainty {
 	return reaches
 }
 
-// testsAmong は、impacts にあるテストの関数と、それが用意したものを使うテストの関数を返す。
 func testsAmong(a *Analysis, impacts []Impact[Function, Call]) map[string]certainty {
 	found := map[string]certainty{}
 	prepared := map[string]certainty{}

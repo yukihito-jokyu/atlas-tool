@@ -57,7 +57,6 @@ type request struct {
 	path   string
 }
 
-// given は、引数と、表を回す変数の値。
 type scope struct {
 	body
 
@@ -112,7 +111,6 @@ func (c *collector) addRequests() {
 	}
 }
 
-// callers は、テストの関数ごとに、それを名前で呼ぶほかのテストの関数を返す。
 func (s senders) callers() map[string][]string {
 	callers := map[string][]string{}
 
@@ -128,7 +126,6 @@ func (s senders) callers() map[string][]string {
 	return callers
 }
 
-// findSenders は、リクエストを送るテストの関数を、補助の関数を通して送るものも含めて見つける。
 func (s senders) findSenders(callers map[string][]string) {
 	var found []string
 
@@ -213,7 +210,6 @@ func (s senders) sent(in scope, call *ast.CallExpr) []request {
 	return found
 }
 
-// callees は、呼ぶテストの関数か、変数に入れた関数リテラルの中を、引数の値とともに返す。
 func (s senders) callees(in scope, call *ast.CallExpr) []scope {
 	var found []scope
 
@@ -266,7 +262,6 @@ func (in scope) with(name ast.Expr, to value) scope {
 	return in
 }
 
-// rows は、loop が表を回すとき、行ごとに変数の値を決めたものを返す。
 func (s senders) rows(in scope, loop *ast.RangeStmt) []scope {
 	var found []scope
 
@@ -289,7 +284,6 @@ func (s senders) rows(in scope, loop *ast.RangeStmt) []scope {
 	return found
 }
 
-// held は、v の変数かフィールドに入りうる値を、代入した式までさかのぼって返す。
 func (s senders) held(v value) []value {
 	expr := v.in.unconverted(v.expr)
 	if address, ok := expr.(*ast.UnaryExpr); ok && address.Op == token.AND {
@@ -343,7 +337,6 @@ func (s senders) assigned(in scope, name *ast.Ident) []value {
 	return found
 }
 
-// reaching は、name を書いた所に届きうる代入の値を、近いものから返す。
 func (c code) reaching(name *ast.Ident) []ast.Expr {
 	var (
 		found   []ast.Expr
@@ -411,7 +404,6 @@ func (c code) field(literal *ast.CompositeLit, name string) ast.Expr {
 	return nil
 }
 
-// resolve は、v の *http.Request のメソッドとパスを返す。
 func (s senders) resolve(v value) []request {
 	var found []request
 
@@ -453,7 +445,6 @@ func (s senders) resolveCall(v value) []request {
 	return found
 }
 
-// results は、v の呼ぶテストの関数が返す値のうち、型が isWanted のものを返す。
 func (s senders) results(v value, isWanted func(types.Type) bool) []value {
 	call, ok := v.expr.(*ast.CallExpr)
 	if !ok {
@@ -492,7 +483,6 @@ func newRequests(methods, urls []string) []request {
 	return found
 }
 
-// texts は、v の文字列になりうるものを、決まらない部分を … にして返す。
 func (s senders) texts(v value) []string {
 	var found []string
 

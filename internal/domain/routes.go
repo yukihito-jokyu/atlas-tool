@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// matchPath は、リクエストのパスが入口のパスに合うかを返す。
 // under は、/ で終わる入口のパスの、その下のパスに合うときの答え。
 func matchPath(request, pattern string, under certainty) certainty {
 	// リクエストの前のわからない部分は、サーバーの場所とみなす。
@@ -92,7 +91,6 @@ func matchSegments(request, pattern string, under certainty) certainty {
 	return found
 }
 
-// fits は、決まらない部分を埋めると name になりうるかを返す。
 func fits(given, name string) bool {
 	before, after, isPartial := strings.Cut(given, UnknownPart)
 	if i := strings.LastIndex(after, UnknownPart); i >= 0 {
@@ -103,7 +101,6 @@ func fits(given, name string) bool {
 		strings.HasPrefix(name, before) && strings.HasSuffix(name, after)
 }
 
-// width は、パスの区切り 1 つが、どのくらい広く受けるかを表す。
 type width int
 
 const (
@@ -124,7 +121,6 @@ func widthOf(segment string) width {
 	}
 }
 
-// narrowest は、candidates の入口のうち、パスが最も狭いものを返す。同じ広さなら、どれも返す。
 func narrowest(entries []Entry, candidates []int) []int {
 	var found []int
 

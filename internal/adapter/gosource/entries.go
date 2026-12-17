@@ -73,7 +73,6 @@ type served struct {
 	middleware []step
 }
 
-// 関数リテラルでは、name はそれを囲む名前付きの関数になる。
 type step struct {
 	name    string
 	literal domain.Literal

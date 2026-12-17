@@ -1364,7 +1364,6 @@ func requestLines(a *domain.Analysis) []string {
 	return lines
 }
 
-// 通しで確かめるテストがあるか、わからない入口だけを並べる。
 func testLines(a *domain.Analysis) []string {
 	var lines []string
 
@@ -1382,7 +1381,6 @@ func testLines(a *domain.Analysis) []string {
 	return lines
 }
 
-// 名前が changed で始まる関数から届く入口を並べる。
 func reachLines(a *domain.Analysis) []string {
 	var lines []string
 
