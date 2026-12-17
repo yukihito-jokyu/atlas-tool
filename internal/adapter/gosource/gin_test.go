@@ -1,9 +1,6 @@
 package gosource
 
-import (
-	"maps"
-	"testing"
-)
+import "testing"
 
 const ginStub = `package gin
 
@@ -81,11 +78,7 @@ func audit(*gin.Context)  {}
 func TestLoadGinEntries(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name  string
-		files map[string]string
-		want  []string
-	}{
+	tests := []folderCase{
 		{
 			"Gin の登録だけを、レシーバの型で見分ける",
 			map[string]string{
@@ -573,16 +566,27 @@ func users(rg *gin.RouterGroup) {
 				"a.go:45 GET /people -> app.get [app.logging app.audit app.auth app.role]",
 			},
 		},
-		{
-			"型の合わないパッケージがあっても、残りの入口を見つける",
-			map[string]string{
-				"a.go": `package app
+	}
+
+	for _, tc := range tests {
+		tc.files["handlers.go"] = ginHandlers
+	}
+
+	assertCases(t, "entries", entriesOf, ginModule(), tests)
+}
+
+func TestLoadGinEntriesWithBrokenPackage(t *testing.T) {
+	t.Parallel()
+
+	files := ginModule()
+	files["handlers.go"] = ginHandlers
+	files["a.go"] = `package app
 
 import "github.com/gin-gonic/gin"
 
 func Register(rg *gin.RouterGroup) { rg.GET("/x", get) }
-`,
-				"bad/bad.go": `package bad
+`
+	files["bad/bad.go"] = `package bad
 
 import (
 	"example.com/app"
@@ -595,8 +599,8 @@ func Run(r *gin.Engine) {
 	r.Handle()
 	r.Group().GET("/x")
 }
-`,
-				"uses/uses.go": `package uses
+`
+	files["uses/uses.go"] = `package uses
 
 import (
 	"example.com/app/bad"
@@ -607,29 +611,21 @@ func Run(r *gin.Engine) {
 	r.GET("/uses", bad.Missing)
 	bad.Missing.GET("/x")
 }
-`,
-			},
-			[]string{"a.go:5 GET …/x -> app.get"},
-		},
+`
+
+	got, err := Load(t.Context(), writeModule(t, files), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	assertSame(t, "entries", entryLines(got.Entries), []string{"a.go:5 GET …/x -> app.get"})
+}
 
-			files := maps.Clone(tc.files)
-			files["go.mod"] = goMod + "\nrequire github.com/gin-gonic/gin v1.10.0\n\n" +
-				"replace github.com/gin-gonic/gin => ./testdata/gin\n"
-			files["handlers.go"] = ginHandlers
-			files["testdata/gin/go.mod"] = "module github.com/gin-gonic/gin\n\ngo 1.27.0\n"
-			files["testdata/gin/gin.go"] = ginStub
-
-			got, err := Load(t.Context(), writeModule(t, files), nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			assertSame(t, "entries", entryLines(got.Entries), tc.want)
-		})
+func ginModule() map[string]string {
+	return map[string]string{
+		"go.mod": goMod + "\nrequire github.com/gin-gonic/gin v1.10.0\n\n" +
+			"replace github.com/gin-gonic/gin => ./testdata/gin\n",
+		"testdata/gin/go.mod": "module github.com/gin-gonic/gin\n\ngo 1.27.0\n",
+		"testdata/gin/gin.go": ginStub,
 	}
 }

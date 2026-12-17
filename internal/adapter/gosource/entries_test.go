@@ -11,11 +11,7 @@ import (
 func TestLoadEntries(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name  string
-		files map[string]string
-		want  []string
-	}{
+	assertCases(t, "entries", entriesOf, map[string]string{"go.mod": goMod}, []folderCase{
 		{
 			"net/http の登録だけを、関数の型で見分ける",
 			map[string]string{
@@ -949,22 +945,7 @@ func register() {
 				"a.go:26 /loop -> app.get",
 			},
 		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			tc.files["go.mod"] = goMod
-
-			got, err := Load(t.Context(), writeModule(t, tc.files), nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			assertSame(t, "unreadable", got.Unreadable, nil)
-			assertSame(t, "entries", entryLines(got.Entries), tc.want)
-		})
-	}
+	})
 }
 
 func TestLoadEntriesWithBrokenPackage(t *testing.T) {
@@ -1082,6 +1063,60 @@ func h%d(bool) http.Handler { return http.HandlerFunc(get) }
 		"a.go:7 /shared -> ?",
 		fmt.Sprintf("a.go:%d /wrap -> app.get [app.logging]", 5*depth+10),
 	})
+}
+
+type folderCase struct {
+	name  string
+	files map[string]string
+	want  []string
+}
+
+// net/http の解析に時間がかかるので、例ごとにフォルダを分け、まとめて 1 回で読む。
+func assertCases(
+	t *testing.T, name string, linesOf func(*testing.T, string) []string, files map[string]string, tests []folderCase,
+) {
+	t.Helper()
+
+	folder := func(i int) string { return fmt.Sprintf("case%d", i) }
+
+	for i, tc := range tests {
+		for file, content := range tc.files {
+			files[folder(i)+"/"+file] = strings.ReplaceAll(content, "example.com/app", "example.com/app/"+folder(i))
+		}
+	}
+
+	lines := linesOf(t, writeModule(t, files))
+
+	for i, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			short := strings.NewReplacer(folder(i)+"/", "", folder(i)+".", "app.")
+
+			var own []string
+
+			for _, line := range lines {
+				if strings.HasPrefix(line, folder(i)+"/") {
+					own = append(own, short.Replace(line))
+				}
+			}
+
+			assertSame(t, name, own, tc.want)
+		})
+	}
+}
+
+func entriesOf(t *testing.T, dir string) []string {
+	t.Helper()
+
+	got, err := Load(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "unreadable", got.Unreadable, nil)
+
+	return entryLines(got.Entries)
 }
 
 func entryLines(entries []domain.Entry) []string {
