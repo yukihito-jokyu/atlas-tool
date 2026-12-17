@@ -290,8 +290,8 @@ var (
 	sub         = &Command{Run: func() { serve() }}
 	first, next = pair()
 	store Store = db{}
-	saves       = []func(){store.Save}
-	plain       = 1
+
+	saves, plain = []func(){store.Save, store.Save}, 1
 	_           = alone
 )
 
