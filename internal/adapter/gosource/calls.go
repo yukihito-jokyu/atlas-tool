@@ -57,19 +57,18 @@ func (b body) mentions() []mention {
 		return nil
 	}
 
+	called := map[*ast.Ident]bool{}
+
 	for node := range ast.Preorder(b.typed.Body) {
 		switch node := node.(type) {
 		case *ast.CallExpr:
-			found = append(found, b.newCall(node))
-
-			for _, arg := range node.Args {
-				if name, fn := b.function(arg); fn != nil {
-					found = append(found, mention{pos: name.Pos(), kind: domain.CallPassed, fn: fn, site: name.Pos()})
-				}
-			}
-
+			found = append(found, b.newCall(node.Fun, node.Lparen, called))
 		case *ast.RangeStmt:
-			found = append(found, b.newCall(&ast.CallExpr{Fun: node.X, Lparen: node.X.End()}))
+			found = append(found, b.newCall(node.X, node.X.End(), called))
+		case *ast.Ident:
+			if _, fn := b.function(node); fn != nil && !called[node] {
+				found = append(found, mention{pos: node.Pos(), kind: domain.CallPassed, fn: fn, site: node.Pos()})
+			}
 		}
 	}
 
@@ -78,12 +77,13 @@ func (b body) mentions() []mention {
 	return found
 }
 
-func (b body) newCall(call *ast.CallExpr) mention {
-	m := mention{pos: call.Lparen, kind: domain.CallFuncValue, site: call.Lparen}
+func (b body) newCall(callee ast.Expr, site token.Pos, called map[*ast.Ident]bool) mention {
+	m := mention{pos: site, kind: domain.CallFuncValue, site: site}
 
-	name, fn := b.function(call.Fun)
+	name, fn := b.function(callee)
 	if name != nil {
 		m.pos = name.Pos()
+		called[name] = true
 	}
 
 	if fn != nil {

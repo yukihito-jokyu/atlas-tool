@@ -99,7 +99,7 @@ const (
 	CallInterface CallKind = "interface"
 	// CallFuncValue は、変数や引数で受け取った関数を呼ぶこと。Callee は、渡されうる関数。
 	CallFuncValue CallKind = "funcValue"
-	// CallPassed は、関数を呼ばずに引数として渡すこと。
+	// CallPassed は、関数を呼ばずに値として書くこと。引数、リテラルの要素、代入、return など、書く所は問わない。
 	CallPassed CallKind = "passed"
 )
 

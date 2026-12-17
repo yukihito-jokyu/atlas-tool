@@ -200,9 +200,133 @@ func main() { pass(&db{}, nil) }
 				"a.go:17 4 passed app.pass -> (*app.db).Save",
 				"a.go:18 5 direct app.pass -> (*app.db).Save",
 				"a.go:19 6 passed app.pass -> app.serve",
-				"a.go:21 7 direct app.pass -> app.walk",
-				"a.go:22 8 funcValue app.pass -> app.walk",
+				"a.go:20 7 passed app.pass -> app.walk",
+				"a.go:21 8 direct app.pass -> app.walk",
+				"a.go:22 9 funcValue app.pass -> app.walk",
 				"a.go:26 1 direct app.main -> app.pass",
+			},
+		},
+		{
+			"関数を値として書いた所は、呼ぶのがライブラリだけでも、つながる",
+			map[string]string{"a.go": `package app
+
+import (
+	"net/http"
+	"sync"
+)
+
+type Store interface{ Save() }
+
+type db struct{}
+
+func (db) Save() {}
+
+type command struct {
+	Run  func()
+	Subs []func()
+}
+
+func a()       {}
+func b()       {}
+func c[T any]() {}
+func serve(http.ResponseWriter, *http.Request) {}
+
+func literals(s Store) (any, any) {
+	_ = http.Server{Handler: http.HandlerFunc(serve)}
+	_ = sync.Pool{New: func() any { return a }}
+	return &command{Run: a, Subs: []func(){b, s.Save, c[int]}}, map[string]func(){"a": (a)}
+}
+
+func assigns(cmd *command, queue chan func()) func() {
+	var f = a
+	cmd.Run, cmd.Subs[0] = b, db{}.Save
+	queue <- a
+	if cmd.Run == nil {
+		(b)()
+	}
+	_, _ = f, b
+	return a
+}
+
+func main() { literals(db{}) }
+`},
+			[]string{
+				"a.go:25 1 passed app.literals -> app.serve",
+				"a.go:26 2 passed app.literals -> app.a",
+				"a.go:27 3 passed app.literals -> app.a",
+				"a.go:27 4 passed app.literals -> app.b",
+				"a.go:27 5 passed app.literals -> (app.db).Save via (app.Store).Save",
+				"a.go:27 6 passed app.literals -> app.c",
+				"a.go:27 7 passed app.literals -> app.a",
+				"a.go:31 1 passed app.assigns -> app.a",
+				"a.go:32 2 passed app.assigns -> app.b",
+				"a.go:32 3 passed app.assigns -> (app.db).Save",
+				"a.go:33 4 passed app.assigns -> app.a",
+				"a.go:35 5 direct app.assigns -> app.b",
+				"a.go:37 6 passed app.assigns -> app.b",
+				"a.go:38 7 passed app.assigns -> app.a",
+				"a.go:41 1 direct app.main -> app.literals",
+			},
+		},
+		{
+			"Middleware を重ねても、包んだ関数につながる",
+			map[string]string{"a.go": `package app
+
+import "net/http"
+
+type middleware func(http.Handler) http.Handler
+
+type router struct{ use []middleware }
+
+func (r *router) handle(h http.Handler) http.Handler {
+	for _, m := range r.use {
+		h = m(h)
+	}
+	return h
+}
+
+func chain(h http.HandlerFunc, all ...func(http.HandlerFunc) http.HandlerFunc) http.HandlerFunc {
+	for _, m := range all {
+		h = m(h)
+	}
+	return h
+}
+
+func inner(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r) }
+}
+
+func outer(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r) }
+}
+
+func auth(next http.Handler) http.Handler { return next }
+
+func serve(http.ResponseWriter, *http.Request) {}
+
+func routes(mux *http.ServeMux) {
+	mux.Handle("/nested", outer(inner(serve)))
+	mux.Handle("/chain", chain(serve, inner, outer))
+	r := &router{use: []middleware{auth}}
+	mux.Handle("/router", r.handle(http.HandlerFunc(serve)))
+}
+`},
+			[]string{
+				"a.go:11 1 funcValue (*app.router).handle -> app.auth",
+				"a.go:18 1 funcValue app.chain -> app.inner",
+				"a.go:18 1 funcValue app.chain -> app.outer",
+				"a.go:24 1 funcValue app.inner -> app.serve",
+				"a.go:28 1 funcValue app.outer -> app.serve",
+				"a.go:36 1 direct app.routes -> app.outer",
+				"a.go:36 2 direct app.routes -> app.inner",
+				"a.go:36 3 passed app.routes -> app.serve",
+				"a.go:37 4 direct app.routes -> app.chain",
+				"a.go:37 5 passed app.routes -> app.serve",
+				"a.go:37 6 passed app.routes -> app.inner",
+				"a.go:37 7 passed app.routes -> app.outer",
+				"a.go:38 8 passed app.routes -> app.auth",
+				"a.go:39 9 direct app.routes -> (*app.router).handle",
+				"a.go:39 10 passed app.routes -> app.serve",
 			},
 		},
 		{
@@ -320,12 +444,16 @@ func main() {
 }
 `},
 			[]string{
+				"a.go:17 1 passed (app.a).make -> app.walk",
+				"a.go:19 1 passed (app.spare).make -> app.skip",
 				"a.go:28 1 interface app.methods -> (app.a).all via (app.iter).all",
 				"a.go:29 2 interface app.methods -> (app.b).all via (app.iter).all",
 				"a.go:32 3 interface app.methods -> (app.a).make via (app.iter).make",
 				"a.go:32 4 funcValue app.methods -> app.walk",
-				"a.go:38 1 funcValue app.values -> app.walk",
-				"a.go:40 2 funcValue app.values -> app.skip",
+				"a.go:37 1 passed app.values -> app.walk",
+				"a.go:37 2 passed app.values -> app.skip",
+				"a.go:38 3 funcValue app.values -> app.walk",
+				"a.go:40 4 funcValue app.values -> app.skip",
 				"a.go:51 1 interface app.main -> (app.spare).all via (app.iter).all",
 				"a.go:52 2 interface app.main -> (app.spare).make via (app.iter).make",
 				"a.go:53 3 direct app.main -> app.values",
@@ -415,8 +543,9 @@ func generic(jobs chan job) { each(jobs) }
 				"a.go:39 1 interface app.each -> (app.mail).run via (app.job).run",
 				"a.go:39 1 interface app.each -> (app.report).run via (app.job).run",
 				"a.go:45 1 funcValue app.funcs -> app.hello",
-				"a.go:58 1 interface app.send -> (app.mail).run via (app.job).run",
-				"a.go:58 1 interface app.send -> (app.report).run via (app.job).run",
+				"a.go:56 1 passed app.send -> app.hello",
+				"a.go:58 2 interface app.send -> (app.mail).run via (app.job).run",
+				"a.go:58 2 interface app.send -> (app.report).run via (app.job).run",
 				"a.go:66 1 interface app.one -> (app.other).run via (app.task).run",
 				"a.go:70 1 direct app.generic -> app.each",
 			},
