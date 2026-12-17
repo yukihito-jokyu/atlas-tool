@@ -31,20 +31,22 @@ const loadMode = packages.NeedName |
 	packages.NeedTypes |
 	packages.NeedTypesInfo
 
+const everyPackage = "./..."
+
 var (
 	errSyntax       = errors.New("syntax error")
-	errType         = errors.New("type error")
-	errList         = errors.New("go list cannot load the package")
+	errList         = errors.New("go list failed")
 	errNoDefinition = errors.New("function has no type information")
 )
 
 // Load は、dir にある Go のモジュールを、テストも含めて解析する。
 // dir の直下に go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。
-// 読めないパッケージが 1 つでもあれば、エラーを返す。
+// 読めないパッケージがあれば、Unreadable に入れて、残りを解析する。go がフォルダをたどりきれなければ、エラーを返す。
 //
 // skip には、解析しないフォルダを書く。途中に / のない名前（testdata/）は、どの階層のフォルダにも当たる。
 // 途中か先頭に / があれば（internal/db/）、dir からの場所として読む。最後の / は、あってもなくても同じ。
 // 当たるフォルダがない指定と、空の指定は、何も除かない。
+// 当たるフォルダの壊れたパッケージは、残したパッケージが直接 import しているものだけを Unreadable に入れる。
 // go は ./... に vendor、testdata、_ か . で始まるフォルダを含めないので、それらは skip になくても結果に入らない。
 func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, error) {
 	root, err := moduleRoot(dir)
@@ -63,20 +65,27 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 		Dir:        root,
 		Tests:      true,
 		BuildFlags: flags,
-	}, "./...")
-	if err != nil {
-		return nil, fmt.Errorf("load packages: %w", err)
+	}, everyPackage)
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("load packages: %w", ctx.Err())
 	}
 
-	pkgs = slices.DeleteFunc(pkgs, func(pkg *packages.Package) bool {
-		return isSkipped(filepath.ToSlash(strings.TrimPrefix(pkg.Dir, root)), skip)
-	})
+	// go の出した文には go.mod やコードの中身が入ることがあるので、エラーに入れない。
+	// go は、フォルダを途中までしかたどれないと、指定そのものを名前にしたパッケージを返す。
+	if err != nil || slices.ContainsFunc(pkgs, func(pkg *packages.Package) bool { return pkg.ID == everyPackage }) {
+		return nil, fmt.Errorf("load packages: %w", errList)
+	}
 
-	if err := findError(root, pkgs); err != nil {
+	module, err := modulePath(ctx, root, pkgs)
+	if err != nil {
 		return nil, err
 	}
 
+	pkgs, unreadable := splitUnreadable(root, module, pkgs, skip)
+
 	c := collector{root: root, files: map[string]string{}, uses: map[reference]bool{}}
+	c.analysis.Unreadable = unreadable
+
 	for _, pkg := range pkgs {
 		if err := c.addPackage(pkg); err != nil {
 			return nil, err
@@ -169,34 +178,6 @@ func exists(name string) bool {
 	return err == nil
 }
 
-// go の出した文にはコードの中身が入ることがあるので、場所と種類だけを伝える。
-func findError(root string, pkgs []*packages.Package) error {
-	reasons := []struct {
-		kind packages.ErrorKind
-		err  error
-	}{
-		{packages.ParseError, errSyntax},
-		{packages.TypeError, errType},
-		{packages.ListError, errList},
-		{packages.UnknownError, errList},
-	}
-
-	for _, reason := range reasons {
-		for _, pkg := range pkgs {
-			i := slices.IndexFunc(pkg.Errors, func(e packages.Error) bool { return e.Kind == reason.kind })
-			if i < 0 {
-				continue
-			}
-
-			place := strings.TrimPrefix(pkg.Errors[i].Pos, root+string(filepath.Separator))
-
-			return fmt.Errorf("read package %s: %w (%s)", pkg.PkgPath, reason.err, cmp.Or(place, "no position"))
-		}
-	}
-
-	return nil
-}
-
 type collector struct {
 	root     string
 	files    map[string]string
@@ -211,16 +192,11 @@ type reference struct {
 
 // テストがあると、go/packages は同じファイルを、テストなしとテスト込みの 2 つのパッケージで返す。
 func (c *collector) addPackage(pkg *packages.Package) error {
-	path := pkg.PkgPath
-	if path == pkg.ForTest+"_test" {
-		path = pkg.ForTest
-	}
-
+	path := packagePath(pkg)
 	files := map[string]string{}
 
 	for _, name := range pkg.GoFiles {
-		// go が自動で作るテストの main は、ビルドのキャッシュにある
-		if filepath.Dir(name) != pkg.Dir || c.files[name] != "" {
+		if c.files[name] != "" {
 			continue
 		}
 
