@@ -100,6 +100,7 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 	found := findTargets(pkgs, c.files)
 	c.addCalls(found)
 	c.addEntries(found)
+	c.addRequests()
 
 	return c.sorted(), nil
 }

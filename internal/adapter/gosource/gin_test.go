@@ -6,7 +6,7 @@ const ginStub = `package gin
 
 import "net/http"
 
-type Context struct{}
+type Context struct{ Request *http.Request }
 
 func (c *Context) Next() {}
 
@@ -116,12 +116,33 @@ func register2() {
 	var s gin.IRoutes = gin.New()
 	s.GET("/s", get)
 }
+
+func register3(r *gin.Engine) { r.GET("/users/:id", get).POST("/users/:id", create) }
 `,
 				"a_test.go": `package app
 
-import "github.com/gin-gonic/gin"
+import (
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
 
 func fake() { gin.New().GET("/no", get) }
+
+func TestServe(t *testing.T) {
+	r := gin.New()
+	register3(r)
+	req, _ := http.NewRequest("GET", "/users/1", nil)
+	r.ServeHTTP(nil, req)
+}
+
+func TestHandler(t *testing.T) {
+	register3(gin.New())
+	c := &gin.Context{}
+	c.Request, _ = http.NewRequest("POST", "/users/1", nil)
+	create(c)
+}
 `,
 			},
 			[]string{
@@ -136,6 +157,10 @@ func fake() { gin.New().GET("/no", get) }
 				"a.go:31 POST /i -> app.create",
 				"a.go:31 GET /i -> app.get",
 				"a.go:33 GET /s -> app.get",
+				"a.go:36 POST /users/:id -> app.create",
+				"a.go:36 GET /users/:id -> app.get",
+				"a_test.go app.TestServe sends GET /users/1",
+				"a.go:36 GET /users/:id is tested by [app.TestServe]",
 			},
 		},
 		{

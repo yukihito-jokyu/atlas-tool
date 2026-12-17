@@ -1,0 +1,593 @@
+package gosource
+
+import (
+	"cmp"
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"maps"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+const (
+	serverURL   = "https://server"
+	httpRequest = "*net/http.Request"
+	maxTexts    = 64
+)
+
+var (
+	formatVerb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z%]`)
+	urlHost    = regexp.MustCompile(`^[a-z]+://[^/?#]*`)
+	urlQuery   = regexp.MustCompile(`[?#].*`)
+)
+
+// メソッドの引数の位置。次の引数が URL になる。
+var requestMakers = map[string]int{
+	"net/http.NewRequest":                     0,
+	"net/http.NewRequestWithContext":          1,
+	"net/http/httptest.NewRequest":            0,
+	"net/http/httptest.NewRequestWithContext": 1,
+}
+
+var urlSenders = map[string]string{
+	"net/http.Get":                http.MethodGet,
+	"net/http.Head":               http.MethodHead,
+	"net/http.Post":               http.MethodPost,
+	"net/http.PostForm":           http.MethodPost,
+	"(*net/http.Client).Get":      http.MethodGet,
+	"(*net/http.Client).Head":     http.MethodHead,
+	"(*net/http.Client).Post":     http.MethodPost,
+	"(*net/http.Client).PostForm": http.MethodPost,
+}
+
+var requestSenders = map[string]bool{
+	"(*net/http.Client).Do":             true,
+	"(*net/http.Transport).RoundTrip":   true,
+	"(net/http.RoundTripper).RoundTrip": true,
+}
+
+type request struct {
+	method string
+	path   string
+}
+
+// given は、引数と、表を回す変数の値。
+type scope struct {
+	body
+
+	block *ast.BlockStmt
+	given map[types.Object]value
+	// outer は、ここまでに呼んだ関数の中身。自分を呼ぶ関数でも終わるように、同じものは 2 度たどらない。
+	outer []*ast.BlockStmt
+}
+
+// expr が nil なら、書いていないフィールドの空の値。
+type value struct {
+	in   scope
+	expr ast.Expr
+}
+
+type senders struct {
+	bodies  map[string]body
+	values  map[token.Pos]code
+	isFound map[string]bool
+}
+
+func (c *collector) addRequests() {
+	s := senders{bodies: map[string]body{}, values: c.values, isFound: map[string]bool{}}
+
+	for _, b := range c.bodies {
+		if (domain.File{Path: b.src.file}).IsTest() {
+			s.bodies[b.caller] = b
+		}
+	}
+
+	callers := s.callers()
+	s.findSenders(callers)
+
+	for _, name := range slices.Sorted(maps.Keys(s.isFound)) {
+		if len(callers[name]) > 0 {
+			continue
+		}
+
+		b := s.bodies[name]
+		sent := s.requests(scope{body: b, block: b.typed.Body}, b.root)
+
+		slices.SortFunc(sent, func(x, y request) int {
+			return cmp.Or(cmp.Compare(x.path, y.path), cmp.Compare(x.method, y.method))
+		})
+
+		for _, r := range slices.Compact(sent) {
+			c.analysis.Requests = append(
+				c.analysis.Requests,
+				domain.Request{Test: name, Method: r.method, Path: r.path},
+			)
+		}
+	}
+}
+
+// callers は、テストの関数ごとに、それを名前で呼ぶほかのテストの関数を返す。
+func (s senders) callers() map[string][]string {
+	callers := map[string][]string{}
+
+	for caller, b := range s.bodies {
+		for _, m := range b.mentions() {
+			callee := fullName(m.fn)
+			if m.kind == domain.CallDirect && s.bodies[callee].decl != nil && callee != caller {
+				callers[callee] = append(callers[callee], caller)
+			}
+		}
+	}
+
+	return callers
+}
+
+// findSenders は、リクエストを送るテストの関数を、補助の関数を通して送るものも含めて見つける。
+func (s senders) findSenders(callers map[string][]string) {
+	var found []string
+
+	for name, b := range s.bodies {
+		if slices.ContainsFunc(b.mentions(), func(m mention) bool { return isSender(m.fn) }) {
+			found = append(found, name)
+		}
+	}
+
+	for ; len(found) > 0; found = found[1:] {
+		if !s.isFound[found[0]] {
+			s.isFound[found[0]] = true
+			found = append(found, callers[found[0]]...)
+		}
+	}
+}
+
+func isSender(fn *types.Func) bool {
+	name := fullName(fn)
+
+	return urlSenders[name] != "" || requestSenders[name] || isServeHTTP(fn)
+}
+
+func (s senders) requests(in scope, region ast.Node) []request {
+	var found []request
+
+	ast.Inspect(region, func(node ast.Node) bool {
+		if _, made := assignment(node); slices.ContainsFunc(made, isFuncLit) {
+			// 変数に入れた関数リテラルは、引数がわかるように、呼ぶ所でたどる。
+			return false
+		}
+
+		switch node := node.(type) {
+		case *ast.RangeStmt:
+			for _, row := range s.rows(in, node) {
+				found = append(found, s.requests(row, node.Body)...)
+			}
+
+			return false
+
+		case *ast.CallExpr:
+			found = append(found, s.sent(in, node)...)
+		}
+
+		return true
+	})
+
+	return found
+}
+
+func isFuncLit(expr ast.Expr) bool {
+	_, ok := ast.Unparen(expr).(*ast.FuncLit)
+
+	return ok
+}
+
+func (s senders) sent(in scope, call *ast.CallExpr) []request {
+	_, fn := in.function(call.Fun)
+	if fn != nil && isSender(fn) {
+		if method := urlSenders[fullName(fn)]; method != "" {
+			return newRequests([]string{method}, s.texts(value{in, call.Args[0]}))
+		}
+
+		selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+		if !ok || typeName(in.typeOf(selector.X)) == "net/http.HandlerFunc" {
+			// http.HandlerFunc(get).ServeHTTP(w, r) は、ハンドラーをじかに呼ぶ。
+			return nil
+		}
+
+		return s.resolve(value{in, call.Args[len(call.Args)-1]})
+	}
+
+	if fn != nil && !s.isFound[fullName(fn)] {
+		return nil
+	}
+
+	var found []request
+	for _, callee := range s.callees(in, call) {
+		found = append(found, s.requests(callee, callee.block)...)
+	}
+
+	return found
+}
+
+// callees は、呼ぶテストの関数か、変数に入れた関数リテラルの中を、引数の値とともに返す。
+func (s senders) callees(in scope, call *ast.CallExpr) []scope {
+	var found []scope
+
+	add := func(callee scope, to *ast.FuncType, block *ast.BlockStmt) {
+		if slices.Contains(in.outer, block) {
+			return
+		}
+
+		callee.block, callee.outer = block, append(slices.Clone(in.outer), in.block)
+
+		var params []*ast.Ident
+		for _, field := range to.Params.List {
+			params = append(params, field.Names...)
+		}
+
+		for i, param := range params[:min(len(params), len(call.Args))] {
+			callee = callee.with(param, value{in, call.Args[i]})
+		}
+
+		found = append(found, callee)
+	}
+
+	if _, fn := in.function(call.Fun); fn != nil {
+		if b := s.bodies[fullName(fn)]; b.decl != nil {
+			add(scope{body: b}, b.typed.Type, b.typed.Body)
+		}
+
+		return found
+	}
+
+	for _, held := range s.held(value{in, call.Fun}) {
+		if literal, ok := held.expr.(*ast.FuncLit); ok {
+			add(held.in, literal.Type, literal.Body)
+		}
+	}
+
+	return found
+}
+
+func (in scope) with(name ast.Expr, to value) scope {
+	if name, ok := name.(*ast.Ident); ok && in.info.ObjectOf(name) != nil {
+		in.given = maps.Clone(in.given)
+		if in.given == nil {
+			in.given = map[types.Object]value{}
+		}
+
+		in.given[in.info.ObjectOf(name)] = to
+	}
+
+	return in
+}
+
+// rows は、loop が表を回すとき、行ごとに変数の値を決めたものを返す。
+func (s senders) rows(in scope, loop *ast.RangeStmt) []scope {
+	var found []scope
+
+	for _, table := range s.held(value{in, loop.X}) {
+		for _, element := range elements(table.expr) {
+			row := in
+			if pair, ok := element.(*ast.KeyValueExpr); ok {
+				row = row.with(loop.Key, value{table.in, pair.Key})
+				element = pair.Value
+			}
+
+			found = append(found, row.with(loop.Value, value{table.in, element}))
+		}
+	}
+
+	if len(found) == 0 {
+		return []scope{in}
+	}
+
+	return found
+}
+
+// held は、v の変数かフィールドに入りうる値を、代入した式までさかのぼって返す。
+func (s senders) held(v value) []value {
+	expr := v.in.unconverted(v.expr)
+	if address, ok := expr.(*ast.UnaryExpr); ok && address.Op == token.AND {
+		expr = ast.Unparen(address.X)
+	}
+
+	var found []value
+
+	switch expr := expr.(type) {
+	case *ast.Ident:
+		for _, from := range s.assigned(v.in, expr) {
+			found = append(found, s.held(from)...)
+		}
+
+	case *ast.SelectorExpr:
+		for _, holder := range s.held(value{v.in, expr.X}) {
+			if literal, ok := holder.expr.(*ast.CompositeLit); ok {
+				found = append(found, s.held(value{holder.in, holder.in.field(literal, expr.Sel.Name)})...)
+			}
+		}
+	}
+
+	if len(found) == 0 {
+		return []value{{v.in, expr}}
+	}
+
+	return found
+}
+
+func (s senders) assigned(in scope, name *ast.Ident) []value {
+	object := in.info.ObjectOf(name)
+	if object == nil {
+		return nil
+	}
+
+	if given, ok := in.given[object]; ok {
+		return []value{given}
+	}
+
+	if held, ok := s.values[object.Pos()]; ok {
+		if expr, ok := held.root.(ast.Expr); ok {
+			return []value{{scope{code: held, block: in.block, outer: in.outer}, expr}}
+		}
+	}
+
+	var found []value
+	for _, expr := range in.reaching(name) {
+		found = append(found, value{in, expr})
+	}
+
+	return found
+}
+
+// reaching は、name を書いた所に届きうる代入の値を、近いものから返す。
+func (c code) reaching(name *ast.Ident) []ast.Expr {
+	var (
+		found   []ast.Expr
+		parents []ast.Node
+		blocks  []ast.Node
+	)
+
+	ast.Inspect(c.root, func(node ast.Node) bool {
+		if node == nil {
+			parents = parents[:len(parents)-1]
+
+			return true
+		}
+
+		if expr := c.assignedTo(c.info.ObjectOf(name), node); expr != nil && node.End() <= name.Pos() {
+			found = append(found, expr)
+			blocks = append(blocks, parents[len(parents)-1])
+		}
+
+		parents = append(parents, node)
+
+		return true
+	})
+
+	slices.Reverse(found)
+	slices.Reverse(blocks)
+
+	// 同じブロックか、それを囲むブロックの代入より前のものは、必ず上書きされている。
+	last := slices.IndexFunc(blocks, func(block ast.Node) bool {
+		return block.Pos() <= name.Pos() && name.End() <= block.End()
+	})
+
+	return found[:cmp.Or(last+1, len(found))]
+}
+
+func (c code) assignedTo(variable types.Object, node ast.Node) ast.Expr {
+	if _, ok := node.(*ast.RangeStmt); ok {
+		return nil
+	}
+
+	left, right := assignment(node)
+	for i, expr := range left {
+		target, ok := ast.Unparen(expr).(*ast.Ident)
+		if !ok || len(right) == 0 || c.info.ObjectOf(target) != variable {
+			continue
+		}
+
+		if statement, ok := node.(*ast.AssignStmt); ok && statement.Tok == token.ADD_ASSIGN {
+			return &ast.BinaryExpr{X: target, Op: token.ADD, Y: right[0]}
+		}
+
+		return right[min(i, len(right)-1)]
+	}
+
+	return nil
+}
+
+func (c code) field(literal *ast.CompositeLit, name string) ast.Expr {
+	for _, given := range c.assigned(literal) {
+		if given.variable != nil && given.variable.Name() == name {
+			return given.expr
+		}
+	}
+
+	return nil
+}
+
+// resolve は、v の *http.Request のメソッドとパスを返す。
+func (s senders) resolve(v value) []request {
+	var found []request
+
+	for _, held := range s.held(v) {
+		made := s.resolveCall(held)
+		if len(made) == 0 {
+			made = []request{{path: domain.UnknownPart}}
+		}
+
+		found = append(found, made...)
+	}
+
+	return found
+}
+
+func (s senders) resolveCall(v value) []request {
+	call, ok := v.expr.(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+
+	_, fn := v.in.function(call.Fun)
+	name := fullName(fn)
+
+	if i, ok := requestMakers[name]; ok {
+		return newRequests(s.texts(value{v.in, call.Args[i]}), s.texts(value{v.in, call.Args[i+1]}))
+	}
+
+	if selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && strings.HasPrefix(name, "("+httpRequest+").") {
+		// r.WithContext(ctx) と r.Clone(ctx) は、同じリクエストを返す。
+		return s.resolve(value{v.in, selector.X})
+	}
+
+	var found []request
+	for _, result := range s.results(v, func(t types.Type) bool { return typeName(t) == httpRequest }) {
+		found = append(found, s.resolve(result)...)
+	}
+
+	return found
+}
+
+// results は、v の呼ぶテストの関数が返す値のうち、型が isWanted のものを返す。
+func (s senders) results(v value, isWanted func(types.Type) bool) []value {
+	call, ok := v.expr.(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+
+	var found []value
+
+	for _, callee := range s.callees(v.in, call) {
+		for _, expr := range slices.Concat(returns(callee.block)...) {
+			if isWanted(callee.typeOf(expr)) {
+				found = append(found, value{callee, expr})
+			}
+		}
+	}
+
+	return found
+}
+
+func newRequests(methods, urls []string) []request {
+	var found []request
+
+	for _, method := range methods {
+		if strings.Contains(method, domain.UnknownPart) {
+			method = ""
+		} else {
+			method = cmp.Or(method, http.MethodGet)
+		}
+
+		for _, url := range urls {
+			path := urlQuery.ReplaceAllString(urlHost.ReplaceAllString(url, ""), "")
+			found = append(found, request{method, cmp.Or(path, "/")})
+		}
+	}
+
+	return found
+}
+
+// texts は、v の文字列になりうるものを、決まらない部分を … にして返す。
+func (s senders) texts(v value) []string {
+	var found []string
+
+	for _, held := range s.held(v) {
+		texts := s.textsOf(held)
+		if len(texts) == 0 || len(texts)+len(found) > maxTexts {
+			texts = []string{domain.UnknownPart}
+		}
+
+		found = append(found, texts...)
+	}
+
+	return found
+}
+
+func (s senders) textsOf(v value) []string {
+	if v.expr == nil {
+		return []string{""}
+	}
+
+	if found := v.in.info.Types[v.expr].Value; found != nil {
+		if found.Kind() == constant.String {
+			return []string{constant.StringVal(found)}
+		}
+
+		return []string{found.ExactString()}
+	}
+
+	switch expr := v.expr.(type) {
+	case *ast.BinaryExpr:
+		return concat(s.texts(value{v.in, expr.X}), s.texts(value{v.in, expr.Y}))
+	case *ast.SelectorExpr:
+		if typeName(v.in.typeOf(expr.X)) == "*net/http/httptest.Server" && expr.Sel.Name == "URL" {
+			return []string{serverURL}
+		}
+
+	case *ast.CallExpr:
+		if _, fn := v.in.function(expr.Fun); fullName(fn) == "fmt.Sprintf" && !expr.Ellipsis.IsValid() {
+			return s.formatted(v.in, expr.Args)
+		}
+
+		var found []string
+		for _, result := range s.results(v, isString) {
+			found = append(found, s.texts(result)...)
+		}
+
+		return found
+	}
+
+	return nil
+}
+
+func isString(t types.Type) bool {
+	basic, ok := t.Underlying().(*types.Basic)
+
+	return ok && basic.Info()&types.IsString != 0
+}
+
+func (s senders) formatted(in scope, args []ast.Expr) []string {
+	var found []string
+
+	for _, format := range s.texts(value{in, args[0]}) {
+		texts, rest, end := []string{""}, args[1:], 0
+
+		for _, at := range formatVerb.FindAllStringIndex(format, -1) {
+			part := []string{"%"}
+			if format[at[0]:at[1]] != "%%" {
+				part = []string{domain.UnknownPart}
+				if len(rest) > 0 {
+					part, rest = s.texts(value{in, rest[0]}), rest[1:]
+				}
+			}
+
+			texts = concat(concat(texts, []string{format[end:at[0]]}), part)
+			end = at[1]
+		}
+
+		found = append(found, concat(texts, []string{format[end:]})...)
+	}
+
+	return found
+}
+
+func concat(lefts, rights []string) []string {
+	if len(lefts)*len(rights) > maxTexts {
+		return []string{domain.UnknownPart}
+	}
+
+	var found []string
+
+	for _, left := range lefts {
+		for _, right := range rights {
+			found = append(found, left+right)
+		}
+	}
+
+	return found
+}

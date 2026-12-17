@@ -16,10 +16,9 @@ import (
 )
 
 const (
-	ginEngine     = "*github.com/gin-gonic/gin.Engine"
-	ginContext    = "*github.com/gin-gonic/gin.Context"
-	ginUse        = "Use"
-	unknownPrefix = "…"
+	ginEngine  = "*github.com/gin-gonic/gin.Engine"
+	ginContext = "*github.com/gin-gonic/gin.Context"
+	ginUse     = "Use"
 )
 
 var routerTypes = map[string]bool{
@@ -72,7 +71,7 @@ func (c *collector) newRouters(found targets, bodies map[string]body) routers {
 	r := routers{
 		found: found, bodies: bodies, values: c.values,
 		origins: map[token.Pos][]origin{token.NoPos: nil},
-		traced:  map[token.Pos][]router{token.NoPos: {{prefix: unknownPrefix}}},
+		traced:  map[token.Pos][]router{token.NoPos: {{prefix: domain.UnknownPart}}},
 		used:    map[token.Pos][]step{token.NoPos: nil},
 	}
 
@@ -324,7 +323,7 @@ func (r routers) after(in body, on []router, name string, call *ast.CallExpr) []
 	var found []router
 
 	for _, parent := range on {
-		next := router{prefix: unknownPrefix, middleware: slices.Concat(parent.middleware, added)}
+		next := router{prefix: domain.UnknownPart, middleware: slices.Concat(parent.middleware, added)}
 		if isKnown {
 			next.prefix = joinPaths(parent.prefix, prefix)
 		}
@@ -338,7 +337,7 @@ func (r routers) after(in body, on []router, name string, call *ast.CallExpr) []
 func (r routers) origin(variable token.Pos) []router {
 	if _, ok := r.traced[variable]; !ok {
 		// 自分を呼ぶ関数でも終わるように、たどる前に、わからない結果を入れておく。
-		r.traced[variable] = []router{{prefix: unknownPrefix}}
+		r.traced[variable] = []router{{prefix: domain.UnknownPart}}
 		r.traced[variable] = r.followOrigins(variable)
 	}
 
@@ -367,7 +366,7 @@ func (r routers) followOrigins(variable token.Pos) []router {
 
 	isOther := func(next router) bool { return next.prefix != found[0].prefix }
 	if len(origins) == 0 || slices.ContainsFunc(found, isOther) {
-		return []router{{prefix: unknownPrefix}}
+		return []router{{prefix: domain.UnknownPart}}
 	}
 
 	one := found[0]

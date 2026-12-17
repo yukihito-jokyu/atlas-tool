@@ -2,6 +2,7 @@ package gosource
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -530,6 +531,186 @@ func register() {
 				"a.go:8 app.changedWrap reaches /wrapped",
 				"a.go:9 app.changedMade reaches /made",
 				"a.go:10 app.changedSetup reaches ",
+			},
+		},
+		{
+			"テストが ServeHTTP、Client、サーバーの URL に送るリクエストだけを取り出し、入口につなげる",
+			map[string]string{
+				"a.go": `package app
+
+import "net/http"
+
+func get(http.ResponseWriter, *http.Request) {}
+
+func New() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /orders", get)
+	mux.HandleFunc("POST /orders", get)
+	mux.HandleFunc("GET /users/{id}", get)
+	return mux
+}
+`,
+				"a_test.go": `package app
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestHandler(t *testing.T) {
+	req := httptest.NewRequest("POST", "/orders", nil)
+	get(httptest.NewRecorder(), req)
+	http.HandlerFunc(get).ServeHTTP(httptest.NewRecorder(), req)
+	New()
+}
+
+func TestServe(t *testing.T) {
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/direct", nil)
+	get(w, req)
+	req, _ = http.NewRequest(http.MethodGet, "/orders?page=1", nil)
+	New().ServeHTTP(w, req.WithContext(t.Context()))
+	req = httptest.NewRequestWithContext(t.Context(), "", "https://example.com/users/1#top", nil)
+	New().ServeHTTP(w, req)
+}
+
+func TestServer(t *testing.T) {
+	srv := httptest.NewServer(New())
+	base := srv.URL + "/api"
+	http.Get(srv.URL)
+	http.Post(base + "/post", "", nil)
+	srv.Client().Head(base + "/head")
+	http.PostForm(base + "/form", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, base + "/x", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	http.DefaultClient.Do(req)
+	http.DefaultTransport.RoundTrip(req)
+}
+`,
+			},
+			[]string{
+				"a.go:9 GET /orders -> app.get",
+				"a.go:10 POST /orders -> app.get",
+				"a.go:11 GET /users/{id} -> app.get",
+				"a_test.go app.TestServe sends GET /orders",
+				"a_test.go app.TestServe sends GET /users/1",
+				"a_test.go app.TestServer sends GET /",
+				"a_test.go app.TestServer sends POST /api/form",
+				"a_test.go app.TestServer sends HEAD /api/head",
+				"a_test.go app.TestServer sends POST /api/post",
+				"a_test.go app.TestServer sends DELETE /api/x",
+				"a.go:9 GET /orders is tested by [app.TestServe]",
+				"a.go:11 GET /users/{id} is tested by [app.TestServe]",
+			},
+		},
+		{
+			"テストの表、補助の関数、変数に入れた関数リテラルを通して、メソッドとパスを読む",
+			map[string]string{"a_test.go": `package app
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+var paths = []string{"/package"}
+
+func newRequest(t *testing.T, method, path string) *http.Request {
+	t.Helper()
+	req, _ := http.NewRequest(method, path, nil)
+	return req
+}
+
+func perform(h http.Handler, method, path string) {
+	h.ServeHTTP(httptest.NewRecorder(), newRequest(nil, method, path))
+}
+
+type env struct{ base string }
+
+func (e env) url(path string, page bool) string {
+	u := e.base + path
+	if page {
+		u += "?page=1"
+	}
+	return u
+}
+
+func check(h http.Handler, again bool) {
+	perform(h, "GET", "/check")
+	if again {
+		check(h, false)
+	}
+}
+
+func TestTable(t *testing.T) {
+	const root = "/table"
+	tests := []struct{ name, method, path string }{
+		{"get", "GET", root},
+		{name: "post", method: http.MethodPost, path: root + "/new"},
+		{path: "/none"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := newRequest(t, tc.method, tc.path)
+			http.NotFoundHandler().ServeHTTP(httptest.NewRecorder(), req)
+		})
+	}
+	for path, method := range map[string]string{"/map": "PUT"} {
+		for _, id := range []int{1, 2} {
+			perform(nil, method, fmt.Sprintf("%s/%d/100%%", path, id))
+		}
+	}
+	for _, path := range paths {
+		perform(nil, "GET", path)
+	}
+}
+
+func TestHelper(t *testing.T) {
+	get := func(path string) { perform(nil, "GET", path) }
+	get("/literal")
+	get("/second")
+	check(nil, true)
+	http.Get(env{"https://example.com"}.url("/url", true))
+}
+
+func TestUnknown(t *testing.T) {
+	id, e := t.Name(), &env{}
+	e.base = id
+	perform(nil, "GET", "/users/"+id+"/posts")
+	perform(nil, id, fmt.Sprintf("/fmt/%s", id))
+	http.Get(id + "/after")
+	http.DefaultClient.Do(nil)
+	path := "/first"
+	if id == "" {
+		path = "/branch"
+	}
+	perform(nil, "GET", path)
+	path = "/last"
+	perform(nil, "PUT", path)
+}
+`},
+			[]string{
+				"a_test.go app.TestHelper sends GET /check",
+				"a_test.go app.TestHelper sends GET /literal",
+				"a_test.go app.TestHelper sends GET /second",
+				"a_test.go app.TestHelper sends GET …/url",
+				"a_test.go app.TestTable sends PUT /map/1/100%",
+				"a_test.go app.TestTable sends PUT /map/2/100%",
+				"a_test.go app.TestTable sends GET /none",
+				"a_test.go app.TestTable sends GET /package",
+				"a_test.go app.TestTable sends GET /table",
+				"a_test.go app.TestTable sends POST /table/new",
+				"a_test.go app.TestUnknown sends GET /branch",
+				"a_test.go app.TestUnknown sends GET /first",
+				"a_test.go app.TestUnknown sends  /fmt/…",
+				"a_test.go app.TestUnknown sends PUT /last",
+				"a_test.go app.TestUnknown sends GET /users/…/posts",
+				"a_test.go app.TestUnknown sends  …",
+				"a_test.go app.TestUnknown sends GET …/after",
 			},
 		},
 		{
@@ -1169,7 +1350,36 @@ func entriesOf(t *testing.T, dir string) []string {
 
 	assertSame(t, "unreadable", got.Unreadable, nil)
 
-	return append(entryLines(got.Entries), reachLines(got)...)
+	return slices.Concat(entryLines(got.Entries), reachLines(got), requestLines(got), testLines(got))
+}
+
+func requestLines(a *domain.Analysis) []string {
+	var lines []string
+
+	for _, r := range a.Requests {
+		i := slices.IndexFunc(a.Functions, func(fn domain.Function) bool { return fn.FullName == r.Test })
+		lines = append(lines, shorten(fmt.Sprintf("%s %s sends %s %s", a.Functions[i].File, r.Test, r.Method, r.Path)))
+	}
+
+	return lines
+}
+
+// 通しで確かめるテストがあるか、わからない入口だけを並べる。
+func testLines(a *domain.Analysis) []string {
+	var lines []string
+
+	for _, found := range domain.TestsOfEntries(a) {
+		entry := fmt.Sprintf("%s:%d %s %s", found.Entry.File, found.Entry.Line, found.Entry.Method, found.Entry.Path)
+		if len(found.Tests) > 0 {
+			lines = append(lines, shorten(fmt.Sprintf("%s is tested by %s", entry, found.Tests)))
+		}
+
+		if len(found.Unsure) > 0 {
+			lines = append(lines, shorten(fmt.Sprintf("%s may be tested by %s", entry, found.Unsure)))
+		}
+	}
+
+	return lines
 }
 
 // 名前が changed で始まる関数から届く入口を並べる。

@@ -94,6 +94,9 @@ func TestLoadSample(t *testing.T) {
 		}
 	}
 
+	// サンプルのテストは、どれも HTTP のリクエストを送らない。
+	assertSame(t, "entry tests", testLines(got), nil)
+
 	if len(want.ReachedEntries) > 0 {
 		t.Errorf("reached entries: unknown functions %v", want.ReachedEntries)
 	}
