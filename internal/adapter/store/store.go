@@ -17,8 +17,11 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
-// Version は、保存の形の版。保存する型を変えたら上げる。
-const Version uint32 = 1
+// 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
+const (
+	AnalysisVersion uint32 = 1
+	ProjectsVersion uint32 = 1
+)
 
 const (
 	folderMode   = 0o700
@@ -59,14 +62,14 @@ func New(dir string) *Store {
 
 // SaveProjects は、プロジェクトの一覧を置き換える。
 func (s *Store) SaveProjects(projects []domain.Project) error {
-	return save(filepath.Join(s.dir, projectsFile), projects)
+	return save(filepath.Join(s.dir, projectsFile), ProjectsVersion, projects)
 }
 
 // Projects は、保存したプロジェクトの一覧を返す。まだ保存していなければ、空を返す。
 func (s *Store) Projects() ([]domain.Project, error) {
 	var projects []domain.Project
 
-	err := load(filepath.Join(s.dir, projectsFile), &projects)
+	err := load(filepath.Join(s.dir, projectsFile), ProjectsVersion, &projects)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -85,7 +88,7 @@ func (s *Store) SaveAnalysis(id string, analysis *domain.Analysis) error {
 		return err
 	}
 
-	return save(path, analysis)
+	return save(path, AnalysisVersion, analysis)
 }
 
 // Analysis は、プロジェクト id の解析結果を返す。
@@ -98,7 +101,7 @@ func (s *Store) Analysis(id string) (*domain.Analysis, error) {
 
 	var analysis domain.Analysis
 
-	err = load(path, &analysis)
+	err = load(path, AnalysisVersion, &analysis)
 	if errors.Is(err, errVersion) {
 		return nil, fmt.Errorf("open analysis of %s: %w", id, domain.ErrOutdatedAnalysis)
 	}
@@ -121,7 +124,7 @@ func (s *Store) analysisPath(id string) (string, error) {
 // save は、同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
 //
 //nolint:gosec // path は Store が組み立てる。プロジェクトの id は analysisPath で 1 つの名前に限っている
-func save(path string, value any) (err error) {
+func save(path string, version uint32, value any) (err error) {
 	dir := filepath.Dir(path)
 	if err = os.MkdirAll(dir, folderMode); err != nil {
 		return fmt.Errorf("create save folder: %w", err)
@@ -140,7 +143,7 @@ func save(path string, value any) (err error) {
 	}()
 
 	w := bufio.NewWriter(f)
-	header := binary.BigEndian.AppendUint32(magic[:], Version)
+	header := binary.BigEndian.AppendUint32(magic[:], version)
 
 	if _, err = w.Write(header); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
@@ -169,8 +172,8 @@ func save(path string, value any) (err error) {
 	return nil
 }
 
-// load は、版が今と違えば、中身を読まずに errVersion を返す。
-func load(path string, value any) error {
+// load は、版が version と違えば、中身を読まずに errVersion を返す。
+func load(path string, version uint32, value any) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
@@ -188,7 +191,7 @@ func load(path string, value any) error {
 		return fmt.Errorf("read %s: %w", path, errMagic)
 	}
 
-	if v := binary.BigEndian.Uint32(header[4:]); v != Version {
+	if v := binary.BigEndian.Uint32(header[4:]); v != version {
 		return fmt.Errorf("read %s: %w %d", path, errVersion, v)
 	}
 

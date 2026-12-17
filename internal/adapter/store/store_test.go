@@ -104,7 +104,7 @@ func TestAnalysisRejectsIDsThatAreNotOneName(t *testing.T) {
 func TestAnalysisOfAnotherVersionAsksToAnalyzeAgain(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []uint32{0, Version + 1} {
+	for _, version := range []uint32{0, AnalysisVersion + 1} {
 		dir := t.TempDir()
 
 		s := New(dir)
@@ -150,7 +150,7 @@ func TestProjectsOfAnotherVersionAreAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	setVersion(t, filepath.Join(dir, projectsFile), Version+1)
+	setVersion(t, filepath.Join(dir, projectsFile), ProjectsVersion+1)
 
 	if projects, err := s.Projects(); err == nil {
 		t.Errorf("Projects() = %v, nil, want an error", projects)
