@@ -27,9 +27,20 @@ func TestLoadSample(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	type packageImports struct {
+		Path        string
+		Imports     []string
+		Stdlib      []string
+		TestImports []string
+		TestStdlib  []string
+	}
+
 	var want struct {
+		Packages  []packageImports
 		Functions []domain.Function
 		Types     []domain.Type
+		Imports   []domain.Import
+		Uses      []domain.Use
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -42,6 +53,191 @@ func TestLoadSample(t *testing.T) {
 
 	assertSame(t, "functions", got.Functions, want.Functions)
 	assertSame(t, "types", got.Types, want.Types)
+	assertSame(t, "imports", got.Imports, want.Imports)
+	assertSame(t, "uses", got.Uses, want.Uses)
+
+	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
+		t.Errorf("FolderCycles() = %v, want none", cycles)
+	}
+
+	if len(got.Packages) != len(want.Packages) {
+		t.Fatalf("packages: got %d, want %d", len(got.Packages), len(want.Packages))
+	}
+
+	for i, pkg := range got.Packages {
+		assertSame(t, "path", []string{pkg.Path}, []string{want.Packages[i].Path})
+		assertSame(t, pkg.Path+" imports", importsOf(got, pkg, false, true), want.Packages[i].Imports)
+		assertSame(t, pkg.Path+" stdlib", importsOf(got, pkg, false, false), want.Packages[i].Stdlib)
+		assertSame(t, pkg.Path+" testImports", importsOf(got, pkg, true, true), want.Packages[i].TestImports)
+		assertSame(t, pkg.Path+" testStdlib", importsOf(got, pkg, true, false), want.Packages[i].TestStdlib)
+	}
+}
+
+func TestLoadUses(t *testing.T) {
+	t.Parallel()
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"core/core.go": `package core
+
+type Box[T any] struct{ Val T }
+
+type Base struct{ ID int }
+
+type Runner interface{ Run() }
+
+const Limit = 1
+`,
+		"core/method.go": `package core
+
+func (b *Box[T]) Get() T { return b.Val }
+
+func (*Base) Touch() {}
+`,
+		"core/impl.go": `package core
+
+type Impl struct{}
+
+func (Impl) Run() {}
+
+var Default Runner = Impl{}
+`,
+		"core/moved.go": `//line core.go:1
+package core
+
+func Moved() {}
+`,
+		"core/export_test.go": `package core
+
+func Exported() {}
+
+func (Wrap) Touch() {}
+`,
+		"core/wrap.go": `package core
+
+type Wrap struct{ Base }
+
+func touch(w Wrap) { w.Touch() }
+`,
+		"mid/mid.go": `package mid
+
+import "example.com/app/core"
+
+type Mid struct {
+	core.Base
+	Box core.Box[int]
+}
+
+type Alias = core.Impl
+`,
+		"mid/new.go": `//line mid.go:1
+package mid
+
+func New() *Mid { return nil }
+`,
+		"core/outside_test.go": `package core_test
+
+import (
+	"example.com/app/core"
+	"example.com/app/mid"
+)
+
+func outside() {
+	core.Exported()
+	mid.New().Touch()
+}
+`,
+		"use/alias.go": `package use
+
+import "example.com/app/mid"
+
+func alias(a mid.Alias) { a.Run() }
+`,
+		"use/blank.go": `package use
+
+import _ "example.com/app/core"
+`,
+		"use/dot.go": `package use
+
+import . "example.com/app/core"
+
+var dot = Limit
+`,
+		"use/generic.go": `package use
+
+func generic() int { return mids().Box.Get() }
+`,
+		"use/iface.go": `package use
+
+import c "example.com/app/core"
+
+func iface(r c.Runner) { r.Run() }
+`,
+		"use/key.go": `package use
+
+import "example.com/app/mid"
+
+func mids() *mid.Mid { return &mid.Mid{} }
+
+func key() { _ = pair{Left: 1} }
+`,
+		"use/moved.go": `package use
+
+import "example.com/app/core"
+
+func moved() { core.Moved() }
+`,
+		"use/pair.go": `package use
+
+type pair struct{ Left int }
+`,
+		"use/promoted.go": `package use
+
+func promoted() int { return mids().ID }
+`,
+	})
+
+	got, err := Load(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "uses", got.Uses, []domain.Use{
+		{File: "core/export_test.go", UsedFile: "core/wrap.go"},
+		{File: "core/impl.go", UsedFile: "core/core.go"},
+		{File: "core/method.go", UsedFile: "core/core.go"},
+		{File: "core/outside_test.go", UsedFile: "core/export_test.go"},
+		{File: "core/outside_test.go", UsedFile: "core/method.go"},
+		{File: "core/outside_test.go", UsedFile: "mid/new.go"},
+		{File: "core/wrap.go", UsedFile: "core/core.go"},
+		{File: "core/wrap.go", UsedFile: "core/method.go"},
+		{File: "mid/mid.go", UsedFile: "core/core.go"},
+		{File: "mid/mid.go", UsedFile: "core/impl.go"},
+		{File: "mid/new.go", UsedFile: "mid/mid.go"},
+		{File: "use/alias.go", UsedFile: "core/impl.go"},
+		{File: "use/alias.go", UsedFile: "mid/mid.go"},
+		{File: "use/dot.go", UsedFile: "core/core.go"},
+		{File: "use/generic.go", UsedFile: "core/method.go"},
+		{File: "use/generic.go", UsedFile: "mid/mid.go"},
+		{File: "use/generic.go", UsedFile: "use/key.go"},
+		{File: "use/iface.go", UsedFile: "core/core.go"},
+		{File: "use/key.go", UsedFile: "mid/mid.go"},
+		{File: "use/key.go", UsedFile: "use/pair.go"},
+		{File: "use/moved.go", UsedFile: "core/moved.go"},
+		{File: "use/promoted.go", UsedFile: "core/core.go"},
+		{File: "use/promoted.go", UsedFile: "use/key.go"},
+	})
+	assertSame(t, "imports", got.Imports, []domain.Import{
+		{File: "core/outside_test.go", Package: "example.com/app/core", Line: 4},
+		{File: "core/outside_test.go", Package: "example.com/app/mid", Line: 5},
+		{File: "mid/mid.go", Package: "example.com/app/core", Line: 3},
+		{File: "use/alias.go", Package: "example.com/app/mid", Line: 3},
+		{File: "use/blank.go", Package: "example.com/app/core", Line: 3},
+		{File: "use/dot.go", Package: "example.com/app/core", Line: 3},
+		{File: "use/iface.go", Package: "example.com/app/core", Line: 3},
+		{File: "use/key.go", Package: "example.com/app/mid", Line: 3},
+		{File: "use/moved.go", Package: "example.com/app/core", Line: 3},
+	})
 }
 
 func TestLoadModule(t *testing.T) {
@@ -245,6 +441,77 @@ func (n *Num) Add() {}
 	})
 }
 
+func TestLoadCgoUses(t *testing.T) {
+	t.Parallel()
+
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip("C のコンパイラがないと、go は cgo のファイルを対象から外す")
+	}
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"c.go": `package app
+
+// static int one(void) { return 1; }
+import "C"
+
+import "fmt"
+
+// One calls C.
+func One() int {
+	fmt.Print(limit)
+
+	return int(C.one())
+}
+`,
+		"limit.go": `package app
+
+const limit = 1
+
+var _ = One
+`,
+		"c_test.go": `package app
+
+func inside() { One() }
+`,
+		"outside_test.go": `package app_test
+
+import "example.com/app/user"
+
+func outside() { user.Two() }
+`,
+		"user/c.go": `package user
+
+// static int two(void) { return 2; }
+import "C"
+
+import "example.com/app"
+
+func Two() int { return app.One() + int(C.two()) }
+`,
+	})
+
+	got, err := Load(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSame(t, "imports", got.Imports, []domain.Import{
+		{File: "c.go", Package: "C", Line: 4},
+		{File: "c.go", Package: "fmt", Line: 6},
+		{File: "outside_test.go", Package: "example.com/app/user", Line: 3},
+		{File: "user/c.go", Package: "C", Line: 4},
+		{File: "user/c.go", Package: "example.com/app", Line: 6},
+	})
+	assertSame(t, "uses", got.Uses, []domain.Use{
+		{File: "c.go", UsedFile: "limit.go"},
+		{File: "c_test.go", UsedFile: "c.go"},
+		{File: "limit.go", UsedFile: "c.go"},
+		{File: "outside_test.go", UsedFile: "user/c.go"},
+		{File: "user/c.go", UsedFile: "c.go"},
+	})
+}
+
 func TestLoadMissing(t *testing.T) {
 	t.Parallel()
 
@@ -403,6 +670,22 @@ func TestLoadVendor(t *testing.T) {
 			})
 		}
 	}
+}
+
+func importsOf(a *domain.Analysis, pkg domain.Package, test, inside bool) []string {
+	var found []string
+
+	for _, imp := range a.Imports {
+		if filepath.ToSlash(filepath.Dir(imp.File)) == pkg.Dir &&
+			strings.HasSuffix(imp.File, "_test.go") == test &&
+			strings.HasPrefix(imp.Package, "shop-api/") == inside {
+			found = append(found, imp.Package)
+		}
+	}
+
+	slices.Sort(found)
+
+	return slices.Compact(found)
 }
 
 func writeModule(t *testing.T, files map[string]string) string {
