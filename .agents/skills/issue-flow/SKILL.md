@@ -36,7 +36,7 @@ base プラグインのルートは、`~/.claude/plugins/cache/*/base/*/skills/b
    1. develop 向けの開いた PR のうち、題の末尾が「作業の一覧」にある issue の ` #<番号>` のものがあれば、新しい issue を選ばずに、その PR を手順 6 から再開する（`gh pr list --state open --base develop --json number,title`）
    2. 「作業の一覧」を読む。#1 のコメントのうち `## 作業の一覧` を含むもので、`gh issue view 1 --json comments` で取る。番号の並びが作る順番である。「後の版」の節は対象にしない
    3. 済んだ issue の番号を集める。済んだ issue とは、次のどれかに当たるものである。題の番号は、末尾の ` #` の後の数字全体で照らす（`#5` を `#55` に当てない）
-      - develop に merge 済みの PR の題の末尾が ` #<番号>` である（`gh pr list --state merged --base develop --limit 1000 --json title`）
+      - develop に merge 済みの PR の題の末尾が ` #<番号>` である（`gh pr list --state merged --base develop --limit 1000 --json number,title`）
       - `## 決めたこと` で始まるコメントがある
       - 閉じている（`gh issue list --state closed --limit 1000 --json number`）。人が要らないと決めた「案」もこれに当たる
 
