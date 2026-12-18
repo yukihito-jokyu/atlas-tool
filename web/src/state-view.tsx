@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { EmptyIcon, ErrorIcon } from "./icons";
 
@@ -63,6 +63,26 @@ export function StateView(props: StateViewProps) {
           もう一度読み込む
         </button>
       )}
+    </div>
+  );
+}
+
+export type Retry = { onRetry: () => void; focusRetry: boolean };
+
+// 読み込む部品を view で受け取り、「もう一度読み込む」で作り直して、読み込みを初めからやり直す
+export function Reloadable({ view: View }: { view: ComponentType<Retry> }) {
+  const [attempt, setAttempt] = useState(0);
+  // 作り直すとボタンが消えるので、フォーカスを外側に預けて BODY に落とさない。読めた後もここに残る
+  const holderRef = useRef<HTMLDivElement>(null);
+
+  function retry() {
+    holderRef.current?.focus();
+    setAttempt((count) => count + 1);
+  }
+
+  return (
+    <div ref={holderRef} tabIndex={-1}>
+      <View key={attempt} onRetry={retry} focusRetry={attempt > 0} />
     </div>
   );
 }
