@@ -51,9 +51,9 @@ func Clone(ctx context.Context, url, branch, dir string) error {
 
 // runFetch は、取得元とやりとりする git を、尋ねさせずに動かし、取得できなければ domain の理由を包んで返す。
 func runFetch(ctx context.Context, op string, args ...string) error {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := command(ctx, args...)
 	// 環境変数は読まずに、git が受け継ぐものに、尋ねさせないための値を足すだけにする
-	cmd.Env = append(cmd.Environ(),
+	cmd.Env = append(cmd.Env,
 		// 理由を git の出力から見分けるので、英語に固定する
 		"LC_ALL=C",
 		"GIT_TERMINAL_PROMPT=0",
@@ -97,7 +97,7 @@ func checkBranch(ctx context.Context, branch, dir string) error {
 		return nil
 	}
 
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "symbolic-ref", "-q", "HEAD").Output()
+	out, err := command(ctx, "-C", dir, "symbolic-ref", "-q", "HEAD").Output()
 	if ctx.Err() != nil {
 		return fmt.Errorf("clone: %w", ctx.Err())
 	}

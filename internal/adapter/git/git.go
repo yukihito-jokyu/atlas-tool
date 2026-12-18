@@ -4,9 +4,20 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os/exec"
 	"slices"
+	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
+
+// checkLimit は、CheckRepository が git を待つ長さ。設定の読み込みなどで止まった 1 つの git が、画面を待たせ続けないため
+const checkLimit = 5 * time.Second
+
+// errNotWorkTree は、.git の中のように、リポジトリの中でも作業中のフォルダでないことを表す。
+var errNotWorkTree = errors.New("not in a work tree")
 
 // Commit は、dir があるリポジトリの今のコミットを返す。
 // 未コミットの変更か、無視していない新しいファイルがあると、中身がコミットと違うので、空を返す。
@@ -38,6 +49,40 @@ func Commit(ctx context.Context, dir string) string {
 	}
 
 	return string(bytes.TrimSpace(head))
+}
+
+// CheckRepository は、dir が git で管理しているフォルダかを確かめる。リポジトリの下のフォルダは、管理しているとする。
+// git がなければ domain.ErrNoGit を、git の外なら domain.ErrNotRepository を包んで返す。
+// フォルダがないなど、どちらとも言えないときと、git が checkLimit までに答えないときは、ほかのエラーを返す。
+func CheckRepository(ctx context.Context, dir string) error {
+	ctx, cancel := context.WithTimeout(ctx, checkLimit)
+	defer cancel()
+
+	cmd := readCommand(ctx, "rev-parse", "--is-inside-work-tree")
+	cmd.WaitDelay = waitAfterStop
+	cmd.Dir = dir
+	// 見分けるのに使う文を、利用者の言葉の設定で変えさせない
+	cmd.Env = append(cmd.Env, "LC_ALL=C")
+
+	var stderr bytes.Buffer
+
+	cmd.Stderr = &stderr
+
+	out, err := cmd.Output()
+
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return fmt.Errorf("check repository: %w", domain.ErrNoGit)
+	case err == nil && string(bytes.TrimSpace(out)) == "true":
+		return nil
+	// 親のフォルダまで探して見つからなかったときだけ、git の外とする。.git が消えたリポジトリを指すときは、別の文で終わる
+	case err != nil && bytes.HasPrefix(stderr.Bytes(), []byte("fatal: not a git repository (or any")):
+		return fmt.Errorf("check repository: %w", domain.ErrNotRepository)
+	case err != nil:
+		return fmt.Errorf("check repository: %w", err)
+	}
+
+	return fmt.Errorf("check repository: %w", errNotWorkTree)
 }
 
 func output(dir string, cmd *exec.Cmd) ([]byte, error) {

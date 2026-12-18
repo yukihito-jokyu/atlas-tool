@@ -3,6 +3,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
 func TestCommitOfACleanRepositoryIsHead(t *testing.T) {
@@ -191,6 +194,94 @@ func TestCommitDoesNotRewriteTheIndex(t *testing.T) {
 
 	if !bytes.Equal(before, after) {
 		t.Error("Commit() rewrote .git/index")
+	}
+}
+
+// ANA-24。git の外のフォルダと、git がないときを取り違えない。リポジトリの下のフォルダは、git の中とする。
+// 一時のフォルダがどこかのリポジトリの下にあっても、その外と見るよう、探すのを一時のフォルダの親で止める。
+func TestCheckRepositoryTellsOutsideOfGitFromMissingGit(t *testing.T) {
+	repository := newRepository(t)
+	noCommit := t.TempDir()
+	gitOutput(t, noCommit, "init", "-q")
+
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "main.go"), "package main\n")
+	writeFile(t, filepath.Join(outside, "child", "main.go"), "package main\n")
+	gitOutput(t, filepath.Join(outside, "child"), "init", "-q")
+
+	t.Setenv("GIT_CEILING_DIRECTORIES", strings.Join([]string{
+		filepath.Dir(repository), filepath.Dir(noCommit), filepath.Dir(outside),
+	}, string(filepath.ListSeparator)))
+
+	for _, c := range []struct {
+		name string
+		dir  string
+		want error
+	}{
+		{"repository", repository, nil},
+		{"subfolder of a repository", filepath.Join(repository, "sub"), nil},
+		{"repository without a commit", noCommit, nil},
+		{"folder outside git with a repository inside", outside, domain.ErrNotRepository},
+		{"repository inside a folder outside git", filepath.Join(outside, "child"), nil},
+	} {
+		if err := CheckRepository(t.Context(), c.dir); !errors.Is(err, c.want) {
+			t.Errorf("%s: CheckRepository() = %v, want %v", c.name, err, c.want)
+		}
+	}
+
+	// 見分けられないときは、git の外と言わない。git init が直し方にならないからである。
+	brokenLink := t.TempDir()
+	writeFile(t, filepath.Join(brokenLink, ".git"), "gitdir: "+filepath.Join(brokenLink, "missing")+"\n")
+
+	for name, dir := range map[string]string{
+		"missing folder":                   filepath.Join(outside, "missing"),
+		".git that points to missing data": brokenLink,
+	} {
+		if err := CheckRepository(t.Context(), dir); err == nil || errors.Is(err, domain.ErrNotRepository) {
+			t.Errorf("CheckRepository() of %s = %v, want another error", name, err)
+		}
+	}
+
+	t.Setenv("PATH", t.TempDir())
+
+	if err := CheckRepository(t.Context(), outside); !errors.Is(err, domain.ErrNoGit) {
+		t.Errorf("CheckRepository() without git = %v, want %v", err, domain.ErrNoGit)
+	}
+}
+
+// atlas が動かす git は、起動した環境のリポジトリを指す変数に左右されない。
+func TestGitIgnoresTheRepositoryOfTheEnvironment(t *testing.T) {
+	repository := newRepository(t)
+	remote := newRemote(t)
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "main.go"), "package main\n")
+
+	cloned := t.TempDir()
+	stray := filepath.Join(t.TempDir(), "stray")
+
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(outside))
+	t.Setenv("GIT_DIR", filepath.Join(repository, ".git"))
+	t.Setenv("GIT_WORK_TREE", repository)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(repository, ".git", "index"))
+
+	if err := CheckRepository(t.Context(), outside); !errors.Is(err, domain.ErrNotRepository) {
+		t.Errorf("CheckRepository() = %v, want %v", err, domain.ErrNotRepository)
+	}
+
+	if got := Commit(t.Context(), outside); got != "" {
+		t.Errorf("Commit() = %q, want empty", got)
+	}
+
+	t.Setenv("GIT_DIR", stray)
+
+	if err := Clone(t.Context(), fileURL(remote), "", cloned); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{filepath.Join(cloned, ".git"), stray} {
+		if _, err := os.Stat(path); (err == nil) != (path != stray) {
+			t.Errorf("Stat(%s) = %v after Clone()", path, err)
+		}
 	}
 }
 

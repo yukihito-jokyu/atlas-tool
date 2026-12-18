@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -158,7 +159,13 @@ func TestListShowsAnalysesInProgressAndFailed(t *testing.T) {
 		"done":    {State: domain.ProjectAnalyzed},
 	}
 
-	got, err := NewProjectsUsecase(saved, findGoModAtTop, nil, home, runs).List()
+	got, err := NewProjectsUsecase(
+		saved,
+		findGoModAtTop,
+		ProjectGit{CheckRepository: inRepository},
+		home,
+		runs,
+	).List()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +199,13 @@ func TestListDoesNotShowNotAnalyzedWhenAnalysisFinishesWhileReading(t *testing.T
 		runs:          runs,
 	}
 
-	got, err := NewProjectsUsecase(saved, findGoModAtTop, nil, home, runs).List()
+	got, err := NewProjectsUsecase(
+		saved,
+		findGoModAtTop,
+		ProjectGit{CheckRepository: inRepository},
+		home,
+		runs,
+	).List()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,3 +230,55 @@ func (s *finishWhileReading) Analysis(id string) (*domain.Analysis, error) {
 
 	return s.savedProjects.Analysis(id)
 }
+
+// ANA-24。一覧は git を動かさない。理由は、変更の確認と注意するファイルが、そのプロジェクトの分だけ読む。
+func TestListDoesNotRunGit(t *testing.T) {
+	t.Parallel()
+
+	saved := &savedProjects{projects: []domain.Project{{ID: "app", Dir: filepath.FromSlash("/work/app")}}}
+	check := func(context.Context, string) error {
+		t.Error("List() ran git")
+
+		return nil
+	}
+
+	projects := NewProjectsUsecase(saved, findGoModAtTop, ProjectGit{CheckRepository: check}, home, fakeRuns(nil))
+	if _, err := projects.List(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ANA-24。変更の確認と注意するファイルで git を使えない理由を、git の外のフォルダと、git がないときで分けて返す。
+func TestGitTellsWhyGitCannotBeUsed(t *testing.T) {
+	t.Parallel()
+
+	unknown := errors.New("cannot change to the folder")
+	reasons := map[string]error{
+		filepath.FromSlash("/work/outside"): fmt.Errorf("check: %w", domain.ErrNotRepository),
+		filepath.FromSlash("/work/no-git"):  fmt.Errorf("check: %w", domain.ErrNoGit),
+		filepath.FromSlash("/work/missing"): unknown,
+	}
+	check := func(_ context.Context, dir string) error { return reasons[dir] }
+	saved := &savedProjects{projects: []domain.Project{
+		{ID: "inside", Dir: filepath.FromSlash("/work/inside")},
+		{ID: "outside", Dir: filepath.FromSlash("/work/outside")},
+		{ID: "no-git", Dir: filepath.FromSlash("/work/no-git")},
+		{ID: "missing", Dir: filepath.FromSlash("/work/missing")},
+	}}
+	projects := NewProjectsUsecase(saved, findGoModAtTop, ProjectGit{CheckRepository: check}, home, fakeRuns(nil))
+
+	// git の外か、わからないときは、git の外と言わない
+	for id, want := range map[string]GitProblem{
+		"inside": GitUsable, "outside": GitOutside, "no-git": GitMissing, "missing": GitUsable,
+	} {
+		if got, err := projects.Git(t.Context(), id); got != want || err != nil {
+			t.Errorf("Git(%s) = %v, %v, want %v", id, got, err, want)
+		}
+	}
+
+	if _, err := projects.Git(t.Context(), "unknown"); !errors.Is(err, ErrProjectNotFound) {
+		t.Errorf("Git(unknown) error = %v, want %v", err, ErrProjectNotFound)
+	}
+}
+
+func inRepository(context.Context, string) error { return nil }

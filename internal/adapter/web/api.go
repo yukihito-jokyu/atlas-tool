@@ -14,6 +14,9 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
+// noGit は、PATH に git がないことを表す、応答の理由の名前。
+const noGit = "noGit"
+
 // 場所、ブランチと、解析しないフォルダの数行には十分で、間違えて送った大きなものを読み切らない大きさ
 const maxAddRequest = 64 << 10
 
@@ -27,6 +30,8 @@ type Projects interface {
 	List() ([]usecase.ProjectSummary, error)
 	// Add は、登録したプロジェクトの名前を返す。
 	Add(ctx context.Context, location, branch string, skip []string) (string, error)
+	// Git は、変更の確認と注意するファイルで git を使えない理由を返す。登録していなければ usecase.ErrProjectNotFound を返す。
+	Git(ctx context.Context, id string) (usecase.GitProblem, error)
 }
 
 // API は、画面の API が使うもの。
@@ -61,6 +66,12 @@ type ProjectItem struct {
 	Files     int    `json:"files"`
 	// Finished は、最後に解析が終わった時刻を RFC 3339 で書いたもの。解析結果がなければ空にする。
 	Finished string `json:"finished"`
+}
+
+// GitResponse は、GET /api/projects/{id}/git の応答。
+type GitResponse struct {
+	// Problem は、変更の確認と注意するファイルで git を使えない理由で、noGit か outsideGit。使えるときと、わからないときは空にする。
+	Problem string `json:"problem"`
 }
 
 // AddProjectRequest は、POST /api/projects の要求。
@@ -120,7 +131,7 @@ var failureReasons = []struct {
 	{usecase.ErrStopped, "stopped"},
 	{domain.ErrNoGoMod, "noGoMod"},
 	{domain.ErrNoGo, "noGo"},
-	{domain.ErrNoGit, "noGit"},
+	{domain.ErrNoGit, noGit},
 	{domain.ErrBranchNotFound, "noBranch"},
 	{domain.ErrPartialClone, "partialClone"},
 	{domain.ErrNothingReadable, "nothingReadable"},
@@ -144,7 +155,7 @@ var addProblems = []struct {
 	{domain.ErrRepoUnreachable, "unreachable"},
 	{domain.ErrBranchNotFound, "noBranch"},
 	{domain.ErrOffline, "offline"},
-	{domain.ErrNoGit, "noGit"},
+	{domain.ErrNoGit, noGit},
 	{usecase.ErrFetchTimeout, "timeout"},
 	{domain.ErrFetchFailed, "fetchFailed"},
 }
@@ -178,6 +189,25 @@ func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		}
 
 		writeJSON(w, r, logger, http.StatusOK, ProjectsResponse{Projects: items})
+	}
+}
+
+func handleGit(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		problem, err := projects.Git(r.Context(), r.PathValue("id"))
+		if errors.Is(err, usecase.ErrProjectNotFound) {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		if err != nil {
+			fail(w, r, logger, err)
+
+			return
+		}
+
+		writeJSON(w, r, logger, http.StatusOK, GitResponse{Problem: gitProblem(problem)})
 	}
 }
 
@@ -278,6 +308,18 @@ func failureReason(err error) string {
 	}
 
 	return "other"
+}
+
+func gitProblem(problem usecase.GitProblem) string {
+	switch problem {
+	case usecase.GitMissing:
+		return noGit
+	case usecase.GitOutside:
+		return "outsideGit"
+	case usecase.GitUsable:
+	}
+
+	return ""
 }
 
 func formatTime(t time.Time) string {

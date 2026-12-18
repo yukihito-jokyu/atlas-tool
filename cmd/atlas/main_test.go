@@ -101,10 +101,12 @@ func TestRunListsSavedProjects(t *testing.T) {
 	}
 }
 
+// ANA-24。git の外のフォルダも追加でき、変更の確認と注意するファイルで git を使えない理由を返す。
+// 一時のフォルダがどこかのリポジトリの下にあっても、その外と見るよう、探すのを一時のフォルダで止める。
 func TestRunAddsFolderAndListsIt(t *testing.T) {
-	t.Parallel()
-
 	repo := filepath.Join(t.TempDir(), "shop-api")
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(repo))
+
 	mod := filepath.Join(repo, "app", "go.mod")
 
 	if err := os.MkdirAll(filepath.Dir(mod), 0o750); err != nil {
@@ -129,6 +131,14 @@ func TestRunAddsFolderAndListsIt(t *testing.T) {
 	want := []web.ProjectItem{{Name: "shop-api", Location: shownLocation(t, repo), State: "notAnalyzed"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("GET /api/projects = %+v, want %+v", got, want)
+	}
+
+	var git web.GitResponse
+
+	readJSON(t, site+"/api/projects/shop-api/git", &git)
+
+	if git.Problem != "outsideGit" {
+		t.Errorf("GET /api/projects/shop-api/git = %+v, want outsideGit", git)
 	}
 }
 
@@ -549,7 +559,17 @@ func shownLocation(t *testing.T, dir string) string {
 func listProjects(t *testing.T, site string) []web.ProjectItem {
 	t.Helper()
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site+"/api/projects", http.NoBody)
+	var got web.ProjectsResponse
+
+	readJSON(t, site+"/api/projects", &got)
+
+	return got.Projects
+}
+
+func readJSON(t *testing.T, address string, body any) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,12 +580,9 @@ func listProjects(t *testing.T, site string) []web.ProjectItem {
 	}
 	defer res.Body.Close()
 
-	var got web.ProjectsResponse
-	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+	if err := json.NewDecoder(res.Body).Decode(body); err != nil {
 		t.Fatal(err)
 	}
-
-	return got.Projects
 }
 
 func openStore(t *testing.T, dir string) *store.Store {

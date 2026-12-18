@@ -17,6 +17,10 @@ export type ProjectsResponse = {
   projects: ProjectItem[] | null;
 };
 
+export type GitResponse = {
+  problem: string;
+};
+
 export type AddProjectRequest = {
   location: string;
   branch: string;

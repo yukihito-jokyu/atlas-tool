@@ -88,6 +88,37 @@ func TestProjectsAPI(t *testing.T) {
 	}
 }
 
+// ANA-24。git を使えない理由は、プロジェクトごとに返す。使えるときと、わからないときは空にする。
+func TestGitAPI(t *testing.T) {
+	t.Parallel()
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{git: map[string]usecase.GitProblem{
+		"app": usecase.GitUsable, "draft": usecase.GitOutside, "draft-2": usecase.GitMissing,
+	}})
+
+	for id, want := range map[string]string{
+		"app":     `{"problem":""}`,
+		"draft":   `{"problem":"outsideGit"}`,
+		"draft-2": `{"problem":"noGit"}`,
+	} {
+		status, contentType, body := get(t, base+"/api/projects/"+id+"/git")
+		if status != http.StatusOK || contentType != "application/json" || body != want+"\n" {
+			t.Errorf(
+				"GET /api/projects/%s/git = %d %s %s, want 200 application/json %s",
+				id,
+				status,
+				contentType,
+				body,
+				want,
+			)
+		}
+	}
+
+	if status, _, _ := get(t, base+"/api/projects/unknown/git"); status != http.StatusNotFound {
+		t.Errorf("GET /api/projects/unknown/git = %d, want 404", status)
+	}
+}
+
 func TestProjectsAPIWithoutProjects(t *testing.T) {
 	t.Parallel()
 
@@ -478,6 +509,16 @@ type projectList struct {
 	analysisErr error
 	started     []string
 	canceled    []string
+	git         map[string]usecase.GitProblem
+}
+
+func (p *projectList) Git(_ context.Context, id string) (usecase.GitProblem, error) {
+	problem, ok := p.git[id]
+	if !ok {
+		return usecase.GitUsable, fmt.Errorf("find project %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return problem, nil
 }
 
 func (p *projectList) List() ([]usecase.ProjectSummary, error) {

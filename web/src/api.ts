@@ -3,6 +3,7 @@ import type {
   AddProjectRequest,
   AddProjectResponse,
   AnalysisResponse,
+  GitResponse,
   ProjectItem,
   ProjectsResponse,
   VersionResponse,
@@ -23,6 +24,17 @@ export async function fetchProjects(): Promise<ProjectItem[]> {
   }
   const body: ProjectsResponse = await response.json();
   return body.projects ?? [];
+}
+
+// 変更の確認と注意するファイルで git を使えない理由を返す。使えるときと、わからないときは空にする
+export async function fetchGitProblem(project: string): Promise<string> {
+  const path = `/api/projects/${encodeURIComponent(project)}/git`;
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  const body: GitResponse = await response.json();
+  return body.problem;
 }
 
 const notFound = 404;

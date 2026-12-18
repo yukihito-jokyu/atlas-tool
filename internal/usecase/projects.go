@@ -2,8 +2,11 @@ package usecase
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,11 +50,29 @@ type ProjectSummary struct {
 	Finished  time.Time
 }
 
+// GitProblem は、変更の確認と注意するファイルで git を使えない理由。
+type GitProblem int
+
+const (
+	// GitUsable は、git を使えるか、使えないとわからないこと。わからないときに git init を直し方として出さないため、分けない。
+	GitUsable GitProblem = iota
+	// GitMissing は、PATH に git がないこと。
+	GitMissing
+	// GitOutside は、プロジェクトのフォルダを git で管理していないこと。
+	GitOutside
+)
+
+// ProjectGit は、プロジェクトの登録と一覧で使う git。
+type ProjectGit struct {
+	Clone           CloneFunc
+	CheckRepository CheckRepositoryFunc
+}
+
 // ProjectsUsecase は、登録したプロジェクトの一覧を作り、プロジェクトを登録する。
 type ProjectsUsecase struct {
 	saved     ProjectStore
 	findGoMod FindGoModFunc
-	clone     CloneFunc
+	git       ProjectGit
 	repos     string
 	temp      string
 	home      string
@@ -62,18 +83,22 @@ type ProjectsUsecase struct {
 // NewProjectsUsecase は、ProjectsUsecase を返す。home は、利用者のホームのフォルダで、わからなければ空にする。
 // runs は、この起動で始めた解析の様子を返す。
 func NewProjectsUsecase(
-	saved ProjectStore, findGoMod FindGoModFunc, clone CloneFunc, home string, runs AnalysisRuns,
+	saved ProjectStore, findGoMod FindGoModFunc, git ProjectGit, home string, runs AnalysisRuns,
 ) *ProjectsUsecase {
 	return &ProjectsUsecase{
 		saved:     saved,
 		findGoMod: findGoMod,
-		clone:     clone,
+		git:       git,
 		repos:     saved.ReposDir(),
 		temp:      saved.TempDir(),
 		home:      home,
 		runs:      runs,
 	}
 }
+
+// CheckRepositoryFunc は、dir が git で管理しているフォルダかを確かめる。
+// git がなければ domain.ErrNoGit を、git の外なら domain.ErrNotRepository を包んで返す。
+type CheckRepositoryFunc func(ctx context.Context, dir string) error
 
 // List は、登録したプロジェクトを、解析の様子とともに、登録した順に返す。
 func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
@@ -111,6 +136,31 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 	}
 
 	return summaries, nil
+}
+
+// Git は、id のプロジェクトで git を使えない理由を返す。登録していなければ ErrProjectNotFound を返す。
+// 保存せずに、読むたびに確かめる。git init した後や、git を入れて起動し直した後に、古い理由を出さないためである。
+func (u *ProjectsUsecase) Git(ctx context.Context, id string) (GitProblem, error) {
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return GitUsable, fmt.Errorf("check git of %s: %w", id, err)
+	}
+
+	i := slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
+	if i < 0 {
+		return GitUsable, fmt.Errorf("check git of %s: %w", id, ErrProjectNotFound)
+	}
+
+	err = u.git.CheckRepository(ctx, projects[i].Dir)
+
+	switch {
+	case errors.Is(err, domain.ErrNoGit):
+		return GitMissing, nil
+	case errors.Is(err, domain.ErrNotRepository):
+		return GitOutside, nil
+	}
+
+	return GitUsable, nil
 }
 
 func (u *ProjectsUsecase) shorten(dir string) string {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { AnalyzeError } from "./analyze-error";
 import { Analyzing } from "./analyzing";
-import { fetchVersion, readAnalysis } from "./api";
+import { fetchGitProblem, fetchVersion, readAnalysis } from "./api";
 import { NoProjectFrame, ProjectFrame } from "./frame";
 import { screenHref, screenTitles, useScreen, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
@@ -85,6 +85,73 @@ function NotYet({ id }: { id: ScreenId }) {
   );
 }
 
+// ANA-24。変更の確認と注意するファイルは git を使うので、git を使えないプロジェクトでは、画面ができる前から理由を出す
+const gitUses: Partial<Record<ScreenId, string>> = {
+  diff: "変更を確かめられません",
+  hotspot: "変更の回数を数えられません",
+};
+
+const gitProblems: Record<string, { cause: string; fix: string }> = {
+  outsideGit: {
+    cause: "git で管理していないフォルダなので",
+    fix: "フォルダを git で管理する（git init してコミットする）と使えます。「つながり」と「入口から見る」は、このまま使えます。",
+  },
+  noGit: {
+    cause: "git が見つからないので",
+    fix: "https://git-scm.com/downloads から git を入れて、atlas を起動し直してください。",
+  },
+};
+
+// 理由を読めないときは、git の外と言わずに、まだない画面として出す。読み込みは、晴天の決まりで 0.3 秒までは何も出さない
+function useGitProblem(project: string) {
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+
+    async function check() {
+      let found = "";
+      try {
+        found = await fetchGitProblem(project);
+      } catch {
+        found = "";
+      }
+      if (!stopped) {
+        setProblem(found);
+      }
+    }
+    void check();
+
+    return () => {
+      stopped = true;
+    };
+  }, [project]);
+
+  return problem;
+}
+
+function NeedsGit({ id, use, project }: { id: ScreenId; use: string; project: string }) {
+  const problem = useGitProblem(project);
+
+  if (problem === null) {
+    return (
+      <StateView kind="loading" label="git を使えるかを確かめています">
+        {null}
+      </StateView>
+    );
+  }
+  const reason = Object.hasOwn(gitProblems, problem) ? gitProblems[problem] : undefined;
+  if (reason === undefined) {
+    return <NotYet id={id} />;
+  }
+  return (
+    <>
+      <h1>{screenTitles[id]}</h1>
+      <StateView kind="empty" title={`${reason.cause}、${use}`} description={reason.fix} />
+    </>
+  );
+}
+
 // NAV-04。解析結果を見せる画面。プロジェクトの設定は、失敗の画面の「設定を開く」で開くので入れない
 const needsResult = new Set<ScreenId>(["graph", "diff", "entry", "hotspot", "tour", "rules"]);
 
@@ -127,7 +194,11 @@ function useGate(project: string): Gate {
   return gate;
 }
 
-function ScreenContent({ id }: { id: ScreenId }) {
+function ScreenContent({ id, project }: { id: ScreenId; project: string }) {
+  const use = gitUses[id];
+  if (use !== undefined && project !== "") {
+    return <NeedsGit id={id} use={use} project={project} />;
+  }
   if (id === "graph") {
     return (
       <>
@@ -172,7 +243,7 @@ function GatedScreen({ onRetry, focusRetry }: Retry) {
       );
     }
     case "open": {
-      return <ScreenContent id={screen} />;
+      return <ScreenContent id={screen} project={project} />;
     }
   }
 }
@@ -182,7 +253,7 @@ function ProjectScreen({ id }: { id: ScreenId }) {
   const [project] = useScreenParam("project", "", () => true);
 
   if (!needsResult.has(id) || project === "") {
-    return <ScreenContent id={id} />;
+    return <ScreenContent id={id} project={project} />;
   }
   return <Reloadable key={project} view={GatedScreen} />;
 }
