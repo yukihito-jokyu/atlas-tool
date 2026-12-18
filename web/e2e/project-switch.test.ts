@@ -149,6 +149,8 @@ for (const { name, hash, heading } of moves) {
 test("キーボードで開き、矢印、Home、End で選び、Esc で閉じてボタンへ戻る", async ({ page }) => {
   await answer(page);
   await page.goto("/#/graph?project=shop-api");
+  // 一覧を読み終える前に開くと、最初の項目はまだ無いプロジェクトでなく「プロジェクトの一覧」になる
+  await expect(switchButton(page)).toHaveText("shop-apiGo 1.23");
   const button = switchButton(page);
 
   await button.focus();

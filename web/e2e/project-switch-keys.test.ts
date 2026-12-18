@@ -30,6 +30,8 @@ test("「検索の候補」からプロジェクトを選んでも、一覧は 1
 test("最初の項目から Shift+Tab でボタンへ戻ると閉じ、開いているときにボタンを押しても閉じる", async ({ page }) => {
   await answer(page);
   await page.goto("/#/graph?project=shop-api");
+  // 一覧を読み終える前に開くと、最初の項目はまだ無いプロジェクトでなく「プロジェクトの一覧」になる
+  await expect(switchButton(page)).toHaveText("shop-apiGo 1.23");
   const button = switchButton(page);
 
   await button.focus();
@@ -67,6 +69,8 @@ test("メニューを開いたまま履歴を戻ると、メニューが閉じ�
 test("今のプロジェクトを Enter で選ぶと、閉じてボタンへ戻る", async ({ page }) => {
   await answer(page);
   await page.goto("/#/graph?project=shop-api");
+  // 一覧を読み終える前に開くと、最初の項目はまだ無いプロジェクトでなく「プロジェクトの一覧」になる
+  await expect(switchButton(page)).toHaveText("shop-apiGo 1.23");
   const button = switchButton(page);
 
   await button.focus();
@@ -81,6 +85,8 @@ test("今のプロジェクトを Enter で選ぶと、閉じてボタンへ戻�
 test("今の画面と同じ所を Enter で選ぶと、閉じてボタンへ戻る", async ({ page }) => {
   await answer(page);
   await page.goto("/#/project-settings?project=shop-api");
+  // 一覧を読み終える前に開くと、最初の項目はまだ無いプロジェクトでなく「プロジェクトの一覧」になる
+  await expect(switchButton(page)).toHaveText("shop-apiGo 1.23");
   const button = switchButton(page);
 
   await button.focus();
