@@ -142,6 +142,11 @@ func handleAddProject(logger *slog.Logger, projects Projects) http.HandlerFunc {
 			}
 		}
 
+		// 画面を離れたか、atlas を止めたので、答える相手がいない
+		if err != nil && r.Context().Err() != nil {
+			return
+		}
+
 		if err != nil {
 			fail(w, r, logger, err)
 

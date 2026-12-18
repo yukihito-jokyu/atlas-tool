@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -39,13 +40,24 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 		return fmt.Errorf("read server port: %w", err)
 	}
 
+	// 取得している git は端末から切り離して動かすので、Ctrl-C が届かない。止めるときは、要求の ctx を切って
+	// git を止めさせ、作りかけのフォルダを消し終えるまで待つ
+	var handling sync.WaitGroup
+
+	handler := onlyHosts(
+		http.NewCrossOriginProtection().Handler(mux),
+		ln.Addr().String(),
+		net.JoinHostPort("localhost", port),
+	)
 	srv := &http.Server{
-		Handler: onlyHosts(
-			http.NewCrossOriginProtection().Handler(mux),
-			ln.Addr().String(),
-			net.JoinHostPort("localhost", port),
-		),
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handling.Add(1)
+			defer handling.Done()
+
+			handler.ServeHTTP(w, r)
+		}),
 		ReadHeaderTimeout: readHeaderTimeout,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 
 	// Shutdown は、ブラウザが先に張っただけの接続も待つので、Ctrl-C ですぐに終わらない
@@ -54,7 +66,11 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 
 	logger.InfoContext(ctx, "atlas started", "version", currentVersion(), "address", ln.Addr())
 
-	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+	err = srv.Serve(ln)
+
+	handling.Wait()
+
+	if !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve site: %w", err)
 	}
 
