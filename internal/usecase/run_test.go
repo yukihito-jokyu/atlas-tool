@@ -354,6 +354,41 @@ func TestUnknownProjectIsNotFound(t *testing.T) {
 	}
 }
 
+// PRJ-16。保存の直前の git の間に止めると、結果を保存せず、次の起動で失敗と出す。
+func TestStoppedDuringTheLastGitIsFailedOnTheNextStart(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	calls := 0
+	git := r.git()
+	git.Commit = func(ctx context.Context, dir string) string {
+		calls++
+		if calls == 2 {
+			cancel()
+		}
+
+		return r.commit(ctx, dir)
+	}
+
+	u := NewAnalyzeUsecase(r, r.load, git, analyzer, r.now)
+	if _, err := u.Start("p1"); err != nil {
+		t.Fatal(err)
+	}
+
+	u.Work(ctx, func(id string, err error) { t.Errorf("reported %s: %v, want no failure for stopping", id, err) })
+
+	if _, err := r.Analysis("p1"); err == nil {
+		t.Error("Analysis() after stopping = saved, want not saved")
+	}
+
+	if got := progressOf(t, restart(t, r), "p1"); got.State != domain.ProjectFailed {
+		t.Errorf("Progress() on the next start = %+v, want failed", got)
+	}
+}
+
 // stopWhileAnalyzing は、ids の解析を順に頼み、最初の解析が終わる前に止める。
 func stopWhileAnalyzing(t *testing.T, r *repository, ids ...string) {
 	t.Helper()

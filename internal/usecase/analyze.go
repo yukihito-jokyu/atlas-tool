@@ -244,6 +244,11 @@ func (u *AnalyzeUsecase) openAnalysis(
 		commit = ""
 	}
 
+	// Commit は止められても失敗を返さないので、止められた後の commit は信じられない。
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
+	}
+
 	analysis.Commit = commit
 	analysis.Condition = condition
 	analysis.Finished = u.now()
@@ -328,9 +333,10 @@ func (u *AnalyzeUsecase) analyzeMarked(
 		return fmt.Errorf("analyze %s: %w", project.ID, err)
 	}
 
+	// 保存した後に止められても、印を残して失敗とする。
 	_, err := u.openAnalysis(ctx, project, report)
-	if err != nil && ctx.Err() != nil {
-		return err
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return errors.Join(err, ctxErr)
 	}
 
 	if clearErr := u.store.ClearUnfinished(project.ID); clearErr != nil {
