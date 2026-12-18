@@ -79,6 +79,11 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	tree, err := output(dir, readCommand(ctx,
 		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
 	if err != nil {
+		// commit は BranchCommit が返したものなので、部分 clone で読めないのは、手元にないツリーのため
+		if isPartialClone(ctx, dir) {
+			return "", fmt.Errorf("ls-tree %s: %w", commit, domain.ErrPartialClone)
+		}
+
 		return "", exportError(ctx, err)
 	}
 
@@ -94,6 +99,14 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	}
 
 	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
+}
+
+// isPartialClone は、git の版によって extensions.partialclone か remote.<名前>.promisor のどちらかにある、部分 clone の目印を探す。
+func isPartialClone(ctx context.Context, dir string) bool {
+	_, err := output(dir, readCommand(ctx,
+		"config", "--get-regexp", `^(extensions\.partialclone|remote\..*\.promisor)$`))
+
+	return err == nil
 }
 
 func writeTree(ctx context.Context, dir string, root *os.Root, tree []byte) error {

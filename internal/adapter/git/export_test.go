@@ -284,6 +284,39 @@ func TestExportDoesNotFetchWhatAPartialCloneLacks(t *testing.T) {
 	}
 }
 
+// treeless clone では、ほかのブランチのツリーも手元にない。
+func TestExportReportsATreelessCloneLacksTrees(t *testing.T) {
+	t.Parallel()
+
+	remote := newRepository(t)
+	gitOutput(t, remote, "config", "uploadpack.allowFilter", "true")
+	gitOutput(t, remote, "switch", "-q", "-c", "other")
+	writeFile(t, filepath.Join(remote, "other.go"), "package main\n\nfunc Other() {}\n")
+	gitOutput(t, remote, "add", ".")
+	gitOutput(t, remote, "commit", "-q", "-m", "other")
+	gitOutput(t, remote, "switch", "-q", "-")
+
+	dir := filepath.Join(t.TempDir(), "clone")
+	gitOutput(t, t.TempDir(), "clone", "-q", "--filter=tree:0", fileURL(remote), dir)
+
+	commit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "origin/other"))
+
+	if _, err := Export(t.Context(), dir, commit, t.TempDir()); !errors.Is(err, domain.ErrPartialClone) {
+		t.Errorf("Export() error = %v, want %v", err, domain.ErrPartialClone)
+	}
+}
+
+func TestExportDoesNotBlameAFullCloneForAMissingCommit(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+
+	_, err := Export(t.Context(), dir, strings.Repeat("1", 40), t.TempDir())
+	if err == nil || errors.Is(err, domain.ErrPartialClone) {
+		t.Errorf("Export() error = %v, want an error other than %v", err, domain.ErrPartialClone)
+	}
+}
+
 func TestExportStopsWhenTheContextEnds(t *testing.T) {
 	t.Parallel()
 
