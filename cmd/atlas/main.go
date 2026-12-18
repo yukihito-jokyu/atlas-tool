@@ -144,7 +144,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	analyses := usecase.NewAnalyzeUsecase(
 		at.saved,
 		at.load,
-		usecase.Git{Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export},
+		usecase.Git{Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update},
 		gosource.Version(),
 		time.Now,
 	)

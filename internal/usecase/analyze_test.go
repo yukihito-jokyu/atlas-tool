@@ -344,6 +344,76 @@ func TestOpenFailsWhenTheBranchIsMissing(t *testing.T) {
 	}
 }
 
+func TestOpenFetchesTheNewCommitOfARepositoryAddedByURL(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	project := domain.Project{ID: "app", Dir: "/repos/app", URL: "https://github.com/owner/app.git", Branch: "main"}
+	r.branches = map[string]string{"main": ""}
+
+	open(t, r, analyzer, project)
+
+	r.updated = commitB
+
+	if got := open(t, r, analyzer, project); got.Commit != commitB || r.loads != 2 {
+		t.Errorf(
+			"Open() analyzed %s in %d analyses, want the fetched commit %s analyzed again",
+			got.Commit,
+			r.loads,
+			commitB,
+		)
+	}
+
+	if want := []string{"/repos/app main", "/repos/app main"}; !reflect.DeepEqual(r.updates, want) {
+		t.Errorf("fetched %v, want %v", r.updates, want)
+	}
+}
+
+func TestOpenDoesNotFetchAFolder(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	open(t, r, analyzer, domain.Project{ID: "app", Dir: "/src/app"})
+
+	if len(r.updates) != 0 {
+		t.Errorf("fetched %v, want nothing for a folder", r.updates)
+	}
+}
+
+func TestOpenFailsWhenItCannotFetchAndKeepsTheSavedAnalysis(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"つながらない", domain.ErrOffline, domain.ErrOffline},
+		{"ブランチが消えた", domain.ErrBranchNotFound, domain.ErrBranchNotFound},
+		{"時間切れ", context.DeadlineExceeded, ErrFetchTimeout},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := newRepository(commitA)
+			project := domain.Project{ID: "app", Dir: "/repos/app", URL: "https://github.com/owner/app.git"}
+			saved := open(t, r, analyzer, project)
+
+			r.updateErr = fmt.Errorf("fetch: %w", tt.err)
+			u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
+
+			if _, err := u.Open(t.Context(), project, ignoreProgress); !errors.Is(err, tt.want) || r.loads != 1 {
+				t.Errorf("Open() error = %v after %d analyses, want %v without analyzing", err, r.loads, tt.want)
+			}
+
+			if kept, err := r.Analysis("app"); err != nil || !reflect.DeepEqual(kept, saved) {
+				t.Errorf("saved analysis = %+v, %v, want the previous %+v", kept, err, saved)
+			}
+		})
+	}
+}
+
 func ignoreProgress(domain.Progress) {}
 
 func open(t *testing.T, r *repository, analyzer string, project domain.Project) *domain.Analysis {
@@ -380,6 +450,10 @@ type repository struct {
 	unfinished map[string]bool
 	markErr    error
 	clock      time.Time
+	// updates は、取得したリポジトリのフォルダとブランチ。取得すると、updateErr を返すか、今のコミットを updated にする。
+	updates   []string
+	updateErr error
+	updated   string
 }
 
 func assertEmpty(t *testing.T, dir string) {
@@ -469,7 +543,21 @@ func (r *repository) TempDir() string {
 }
 
 func (r *repository) git() Git {
-	return Git{Commit: r.commit, Branch: r.branch, Export: r.export}
+	return Git{Commit: r.commit, Branch: r.branch, Export: r.export, Update: r.update}
+}
+
+func (r *repository) update(_ context.Context, dir, branch string) error {
+	r.updates = append(r.updates, dir+" "+branch)
+
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	if r.updated != "" {
+		r.commits = []string{r.updated}
+	}
+
+	return nil
 }
 
 func (r *repository) branch(_ context.Context, _, branch string) (string, error) {

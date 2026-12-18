@@ -53,11 +53,16 @@ type BranchFunc func(ctx context.Context, dir, branch string) (string, error)
 // ExportFunc は、dir があるリポジトリの commit のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
 type ExportFunc func(ctx context.Context, dir, commit, into string) (string, error)
 
-// Git は、端末の git でリポジトリを読む。どれも、作業中のフォルダ、索引、ブランチ、HEAD、stash を変えない。
+// UpdateFunc は、URL から取得した dir のリポジトリに、取得元の新しいコミットを取得し、branch のコミットを解析できるようにする。
+type UpdateFunc func(ctx context.Context, dir, branch string) error
+
+// Git は、端末の git でリポジトリを読む。Update のほかは、作業中のフォルダ、索引、ブランチ、HEAD、stash を変えない。
+// Update が変えるのは、atlas が URL から取得したリポジトリだけである。
 type Git struct {
 	Commit CommitFunc
 	Branch BranchFunc
 	Export ExportFunc
+	Update UpdateFunc
 }
 
 // AnalysisRun は、この起動で始めたか、前の起動で止められて終わらなかった、プロジェクトの解析の様子。
@@ -209,7 +214,7 @@ func (u *AnalyzeUsecase) Work(ctx context.Context, failed func(id string, err er
 	}
 }
 
-// Open は、project の解析結果を返す。保存した結果が今のコミットと条件のものなら、解析せずにそれを返す。
+// Open は、project の解析結果を返す。URL から取得したプロジェクトは、先に取得元の新しいコミットを取得する。保存した結果が今のコミットと条件のものなら、解析せずにそれを返す。
 // そうでなければ解析し、結果を保存する。解析に失敗したら、保存した結果を残して、エラーを返す。
 // project の Branch が今いるブランチと違えば、そのコミットを一時のフォルダに書き出して解析し、解析が終われば消す。
 // そうでなければ、未コミットの変更も含めて、作業中のフォルダを解析する。
@@ -222,6 +227,10 @@ func (u *AnalyzeUsecase) Open(
 func (u *AnalyzeUsecase) openAnalysis(
 	ctx context.Context, project domain.Project, report func(domain.Progress),
 ) (*domain.Analysis, error) {
+	if err := u.update(ctx, project); err != nil {
+		return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
+	}
+
 	var commit string
 
 	if project.Branch != "" {
@@ -424,4 +433,25 @@ func (u *AnalyzeUsecase) loadCommit(
 	}
 
 	return u.load(ctx, dir, project.Skip, report)
+}
+
+// フォルダのプロジェクトは利用者の作業中のフォルダなので、取得しない
+func (u *AnalyzeUsecase) update(ctx context.Context, project domain.Project) error {
+	if project.URL == "" {
+		return nil
+	}
+
+	fetching, cancel := context.WithTimeout(ctx, fetchLimit)
+	defer cancel()
+
+	err := u.git.Update(fetching, project.Dir, project.Branch)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return fmt.Errorf("fetch %s: %w", project.ID, ErrFetchTimeout)
+	}
+
+	if err != nil {
+		return fmt.Errorf("fetch %s: %w", project.ID, err)
+	}
+
+	return nil
 }

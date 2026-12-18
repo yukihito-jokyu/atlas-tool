@@ -37,8 +37,18 @@ func TestAnalyzeKeepsTheWorkInProgress(t *testing.T) {
 	write(t, dir, "new.go", "package main\n\nfunc Untracked() {}\n")
 
 	saved := store.New(t.TempDir())
-	u := usecase.NewAnalyzeUsecase(saved, gosource.LoadWithProgress,
-		usecase.Git{Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export}, "test", time.Now)
+	u := usecase.NewAnalyzeUsecase(
+		saved,
+		gosource.LoadWithProgress,
+		usecase.Git{
+			Commit: git.Commit,
+			Branch: git.BranchCommit,
+			Export: git.Export,
+			Update: git.Update,
+		},
+		"test",
+		time.Now,
+	)
 
 	for _, c := range []struct {
 		branch string

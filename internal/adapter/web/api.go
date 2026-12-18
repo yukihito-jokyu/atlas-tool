@@ -118,6 +118,10 @@ var failureReasons = []struct {
 	{domain.ErrBranchNotFound, "noBranch"},
 	{domain.ErrPartialClone, "partialClone"},
 	{domain.ErrNothingReadable, "nothingReadable"},
+	{domain.ErrRepoUnreachable, "unreachable"},
+	{domain.ErrOffline, "offline"},
+	{usecase.ErrFetchTimeout, "timeout"},
+	{domain.ErrFetchFailed, "fetchFailed"},
 }
 
 var addProblems = []struct {

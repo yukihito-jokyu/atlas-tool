@@ -337,6 +337,10 @@ func TestFailedAnalysisAPI(t *testing.T) {
 		"partialClone":    fmt.Errorf("write out main: %w", domain.ErrPartialClone),
 		"nothingReadable": fmt.Errorf("analyze p: %w", domain.ErrNothingReadable),
 		"stopped":         usecase.ErrStopped,
+		"unreachable":     fmt.Errorf("analyze p: fetch p: %w", domain.ErrRepoUnreachable),
+		"offline":         fmt.Errorf("analyze p: fetch p: %w", domain.ErrOffline),
+		"timeout":         fmt.Errorf("analyze p: fetch p: %w", usecase.ErrFetchTimeout),
+		"fetchFailed":     fmt.Errorf("analyze p: fetch p: %w", domain.ErrFetchFailed),
 		"other":           fmt.Errorf("analyze p: %w", secret),
 	}
 
