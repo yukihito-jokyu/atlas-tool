@@ -34,8 +34,8 @@ export const screenTitles: Record<ScreenId, string> = {
 };
 
 // サーバーにパスごとの画面を教えずに済み、知らないパスは今のまま 404 にできるため、画面は # で持つ
-export function screenHref(id: ScreenId) {
-  return `#/${id}`;
+export function screenHref(id: ScreenId, params?: Record<string, string>) {
+  return params === undefined ? `#/${id}` : `#/${id}?${new URLSearchParams(params).toString()}`;
 }
 
 function isScreenId(value: string): value is ScreenId {

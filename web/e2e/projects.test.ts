@@ -86,14 +86,14 @@ test("プロジェクトが、場所、Go の版、ファイルの数、最終�
 });
 
 const actions = [
-  { name: "shop-api", action: "開く", heading: "atlas" },
-  { name: "shop-batch", action: "様子を見る", heading: "解析しています" },
-  { name: "mail-worker", action: "理由を見る", heading: "解析できませんでした" },
-  { name: "new-api", action: "開く", heading: "atlas" },
+  { name: "shop-api", action: "開く", screen: "graph", heading: "atlas" },
+  { name: "shop-batch", action: "様子を見る", screen: "analyzing", heading: "解析しています" },
+  { name: "mail-worker", action: "理由を見る", screen: "analyze-error", heading: "解析できませんでした" },
+  { name: "new-api", action: "開く", screen: "graph", heading: "atlas" },
 ];
 
-for (const { name, action, heading } of actions) {
-  test(`${name} の行に「${action}」が出て、押すとその画面へ移る`, async ({ page }) => {
+for (const { name, action, screen, heading } of actions) {
+  test(`${name} の行に「${action}」が出て、押すとそのプロジェクトの画面へ移る`, async ({ page }) => {
     await answerProjects(page, { projects });
     await page.goto("/#/projects");
 
@@ -102,6 +102,7 @@ for (const { name, action, heading } of actions) {
     await link.click();
 
     await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+    expect(new URL(page.url()).hash).toBe(`#/${screen}?project=${name}`);
   });
 }
 

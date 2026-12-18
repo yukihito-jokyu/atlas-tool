@@ -72,7 +72,7 @@ function Row({ project }: { project: Project }) {
       <span className="project-state">
         <span className={`project-badge project-badge-${project.state}`}>{state.label}</span>
       </span>
-      <a className="project-action" href={screenHref(state.screen)} aria-describedby={nameId}>
+      <a className="project-action" href={screenHref(state.screen, { project: project.name })} aria-describedby={nameId}>
         {state.action}
       </a>
       {/* PRJ-10 のメニューができるまでは、押しても何も起きない */}
