@@ -1,0 +1,114 @@
+import { expect, test } from "@playwright/test";
+
+import expected from "../../testdata/sample/expected.json" with { type: "json" };
+import { layoutLayers } from "../src/layout";
+import type { Edge, Layout } from "../src/layout";
+import { measure } from "./layout-metrics";
+
+const spacing = { width: 136, height: 56, gapX: 48, gapY: 40 };
+const clean = { overlaps: 0, crossBox: 0, overlapSegments: 0 };
+const fewestBoxes = 4;
+const moreBoxes = 36;
+const edgeChance = 0.12;
+const seeds = 200;
+const manyLines = 12;
+const nameDigits = 2;
+// 線形合同法の係数。決まった種から、毎回同じ図を作る
+const multiplier = 1_103_515_245;
+const increment = 12_345;
+const modulus = 2_147_483_648;
+
+const sample = {
+  names: expected.packages.map((pkg) => pkg.path),
+  edges: expected.packages.flatMap((pkg) => pkg.imports.map((to) => ({ from: pkg.path, to }))),
+};
+
+function columns(layout: Layout) {
+  const xs = [...new Set(layout.boxes.map((box) => box.x))].toSorted((a, b) => a - b);
+  return xs.map((x) =>
+    layout.boxes
+      .filter((box) => box.x === x)
+      .toSorted((a, b) => a.y - b.y)
+      .map((box) => box.id),
+  );
+}
+
+function random(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * multiplier + increment) % modulus;
+    return state / modulus;
+  };
+}
+
+function numbered(prefix: string, count: number) {
+  return Array.from({ length: count }, (_, i) => `${prefix}${String(i).padStart(nameDigits, "0")}`);
+}
+
+function randomGraph(seed: number) {
+  const next = random(seed);
+  const names = numbered("p", fewestBoxes + Math.floor(next() * moreBoxes));
+  const edges: Edge[] = [];
+  for (const [i, from] of names.entries()) {
+    for (const to of names.slice(i + 1)) {
+      if (next() < edgeChance) {
+        edges.push({ from, to });
+      }
+    }
+  }
+  return { names, edges };
+}
+
+test("サンプルのパッケージの図は、import の向きに層を分け、箱も線も重ならない", () => {
+  const layout = layoutLayers(sample.names, sample.edges, spacing);
+
+  expect(columns(layout)).toStrictEqual([
+    ["shop-api/cmd/api"],
+    ["shop-api/internal/handler"],
+    ["shop-api/internal/auth", "shop-api/internal/order"],
+    ["shop-api/internal/model", "shop-api/internal/db", "shop-api/internal/payment"],
+  ]);
+  expect(layout.lines.map((line) => `${line.from} > ${line.to}`).toSorted()).toStrictEqual(
+    sample.edges.map((edge) => `${edge.from} > ${edge.to}`).toSorted(),
+  );
+  expect(measure(layout)).toStrictEqual(clean);
+});
+
+test("並べる前の順が違っても、同じ配置になる", () => {
+  const layout = layoutLayers(sample.names, sample.edges, spacing);
+
+  expect(layoutLayers(sample.names.toReversed(), sample.edges.toReversed(), spacing)).toStrictEqual(layout);
+});
+
+test("層を飛ばす線は、中の層で箱の間を通る", () => {
+  const edges = [
+    { from: "a", to: "b" },
+    { from: "b", to: "c" },
+    { from: "a", to: "c" },
+    { from: "x", to: "c" },
+  ];
+  const layout = layoutLayers(["a", "b", "c", "x"], edges, spacing);
+
+  expect(columns(layout)).toStrictEqual([["a"], ["b", "x"], ["c"]]);
+  expect(measure(layout)).toStrictEqual(clean);
+});
+
+test("たくさんの線が 1 つの箱に出入りしても、重ならない", () => {
+  const many = numbered("m", manyLines);
+  const edges = [
+    ...many.map((to) => ({ from: "hub", to })),
+    ...many.map((from) => ({ from, to: "sink" })),
+    { from: "hub", to: "sink" },
+  ];
+  const layout = layoutLayers(["hub", "sink", ...many], edges, spacing);
+
+  expect(measure(layout)).toStrictEqual(clean);
+});
+
+test("いろいろな形の図で、箱の重なりと、線が箱を横切ることと、線が同じ線分に乗ることがない", () => {
+  for (let seed = 1; seed <= seeds; seed++) {
+    const { names, edges } = randomGraph(seed);
+
+    expect(measure(layoutLayers(names, edges, spacing)), `seed ${seed}`).toStrictEqual(clean);
+  }
+});
