@@ -26,7 +26,12 @@ type AnalysisStore interface {
 	// Analysis は、保存した解析結果を返す。保存していないときと、読めないときは、エラーを返す。
 	Analysis(id string) (*domain.Analysis, error)
 	SaveAnalysis(id string, analysis *domain.Analysis) error
-	// TempDir は、解析の間だけブランチのファイルを書き出すフォルダを置く場所を返す。まだ作っていないこともある。
+	// MarkUnfinished は、解析を始めた印を置く。印は、atlas を止めても ClearUnfinished で消すまで残る。
+	MarkUnfinished(id string) error
+	ClearUnfinished(id string) error
+	// Unfinished は、解析を始めた印があるかを返す。
+	Unfinished(id string) bool
+	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。まだ作っていないこともある。
 	TempDir() string
 }
 
@@ -51,9 +56,10 @@ type Git struct {
 	Export ExportFunc
 }
 
-// AnalysisRun は、この起動で始めた、プロジェクトの解析の様子。
+// AnalysisRun は、この起動で始めたか、前の起動で止められて終わらなかった、プロジェクトの解析の様子。
 type AnalysisRun struct {
-	// State は、解析中、解析済み、失敗のどれか。始めた解析がなければ、保存した結果から、解析済みか未解析にする。
+	// State は、解析中、解析済み、失敗のどれか。止められて終わらなかった解析は失敗にする。
+	// どちらの解析もなければ、保存した結果から、解析済みか未解析にする。
 	State domain.ProjectState
 	// Branch は、プロジェクトの解析するブランチ。空なら作業中のフォルダを解析する。
 	Branch string
@@ -125,7 +131,26 @@ func (u *AnalyzeUsecase) Start(id string) (AnalysisRun, error) {
 	return *run, nil
 }
 
-// Progress は、id のプロジェクトの解析の様子を返す。この起動で始めた解析がなければ、保存した結果があるかを返す。
+// RestoreStopped は、前の起動で止められて終わらなかった解析を、失敗とする。Work を動かす前に呼ぶ。
+func (u *AnalyzeUsecase) RestoreStopped() error {
+	projects, err := u.store.Projects()
+	if err != nil {
+		return fmt.Errorf("restore stopped analyses: %w", err)
+	}
+
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	for _, p := range projects {
+		if _, ok := u.runs[p.ID]; !ok && u.store.Unfinished(p.ID) {
+			u.runs[p.ID] = &AnalysisRun{State: domain.ProjectFailed}
+		}
+	}
+
+	return nil
+}
+
+// Progress は、id のプロジェクトの解析の様子を返す。この起動で始めた解析も、止められた解析もなければ、保存した結果があるかを返す。
 func (u *AnalyzeUsecase) Progress(id string) (AnalysisRun, error) {
 	if run, ok := u.runOf(id); ok {
 		return run, nil
@@ -144,7 +169,7 @@ func (u *AnalyzeUsecase) Progress(id string) (AnalysisRun, error) {
 	return AnalysisRun{State: state}, nil
 }
 
-// Running は、この起動で始めた、id のプロジェクトの解析の様子を返す。始めていなければ、false を返す。
+// Running は、この起動で始めたか、前の起動で止められた、id のプロジェクトの解析の様子を返す。どちらもなければ、false を返す。
 func (u *AnalyzeUsecase) Running(id string) (AnalysisRun, bool) {
 	return u.runOf(id)
 }
@@ -219,6 +244,11 @@ func (u *AnalyzeUsecase) openAnalysis(
 		commit = ""
 	}
 
+	// Commit は止められても失敗を返さないので、止められた後の commit は信じられない。
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
+	}
+
 	analysis.Commit = commit
 	analysis.Condition = condition
 	analysis.Finished = u.now()
@@ -281,7 +311,7 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 	report(domain.Progress{Stage: domain.StageReadFiles})
 
 	state := domain.ProjectAnalyzed
-	if _, err := u.openAnalysis(ctx, project, report); err != nil {
+	if err := u.analyzeMarked(ctx, project, report); err != nil {
 		state = domain.ProjectFailed
 
 		if ctx.Err() == nil {
@@ -293,6 +323,27 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 	defer u.mu.Unlock()
 
 	u.runs[project.ID].State = state
+}
+
+// 解析を始めた印を置いてから解析する。止めて途中で終わった解析は、印を残し、次の起動で失敗とする。
+func (u *AnalyzeUsecase) analyzeMarked(
+	ctx context.Context, project domain.Project, report func(domain.Progress),
+) error {
+	if err := u.store.MarkUnfinished(project.ID); err != nil {
+		return fmt.Errorf("analyze %s: %w", project.ID, err)
+	}
+
+	// 保存した後に止められても、印を残して失敗とする。
+	_, err := u.openAnalysis(ctx, project, report)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return errors.Join(err, ctxErr)
+	}
+
+	if clearErr := u.store.ClearUnfinished(project.ID); clearErr != nil {
+		return errors.Join(err, fmt.Errorf("analyze %s: %w", project.ID, clearErr))
+	}
+
+	return err
 }
 
 func (u *AnalyzeUsecase) loadCommit(

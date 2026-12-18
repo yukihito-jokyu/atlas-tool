@@ -49,6 +49,11 @@ func TestAddClonesTheGitHubRepositoryIntoTheStore(t *testing.T) {
 	if names := folderNames(t, repos); !reflect.DeepEqual(names, []string{"example"}) {
 		t.Errorf("repos has %v, want only example", names)
 	}
+
+	// 強制終了で残った取得の途中のフォルダは、起動したときに一時のフォルダごと消す
+	if filepath.Dir(fake.dir) != saved.temp {
+		t.Errorf("cloned into %s, want a folder in %s", fake.dir, saved.temp)
+	}
 }
 
 func TestAddClonesOverSSHWhenGivenTheSSHForm(t *testing.T) {
@@ -161,7 +166,7 @@ func TestAddDoesNotRegisterWhenCanceledAfterTheFetch(t *testing.T) {
 	t.Parallel()
 
 	repos := t.TempDir()
-	saved := &savedProjects{repos: repos}
+	saved := &savedProjects{repos: repos, temp: filepath.Join(t.TempDir(), "tmp")}
 	ctx, cancel := context.WithCancel(t.Context())
 	findGoMod := func(dir string, folders []string) error {
 		cancel()
@@ -196,6 +201,7 @@ func TestAddLimitsTheTimeToFetch(t *testing.T) {
 
 func newRepoProjects(saved *savedProjects, fake *fakeClone, repos string) *ProjectsUsecase {
 	saved.repos = repos
+	saved.temp = filepath.Join(filepath.Dir(repos), "tmp")
 
 	return NewProjectsUsecase(saved, findGoModAtTop, fake.clone, "", fakeRuns(nil))
 }
@@ -209,11 +215,12 @@ type fakeClone struct {
 
 	url      string
 	branch   string
+	dir      string
 	deadline bool
 }
 
 func (f *fakeClone) clone(ctx context.Context, url, branch, dir string) error {
-	f.url, f.branch = url, branch
+	f.url, f.branch, f.dir = url, branch, dir
 	_, f.deadline = ctx.Deadline()
 
 	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("partial\n"), 0o600); err != nil {
@@ -242,6 +249,10 @@ func assertNothingAdded(t *testing.T, saved *savedProjects, repos string) {
 
 	if names := folderNames(t, repos); len(names) != 0 {
 		t.Errorf("repos has %v, want the half-made folder removed", names)
+	}
+
+	if names, err := os.ReadDir(saved.temp); err == nil && len(names) != 0 {
+		t.Errorf("%s has %v, want the half-made folder removed", saved.temp, names)
 	}
 }
 

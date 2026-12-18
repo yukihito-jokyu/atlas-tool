@@ -1,3 +1,4 @@
+import { AnalyzeError } from "./analyze-error";
 import { Analyzing } from "./analyzing";
 import { fetchVersion } from "./api";
 import { NoProjectFrame, ProjectFrame } from "./frame";
@@ -98,6 +99,14 @@ export function App() {
       <NoProjectFrame>
         <NotYet id={screen} />
       </NoProjectFrame>
+    );
+  }
+
+  if (screen === "analyze-error") {
+    return (
+      <ProjectFrame current={screen}>
+        <AnalyzeError />
+      </ProjectFrame>
     );
   }
 

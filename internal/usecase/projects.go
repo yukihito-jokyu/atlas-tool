@@ -25,6 +25,8 @@ type ProjectStore interface {
 	SaveProjects(projects []domain.Project) error
 	// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
 	ReposDir() string
+	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。ReposDir と同じボリュームにある。
+	TempDir() string
 }
 
 // AnalysisRuns は、この起動で始めた解析の様子を返す。
@@ -51,6 +53,7 @@ type ProjectsUsecase struct {
 	findGoMod FindGoModFunc
 	clone     CloneFunc
 	repos     string
+	temp      string
 	home      string
 	runs      AnalysisRuns
 	adding    sync.Mutex
@@ -62,7 +65,13 @@ func NewProjectsUsecase(
 	saved ProjectStore, findGoMod FindGoModFunc, clone CloneFunc, home string, runs AnalysisRuns,
 ) *ProjectsUsecase {
 	return &ProjectsUsecase{
-		saved: saved, findGoMod: findGoMod, clone: clone, repos: saved.ReposDir(), home: home, runs: runs,
+		saved:     saved,
+		findGoMod: findGoMod,
+		clone:     clone,
+		repos:     saved.ReposDir(),
+		temp:      saved.TempDir(),
+		home:      home,
+		runs:      runs,
 	}
 }
 

@@ -344,6 +344,8 @@ type repository struct {
 	exports    int
 	temp       string
 	saved      map[string][]byte
+	unfinished map[string]bool
+	markErr    error
 	clock      time.Time
 }
 
@@ -362,9 +364,10 @@ func assertEmpty(t *testing.T, dir string) {
 
 func newRepository(commits ...string) *repository {
 	return &repository{
-		commits: commits,
-		saved:   map[string][]byte{},
-		clock:   time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC),
+		commits:    commits,
+		saved:      map[string][]byte{},
+		unfinished: map[string]bool{},
+		clock:      time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC),
 	}
 }
 
@@ -391,6 +394,26 @@ func (r *repository) Analysis(id string) (*domain.Analysis, error) {
 	}
 
 	return &analysis, nil
+}
+
+func (r *repository) MarkUnfinished(id string) error {
+	if r.markErr != nil {
+		return r.markErr
+	}
+
+	r.unfinished[id] = true
+
+	return nil
+}
+
+func (r *repository) ClearUnfinished(id string) error {
+	delete(r.unfinished, id)
+
+	return nil
+}
+
+func (r *repository) Unfinished(id string) bool {
+	return r.unfinished[id]
 }
 
 func (r *repository) Projects() ([]domain.Project, error) {

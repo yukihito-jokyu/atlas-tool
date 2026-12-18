@@ -88,6 +88,7 @@ type savedProjects struct {
 	saved       []domain.Project
 	saveErr     error
 	repos       string
+	temp        string
 }
 
 func (s *savedProjects) Projects() ([]domain.Project, error) {
@@ -108,6 +109,10 @@ func (s *savedProjects) Analysis(id string) (*domain.Analysis, error) {
 
 func (s *savedProjects) ReposDir() string {
 	return s.repos
+}
+
+func (s *savedProjects) TempDir() string {
+	return s.temp
 }
 
 func (s *savedProjects) SaveProjects(projects []domain.Project) error {

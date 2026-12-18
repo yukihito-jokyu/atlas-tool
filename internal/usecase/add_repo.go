@@ -34,12 +34,12 @@ func (u *ProjectsUsecase) addRepo(ctx context.Context, location, branch string, 
 		return "", fmt.Errorf("add %s: %w", name, ErrRepoRegistered)
 	}
 
-	if err = os.MkdirAll(u.repos, reposMode); err != nil {
+	if err = errors.Join(os.MkdirAll(u.repos, reposMode), os.MkdirAll(u.temp, reposMode)); err != nil {
 		return "", fmt.Errorf("add %s: %w", name, err)
 	}
 
-	// 取得し終えるまでは、一覧のプロジェクトのフォルダと見分けられる名前にしておく
-	dir, err := os.MkdirTemp(u.repos, "."+repo.Name+"-*.tmp")
+	// 取得し終えるまでは一時のフォルダに置き、強制終了で残っても、次の起動で一時のフォルダごと消す
+	dir, err := os.MkdirTemp(u.temp, "clone-*")
 	if err != nil {
 		return "", fmt.Errorf("add %s: %w", name, err)
 	}

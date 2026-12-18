@@ -39,6 +39,6 @@ const (
 	ProjectAnalyzed ProjectState = "analyzed"
 	// ProjectAnalyzing は、解析していること。ほかの解析が終わるのを待っている間も含む。
 	ProjectAnalyzing ProjectState = "analyzing"
-	// ProjectFailed は、この起動で最後に始めた解析に失敗したこと。
+	// ProjectFailed は、この起動で最後に始めた解析に失敗したか、前の起動で解析の途中で止められたこと。
 	ProjectFailed ProjectState = "failed"
 )
