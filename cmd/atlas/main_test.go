@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-var errNoBrowser = errors.New("no browser")
+var (
+	errNoBrowser = errors.New("no browser")
+	errNotFound  = errors.New("not found")
+)
 
 func TestRunOpensPrintedURL(t *testing.T) {
 	t.Parallel()
@@ -145,6 +148,47 @@ func TestBrowserCommand(t *testing.T) {
 			t.Errorf("browserCommand(plan9) = %q, want error", got)
 		}
 	})
+}
+
+func TestReportMissingTools(t *testing.T) {
+	t.Parallel()
+
+	const (
+		noGo  = "Go が見つからないので、解析ができません。https://go.dev/dl/ から入れてください。\n"
+		noGit = "git が見つからないので、GitHub からの取得と、変更の確認ができません。https://git-scm.com/downloads から入れてください。\n"
+	)
+
+	tests := []struct {
+		name    string
+		missing []string
+		want    string
+	}{
+		{"none", nil, ""},
+		{"go", []string{"go"}, noGo},
+		{"git", []string{"git"}, noGit},
+		{"both", []string{"go", "git"}, noGo + noGit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookPath := func(name string) (string, error) {
+				if slices.Contains(tt.missing, name) {
+					return "", errNotFound
+				}
+
+				return "/bin/" + name, nil
+			}
+
+			var out strings.Builder
+
+			reportMissingTools(&out, lookPath)
+
+			if out.String() != tt.want {
+				t.Errorf("printed %q, want %q", out.String(), tt.want)
+			}
+		})
+	}
 }
 
 func startRun(t *testing.T, address string, openErr error) (string, string) {

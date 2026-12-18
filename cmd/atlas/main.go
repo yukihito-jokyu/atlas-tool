@@ -23,6 +23,12 @@ const (
 	anyLoopbackPort = "127.0.0.1:0"
 )
 
+// 画面は開けるので、足りなくても起動は止めない。git の外のフォルダも解析できるので、git がなくても解析はできる
+var requiredTools = []struct{ command, name, lost, site string }{
+	{"go", "Go", "解析", "https://go.dev/dl/"},
+	{"git", "git", "GitHub からの取得と、変更の確認", "https://git-scm.com/downloads"},
+}
+
 var errUnknownOS = errors.New("no command to open a browser on this OS")
 
 func main() {
@@ -36,6 +42,8 @@ func main() {
 	if *noOpen {
 		open = func(string) error { return nil }
 	}
+
+	reportMissingTools(os.Stderr, exec.LookPath)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -66,6 +74,14 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, address string
 	}()
 
 	return web.Serve(ctx, logger, ln)
+}
+
+func reportMissingTools(out io.Writer, lookPath func(file string) (string, error)) {
+	for _, tool := range requiredTools {
+		if _, err := lookPath(tool.command); err != nil {
+			fmt.Fprintf(out, "%s が見つからないので、%sができません。%s から入れてください。\n", tool.name, tool.lost, tool.site)
+		}
+	}
 }
 
 func listen(ctx context.Context, logger *slog.Logger, address string) (net.Listener, error) {
