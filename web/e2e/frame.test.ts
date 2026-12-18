@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+import type { ProjectItem } from "../src/api-types";
+
 const menuItems = [
   "つながり",
   "変更の確認",
@@ -30,7 +32,7 @@ async function tabUntilFocused(page: Page, target: Locator, remaining = maxTabs)
 }
 
 test("ヘッダーに、プロジェクトの一覧、プロジェクト名、検索、解析するが出る", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/graph");
 
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "プロジェクトの一覧へ" })).toBeVisible();
@@ -40,7 +42,7 @@ test("ヘッダーに、プロジェクトの一覧、プロジェクト名、�
 });
 
 test("左のメニューに 7 つの画面が並び、今いる「つながり」が示される", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/graph");
 
   const links = menu(page).getByRole("link");
   await expect(links).toHaveCount(menuItems.length);
@@ -51,7 +53,7 @@ test("左のメニューに 7 つの画面が並び、今いる「つながり�
 
 for (const name of menuItems.slice(1)) {
   test(`メニューの「${name}」を押すと、その画面に移り、メニューで示される`, async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#/graph");
 
     await menu(page).getByRole("link", { name, exact: true }).click();
 
@@ -62,7 +64,7 @@ for (const name of menuItems.slice(1)) {
 }
 
 test("キーボードだけで、メニューを移って開ける", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/graph");
   const target = menu(page).getByRole("link", { name: "読む順番", exact: true });
 
   await tabUntilFocused(page, target);
@@ -79,7 +81,16 @@ test("キーボードだけで、メニューを移って開ける", async ({ pa
 });
 
 test("左上の atlas-tool から、プロジェクトの一覧へ移る", async ({ page }) => {
-  await page.goto("/");
+  const project: ProjectItem = {
+    name: "shop-api",
+    location: "~/work/shop-api",
+    state: "notAnalyzed",
+    goVersion: "",
+    files: 0,
+    finished: "",
+  };
+  await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));
+  await page.goto("/#/graph");
 
   await page.getByRole("link", { name: "プロジェクトの一覧へ" }).click();
 

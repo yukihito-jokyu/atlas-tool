@@ -23,6 +23,7 @@ const menuIconSize = 20;
 const smallIconSize = 16;
 const logoIconSize = 18;
 const stateIconSize = 30;
+const startIconSize = 56;
 
 const graphPaths = (
   <>
@@ -39,6 +40,10 @@ export function LogoIcon() {
       {graphPaths}
     </Icon>
   );
+}
+
+export function StartIcon() {
+  return <Icon size={startIconSize}>{graphPaths}</Icon>;
 }
 
 export function GraphIcon() {

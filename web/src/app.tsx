@@ -84,11 +84,7 @@ export function App() {
   const screen = useScreen();
 
   if (screen === "projects") {
-    return (
-      <NoProjectFrame>
-        <Projects />
-      </NoProjectFrame>
-    );
+    return <Projects />;
   }
 
   if (screen === "project-add" || screen === "settings") {

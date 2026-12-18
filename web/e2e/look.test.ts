@@ -30,7 +30,7 @@ for (const look of looks) {
     test.use({ colorScheme: look.colorScheme });
 
     test("画面の地と文字が、晴天の色で、PlemolJP で出る", async ({ page }) => {
-      await page.goto("/");
+      await page.goto("/#/graph");
       await expect(page.getByRole("heading", { name: "atlas" })).toBeVisible();
 
       expect(await readBody(page)).toStrictEqual({ background: look.ground, color: look.ink });

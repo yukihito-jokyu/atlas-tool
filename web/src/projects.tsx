@@ -2,7 +2,8 @@ import { useId } from "react";
 
 import { fetchProjects } from "./api";
 import type { ProjectItem } from "./api-types";
-import { MoreIcon } from "./icons";
+import { NoProjectFrame } from "./frame";
+import { MoreIcon, StartIcon } from "./icons";
 import { useLoaded } from "./loaded";
 import type { Loaded } from "./loaded";
 import { screenHref } from "./screens";
@@ -108,15 +109,6 @@ function Body({ state, onRetry, focusRetry }: Retry & { state: Loaded<Project[]>
       );
     }
     case "done": {
-      if (state.value.length === 0) {
-        return (
-          <StateView
-            kind="empty"
-            title="プロジェクトはまだありません"
-            description="「プロジェクトを追加」から、GitHub の URL か端末のフォルダを指定して追加してください。"
-          />
-        );
-      }
       return (
         <>
           <ul className="projects-list" aria-label="プロジェクト">
@@ -133,21 +125,57 @@ function Body({ state, onRetry, focusRetry }: Retry & { state: Loaded<Project[]>
   }
 }
 
+// PRJ-04。1 つもないときは、一覧の代わりにこれを出し、追加を案内する
+function Start() {
+  return (
+    <div className="start">
+      <span className="start-icon">
+        <StartIcon />
+      </span>
+      <h1>ホーム</h1>
+      <p>
+        まだプロジェクトがありません。
+        <br />
+        リポジトリを追加すると、ファイルと関数のつながりを解析します。
+      </p>
+      <p className="start-note">今は Go に対応しています。ほかの言語は準備中です。</p>
+      <a className="start-add" href={screenHref("project-add")}>
+        追加する
+      </a>
+    </div>
+  );
+}
+
 // 件数も読み込んだ結果から出すので、読み直すときは見出しから作り直す
 function ProjectsPage(retry: Retry) {
   const state = useLoaded(loadProjects);
 
+  // ホームの画面案には、全体の設定がない
+  if (state.kind === "done" && state.value.length === 0) {
+    return (
+      <NoProjectFrame settings={false}>
+        <Start />
+      </NoProjectFrame>
+    );
+  }
+
+  // 0 件ならホームに替わるので、読み込み中は見出しと全体の設定を出さず、出てから消えるのを防ぐ
+  const loading = state.kind === "loading";
   return (
-    <div className="projects">
-      <div className="projects-head">
-        <h1>プロジェクト</h1>
-        {state.kind === "done" && <span className="projects-count">{state.value.length}</span>}
-        <a className="projects-add" href={screenHref("project-add")}>
-          プロジェクトを追加
-        </a>
+    <NoProjectFrame settings={!loading}>
+      <div className="projects">
+        {!loading && (
+          <div className="projects-head">
+            <h1>プロジェクト</h1>
+            {state.kind === "done" && <span className="projects-count">{state.value.length}</span>}
+            <a className="projects-add" href={screenHref("project-add")}>
+              プロジェクトを追加
+            </a>
+          </div>
+        )}
+        <Body state={state} {...retry} />
       </div>
-      <Body state={state} {...retry} />
-    </div>
+    </NoProjectFrame>
   );
 }
 
