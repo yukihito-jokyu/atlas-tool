@@ -124,9 +124,11 @@ export function PackageMap({ data, onSelect }: { data: PackagesResponse; onSelec
                 </marker>
               ))}
             </defs>
-            {layout.lines.map((line) => {
-              const kind = isImpact(line.from, line.to) ? "impact" : "plain";
-              return (
+            {/* 線は出口や幹を分け合うので、影響の線を後に描いて、通常の線に隠させない */}
+            {layout.lines
+              .map((line) => ({ line, kind: isImpact(line.from, line.to) ? "impact" : "plain" }))
+              .toSorted((x, y) => Number(x.kind === "impact") - Number(y.kind === "impact"))
+              .map(({ line, kind }) => (
                 <path
                   key={`${line.from} ${line.to}`}
                   className={`map-line map-line-${kind}`}
@@ -135,8 +137,7 @@ export function PackageMap({ data, onSelect }: { data: PackagesResponse; onSelec
                   data-from={line.from}
                   data-to={line.to}
                 />
-              );
-            })}
+              ))}
           </svg>
           {layout.boxes.map((box) => {
             const pkg = byPath.get(box.id);

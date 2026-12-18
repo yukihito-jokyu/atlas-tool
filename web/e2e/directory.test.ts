@@ -8,6 +8,8 @@ import { answer } from "./switch-server";
 
 const order = "shop-api/internal/order";
 const model = "shop-api/internal/model";
+// 出口から共有する 24px の中ほど
+const sharedPart = 12;
 
 function box(page: Page, dir: string) {
   return page.getByRole("button", { name: new RegExp(`(^| )${dir} `, "u") });
@@ -85,6 +87,33 @@ test("パッケージを押すと選び、影響する範囲の色と文字が�
     "直接に影響",
     "間接に影響",
   ]);
+});
+
+test("MAP-07。影響の線と通常の線が同じ区間を通るときは、影響の色が上に見える", async ({ page }) => {
+  await open(page, `#/graph?project=shop-api&package=${encodeURIComponent(model)}`);
+  const impact = line(page, order, model);
+  await expect(impact).toHaveClass(/map-line-impact/u);
+  await expect(line(page, order, "shop-api/internal/payment")).toHaveClass(/map-line-plain/u);
+
+  // order の出口からの横の線分は、payment へ行く線と同じ所を通る
+  const top = await impact.evaluate((path, length) => {
+    if (!(path instanceof SVGPathElement)) {
+      throw new TypeError("not a path");
+    }
+    const point = path.getPointAtLength(length);
+    const svg = path.closest("svg")?.getBoundingClientRect() ?? new DOMRect();
+    const [x, y] = [svg.left + point.x, svg.top + point.y];
+    const hit = document.elementFromPoint(x, y);
+    const seen = hit === null ? "" : getComputedStyle(hit).stroke;
+    return {
+      inView: x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight,
+      seen,
+      impact: getComputedStyle(path).stroke,
+    };
+  }, sharedPart);
+
+  expect(top.inView).toBe(true);
+  expect(top.seen).toBe(top.impact);
 });
 
 test("MAP-09。図の箱を押すと選び直し、「戻る」で前に選んでいたものに戻る", async ({ page }) => {
