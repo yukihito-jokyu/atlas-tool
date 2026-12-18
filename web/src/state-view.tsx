@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { EmptyIcon, ErrorIcon } from "./icons";
@@ -10,7 +10,8 @@ export type StateViewProps =
   | { kind: "empty"; title: string; description: string }
   // children は、読み込んだ後に出る部品と同じ大きさの、中身のない要素。output の中に置くので span などにする
   | { kind: "loading"; label: string; children: ReactNode }
-  | { kind: "error"; title: string; description: string; onRetry: () => void };
+  // focusRetry は、読み直しても失敗したときに、押したボタンへフォーカスを戻すためのもの
+  | { kind: "error"; title: string; description: string; onRetry: () => void; focusRetry?: boolean };
 
 function Loading({ label, children }: { label: string; children: ReactNode }) {
   const [shown, setShown] = useState(false);
@@ -36,6 +37,15 @@ function Loading({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function StateView(props: StateViewProps) {
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const focusRetry = props.kind === "error" && props.focusRetry === true;
+
+  useEffect(() => {
+    if (focusRetry) {
+      retryRef.current?.focus();
+    }
+  }, [focusRetry]);
+
   if (props.kind === "loading") {
     return <Loading label={props.label}>{props.children}</Loading>;
   }
@@ -47,7 +57,7 @@ export function StateView(props: StateViewProps) {
       <h2>{props.title}</h2>
       <p>{props.description}</p>
       {isError && (
-        <button type="button" onClick={props.onRetry}>
+        <button ref={retryRef} type="button" onClick={props.onRetry}>
           もう一度読み込む
         </button>
       )}

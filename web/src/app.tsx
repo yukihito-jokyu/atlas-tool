@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { fetchVersion } from "./api";
 import { NoProjectFrame, ProjectFrame } from "./frame";
@@ -8,7 +8,7 @@ import { StateView } from "./state-view";
 
 type VersionState = { kind: "loading" } | { kind: "error" } | { kind: "done"; version: string };
 
-function Version({ onRetry }: { onRetry: () => void }) {
+function Version({ onRetry, focusRetry }: { onRetry: () => void; focusRetry: boolean }) {
   const [state, setState] = useState<VersionState>({ kind: "loading" });
 
   useEffect(() => {
@@ -38,6 +38,7 @@ function Version({ onRetry }: { onRetry: () => void }) {
           title="版を読み込めませんでした"
           description="atlas が動いているかを確かめて、もう一度読み込んでください。"
           onRetry={onRetry}
+          focusRetry={focusRetry}
         />
       );
     }
@@ -51,11 +52,20 @@ function Version({ onRetry }: { onRetry: () => void }) {
 function NameAndVersion() {
   // key を変えて作り直し、読み込みを初めからやり直す
   const [attempt, setAttempt] = useState(0);
+  // 作り直すとボタンが消えるので、フォーカスを外側に預けて BODY に落とさない。読めた後もここに残る
+  const holderRef = useRef<HTMLDivElement>(null);
+
+  function retry() {
+    holderRef.current?.focus();
+    setAttempt((count) => count + 1);
+  }
 
   return (
     <>
       <h1>atlas</h1>
-      <Version key={attempt} onRetry={() => setAttempt((count) => count + 1)} />
+      <div ref={holderRef} tabIndex={-1}>
+        <Version key={attempt} onRetry={retry} focusRetry={attempt > 0} />
+      </div>
     </>
   );
 }

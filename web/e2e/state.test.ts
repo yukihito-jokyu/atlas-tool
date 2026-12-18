@@ -74,6 +74,31 @@ test("読み込めなければ、理由とすることを文で出し、「も�
   expect(calls).toHaveLength(["失敗", "読み直し"].length);
 });
 
+test("キーボードで「もう一度読み込む」を押すと、また失敗してもボタンに居続け、読めたら版の近くに居る", async ({
+  page,
+}) => {
+  const failures = ["失敗", "読み直しの失敗"].length;
+  let calls = 0;
+  await page.route("/api/version", async (route) => {
+    calls += 1;
+    await (calls <= failures ? route.fulfill({ status: 500 }) : route.continue());
+  });
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "もう一度読み込む" });
+  await expect(retry).toBeVisible();
+
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => calls).toBe(failures);
+  await expect(retry).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("devel", { exact: true })).toBeVisible();
+  expect(calls).toBe(failures + 1);
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  await expect(page.locator(":focus")).toContainText("devel");
+});
+
 test("まだない画面は、空白にせず、ないことを文で出す", async ({ page }) => {
   await page.goto("/#/diff");
 
