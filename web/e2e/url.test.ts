@@ -73,3 +73,16 @@ test("条件の値が壊れていても、知らない名前があっても、�
   await expect(page.getByRole("heading", { name: "atlas" })).toBeVisible();
   await expectDepth(page, "1 段だけ");
 });
+
+test("選んでいる深さは、色だけでなく文字の形でも分かる", async ({ page }) => {
+  await page.goto("/#/graph?depth=3");
+
+  const style = (name: string) =>
+    depth(page, name).evaluate((button) => {
+      const { fontWeight, textDecorationLine } = getComputedStyle(button);
+      return { fontWeight, textDecorationLine };
+    });
+
+  expect(await style("3 段まで")).toEqual({ fontWeight: "700", textDecorationLine: "underline" });
+  expect(await style("1 段だけ")).not.toEqual({ fontWeight: "700", textDecorationLine: "underline" });
+});

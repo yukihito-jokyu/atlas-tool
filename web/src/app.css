@@ -5,3 +5,9 @@ body {
   font-family: var(--font-sans);
   font-weight: 500;
 }
+
+/* NAV-07。色だけに頼らず、太さと下線でも選んでいるものを示す */
+[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: underline;
+}
