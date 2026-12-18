@@ -94,9 +94,18 @@ func (s *Store) ReposDir() string {
 	return filepath.Join(s.dir, reposDir)
 }
 
-// TempDir は、解析の間だけブランチのファイルを書き出すフォルダを置く場所を返す。まだ作っていないこともある。
+// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。まだ作っていないこともある。
 func (s *Store) TempDir() string {
 	return filepath.Join(s.dir, tempDir)
+}
+
+// RemoveTemp は、TempDir を中身ごと消す。強制終了した atlas が残した一時のフォルダを片付けるために、起動したときに呼ぶ。
+func (s *Store) RemoveTemp() error {
+	if err := os.RemoveAll(s.TempDir()); err != nil {
+		return fmt.Errorf("remove temporary folder: %w", err)
+	}
+
+	return nil
 }
 
 // MarkUnfinished は、プロジェクト id の解析を始めた印を置く。印は ClearUnfinished で消すまで残る。

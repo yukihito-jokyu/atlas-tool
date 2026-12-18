@@ -131,6 +131,11 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		}
 	}()
 
+	// 動いている atlas の一時のフォルダを消さないように、ほかに動いている atlas がないと確かめた後で片付ける
+	if err := at.saved.RemoveTemp(); err != nil {
+		logger.WarnContext(ctx, "could not remove temporary folder", "error", err)
+	}
+
 	analyses := usecase.NewAnalyzeUsecase(
 		at.saved,
 		at.load,

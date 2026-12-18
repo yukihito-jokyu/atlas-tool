@@ -272,6 +272,39 @@ func TestUnfinishedMarkStaysUntilCleared(t *testing.T) {
 	}
 }
 
+// PRJ-16。強制終了で残った一時のフォルダを消し、保存したものは消さない。
+func TestRemoveTempRemovesLeftoversAndKeepsTheSaved(t *testing.T) {
+	t.Parallel()
+
+	s := New(t.TempDir())
+	if err := s.SaveProjects([]domain.Project{{ID: "p1", Dir: "/src/app"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	leftover := filepath.Join(s.TempDir(), "export-1", "app")
+	if err := os.MkdirAll(leftover, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(leftover, "main.go"), []byte("package main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if err := s.RemoveTemp(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := os.Stat(s.TempDir()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("temporary folder after RemoveTemp() = %v, want removed", err)
+	}
+
+	if projects, err := s.Projects(); err != nil || len(projects) != 1 {
+		t.Errorf("Projects() = %+v, %v, want the saved one", projects, err)
+	}
+}
+
 func sampleAnalysis() *domain.Analysis {
 	return &domain.Analysis{
 		Commit:    "0123456789abcdef0123456789abcdef01234567",

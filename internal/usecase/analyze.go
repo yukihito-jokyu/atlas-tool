@@ -31,7 +31,7 @@ type AnalysisStore interface {
 	ClearUnfinished(id string) error
 	// Unfinished は、解析を始めた印があるかを返す。
 	Unfinished(id string) bool
-	// TempDir は、解析の間だけブランチのファイルを書き出すフォルダを置く場所を返す。まだ作っていないこともある。
+	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。まだ作っていないこともある。
 	TempDir() string
 }
 

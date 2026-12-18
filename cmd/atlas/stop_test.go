@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -65,6 +68,44 @@ func TestRunShowsAStoppedAnalysisAsFailedAndAnalyzesItAgain(t *testing.T) {
 
 	if got := listProjects(t, site); len(got) != 1 || got[0].State != string(domain.ProjectAnalyzed) {
 		t.Errorf("GET /api/projects after analyzing again = %+v, want analyzed", got)
+	}
+}
+
+// PRJ-16。強制終了した atlas の、解析を始めた印と一時のフォルダが残っていれば、起動したときに失敗とし、一時のフォルダを消す。
+func TestRunAfterAKillShowsFailedAndRemovesTemporaryFolders(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	saved := openStore(t, dir)
+
+	err := saved.SaveProjects([]domain.Project{{ID: "app", Dir: "/src/app"}, {ID: "other", Dir: "/src/other"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := saved.MarkUnfinished("app"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, leftover := range []string{"export-1/app", "clone-1"} {
+		if err := os.MkdirAll(filepath.Join(saved.TempDir(), leftover), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	states := []string{}
+	for _, p := range listProjects(t, site) {
+		states = append(states, p.State)
+	}
+
+	if want := []string{"failed", "notAnalyzed"}; !slices.Equal(states, want) {
+		t.Errorf("GET /api/projects states = %v, want %v", states, want)
+	}
+
+	if _, err := os.Stat(saved.TempDir()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("temporary folder after starting = %v, want removed", err)
 	}
 }
 
