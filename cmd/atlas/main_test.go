@@ -154,8 +154,8 @@ func TestReportMissingTools(t *testing.T) {
 	t.Parallel()
 
 	const (
-		noGo  = "Go が見つからないので、解析できません。https://go.dev/dl/ から入れてください。\n"
-		noGit = "git が見つからないので、解析できません。https://git-scm.com/downloads から入れてください。\n"
+		noGo  = "Go が見つからないので、解析ができません。https://go.dev/dl/ から入れてください。\n"
+		noGit = "git が見つからないので、GitHub からの取得と、変更の確認ができません。https://git-scm.com/downloads から入れてください。\n"
 	)
 
 	tests := []struct {
