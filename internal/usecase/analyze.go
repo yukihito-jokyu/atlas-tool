@@ -16,8 +16,12 @@ import (
 
 const tempMode = 0o700
 
-// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
-var ErrProjectNotFound = errors.New("project not found")
+var (
+	// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
+	ErrProjectNotFound = errors.New("project not found")
+	// ErrStopped は、前の起動で、解析の途中で atlas を止めたことを表す。
+	ErrStopped = errors.New("analysis stopped")
+)
 
 // AnalysisStore は、登録したプロジェクトを読み、プロジェクトごとの解析結果を保存する。
 type AnalysisStore interface {
@@ -64,7 +68,13 @@ type AnalysisRun struct {
 	// Branch は、プロジェクトの解析するブランチ。空なら作業中のフォルダを解析する。
 	Branch string
 	// Started は、解析を始めるよう求めた時刻。
-	Started  time.Time
+	Started time.Time
+	// Failed は、解析に失敗した時刻。止められて終わらなかった解析では空にする。
+	Failed time.Time
+	// Previous は、解析中と失敗のときの、保存した前回の解析結果が終わった時刻。使える結果がなければ空にする。
+	Previous time.Time
+	// Err は、失敗した理由。止められて終わらなかった解析では ErrStopped にする。
+	Err      error
 	Progress domain.Progress
 }
 
@@ -99,6 +109,8 @@ func (u *AnalyzeUsecase) Start(id string) (AnalysisRun, error) {
 		return AnalysisRun{}, err
 	}
 
+	previous := u.previous(id)
+
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -118,6 +130,7 @@ func (u *AnalyzeUsecase) Start(id string) (AnalysisRun, error) {
 		State:    domain.ProjectAnalyzing,
 		Branch:   project.Branch,
 		Started:  u.now(),
+		Previous: previous,
 		Progress: domain.Progress{Stage: stage},
 	}
 	u.runs[id] = run
@@ -138,13 +151,18 @@ func (u *AnalyzeUsecase) RestoreStopped() error {
 		return fmt.Errorf("restore stopped analyses: %w", err)
 	}
 
-	u.mu.Lock()
-	defer u.mu.Unlock()
-
 	for _, p := range projects {
-		if _, ok := u.runs[p.ID]; !ok && u.store.Unfinished(p.ID) {
-			u.runs[p.ID] = &AnalysisRun{State: domain.ProjectFailed}
+		if !u.store.Unfinished(p.ID) {
+			continue
 		}
+
+		run := &AnalysisRun{State: domain.ProjectFailed, Branch: p.Branch, Previous: u.previous(p.ID), Err: ErrStopped}
+
+		u.mu.Lock()
+		if _, ok := u.runs[p.ID]; !ok {
+			u.runs[p.ID] = run
+		}
+		u.mu.Unlock()
 	}
 
 	return nil
@@ -239,6 +257,11 @@ func (u *AnalyzeUsecase) openAnalysis(
 		return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
 	}
 
+	// 空の結果で前回の結果を置き換えると、直している途中の構文の誤りで、前回の結果を開けなくなる
+	if len(analysis.Files) == 0 && len(analysis.Unreadable) > 0 {
+		return nil, fmt.Errorf("analyze %s: %w", project.ID, domain.ErrNothingReadable)
+	}
+
 	// 解析の間にコミットか変更が変わると、どちらの中身を解析したかわからない。
 	if !exported && u.git.Commit(ctx, project.Dir) != commit {
 		commit = ""
@@ -272,6 +295,16 @@ func (u *AnalyzeUsecase) project(id string) (domain.Project, error) {
 	}
 
 	return projects[i], nil
+}
+
+// 読めない結果は、解析し直すので、ないものとする
+func (u *AnalyzeUsecase) previous(id string) time.Time {
+	saved, err := u.store.Analysis(id)
+	if err != nil {
+		return time.Time{}
+	}
+
+	return saved.Finished
 }
 
 func (u *AnalyzeUsecase) runOf(id string) (AnalysisRun, bool) {
@@ -310,19 +343,24 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 	}
 	report(domain.Progress{Stage: domain.StageReadFiles})
 
-	state := domain.ProjectAnalyzed
-	if err := u.analyzeMarked(ctx, project, report); err != nil {
-		state = domain.ProjectFailed
-
-		if ctx.Err() == nil {
-			failed(project.ID, err)
-		}
+	err := u.analyzeMarked(ctx, project, report)
+	if err != nil && ctx.Err() == nil {
+		failed(project.ID, err)
 	}
 
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	u.runs[project.ID].State = state
+	run := u.runs[project.ID]
+	if err == nil {
+		run.State = domain.ProjectAnalyzed
+
+		return
+	}
+
+	run.State = domain.ProjectFailed
+	run.Failed = u.now()
+	run.Err = err
 }
 
 // 解析を始めた印を置いてから解析する。止めて途中で終わった解析は、印を残し、次の起動で失敗とする。

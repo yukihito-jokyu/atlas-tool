@@ -212,6 +212,28 @@ func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 	}
 }
 
+// ANA-13。読めるパッケージが 1 つもなければ、空の結果で前回の結果を置き換えずに失敗とする。
+func TestOpenFailsWhenNoPackageIsReadable(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	project := domain.Project{ID: "p1", Dir: "/src/app"}
+	saved := open(t, r, analyzer, project)
+
+	r.commits = []string{commitB}
+	r.files = nil
+	r.unreadable = []domain.Unreadable{{Package: "example.com/app", Reason: domain.ReasonSyntax}}
+
+	u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
+	if _, err := u.Open(t.Context(), project, ignoreProgress); !errors.Is(err, domain.ErrNothingReadable) {
+		t.Fatalf("Open() error = %v, want %v", err, domain.ErrNothingReadable)
+	}
+
+	if got, err := r.Analysis(project.ID); err != nil || !reflect.DeepEqual(got, saved) {
+		t.Errorf("saved analysis = %+v, %v, want the previous %+v", got, err, saved)
+	}
+}
+
 func TestOpenAnalyzesAnotherBranchFromItsCommit(t *testing.T) {
 	t.Parallel()
 
@@ -336,6 +358,7 @@ type repository struct {
 	commits    []string
 	missing    []domain.Missing
 	unreadable []domain.Unreadable
+	files      []domain.File
 	loadErr    error
 	loads      int
 	loaded     []loaded
@@ -367,6 +390,7 @@ func newRepository(commits ...string) *repository {
 		commits:    commits,
 		saved:      map[string][]byte{},
 		unfinished: map[string]bool{},
+		files:      []domain.File{{Path: "main.go", Package: "example.com/app"}},
 		clock:      time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC),
 	}
 }
@@ -487,6 +511,7 @@ func (r *repository) load(
 	r.loaded = append(r.loaded, loaded{dir: dir, exported: err == nil})
 
 	return &domain.Analysis{
+		Files:      r.files,
 		Functions:  []domain.Function{{FullName: fmt.Sprintf("%s.main%d", dir, r.loads), Name: "main"}},
 		Missing:    r.missing,
 		Unreadable: r.unreadable,
