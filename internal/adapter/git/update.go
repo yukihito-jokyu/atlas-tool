@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os/exec"
+	"strings"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -18,13 +18,14 @@ func Update(ctx context.Context, dir, branch string) error {
 		return err
 	}
 
-	head, err := output(dir, readCommand(ctx, "symbolic-ref", "-q", "--short", "HEAD"))
+	// --short は、同じ名前のタグがあると heads/ を付けて返すので、使わない
+	head, err := output(dir, readCommand(ctx, "symbolic-ref", "-q", "HEAD"))
 	if ctx.Err() != nil {
 		return fmt.Errorf("update: %w", ctx.Err())
 	}
 
-	current := string(bytes.TrimSpace(head))
-	if err != nil || current == "" {
+	current, isBranch := strings.CutPrefix(string(bytes.TrimSpace(head)), "refs/heads/")
+	if err != nil || !isBranch {
 		return fmt.Errorf("update: %w", domain.ErrBranchNotFound)
 	}
 
@@ -42,19 +43,8 @@ func Update(ctx context.Context, dir, branch string) error {
 		return fmt.Errorf("update %s: %w", current, domain.ErrBranchNotFound)
 	}
 
-	// 作業中のフォルダの監視のフックは、遅いと止めた後も残るので、動かさない
-	//nolint:gosec // show-ref が返したハッシュなので、git に引数と読まれない
-	reset := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false", "reset", "--hard", "--quiet",
-		string(bytes.TrimSpace(commit)))
-	detach(reset)
-
-	if _, err := output(dir, reset); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("update: %w", ctx.Err())
-		}
-
-		return fmt.Errorf("update %s: %w", current, err)
-	}
-
-	return nil
+	// 作業中のフォルダに書き出すときに、LFS のようなフィルターが取得元とやりとりすることがあるので、取得と同じく尋ねさせない。
+	// 作業中のフォルダの監視のフックは、遅いと止めた後も残るので、動かさない。
+	return runFetch(ctx, "update", "-C", dir, "-c", "core.fsmonitor=false",
+		"reset", "--hard", "--quiet", string(bytes.TrimSpace(commit)))
 }

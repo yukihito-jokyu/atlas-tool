@@ -26,6 +26,9 @@ func TestUpdateMovesTheWorkingFolderToTheNewCommitOfTheBranch(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			// 同じ名前のタグがあっても、ブランチとして扱う
+			gitOutput(t, remote, "tag", cmp.Or(branch, "main"), "main")
+
 			want := pushCommit(t, remote, cmp.Or(branch, "main"), "new.go")
 
 			if err := Update(t.Context(), dir, branch); err != nil {
@@ -151,7 +154,7 @@ func pushCommit(t *testing.T, remote, branch, name string) string {
 	writeFile(t, filepath.Join(work, name), "package main\n")
 	gitOutput(t, work, "add", ".")
 	gitOutput(t, work, "commit", "-q", "-m", "new")
-	gitOutput(t, work, "push", "-q", "origin", branch)
+	gitOutput(t, work, "push", "-q", "origin", "HEAD:refs/heads/"+branch)
 
 	return strings.TrimSpace(gitOutput(t, work, "rev-parse", "HEAD"))
 }
