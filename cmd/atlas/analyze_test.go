@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,6 +83,64 @@ func TestAnalyzeKeepsTheWorkInProgress(t *testing.T) {
 	if entries, err := os.ReadDir(saved.TempDir()); err != nil || len(entries) != 0 {
 		t.Errorf("temporary folders = %v, %v, want them removed", entries, err)
 	}
+}
+
+// ANA-24、ANA-17。git の外のフォルダは、git があってもなくても解析でき、コミットがないので、開くたびに解析し直す。
+// 一時のフォルダがどこかのリポジトリの下にあっても、その外と見るよう、探すのを一時のフォルダで止める。
+func TestAnalyzeFolderOutsideGit(t *testing.T) {
+	goCommand, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	onlyGo := t.TempDir()
+	if err := os.Symlink(goCommand, filepath.Join(onlyGo, "go")); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, path := range map[string]string{"with git": os.Getenv("PATH"), "without git": onlyGo} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, dir, "go.mod", "module example.com/app\n\ngo 1.23\n")
+			write(t, dir, "main.go", "package main\n\nfunc main() {}\n")
+			t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+			t.Setenv("PATH", path)
+
+			if loads := openTwice(t, dir); loads != 2 {
+				t.Errorf("analyzed %d times, want every time", loads)
+			}
+		})
+	}
+}
+
+// openTwice は、dir のプロジェクトを 2 回開き、解析した回数を返す。
+func openTwice(t *testing.T, dir string) int {
+	t.Helper()
+
+	loads := 0
+	load := func(
+		ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	) (*domain.Analysis, error) {
+		loads++
+
+		return gosource.LoadWithProgress(ctx, dir, skip, report)
+	}
+	u := usecase.NewAnalyzeUsecase(store.New(t.TempDir()), load, usecase.Git{
+		Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update,
+	}, "test", time.Now)
+
+	for range 2 {
+		analysis, err := u.Open(t.Context(), domain.Project{ID: "app", Dir: dir}, func(domain.Progress) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if names := functionNames(analysis); !slices.Contains(names, "main") || analysis.Commit != "" {
+			t.Errorf("Open() = functions %v, commit %q, want main and no commit", names, analysis.Commit)
+		}
+	}
+
+	return loads
 }
 
 func functionNames(analysis *domain.Analysis) []string {
