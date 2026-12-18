@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -27,7 +29,7 @@ var errBadObject = errors.New("unexpected output of git cat-file")
 // ローカルのブランチがなければ、origin の同じ名前のブランチを使う。どちらもなければ ErrBranchNotFound を包んで返す。
 // 作業中のフォルダ、ブランチ、索引は変えない。
 func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
-	head, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "symbolic-ref", "-q", "HEAD"))
+	head, err := output(dir, command(ctx, "--no-optional-locks", "symbolic-ref", "-q", "HEAD"))
 	if ctx.Err() != nil {
 		return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
 	}
@@ -52,7 +54,7 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 
 	// show-ref は名前をそのまま比べるので、branch が - で始まっても、tree~1 のような書き方でも、別のものに当たらない
 	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
-		commit, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks",
+		commit, err := output(dir, command(ctx, "--no-optional-locks",
 			"show-ref", "--verify", "--hash", ref))
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
@@ -239,9 +241,8 @@ func (r objectReader) read(object string) ([]byte, error) {
 // リポジトリの core.fsmonitor のフックは、遅いと止めた後も残るので、動かさない。
 func readCommand(ctx context.Context, args ...string) *exec.Cmd {
 	//nolint:gosec // 呼び出し元は、利用者の値を --end-of-options の後にだけ置くので、git に引数と読まれない
-	cmd := exec.CommandContext(ctx, "git",
-		append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
-	cmd.Env = append(cmd.Environ(),
+	cmd := command(ctx, append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd.Env = append(cmd.Env,
 		"GIT_NO_LAZY_FETCH=1",
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_ASKPASS=",
@@ -249,6 +250,27 @@ func readCommand(ctx context.Context, args ...string) *exec.Cmd {
 		"GCM_INTERACTIVE=never",
 	)
 	detach(cmd)
+
+	return cmd
+}
+
+// repositoryVariables は、git rev-parse --local-env-vars のうち、どのリポジトリを読むかを決める変数。
+// 利用者の設定を渡す GIT_CONFIG_* は残す。
+var repositoryVariables = []string{
+	"GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+	"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_SHALLOW_FILE",
+	"GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
+}
+
+// command は、git を作る。git の中から起動されたときなどに、atlas を起動した環境のリポジトリを読み書きさせないため、
+// リポジトリを指す変数を受け継がない。
+func command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+
+		return slices.Contains(repositoryVariables, name)
+	})
 
 	return cmd
 }

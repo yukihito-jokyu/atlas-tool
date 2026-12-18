@@ -249,6 +249,42 @@ func TestCheckRepositoryTellsOutsideOfGitFromMissingGit(t *testing.T) {
 	}
 }
 
+// atlas が動かす git は、起動した環境のリポジトリを指す変数に左右されない。
+func TestGitIgnoresTheRepositoryOfTheEnvironment(t *testing.T) {
+	repository := newRepository(t)
+	remote := newRemote(t)
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "main.go"), "package main\n")
+
+	cloned := t.TempDir()
+	stray := filepath.Join(t.TempDir(), "stray")
+
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(outside))
+	t.Setenv("GIT_DIR", filepath.Join(repository, ".git"))
+	t.Setenv("GIT_WORK_TREE", repository)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(repository, ".git", "index"))
+
+	if err := CheckRepository(t.Context(), outside); !errors.Is(err, domain.ErrNotRepository) {
+		t.Errorf("CheckRepository() = %v, want %v", err, domain.ErrNotRepository)
+	}
+
+	if got := Commit(t.Context(), outside); got != "" {
+		t.Errorf("Commit() = %q, want empty", got)
+	}
+
+	t.Setenv("GIT_DIR", stray)
+
+	if err := Clone(t.Context(), fileURL(remote), "", cloned); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{filepath.Join(cloned, ".git"), stray} {
+		if _, err := os.Stat(path); (err == nil) != (path != stray) {
+			t.Errorf("Stat(%s) = %v after Clone()", path, err)
+		}
+	}
+}
+
 func newRepository(t *testing.T) string {
 	t.Helper()
 
