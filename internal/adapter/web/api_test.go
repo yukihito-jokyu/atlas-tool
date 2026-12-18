@@ -22,12 +22,22 @@ func TestVersionAPI(t *testing.T) {
 	}
 }
 
+func TestInstanceAPI(t *testing.T) {
+	t.Parallel()
+
+	status, contentType, body := get(t, startServer(t)+"/api/instance")
+	if status != http.StatusOK || contentType != "text/plain" || body != testToken {
+		t.Errorf("GET /api/instance = %d %s %q, want 200 text/plain %q", status, contentType, body, testToken)
+	}
+}
+
 func TestUnknownAPI(t *testing.T) {
 	t.Parallel()
 
 	base := startServer(t)
 
-	for _, path := range []string{"/api/", "/api/missing", "/api/version/missing", "/api/index.html"} {
+	paths := []string{"/api/", "/api/missing", "/api/version/missing", "/api/instance/missing", "/api/index.html"}
+	for _, path := range paths {
 		status, contentType, _ := get(t, base+path)
 		if status != http.StatusNotFound || contentType == "text/html" {
 			t.Errorf("GET %s = %d %s, want 404 and not text/html", path, status, contentType)

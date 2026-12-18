@@ -12,6 +12,8 @@ import (
 	"testing"
 )
 
+const testToken = "token"
+
 func TestServe(t *testing.T) {
 	t.Parallel()
 
@@ -162,7 +164,7 @@ func TestServeRecordsStartAndStop(t *testing.T) {
 
 	var record strings.Builder
 
-	if err := Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln); err != nil {
+	if err := Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken); err != nil {
 		t.Fatal(err)
 	}
 
@@ -193,7 +195,7 @@ func startServer(t *testing.T) string {
 	ctx, cancel := context.WithCancel(t.Context())
 	served := make(chan error, 1)
 
-	go func() { served <- Serve(ctx, slog.New(slog.DiscardHandler), ln) }()
+	go func() { served <- Serve(ctx, slog.New(slog.DiscardHandler), ln, testToken) }()
 
 	t.Cleanup(func() {
 		cancel()

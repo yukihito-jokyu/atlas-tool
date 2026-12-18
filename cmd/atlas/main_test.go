@@ -8,11 +8,15 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
 )
 
 var (
@@ -59,6 +63,84 @@ func TestRunUsesFreePortWhenBusy(t *testing.T) {
 	}
 
 	assertServes(t, printed)
+}
+
+func TestRunAgainOpensRunningAtlas(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		address string
+	}{
+		{"default port", freeAddress(t)},
+		{"free port taken instead of busy one", listenLoopback(t).Addr().String()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			running, _ := startRunIn(t, dir, tt.address, nil)
+
+			printed, opened := runAgain(t, dir, tt.address)
+
+			if printed != running || opened != running {
+				t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
+			}
+		})
+	}
+}
+
+func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
+	t.Parallel()
+
+	other, _ := startRun(t, freeAddress(t), nil)
+
+	tests := []struct {
+		name     string
+		instance store.Instance
+	}{
+		{"closed port", store.Instance{Address: freeAddress(t), Token: "token"}},
+		{"atlas of another folder", store.Instance{Address: strings.TrimPrefix(other, "http://"), Token: "token"}},
+		{"not loopback", store.Instance{Address: "example.com:80", Token: "token"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			if err := store.New(dir).SaveInstance(tt.instance); err != nil {
+				t.Fatal(err)
+			}
+
+			address := freeAddress(t)
+
+			printed, opened := startRunIn(t, dir, address, nil)
+			if printed != "http://"+address || opened != printed {
+				t.Errorf("printed %q and opened %q, want a new atlas at http://%s", printed, opened, address)
+			}
+
+			again, _ := runAgain(t, dir, freeAddress(t))
+			if again != printed {
+				t.Errorf("run again printed %q, want the new atlas %q", again, printed)
+			}
+		})
+	}
+}
+
+func TestRunStartsWhenRecordIsBroken(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "instance.gob"), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	address := freeAddress(t)
+
+	if printed, _ := startRunIn(t, dir, address, nil); printed != "http://"+address {
+		t.Errorf("printed %q, want a new atlas at http://%s", printed, address)
+	}
 }
 
 func TestRunServesWhenBrowserFails(t *testing.T) {
@@ -194,6 +276,12 @@ func TestReportMissingTools(t *testing.T) {
 func startRun(t *testing.T, address string, openErr error) (string, string) {
 	t.Helper()
 
+	return startRunIn(t, t.TempDir(), address, openErr)
+}
+
+func startRunIn(t *testing.T, dir, address string, openErr error) (string, string) {
+	t.Helper()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	out, printer := io.Pipe()
 	opened := make(chan string, 1)
@@ -206,7 +294,7 @@ func startRun(t *testing.T, address string, openErr error) (string, string) {
 	}
 
 	go func() {
-		err := run(ctx, slog.New(slog.DiscardHandler), printer, address, open)
+		err := run(ctx, slog.New(slog.DiscardHandler), printer, place{address, store.New(dir)}, open)
 		printer.CloseWithError(err)
 
 		done <- err
@@ -228,6 +316,38 @@ func startRun(t *testing.T, address string, openErr error) (string, string) {
 	}
 
 	return strings.TrimSpace(string(line[:n])), <-opened
+}
+
+// runAgain は、動いている atlas がいる保存先で run を呼び、run が自分で終わるのを待つ。
+func runAgain(t *testing.T, dir, address string) (string, string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	var out strings.Builder
+
+	opened := make(chan string, 1)
+	open := func(site string) error {
+		opened <- site
+
+		return nil
+	}
+
+	if err := run(ctx, slog.New(slog.DiscardHandler), &out, place{address, store.New(dir)}, open); err != nil {
+		t.Fatal(err)
+	}
+
+	if ctx.Err() != nil {
+		t.Fatal("run kept serving, want it to return after opening the running atlas")
+	}
+
+	select {
+	case site := <-opened:
+		return strings.TrimSpace(out.String()), site
+	default:
+		return strings.TrimSpace(out.String()), ""
+	}
 }
 
 func assertServes(t *testing.T, site string) {
