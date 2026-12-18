@@ -109,7 +109,7 @@ func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
 
 	var out strings.Builder
 
-	at := place{freeAddress(t), store.New(dir)}
+	at := place{freeAddress(t), openStore(t, dir)}
 	done := make(chan error, 1)
 
 	go func() { done <- run(t.Context(), slog.New(slog.DiscardHandler), &out, at, open) }()
@@ -147,7 +147,7 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 			t.Parallel()
 
 			dir := t.TempDir()
-			if err := store.New(dir).SaveInstance(tt.instance); err != nil {
+			if err := openStore(t, dir).SaveInstance(tt.instance); err != nil {
 				t.Fatal(err)
 			}
 
@@ -163,6 +163,23 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 				t.Errorf("run again printed %q, want the new atlas %q", again, printed)
 			}
 		})
+	}
+}
+
+func TestRunAgainThroughLinkOpensRunningAtlas(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "store")
+	running, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	if err := os.Symlink(dir, filepath.Join(tmp, "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	printed, opened := runAgain(t, filepath.Join(tmp, "link"), freeAddress(t))
+	if printed != running || opened != running {
+		t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
 	}
 }
 
@@ -332,7 +349,7 @@ func startRunIn(t *testing.T, dir, address string, openErr error) (string, strin
 	}
 
 	go func() {
-		err := run(ctx, slog.New(slog.DiscardHandler), printer, place{address, store.New(dir)}, open)
+		err := run(ctx, slog.New(slog.DiscardHandler), printer, place{address, openStore(t, dir)}, open)
 		printer.CloseWithError(err)
 
 		done <- err
@@ -356,6 +373,17 @@ func startRunIn(t *testing.T, dir, address string, openErr error) (string, strin
 	return strings.TrimSpace(string(line[:n])), <-opened
 }
 
+func openStore(t *testing.T, dir string) *store.Store {
+	t.Helper()
+
+	saved, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return saved
+}
+
 func runAgain(t *testing.T, dir, address string) (string, string) {
 	t.Helper()
 
@@ -371,7 +399,7 @@ func runAgain(t *testing.T, dir, address string) (string, string) {
 		return nil
 	}
 
-	if err := run(ctx, slog.New(slog.DiscardHandler), &out, place{address, store.New(dir)}, open); err != nil {
+	if err := run(ctx, slog.New(slog.DiscardHandler), &out, place{address, openStore(t, dir)}, open); err != nil {
 		t.Fatal(err)
 	}
 

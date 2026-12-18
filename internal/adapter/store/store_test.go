@@ -194,6 +194,37 @@ func TestSavingNoAnalysisIsAnError(t *testing.T) {
 	}
 }
 
+func TestOpenSavesWhereTheOSFollowsLinks(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, "other", "child"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(filepath.Join("other", "child"), filepath.Join(tmp, "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	// filepath.Join は link/.. を消してしまうので、文字列でつなぐ
+	s, err := Open(tmp + "/link/../original")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.SaveProjects([]domain.Project{{ID: "p1"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(tmp, "other", "original", projectsFile)); err != nil {
+		t.Errorf("saved projects not in other/original: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(tmp, "original")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("original next to link exists (%v), want nothing written there", err)
+	}
+}
+
 func sampleAnalysis() *domain.Analysis {
 	return &domain.Analysis{
 		Commit:    "0123456789abcdef0123456789abcdef01234567",

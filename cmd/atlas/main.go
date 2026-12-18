@@ -69,7 +69,10 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
-	err := run(ctx, logger, os.Stdout, place{loopbackAddress, store.New(*dir)}, open)
+	saved, err := store.Open(*dir)
+	if err == nil {
+		err = run(ctx, logger, os.Stdout, place{loopbackAddress, saved}, open)
+	}
 
 	stop()
 
