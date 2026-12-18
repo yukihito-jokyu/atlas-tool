@@ -86,3 +86,30 @@ test("選んでいる深さは、色だけでなく文字の形でも分かる",
   expect(await style("3 段まで")).toEqual({ fontWeight: "700", textDecorationLine: "underline" });
   expect(await style("1 段だけ")).not.toEqual({ fontWeight: "700", textDecorationLine: "underline" });
 });
+
+test("選ばれている条件を押し直しても、履歴に積まない", async ({ page }) => {
+  await page.goto("/#/diff");
+  await menuLink(page, "つながり").click();
+  await expectDepth(page, "1 段だけ");
+
+  await depth(page, "1 段だけ").click();
+
+  expect(new URL(page.url()).hash).toBe("#/graph");
+  await page.goBack();
+  expect(new URL(page.url()).hash).toBe("#/diff");
+});
+
+test("今いる画面のメニューを押しても、条件を失わない", async ({ page }) => {
+  await page.goto("/#/graph?depth=3");
+
+  await menuLink(page, "つながり").click();
+
+  await expectDepth(page, "3 段まで");
+  expect(new URL(page.url()).hash).toBe("#/graph?depth=3");
+});
+
+test("? が重なった名前は、知らない名前として無視する", async ({ page }) => {
+  await page.goto("/#/graph??depth=all");
+
+  await expectDepth(page, "1 段だけ");
+});

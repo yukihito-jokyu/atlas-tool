@@ -73,6 +73,8 @@ function Menu({ current }: { current: ScreenId }) {
           aria-label={screenTitles[id]}
           title={screenTitles[id]}
           aria-current={id === current ? "page" : undefined}
+          // 今いる画面へ移り直すと、href に条件がないので、選んでいた条件が消える
+          onClick={id === current ? (event) => event.preventDefault() : undefined}
         >
           {icon}
         </a>

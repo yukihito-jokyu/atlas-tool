@@ -41,7 +41,8 @@ function isScreenId(value: string): value is ScreenId {
 // decodeURIComponent と違い、URLSearchParams は壊れた % でも例外を投げない
 function splitHash() {
   const [path = "", ...query] = globalThis.location.hash.replace(/^#\//u, "").split("?");
-  return { path, params: new URLSearchParams(query.join("?")) };
+  // URLSearchParams は先頭の ? を 1 つ取り除くので、付けて渡し、?? の後ろを ?depth という名前のまま読ませる
+  return { path, params: new URLSearchParams(`?${query.join("?")}`) };
 }
 
 function readScreen(): ScreenId {
