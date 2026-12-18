@@ -1,0 +1,155 @@
+.add {
+  box-sizing: border-box;
+  width: 640px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: var(--space-sm) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.add h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.add-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.add-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.add-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.add-note,
+.add-error {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.add-note {
+  color: var(--muted);
+}
+
+.add-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.add-field input {
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.add-field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* 晴天に無効の色がないため、線と地を変えて、入れられないことを示す */
+.add-field input:disabled {
+  border-color: var(--hairline);
+  background: var(--ground);
+}
+
+.add [role="radiogroup"] .add-label {
+  margin-bottom: var(--space-xs);
+}
+
+.add-language {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 52px;
+}
+
+.add-language-name {
+  font-size: 16px;
+}
+
+.add-language input {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+}
+
+.add-language input:checked::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* 画面案の薄い色は晴天にないので、補足と線の色で、選べないことを示す */
+.add-language:has(input:disabled) {
+  color: var(--muted);
+}
+
+.add-language input:disabled {
+  border-color: var(--hairline);
+}
+
+.add-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.add-cancel {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.add-submit {
+  height: 48px;
+  padding: 0 var(--space-2xl);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--brand);
+  box-shadow: var(--shadow-press);
+  color: var(--on-brand);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  cursor: pointer;
+}

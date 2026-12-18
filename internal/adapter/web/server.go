@@ -19,8 +19,8 @@ const readHeaderTimeout = 5 * time.Second
 var dist embed.FS
 
 // Serve は、ctx が切れるまで ln で画面と API を配る。ctx が切れて止まったときは nil を返す。
-// token は、GET /api/instance で返す、この起動の印。projects は、GET /api/projects で返す一覧を作る。
-func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token string, projects ProjectLister) error {
+// token は、GET /api/instance で返す、この起動の印。projects は、/api/projects の一覧を作り、登録する。
+func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token string, projects Projects) error {
 	site, err := fs.Sub(dist, "dist")
 	if err != nil {
 		return fmt.Errorf("open embedded site: %w", err)
@@ -30,6 +30,7 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 	mux.HandleFunc("GET /api/version", handleVersion(logger))
 	mux.HandleFunc("GET /api/instance", handleInstance(token))
 	mux.HandleFunc("GET /api/projects", handleProjects(logger, projects))
+	mux.HandleFunc("POST /api/projects", handleAddProject(logger, projects))
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/", http.FileServerFS(site))
 

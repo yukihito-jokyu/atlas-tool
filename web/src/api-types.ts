@@ -16,3 +16,16 @@ export type ProjectItem = {
 export type ProjectsResponse = {
   projects: ProjectItem[] | null;
 };
+
+export type AddProjectRequest = {
+  location: string;
+  skip: string[] | null;
+};
+
+export type AddProjectResponse = {
+  name: string;
+};
+
+export type AddProjectProblem = {
+  problem: string;
+};

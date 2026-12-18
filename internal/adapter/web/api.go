@@ -2,23 +2,30 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
 	"time"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
+
+// 場所と、解析しないフォルダの数行には十分で、間違えて送った大きなものを読み切らない大きさ
+const maxAddRequest = 64 << 10
 
 // VersionResponse は、GET /api/version の応答。
 type VersionResponse struct {
 	Version string `json:"version"`
 }
 
-// ProjectLister は、一覧に出すプロジェクトを返す。
-type ProjectLister interface {
+// Projects は、一覧に出すプロジェクトを返し、プロジェクトを登録する。
+type Projects interface {
 	List() ([]usecase.ProjectSummary, error)
+	// Add は、登録したプロジェクトの名前を返す。
+	Add(location string, skip []string) (string, error)
 }
 
 // ProjectsResponse は、GET /api/projects の応答。
@@ -38,13 +45,41 @@ type ProjectItem struct {
 	Finished string `json:"finished"`
 }
 
+// AddProjectRequest は、POST /api/projects の要求。
+type AddProjectRequest struct {
+	// Location は、この端末のフォルダ。絶対パスか、~ から書く。
+	Location string   `json:"location"`
+	Skip     []string `json:"skip"`
+}
+
+// AddProjectResponse は、POST /api/projects で登録できたときの応答。
+type AddProjectResponse struct {
+	Name string `json:"name"`
+}
+
+// AddProjectProblem は、POST /api/projects で登録できなかったときの、422 の応答。
+type AddProjectProblem struct {
+	// Problem は、notFound、noGoMod、registered、url のどれか。
+	Problem string `json:"problem"`
+}
+
+var addProblems = []struct {
+	err     error
+	problem string
+}{
+	{usecase.ErrFolderNotFound, "notFound"},
+	{domain.ErrNoGoMod, "noGoMod"},
+	{usecase.ErrRegistered, "registered"},
+	{usecase.ErrURLNotSupported, "url"},
+}
+
 func handleVersion(logger *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, r, logger, VersionResponse{Version: currentVersion()})
+		writeJSON(w, r, logger, http.StatusOK, VersionResponse{Version: currentVersion()})
 	}
 }
 
-func handleProjects(logger *slog.Logger, projects ProjectLister) http.HandlerFunc {
+func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		summaries, err := projects.List()
 		if err != nil {
@@ -66,7 +101,41 @@ func handleProjects(logger *slog.Logger, projects ProjectLister) http.HandlerFun
 			items = append(items, item)
 		}
 
-		writeJSON(w, r, logger, ProjectsResponse{Projects: items})
+		writeJSON(w, r, logger, http.StatusOK, ProjectsResponse{Projects: items})
+	}
+}
+
+func handleAddProject(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req AddProjectRequest
+
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAddRequest))
+		if err == nil {
+			err = json.Unmarshal(body, &req)
+		}
+
+		if err != nil {
+			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+
+			return
+		}
+
+		name, err := projects.Add(req.Location, req.Skip)
+		for _, p := range addProblems {
+			if errors.Is(err, p.err) {
+				writeJSON(w, r, logger, http.StatusUnprocessableEntity, AddProjectProblem{Problem: p.problem})
+
+				return
+			}
+		}
+
+		if err != nil {
+			fail(w, r, logger, err)
+
+			return
+		}
+
+		writeJSON(w, r, logger, http.StatusCreated, AddProjectResponse{Name: name})
 	}
 }
 
@@ -91,12 +160,19 @@ func displayVersion(info *debug.BuildInfo, ok bool) string {
 	return info.Main.Version
 }
 
-func writeJSON(w http.ResponseWriter, r *http.Request, logger *slog.Logger, body any) {
-	w.Header().Set("Content-Type", "application/json")
-
-	if err := json.NewEncoder(w).Encode(body); err != nil {
+// 書き始めると状態の番号を変えられないので、先に JSON にしてから書く
+func writeJSON(w http.ResponseWriter, r *http.Request, logger *slog.Logger, status int, body any) {
+	out, err := json.Marshal(body)
+	if err != nil {
 		fail(w, r, logger, err)
+
+		return
 	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	//nolint:errcheck // 書けないのは相手が切ったときで、もう返せる応答がない
+	w.Write(append(out, '\n'))
 }
 
 func fail(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {

@@ -2,10 +2,12 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +63,7 @@ func TestProjectsAPI(t *testing.T) {
 	t.Parallel()
 
 	tokyo := time.FixedZone("JST", 9*60*60)
-	base := startServerWith(t, slog.New(slog.DiscardHandler), projectList{summaries: []usecase.ProjectSummary{
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{summaries: []usecase.ProjectSummary{
 		{
 			Name: "shop-api", Location: "https://github.com/example/shop-api", State: domain.ProjectAnalyzed,
 			GoVersion: "1.23.0", Files: 27, Finished: time.Date(2026, time.December, 7, 14, 32, 5, 0, tokyo),
@@ -98,7 +100,7 @@ func TestProjectsAPIFailure(t *testing.T) {
 
 	var record strings.Builder
 
-	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), projectList{
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{
 		err: errors.New("read /store/projects.gob: unsupported save format version 1"),
 	})
 
@@ -112,6 +114,124 @@ func TestProjectsAPIFailure(t *testing.T) {
 	}
 }
 
+func TestAddProjectAPI(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{added: "app"}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	status, contentType, body := post(t, base+"/api/projects", `{"location":"~/work/app","skip":["vendor/"]}`, nil)
+	if status != http.StatusCreated || contentType != "application/json" {
+		t.Errorf("POST /api/projects = %d %s, want 201 application/json", status, contentType)
+	}
+
+	if want := `{"name":"app"}` + "\n"; body != want {
+		t.Errorf("POST /api/projects body = %q, want %q", body, want)
+	}
+
+	if want := []string{"~/work/app", "vendor/"}; !slices.Equal(projects.adding, want) {
+		t.Errorf("added %q, want %q", projects.adding, want)
+	}
+}
+
+func TestAddProjectAPIReasons(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("add /src/app: %w", usecase.ErrFolderNotFound), "notFound"},
+		{fmt.Errorf("add /src/app: %w", domain.ErrNoGoMod), "noGoMod"},
+		{fmt.Errorf("add /src/app: %w", usecase.ErrRegistered), "registered"},
+		{usecase.ErrURLNotSupported, "url"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			t.Parallel()
+
+			base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{addErr: tt.err})
+
+			status, contentType, body := post(t, base+"/api/projects", `{"location":"/src/app","skip":[]}`, nil)
+			if status != http.StatusUnprocessableEntity || contentType != "application/json" {
+				t.Errorf("POST /api/projects = %d %s, want 422 application/json", status, contentType)
+			}
+
+			if want := `{"problem":"` + tt.want + `"}` + "\n"; body != want {
+				t.Errorf("POST /api/projects body = %q, want %q", body, want)
+			}
+		})
+	}
+}
+
+func TestAddProjectAPIRefusesBrokenRequest(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	tooLarge := strings.Repeat(" ", maxAddRequest) + "{}"
+	for _, body := range []string{"", "{", `{"location":1}`, `{"location":"/a"} {}`, tooLarge} {
+		if status, _, _ := post(t, base+"/api/projects", body, nil); status != http.StatusBadRequest {
+			t.Errorf("POST /api/projects %.20q = %d, want 400", body, status)
+		}
+	}
+
+	if projects.adding != nil {
+		t.Errorf("added %q, want nothing", projects.adding)
+	}
+}
+
+func TestAddProjectAPIFailure(t *testing.T) {
+	t.Parallel()
+
+	var record strings.Builder
+
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{
+		addErr: errors.New("replace /store/projects.gob: disk full"),
+	})
+
+	status, _, body := post(t, base+"/api/projects", `{"location":"/src/app"}`, nil)
+	if want := "Internal Server Error\n"; status != http.StatusInternalServerError || body != want {
+		t.Errorf("POST /api/projects = %d %q, want 500 %q", status, body, want)
+	}
+
+	if want := "disk full"; !strings.Contains(record.String(), want) {
+		t.Errorf("record = %q, want %q", record.String(), want)
+	}
+}
+
+func TestAddProjectAPIOnlyFromTheSameSite(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		site  string
+		want  int
+		added bool
+	}{
+		{"same-origin", http.StatusCreated, true},
+		{"cross-site", http.StatusForbidden, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.site, func(t *testing.T) {
+			t.Parallel()
+
+			projects := &projectList{added: "app"}
+			base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+			status, _, _ := post(
+				t,
+				base+"/api/projects",
+				`{"location":"/src/app"}`,
+				http.Header{"Sec-Fetch-Site": {tt.site}},
+			)
+			if status != tt.want || (projects.adding != nil) != tt.added {
+				t.Errorf("POST from %s = %d, added %q, want %d", tt.site, status, projects.adding, tt.want)
+			}
+		})
+	}
+}
+
 func TestAPIFailure(t *testing.T) {
 	t.Parallel()
 
@@ -119,7 +239,7 @@ func TestAPIFailure(t *testing.T) {
 
 	res := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/broken", http.NoBody)
-	writeJSON(res, req, slog.New(slog.NewTextHandler(&record, nil)), func() {})
+	writeJSON(res, req, slog.New(slog.NewTextHandler(&record, nil)), http.StatusOK, func() {})
 
 	if want := "Internal Server Error\n"; res.Code != http.StatusInternalServerError || res.Body.String() != want {
 		t.Errorf("response = %d %q, want 500 %q", res.Code, res.Body, want)
@@ -158,8 +278,35 @@ func TestDisplayVersion(t *testing.T) {
 type projectList struct {
 	summaries []usecase.ProjectSummary
 	err       error
+	added     string
+	addErr    error
+	adding    []string
 }
 
-func (p projectList) List() ([]usecase.ProjectSummary, error) {
+func (p *projectList) List() ([]usecase.ProjectSummary, error) {
 	return p.summaries, p.err
+}
+
+func (p *projectList) Add(location string, skip []string) (string, error) {
+	p.adding = append([]string{location}, skip...)
+
+	return p.added, p.addErr
+}
+
+func post(t *testing.T, url, body string, headers http.Header) (int, string, string) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req.Header = headers.Clone()
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	return do(t, req)
 }
