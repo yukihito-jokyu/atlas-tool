@@ -101,7 +101,6 @@ func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
 
 	t.Cleanup(func() { close(browserClosed) })
 
-	// ブラウザが閉じるまで戻らない OS の、開くコマンドのまね
 	open := func(string) error {
 		<-browserClosed
 
@@ -357,7 +356,6 @@ func startRunIn(t *testing.T, dir, address string, openErr error) (string, strin
 	return strings.TrimSpace(string(line[:n])), <-opened
 }
 
-// runAgain は、動いている atlas がいる保存先で run を呼び、run が自分で終わるのを待つ。
 func runAgain(t *testing.T, dir, address string) (string, string) {
 	t.Helper()
 

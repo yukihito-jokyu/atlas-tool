@@ -37,7 +37,6 @@ var requiredTools = []struct{ command, name, lost, site string }{
 	{"git", "git", "GitHub からの取得と、変更の確認", "https://git-scm.com/downloads"},
 }
 
-// place は、atlas が待ち受けたいアドレスと、使う保存先。
 type place struct {
 	address string
 	saved   *store.Store
@@ -107,7 +106,6 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		return err
 	}
 
-	// 同時に起動した 2 つは、どちらも記録を書いて動く。記録は名前の変更で置き換わるので、後から書いたほうが開かれる
 	token := rand.Text()
 	if err := at.saved.SaveInstance(store.Instance{Address: ln.Addr().String(), Token: token}); err != nil {
 		ln.Close()
@@ -128,7 +126,6 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	return web.Serve(ctx, logger, ln, token)
 }
 
-// runningSite は、保存先に記録した atlas が今も動いていれば、その URL を返す。
 // 落ちた atlas の記録が残っていることも、そのポートを別の保存先の atlas が使っていることもあるので、印で確かめる。
 func runningSite(ctx context.Context, saved *store.Store) (*url.URL, bool) {
 	instance, err := saved.Instance()
