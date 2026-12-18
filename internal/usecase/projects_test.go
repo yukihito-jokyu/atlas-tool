@@ -176,3 +176,39 @@ func (f fakeRuns) Running(id string) (AnalysisRun, bool) {
 
 	return run, ok
 }
+
+// PRJ-08。保存先を読む間に初めての解析が終わっても、一度もなかった「未解析」を返さない。
+func TestListDoesNotShowNotAnalyzedWhenAnalysisFinishesWhileReading(t *testing.T) {
+	t.Parallel()
+
+	runs := fakeRuns{"app": {State: domain.ProjectAnalyzing}}
+	saved := &finishWhileReading{
+		savedProjects: &savedProjects{projects: []domain.Project{{ID: "app"}}},
+		runs:          runs,
+	}
+
+	got, err := NewProjectsUsecase(saved, findGoModAtTop, nil, home, runs).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(got) != 1 || got[0].State == domain.ProjectNotAnalyzed {
+		t.Errorf("List() = %+v, want analyzing or analyzed", got)
+	}
+}
+
+// finishWhileReading は、解析結果を読んだ直後に、解析を終えて結果を保存する。
+type finishWhileReading struct {
+	*savedProjects
+
+	runs fakeRuns
+}
+
+func (s *finishWhileReading) Analysis(id string) (*domain.Analysis, error) {
+	defer func() {
+		s.analyses = map[string]*domain.Analysis{id: {GoVersion: "1.23"}}
+		s.runs[id] = AnalysisRun{State: domain.ProjectAnalyzed}
+	}()
+
+	return s.savedProjects.Analysis(id)
+}

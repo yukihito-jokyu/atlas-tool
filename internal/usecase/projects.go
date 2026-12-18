@@ -82,6 +82,9 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 			State:    domain.ProjectNotAnalyzed,
 		}
 
+		// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
+		run, running := u.runs.Running(p.ID)
+
 		// 読めない解析結果は、開くときに解析し直すので、1 つのために一覧を出せなくしない
 		if analysis, err := u.saved.Analysis(p.ID); err == nil {
 			summary.State = domain.ProjectAnalyzed
@@ -91,7 +94,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 		}
 
 		// 失敗しても前の解析結果は残るので、Go の版などは保存した結果のものを出す
-		if run, ok := u.runs.Running(p.ID); ok && run.State != domain.ProjectAnalyzed {
+		if running && run.State != domain.ProjectAnalyzed {
 			summary.State = run.State
 		}
 
