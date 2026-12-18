@@ -2,5 +2,6 @@
   ID string
   Dir string
   URL string
+  Branch string
   Skip []string
 }

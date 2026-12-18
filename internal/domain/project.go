@@ -13,6 +13,8 @@ type Project struct {
 	Dir string
 	// URL は、GitHub から取得したリポジトリの URL。端末のフォルダを指定して追加したときは空にする。
 	URL string
+	// Branch は、URL から取得して解析するブランチ。空なら、リポジトリの既定のブランチにする。
+	Branch string
 	// Skip は、解析しないフォルダ。書き方は gosource.Load の skip と同じ。
 	Skip []string
 }
