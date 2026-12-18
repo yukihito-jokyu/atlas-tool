@@ -135,10 +135,11 @@ func TestLoadGoVersion(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		{"最も新しいモジュールの版", map[string]string{
-			"a/go.mod": "module example.com/a\n\ngo 1.26.0\n", "a/a.go": "package a\n",
-			"b/go.mod": "module example.com/b\n\ngo 1.27.0\n", "b/b.go": "package b\n",
-		}, "1.27.0"},
+		{"ファイルを解析したモジュールのうち最も新しい版", map[string]string{
+			"a/go.mod": "module example.com/a\n\ngo 1.25.0\n", "a/a.go": "package a\n",
+			"b/go.mod": "module example.com/b\n\ngo 1.26.0\n", "b/b.go": "package b\n",
+			"c/go.mod": "module example.com/c\n\ngo 1.27.0\n", "c/c.go": "//go:build ignore\n\npackage c\n",
+		}, "1.26.0"},
 		{"go の版を書いていない", map[string]string{
 			"go.mod": "module example.com/app\n", "app.go": "package app\n",
 		}, ""},

@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/tools/go/packages"
+
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
@@ -124,6 +126,12 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 	}
 
 	return modules, nil
+}
+
+func analyzedModules(modules []module, pkgs []*packages.Package) []module {
+	return slices.DeleteFunc(slices.Clone(modules), func(m module) bool {
+		return !slices.ContainsFunc(pkgs, func(p *packages.Package) bool { return p.Module != nil && p.Module.Path == m.path })
+	})
 }
 
 // go の版を書いていない go.mod は、go/version が正しくない版として最も古く扱うので、ほかに版があれば選ばれない。
