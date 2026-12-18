@@ -32,6 +32,8 @@ type Projects interface {
 	Add(ctx context.Context, location, branch string, skip []string) (string, error)
 	// Git は、変更の確認と注意するファイルで git を使えない理由を返す。登録していなければ usecase.ErrProjectNotFound を返す。
 	Git(ctx context.Context, id string) (usecase.GitProblem, error)
+	// Remove は、プロジェクトを一覧から外す。登録していなければ usecase.ErrProjectNotFound を返す。
+	Remove(id string) error
 }
 
 // API は、画面の API が使うもの。
@@ -248,6 +250,25 @@ func handleAddProject(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		}
 
 		writeJSON(w, r, logger, http.StatusCreated, AddProjectResponse{Name: name})
+	}
+}
+
+func handleRemoveProject(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		err := projects.Remove(r.PathValue("id"))
+		if errors.Is(err, usecase.ErrProjectNotFound) {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		if err != nil {
+			fail(w, r, logger, err)
+
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 

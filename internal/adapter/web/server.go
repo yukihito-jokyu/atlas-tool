@@ -32,6 +32,7 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 	mux.HandleFunc("GET /api/instance", handleInstance(token))
 	mux.HandleFunc("GET /api/projects", handleProjects(logger, api.Projects))
 	mux.HandleFunc("POST /api/projects", handleAddProject(logger, api.Projects))
+	mux.HandleFunc("DELETE /api/projects/{id}", handleRemoveProject(logger, api.Projects))
 	mux.HandleFunc("GET /api/projects/{id}/git", handleGit(logger, api.Projects))
 	// ANA-12。解析は要求の ctx でなく atlas が動いている間進むので、画面を離れても続く
 	mux.HandleFunc("POST /api/projects/{id}/analysis", handleAnalysis(logger, http.StatusAccepted, api.Analyses.Start))

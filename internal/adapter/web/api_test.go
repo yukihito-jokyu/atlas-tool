@@ -278,6 +278,52 @@ func TestAddProjectAPIOnlyFromTheSameSite(t *testing.T) {
 	}
 }
 
+// PRJ-12。外すと 204 を返し、登録していないプロジェクトには 404 を返す。ほかのサイトからは外せない。
+func TestRemoveProjectAPI(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{registered: []string{"shop api"}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	tests := []struct {
+		path, site string
+		want       int
+	}{
+		{"/api/projects/shop%20api", "cross-site", http.StatusForbidden},
+		{"/api/projects/shop%20api", "same-origin", http.StatusNoContent},
+		{"/api/projects/missing", "same-origin", http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		status, _, body := remove(t, base+tt.path, tt.site)
+		if status != tt.want || (status == http.StatusNoContent && body != "") {
+			t.Errorf("DELETE %s from %s = %d %q, want %d", tt.path, tt.site, status, body, tt.want)
+		}
+	}
+
+	if want := []string{"shop api"}; !slices.Equal(projects.removed, want) {
+		t.Errorf("removed %v, want %v", projects.removed, want)
+	}
+}
+
+func TestRemoveProjectAPIFailure(t *testing.T) {
+	t.Parallel()
+
+	var record strings.Builder
+
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{
+		removeErr: errors.New("remove /store/repos/shop-api: permission denied"),
+	})
+
+	status, _, body := remove(t, base+"/api/projects/shop-api", "same-origin")
+	if want := "Internal Server Error\n"; status != http.StatusInternalServerError || body != want {
+		t.Errorf("DELETE = %d %q, want 500 %q", status, body, want)
+	}
+
+	if want := "permission denied"; !strings.Contains(record.String(), want) {
+		t.Errorf("record = %q, want %q", record.String(), want)
+	}
+}
+
 func TestAPIFailure(t *testing.T) {
 	t.Parallel()
 
@@ -510,6 +556,9 @@ type projectList struct {
 	started     []string
 	canceled    []string
 	git         map[string]usecase.GitProblem
+	registered  []string
+	removed     []string
+	removeErr   error
 }
 
 func (p *projectList) Git(_ context.Context, id string) (usecase.GitProblem, error) {
@@ -529,6 +578,20 @@ func (p *projectList) Add(_ context.Context, location, branch string, skip []str
 	p.adding = append([]string{location, branch}, skip...)
 
 	return p.added, p.addErr
+}
+
+func (p *projectList) Remove(id string) error {
+	if p.removeErr != nil {
+		return p.removeErr
+	}
+
+	if !slices.Contains(p.registered, id) {
+		return fmt.Errorf("remove %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	p.removed = append(p.removed, id)
+
+	return nil
 }
 
 func (p *projectList) Start(id string) (usecase.AnalysisRun, error) {
@@ -574,6 +637,19 @@ func post(t *testing.T, url, body string, headers http.Header) (int, string, str
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+
+	return do(t, req)
+}
+
+func remove(t *testing.T, url, site string) (int, string, string) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, url, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req.Header.Set("Sec-Fetch-Site", site)
 
 	return do(t, req)
 }
