@@ -280,7 +280,7 @@ func (u *AnalyzeUsecase) drop(id string, forget bool) (<-chan struct{}, error) {
 	}
 
 	if !ok || (run.State != domain.ProjectAnalyzing && !forget) {
-		return noRun, nil
+		return u.stopping(id, forget), nil
 	}
 
 	delete(u.runs, id)
@@ -301,12 +301,17 @@ func (u *AnalyzeUsecase) drop(id string, forget bool) (<-chan struct{}, error) {
 		return nil, fmt.Errorf("cancel analysis of %s: %w", id, err)
 	}
 
-	// やめた直後に始め直していると、やめた解析が、まだ同じプロジェクトで動いている
+	return u.stopping(id, forget), nil
+}
+
+// stopping は、forget のとき、id の解析が runs から消えていても、まだ後片付けをしていれば、それを終えると閉じるものを返す。
+// やめた直後は、Cancel が runs から消しても、やめた解析がまだ動いている。ほかは閉じた noRun を返す。
+func (u *AnalyzeUsecase) stopping(id string, forget bool) <-chan struct{} {
 	if forget && u.current != nil && u.currentID == id {
-		return u.done, nil
+		return u.done
 	}
 
-	return noRun, nil
+	return noRun
 }
 
 func (u *AnalyzeUsecase) state(id string) (AnalysisRun, error) {

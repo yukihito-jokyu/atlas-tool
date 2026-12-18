@@ -175,10 +175,10 @@ func (u *ProjectsUsecase) Remove(id string) error {
 		return fmt.Errorf("remove %s: %w", id, err)
 	}
 
-	// 保存した Dir が書き換えられていても保存先の外を消さないよう、addRepo が置く場所と同じときだけ消す。
+	// 保存した Dir や ID が書き換えられていても保存先の外を消さないよう、addRepo が置く場所と同じで、ID が 1 つのフォルダ名のときだけ消す。
 	// 消せずに残っても、次の追加は addRepo が番号を変えて避ける
-	if project.URL != "" && project.Dir == filepath.Join(u.repos, project.ID) {
-		if err = os.RemoveAll(project.Dir); err != nil {
+	if project.URL != "" && project.Dir == filepath.Join(u.repos, project.ID) && isFolderName(project.ID) {
+		if err = removeInStore(u.repos, project.ID); err != nil {
 			return fmt.Errorf("remove %s: %w", id, err)
 		}
 	}
@@ -218,4 +218,23 @@ func (u *ProjectsUsecase) shorten(dir string) string {
 	}
 
 	return filepath.Join("~", rest)
+}
+
+func isFolderName(name string) bool {
+	return name != "." && name != ".." && filepath.Base(name) == name
+}
+
+// removeInStore は、repos の name を、repos の親を根にして消す。repos がリンクでも、根の外へはたどらない。
+func removeInStore(repos, name string) error {
+	root, err := os.OpenRoot(filepath.Dir(repos))
+	if err != nil {
+		return fmt.Errorf("open store folder: %w", err)
+	}
+	defer root.Close()
+
+	if err = root.RemoveAll(filepath.Join(filepath.Base(repos), name)); err != nil {
+		return fmt.Errorf("remove fetched copy: %w", err)
+	}
+
+	return nil
 }

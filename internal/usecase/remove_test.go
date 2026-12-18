@@ -224,6 +224,73 @@ func TestRemoveKeepsTheProjectWhenItsAnalysisCannotBeRemoved(t *testing.T) {
 	}
 }
 
+// PRJ-12。やめた直後に、始め直さずに外しても、やめた解析が止まりきるまで待つ。
+func TestRemoveRightAfterCancelWaitsForTheCanceledAnalysis(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/one"}}
+		stages := newSteppedLoad(r)
+		u := startWorking(t, r, stages.load, nil)
+
+		startedAgain(t, u, "p1")
+		synctest.Wait()
+		canceledOf(t, u, "p1")
+
+		if err := newProjectsWith(r, u).Remove("p1"); err != nil {
+			t.Fatal(err)
+		}
+
+		if !stages.stopped {
+			t.Error("Remove() returned before the canceled analysis stopped")
+		}
+	})
+}
+
+// PRJ-12。保存した ID が書き換えられていても、repos の外も repos そのものも消さない。
+func TestRemoveKeepsFoldersOutsideTheFetchedCopyWhenTheIDIsRewritten(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []string{filepath.Join("..", "victim"), "."} {
+		t.Run(id, func(t *testing.T) {
+			t.Parallel()
+
+			store := t.TempDir()
+			repos := filepath.Join(store, "repos")
+			writeGoMod(t, filepath.Join(store, "victim"))
+			writeGoMod(t, filepath.Join(repos, "kept"))
+
+			removeFetched(t, repos, id)
+
+			assertKept(t, filepath.Join(store, "victim"))
+			assertKept(t, filepath.Join(repos, "kept"))
+		})
+	}
+}
+
+// PRJ-12。repos が保存先の外へのリンクに置き換えられていても、リンク先を消さない。
+func TestRemoveKeepsTheLinkTargetWhenReposIsALink(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	repos := filepath.Join(root, "store", "repos")
+	outside := filepath.Join(root, "outside")
+	writeGoMod(t, filepath.Join(outside, "victim"))
+
+	if err := os.MkdirAll(filepath.Dir(repos), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(outside, repos); err != nil {
+		t.Fatal(err)
+	}
+
+	removeFetched(t, repos, "victim")
+
+	assertKept(t, filepath.Join(outside, "victim"))
+}
+
 func newProjectsWith(r *repository, u *AnalyzeUsecase) *ProjectsUsecase {
 	return NewProjectsUsecase(r, findGoModAtTop, ProjectGit{CheckRepository: inRepository}, "", u)
 }
@@ -260,5 +327,27 @@ func assertRemoved(t *testing.T, r *repository, u *AnalyzeUsecase, dir string) {
 
 	if _, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil {
 		t.Errorf("the folder of the removed project: %v, want kept", err)
+	}
+}
+
+// removeFetched は、repos/id に取得したと保存したプロジェクトを外す。外せたかは問わず、何が残るかだけを見る。
+func removeFetched(t *testing.T, repos, id string) {
+	t.Helper()
+
+	saved := &savedProjects{
+		projects: []domain.Project{{ID: id, Dir: filepath.Join(repos, id), URL: "https://github.com/example/x"}},
+		repos:    repos,
+	}
+
+	if err := newProjects(saved, "").Remove(id); err != nil {
+		t.Logf("Remove(%q) error = %v", id, err)
+	}
+}
+
+func assertKept(t *testing.T, dir string) {
+	t.Helper()
+
+	if _, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil {
+		t.Errorf("%s after Remove(): %v, want kept", dir, err)
 	}
 }
