@@ -44,7 +44,12 @@ function DepthPlaceholder() {
     <fieldset>
       <legend>たどる深さ</legend>
       {depths.map(({ value, label }) => (
-        <button key={value} type="button" aria-pressed={value === current} onClick={() => value !== current && setParam(value)}>
+        <button
+          key={value}
+          type="button"
+          aria-pressed={value === current}
+          onClick={() => value !== current && setParam(value)}
+        >
           {label}
         </button>
       ))}
