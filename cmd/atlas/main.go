@@ -139,18 +139,18 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	projects := usecase.NewProjectsUsecase(at.saved, gosource.FindGoMod, git.Clone, userHome(), analyses)
 
 	// 解析の git も端末から切り離して動かすので、止めるときは、解析を止めて一時のフォルダを消し終えるまで待つ
-	ctx, stop := context.WithCancel(ctx)
+	working, stop := context.WithCancel(ctx)
 	worked := make(chan struct{})
 
 	go func() {
 		defer close(worked)
 
-		analyses.Work(ctx, func(id string, err error) {
+		analyses.Work(working, func(id string, err error) {
 			logger.ErrorContext(ctx, "analysis failed", "project", id, "error", err)
 		})
 	}()
 
-	served := web.Serve(ctx, logger, ln, token, web.API{Projects: projects, Analyses: analyses})
+	served := web.Serve(working, logger, ln, token, web.API{Projects: projects, Analyses: analyses})
 
 	stop()
 	<-worked
