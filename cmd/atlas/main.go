@@ -71,8 +71,13 @@ func main() {
 
 	reportMissingTools(os.Stderr, exec.LookPath)
 
-	// 端末を閉じたときの SIGHUP も受けないと、端末から切り離して動かす解析の git が残る
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// 端末を閉じたときも、解析を止めて後片付けをしてから終わる。nohup で動かしたときは、端末を閉じても動き続ける
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 
 	saved, err := store.Open(*dir)
 	if err == nil {
