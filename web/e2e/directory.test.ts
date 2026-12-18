@@ -116,6 +116,34 @@ test("NAV-03。URL のパッケージが解析結果にないときは、選ば�
   await expect(page.locator(".map-box[aria-pressed=true]")).toHaveCount(0);
 });
 
+test("MAP-09。長い名前は親のフォルダの側から省き、最後のフォルダの名前と、指したときの全部の名前を出す", async ({
+  page,
+}) => {
+  await answer(page);
+  const packages = ["internal/adapter/gosource", "internal/adapter/store"].map((dir) => ({
+    path: `example.com/atlas/${dir}`,
+    dir,
+    files: 1,
+    functions: 1,
+  }));
+  await page.route("/api/projects/*/packages*", (route) =>
+    route.fulfill({ json: { packages, imports: [], selected: "", impacts: [] } }),
+  );
+  await page.goto("/#/graph?project=shop-api");
+
+  await Promise.all(
+    packages.map(async ({ path, dir }) => {
+      const named = box(page, dir);
+      await expect(named).toHaveAttribute("title", path);
+      const last = named.locator(".map-last");
+      await expect(last).toHaveText(dir.split("/").at(-1) ?? "");
+      expect(await last.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const parent = named.locator(".map-parent");
+      expect(await parent.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    }),
+  );
+});
+
 test("ファイルと関数の単位は、まだないことを出す", async ({ page }) => {
   await open(page);
 

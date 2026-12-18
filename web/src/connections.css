@@ -137,12 +137,22 @@
   border: 1px dashed var(--warning);
 }
 
-/* MAP-09。長い名前は省き、title で全部を出す */
 .map-name {
+  display: flex;
   max-width: 100%;
+  white-space: nowrap;
+}
+
+.map-parent,
+.map-last {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.map-last {
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .map-size {

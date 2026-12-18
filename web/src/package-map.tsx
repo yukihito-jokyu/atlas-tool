@@ -42,6 +42,17 @@ function pathOf(points: Point[]) {
   return points.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
 }
 
+// MAP-09。長い名前は親のフォルダの側から省き、見分けるのに要る最後のフォルダの名前を残す。全部は title で出す
+function Name({ dir }: { dir: string }) {
+  const cut = dir.lastIndexOf("/") + 1;
+  return (
+    <b className="map-name">
+      <span className="map-parent">{dir.slice(0, cut)}</span>
+      <span className="map-last">{dir.slice(cut)}</span>
+    </b>
+  );
+}
+
 function Legend() {
   return (
     <ul className="map-legend" aria-label="凡例">
@@ -130,6 +141,8 @@ export function PackageMap({ data, onSelect }: { data: PackagesResponse; onSelec
           {layout.boxes.map((box) => {
             const pkg = byPath.get(box.id);
             const mark = markOf(depths.get(box.id));
+            const dir = pkg?.dir ?? box.id;
+            const size = `${pkg?.files ?? 0}ファイル · 関数 ${pkg?.functions ?? 0}`;
             return (
               <button
                 key={box.id}
@@ -137,6 +150,8 @@ export function PackageMap({ data, onSelect }: { data: PackagesResponse; onSelec
                 className="map-box"
                 data-mark={mark}
                 aria-pressed={mark === "selected"}
+                // 名前を 2 つに分けて並べると、支援技術が間に空白を入れて読むので、見えている文字を 1 つにまとめて渡す
+                aria-label={[mark && marks[mark].label, dir, size].filter(Boolean).join(" ")}
                 title={box.id}
                 style={{ left: box.x + padding.left, top: box.y + padding.top, width: box.width, height: box.height }}
                 onClick={() => onSelect(box.id)}
@@ -147,11 +162,8 @@ export function PackageMap({ data, onSelect }: { data: PackagesResponse; onSelec
                     {marks[mark].label}
                   </span>
                 )}
-                {mark && " "}
-                <b className="map-name">{pkg?.dir ?? box.id}</b>{" "}
-                <span className="map-size">
-                  {pkg?.files ?? 0}ファイル · 関数 {pkg?.functions ?? 0}
-                </span>
+                <Name dir={dir} />
+                <span className="map-size">{size}</span>
               </button>
             );
           })}
