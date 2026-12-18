@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -18,7 +19,7 @@ func TestSavedProjectsAndAnalysisOpenFromANewStore(t *testing.T) {
 	dir := t.TempDir()
 	projects := []domain.Project{
 		{ID: "p1", Dir: "/src/app", Skip: []string{"vendor/", "testdata/"}},
-		{ID: "p2", Dir: "/src/other"},
+		{ID: "p2", Dir: "/src/other", URL: "https://github.com/example/other"},
 	}
 	analysis := sampleAnalysis()
 
@@ -229,6 +230,8 @@ func sampleAnalysis() *domain.Analysis {
 	return &domain.Analysis{
 		Commit:    "0123456789abcdef0123456789abcdef01234567",
 		Condition: domain.Condition{Skip: []string{"vendor/"}, Analyzer: "build-1"},
+		GoVersion: "1.23.0",
+		Finished:  time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC),
 		Packages:  []domain.Package{{Path: "example.com/app/order", Dir: "order"}},
 		Files:     []domain.File{{Path: "order/handler.go", Package: "example.com/app/order"}},
 		Functions: []domain.Function{

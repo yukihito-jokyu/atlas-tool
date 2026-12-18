@@ -1,5 +1,6 @@
 []Project {
   ID string
   Dir string
+  URL string
   Skip []string
 }

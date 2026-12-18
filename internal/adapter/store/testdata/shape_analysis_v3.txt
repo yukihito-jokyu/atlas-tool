@@ -4,6 +4,12 @@ Analysis {
     Skip []string
     Analyzer string
   }
+  GoVersion string
+  Finished Time {
+    wall uint64
+    ext int64
+    loc ptr
+  }
   Packages []Package {
     Path string
     Dir string
