@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -160,6 +161,28 @@ func TestOpenAnalyzesAgainWhenTheResultMayDependOnTheMachine(t *testing.T) {
 	}
 }
 
+func TestOpenRecordsWhenTheAnalysisFinished(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	project := domain.Project{ID: "p1", Dir: "/src/app"}
+	analyzed := r.clock
+
+	if got := open(t, r, analyzer, project); !got.Finished.Equal(analyzed) {
+		t.Errorf("Finished = %v, want %v", got.Finished, analyzed)
+	}
+
+	r.clock = analyzed.Add(time.Hour)
+	if got := open(t, r, analyzer, project); !got.Finished.Equal(analyzed) {
+		t.Errorf("Finished of the reused analysis = %v, want the first %v", got.Finished, analyzed)
+	}
+
+	r.commits = []string{commitB}
+	if got := open(t, r, analyzer, project); !got.Finished.Equal(r.clock) {
+		t.Errorf("Finished after analyzing again = %v, want %v", got.Finished, r.clock)
+	}
+}
+
 func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 	t.Parallel()
 
@@ -170,7 +193,7 @@ func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 	r.commits = []string{commitB}
 	r.loadErr = errors.New("go list failed")
 
-	u := NewAnalyzeUsecase(r, r.load, r.commit, analyzer)
+	u := NewAnalyzeUsecase(r, r.load, r.commit, analyzer, r.now)
 	if _, err := u.Open(t.Context(), project); !errors.Is(err, r.loadErr) {
 		t.Fatalf("Open() error = %v, want %v", err, r.loadErr)
 	}
@@ -188,7 +211,7 @@ func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 func open(t *testing.T, r *repository, analyzer string, project domain.Project) *domain.Analysis {
 	t.Helper()
 
-	got, err := NewAnalyzeUsecase(r, r.load, r.commit, analyzer).Open(t.Context(), project)
+	got, err := NewAnalyzeUsecase(r, r.load, r.commit, analyzer, r.now).Open(t.Context(), project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,10 +227,15 @@ type repository struct {
 	loadErr    error
 	loads      int
 	saved      map[string][]byte
+	clock      time.Time
 }
 
 func newRepository(commits ...string) *repository {
-	return &repository{commits: commits, saved: map[string][]byte{}}
+	return &repository{
+		commits: commits,
+		saved:   map[string][]byte{},
+		clock:   time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC),
+	}
 }
 
 func (r *repository) SaveAnalysis(id string, analysis *domain.Analysis) error {
@@ -256,4 +284,8 @@ func (r *repository) load(_ context.Context, dir string, _ []string) (*domain.An
 		Missing:    r.missing,
 		Unreadable: r.unreadable,
 	}, nil
+}
+
+func (r *repository) now() time.Time {
+	return r.clock
 }
