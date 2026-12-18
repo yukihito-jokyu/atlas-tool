@@ -2,9 +2,11 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +92,41 @@ func TestCommitIsUnknownWhenTheContentMayDifferFromTheCommit(t *testing.T) {
 				t.Errorf("Commit() = %q, want empty", got)
 			}
 		})
+	}
+}
+
+// ANA-12。止めたら、リポジトリに置いた遅い fsmonitor のフックを待たずに返り、フックも残さない。
+func TestCommitStopsWithoutWaitingForTheFileSystemMonitor(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the hook is a shell script")
+	}
+
+	dir := newRepository(t)
+	started := filepath.Join(t.TempDir(), "started")
+	hook := filepath.Join(t.TempDir(), "fsmonitor")
+	writeFile(t, hook, "#!/bin/sh\necho $$ > '"+started+"'\nexec sleep 10\n")
+
+	if err := os.Chmod(hook, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	gitOutput(t, dir, "config", "core.fsmonitor", hook)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+
+	Commit(ctx, dir)
+
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("Commit() returned after %s, want it to stop at the deadline", took)
+	}
+
+	if _, err := os.Stat(started); err == nil {
+		t.Error("Commit() ran the fsmonitor hook of the repository")
 	}
 }
 

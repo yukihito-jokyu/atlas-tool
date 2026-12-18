@@ -221,9 +221,11 @@ func (r objectReader) read(object string) ([]byte, error) {
 // readCommand は、読むだけの git を作る。
 // 部分 clone で足りない中身を取得元から取りに行くと .git に書き込み、資格情報を尋ねるおそれもあるので、取りに行かせない。
 // GIT_NO_LAZY_FETCH は git 2.45 から効く。それより古い git は取りに行くが、尋ねはしない。
+// リポジトリの core.fsmonitor のフックは、遅いと止めた後も残るので、動かさない。
 func readCommand(ctx context.Context, args ...string) *exec.Cmd {
 	//nolint:gosec // 呼び出し元は、利用者の値を --end-of-options の後にだけ置くので、git に引数と読まれない
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git",
+		append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Env = append(cmd.Environ(),
 		"GIT_NO_LAZY_FETCH=1",
 		"GIT_TERMINAL_PROMPT=0",
