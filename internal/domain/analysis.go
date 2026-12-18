@@ -7,8 +7,17 @@ import (
 	"time"
 )
 
-// ErrNoGoMod は、解析するフォルダと、その下の解析するフォルダのどこにも go.mod がないことを表す。
-var ErrNoGoMod = errors.New("go.mod not found")
+// 解析できない理由。
+var (
+	// ErrNoGoMod は、解析するフォルダと、その下の解析するフォルダのどこにも go.mod がないことを表す。
+	ErrNoGoMod = errors.New("go.mod not found")
+	// ErrNoGo は、PATH に go がないことを表す。
+	ErrNoGo = errors.New("go not found")
+	// ErrPartialClone は、部分 clone のリポジトリで、解析するコミットのファイルの中身が手元にないことを表す。
+	ErrPartialClone = errors.New("file content not in the repository (partial clone)")
+	// ErrNothingReadable は、読めるパッケージが 1 つもないことを表す。
+	ErrNothingReadable = errors.New("no readable package")
+)
 
 // DefaultSkippedFolders は、解析しないフォルダの初めの値を返す。
 func DefaultSkippedFolders() []string {

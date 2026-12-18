@@ -21,10 +21,7 @@ const (
 	folderMode     = 0o755
 )
 
-var (
-	errBadObject     = errors.New("unexpected output of git cat-file")
-	errMissingObject = errors.New("file content not in the repository (partial clone)")
-)
+var errBadObject = errors.New("unexpected output of git cat-file")
 
 // BranchCommit は、dir があるリポジトリの branch のコミットを返す。branch が今いるブランチなら、空を返す。
 // ローカルのブランチがなければ、origin の同じ名前のブランチを使う。どちらもなければ ErrBranchNotFound を包んで返す。
@@ -198,7 +195,7 @@ func (r objectReader) read(object string) ([]byte, error) {
 
 	fields := bytes.Fields(header)
 	if len(fields) == 2 && string(fields[1]) == "missing" {
-		return nil, fmt.Errorf("cat-file %s: %w", object, errMissingObject)
+		return nil, fmt.Errorf("cat-file %s: %w", object, domain.ErrPartialClone)
 	}
 
 	if len(fields) != 3 { //nolint:mnd // 名前、種類、大きさ

@@ -256,8 +256,8 @@ func TestExportDoesNotFetchWhatAPartialCloneLacks(t *testing.T) {
 	commit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "origin/other"))
 	before := gitFiles(t, dir)
 
-	if _, err := Export(t.Context(), dir, commit, t.TempDir()); !errors.Is(err, errMissingObject) {
-		t.Errorf("Export() error = %v, want %v", err, errMissingObject)
+	if _, err := Export(t.Context(), dir, commit, t.TempDir()); !errors.Is(err, domain.ErrPartialClone) {
+		t.Errorf("Export() error = %v, want %v", err, domain.ErrPartialClone)
 	}
 
 	if after := gitFiles(t, dir); after != before {
