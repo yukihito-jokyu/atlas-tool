@@ -71,7 +71,7 @@ function NotYet({ id }: { id: ScreenId }) {
   return (
     <>
       <h1>{screenTitles[id]}</h1>
-      <StateView kind="empty" title="この画面はまだありません" description="今は「つながり」の画面だけを使えます。" />
+      <StateView kind="empty" title="この画面はまだありません" description="今は「つながり」と「プロジェクト」の画面だけを使えます。" />
     </>
   );
 }

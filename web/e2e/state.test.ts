@@ -128,5 +128,5 @@ test("まだない画面は、空白にせず、ないことを文で出す", as
 
   await expect(page.getByRole("heading", { name: "変更の確認", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "この画面はまだありません", level: 2 })).toBeVisible();
-  await expect(page.getByText("今は「つながり」の画面だけを使えます。")).toBeVisible();
+  await expect(page.getByText("今は「つながり」と「プロジェクト」の画面だけを使えます。")).toBeVisible();
 });
