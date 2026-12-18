@@ -29,12 +29,14 @@ type Progress struct {
 	Calls int
 }
 
-// つながりを調べる時間は、関数の数におおよそ比例し、依存先のパッケージの分の 2 秒ほどが加わる。値は、2026 年 12 月に
-// 21 から 2385 ファイルのリポジトリで計ったもの（docs/requirements.md の ANA-19 の段落）。
+// つながりを調べる時間は、依存先の分の 2 秒ほどに、関数の数の 1 次と 2 次の項を足して見込む。関数が 12 万の
+// リポジトリでは、6 万のときの 4 倍かかった。値は 2026 年 12 月に計ったもの（docs/requirements.md の ANA-19 の段落）。
 const (
 	traceBase        = 2 * time.Second
-	tracePerFunction = 200 * time.Microsecond
-	wholePercent     = 100
+	tracePerFunction = 100 * time.Microsecond
+	// 関数の数の 2 乗 1 つあたりのナノ秒。
+	traceSquaredNanos = 5
+	wholePercent      = 100
 )
 
 // Estimate は、解析が終わるまでの見込み。見積もれないうちは空にする。
@@ -53,7 +55,8 @@ func (p Progress) Estimate(began, tracing, now time.Time) Estimate {
 		return Estimate{}
 	}
 
-	end := tracing.Add(traceBase + time.Duration(p.Functions)*tracePerFunction)
+	end := tracing.Add(traceBase + time.Duration(p.Functions)*tracePerFunction +
+		time.Duration(p.Functions*p.Functions*traceSquaredNanos))
 	percent := int(wholePercent * now.Sub(began) / end.Sub(began))
 
 	return Estimate{Percent: min(max(percent, 1), wholePercent-1), Remaining: max(end.Sub(now), 0)}

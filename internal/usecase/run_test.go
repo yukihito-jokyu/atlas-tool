@@ -39,15 +39,15 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 		want.began = time.Now()
 		tracing := want.began.Add(2 * time.Second)
 
-		// ANA-19。段階は 1 秒ずつ進め、関数が 5 つなら、つながりを調べ始めてから 2.001 秒で終わると見込む
+		// ANA-19。段階は 1 秒ずつ進め、関数が 5 つなら、つながりを調べ始めてから 2.000500125 秒で終わると見込む
 		estimates := []struct {
 			tracing  time.Time
 			estimate domain.Estimate
 		}{
 			{},
 			{},
-			{tracing, domain.Estimate{Percent: 49, Remaining: 2001 * time.Millisecond}},
-			{tracing, domain.Estimate{Percent: 74, Remaining: 1001 * time.Millisecond}},
+			{tracing, domain.Estimate{Percent: 49, Remaining: 2000500125 * time.Nanosecond}},
+			{tracing, domain.Estimate{Percent: 74, Remaining: 1000500125 * time.Nanosecond}},
 		}
 
 		for i, progress := range steps {

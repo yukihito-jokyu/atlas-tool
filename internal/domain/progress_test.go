@@ -27,19 +27,19 @@ func TestEstimate(t *testing.T) {
 			"調べ始めた",
 			Progress{Stage: StageTraceCalls, Files: 900, Functions: 10000},
 			tracing, at(6 * time.Second),
-			Estimate{Percent: 60, Remaining: 4 * time.Second},
+			Estimate{Percent: 63, Remaining: 3500 * time.Millisecond},
 		},
 		{
 			"調べている",
 			Progress{Stage: StageTraceCalls, Files: 900, Functions: 10000},
 			tracing, at(8 * time.Second),
-			Estimate{Percent: 80, Remaining: 2 * time.Second},
+			Estimate{Percent: 84, Remaining: 1500 * time.Millisecond},
 		},
 		{
 			"対応づけている",
 			Progress{Stage: StageMatchTests, Files: 900, Functions: 10000, Calls: 30000},
 			tracing, at(9 * time.Second),
-			Estimate{Percent: 90, Remaining: time.Second},
+			Estimate{Percent: 94, Remaining: 500 * time.Millisecond},
 		},
 		{
 			"見込んだ時刻を過ぎた",
