@@ -257,8 +257,8 @@ func (u *AnalyzeUsecase) openAnalysis(
 		return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
 	}
 
-	// 空の結果で前回の結果を置き換えると、直している途中の構文の誤りで、前回の結果を開けなくなる
-	if len(analysis.Files) == 0 && len(analysis.Unreadable) > 0 {
+	// 空の結果で前回の結果を置き換えると、直している途中の構文の誤りや、消した Go のファイルで、前回の結果を開けなくなる
+	if len(analysis.Files) == 0 {
 		return nil, fmt.Errorf("analyze %s: %w", project.ID, domain.ErrNothingReadable)
 	}
 

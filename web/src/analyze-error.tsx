@@ -32,7 +32,7 @@ const reasons: Record<string, (branch: string) => { title: string; fix: string }
   }),
   nothingReadable: () => ({
     title: "読めるパッケージがありませんでした。",
-    fix: "すべてのパッケージに誤りがあります。端末で go build ./... を流し、出た誤りを直してから、もう一度解析してください。",
+    fix: "Go のファイルが 1 つもないか、すべてのパッケージに誤りがあります。解析するフォルダに Go のファイルがあるかを確かめ、端末で go build ./... を流して出た誤りを直してから、もう一度解析してください。",
   }),
   stopped: () => ({
     title: "解析の途中で atlas を止めました。",

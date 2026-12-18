@@ -216,21 +216,31 @@ func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 func TestOpenFailsWhenNoPackageIsReadable(t *testing.T) {
 	t.Parallel()
 
-	r := newRepository(commitA)
-	project := domain.Project{ID: "p1", Dir: "/src/app"}
-	saved := open(t, r, analyzer, project)
+	// 最後の Go のファイルを消して go.mod を残すと、読めないパッケージもない
+	for name, unreadable := range map[string][]domain.Unreadable{
+		"unreadable": {{Package: "example.com/app", Reason: domain.ReasonSyntax}},
+		"no Go file": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	r.commits = []string{commitB}
-	r.files = nil
-	r.unreadable = []domain.Unreadable{{Package: "example.com/app", Reason: domain.ReasonSyntax}}
+			r := newRepository(commitA)
+			project := domain.Project{ID: "p1", Dir: "/src/app"}
+			saved := open(t, r, analyzer, project)
 
-	u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
-	if _, err := u.Open(t.Context(), project, ignoreProgress); !errors.Is(err, domain.ErrNothingReadable) {
-		t.Fatalf("Open() error = %v, want %v", err, domain.ErrNothingReadable)
-	}
+			r.commits = []string{commitB}
+			r.files = nil
+			r.unreadable = unreadable
 
-	if got, err := r.Analysis(project.ID); err != nil || !reflect.DeepEqual(got, saved) {
-		t.Errorf("saved analysis = %+v, %v, want the previous %+v", got, err, saved)
+			u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
+			if _, err := u.Open(t.Context(), project, ignoreProgress); !errors.Is(err, domain.ErrNothingReadable) {
+				t.Fatalf("Open() error = %v, want %v", err, domain.ErrNothingReadable)
+			}
+
+			if got, err := r.Analysis(project.ID); err != nil || !reflect.DeepEqual(got, saved) {
+				t.Errorf("saved analysis = %+v, %v, want the previous %+v", got, err, saved)
+			}
+		})
 	}
 }
 
