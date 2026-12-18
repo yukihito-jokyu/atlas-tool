@@ -99,6 +99,7 @@ linters:
           files:
             - $all
             - "!**/cmd/atlas/main.go"
+            - "!**/cmd/atlas/main_test.go"
             - "!**/internal/adapter/web/**"
           deny:
             - pkg: log/slog
