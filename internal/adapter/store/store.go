@@ -29,6 +29,7 @@ const (
 	projectsFile = "projects.gob"
 	analysesDir  = "analyses"
 	reposDir     = "repos"
+	tempDir      = "tmp"
 	appDir       = "atlas-tool"
 )
 
@@ -89,6 +90,11 @@ func Open(dir string) (*Store, error) {
 // ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
 func (s *Store) ReposDir() string {
 	return filepath.Join(s.dir, reposDir)
+}
+
+// TempDir は、解析の間だけブランチのファイルを書き出すフォルダを置く場所を返す。まだ作っていないこともある。
+func (s *Store) TempDir() string {
+	return filepath.Join(s.dir, tempDir)
 }
 
 // SaveProjects は、プロジェクトの一覧を置き換える。

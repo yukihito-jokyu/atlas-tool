@@ -1,0 +1,248 @@
+package git
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+const (
+	fileMode       = 0o644
+	executableMode = 0o755
+	folderMode     = 0o755
+)
+
+var (
+	errBadObject     = errors.New("unexpected output of git cat-file")
+	errMissingObject = errors.New("file content not in the repository (partial clone)")
+)
+
+// BranchCommit は、dir があるリポジトリの branch のコミットを返す。branch が今いるブランチなら、空を返す。
+// ローカルのブランチがなければ、origin の同じ名前のブランチを使う。どちらもなければ ErrBranchNotFound を包んで返す。
+// 作業中のフォルダ、ブランチ、索引は変えない。
+func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
+	head, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "symbolic-ref", "-q", "HEAD"))
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
+	}
+
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrNoGit)
+	}
+
+	if err == nil && string(bytes.TrimSpace(head)) == "refs/heads/"+branch {
+		return "", nil
+	}
+
+	// origin の HEAD は、ブランチでなく、origin の既定のブランチを指す名前
+	if branch == "HEAD" {
+		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
+	}
+
+	// show-ref は名前をそのまま比べるので、branch が - で始まっても、tree~1 のような書き方でも、別のものに当たらない
+	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
+		commit, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks",
+			"show-ref", "--verify", "--hash", ref))
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
+		}
+
+		if err == nil {
+			return string(bytes.TrimSpace(commit)), nil
+		}
+	}
+
+	return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
+}
+
+// Export は、dir があるリポジトリの commit のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
+// コミットのオブジェクトをそのまま書くので、.gitattributes のフィルター、改行の変換、export-ignore は使わない。
+// サブモジュールは、初期化していないときと同じく、空のフォルダにする。
+// 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
+func Export(ctx context.Context, dir, commit, into string) (string, error) {
+	prefix, err := output(dir, readCommand(ctx, "rev-parse", "--show-prefix"))
+	if err != nil {
+		return "", exportError(ctx, err)
+	}
+
+	tree, err := output(dir, readCommand(ctx,
+		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
+	if err != nil {
+		return "", exportError(ctx, err)
+	}
+
+	// リポジトリのファイルの名前とリンクが、into の外を指していても、外には書かない
+	root, err := os.OpenRoot(into)
+	if err != nil {
+		return "", fmt.Errorf("export: %w", err)
+	}
+	defer root.Close()
+
+	if err := writeTree(ctx, dir, root, tree); err != nil {
+		return "", exportError(ctx, err)
+	}
+
+	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
+}
+
+func writeTree(ctx context.Context, dir string, root *os.Root, tree []byte) error {
+	// 途中で失敗したら、読み残した中身を書けずに待つ git を止める
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	cmd := readCommand(ctx, "cat-file", "--batch")
+	cmd.Dir = dir
+
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return fmt.Errorf("cat-file: %w", err)
+	}
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("cat-file: %w", err)
+	}
+
+	if err = cmd.Start(); err != nil {
+		return fmt.Errorf("cat-file: %w", err)
+	}
+
+	objects := objectReader{stdin, bufio.NewReader(stdout)}
+
+	// ls-tree -z は、ファイルごとに「モード 種類 名前」、タブ、パスを返す
+	for line := range bytes.SplitSeq(bytes.TrimSuffix(tree, []byte{0}), []byte{0}) {
+		if len(line) == 0 {
+			break
+		}
+
+		info, path, _ := bytes.Cut(line, []byte("\t"))
+		mode, _, _ := bytes.Cut(info, []byte(" "))
+		object := info[bytes.LastIndexByte(info, ' ')+1:]
+
+		if err = writeEntry(root, objects, string(mode), string(object), filepath.FromSlash(string(path))); err != nil {
+			cancel()
+
+			break
+		}
+	}
+
+	stdin.Close()
+
+	if waitErr := cmd.Wait(); err == nil && waitErr != nil {
+		err = fmt.Errorf("cat-file: %w", waitErr)
+	}
+
+	return err
+}
+
+func writeEntry(root *os.Root, objects objectReader, mode, object, path string) error {
+	if err := root.MkdirAll(filepath.Dir(path), folderMode); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+
+	// サブモジュールの中身は、このリポジトリのオブジェクトにはない
+	if mode == "160000" {
+		if err := root.Mkdir(path, folderMode); err != nil {
+			return fmt.Errorf("write %s: %w", path, err)
+		}
+
+		return nil
+	}
+
+	content, err := objects.read(object)
+	if err != nil {
+		return err
+	}
+
+	switch mode {
+	case "120000":
+		err = root.Symlink(string(content), path)
+	case "100755":
+		err = root.WriteFile(path, content, executableMode)
+	default:
+		err = root.WriteFile(path, content, fileMode)
+	}
+
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+
+	return nil
+}
+
+// objectReader は、git cat-file --batch に名前を送り、オブジェクトの中身を受け取る。
+type objectReader struct {
+	stdin  io.Writer
+	stdout *bufio.Reader
+}
+
+// cat-file --batch は、オブジェクトごとに「名前 種類 大きさ」の行、中身、改行を返す。
+func (r objectReader) read(object string) ([]byte, error) {
+	if _, err := io.WriteString(r.stdin, object+"\n"); err != nil {
+		return nil, fmt.Errorf("cat-file: %w", err)
+	}
+
+	header, err := r.stdout.ReadBytes('\n')
+	if err != nil {
+		return nil, fmt.Errorf("cat-file: %w", err)
+	}
+
+	fields := bytes.Fields(header)
+	if len(fields) == 2 && string(fields[1]) == "missing" {
+		return nil, fmt.Errorf("cat-file %s: %w", object, errMissingObject)
+	}
+
+	if len(fields) != 3 { //nolint:mnd // 名前、種類、大きさ
+		return nil, fmt.Errorf("cat-file %s: %w", object, errBadObject)
+	}
+
+	size, err := strconv.Atoi(string(fields[2]))
+	if err != nil {
+		return nil, fmt.Errorf("cat-file %s: %w", object, errBadObject)
+	}
+
+	content := make([]byte, size+1)
+	if _, err := io.ReadFull(r.stdout, content); err != nil {
+		return nil, fmt.Errorf("cat-file: %w", err)
+	}
+
+	return content[:size], nil
+}
+
+// readCommand は、読むだけの git を作る。
+// 部分 clone で足りない中身を取得元から取りに行くと .git に書き込み、資格情報を尋ねるおそれもあるので、取りに行かせない。
+// GIT_NO_LAZY_FETCH は git 2.45 から効く。それより古い git は取りに行くが、尋ねはしない。
+func readCommand(ctx context.Context, args ...string) *exec.Cmd {
+	//nolint:gosec // 呼び出し元は、利用者の値を --end-of-options の後にだけ置くので、git に引数と読まれない
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks"}, args...)...)
+	cmd.Env = append(cmd.Environ(),
+		"GIT_NO_LAZY_FETCH=1",
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_ASKPASS=",
+		"SSH_ASKPASS_REQUIRE=never",
+		"GCM_INTERACTIVE=never",
+	)
+	detach(cmd)
+
+	return cmd
+}
+
+func exportError(ctx context.Context, err error) error {
+	switch {
+	case ctx.Err() != nil:
+		return fmt.Errorf("export: %w", ctx.Err())
+	case errors.Is(err, exec.ErrNotFound):
+		return fmt.Errorf("export: %w", domain.ErrNoGit)
+	}
+
+	return fmt.Errorf("export: %w", err)
+}

@@ -22,7 +22,8 @@ type Project struct {
 	Dir string
 	// URL は、GitHub から取得したリポジトリの URL。端末のフォルダを指定して追加したときは空にする。
 	URL string
-	// Branch は、URL から取得して解析するブランチ。空なら、リポジトリの既定のブランチにする。
+	// Branch は、解析するブランチ。今いるブランチと違えば、作業中のフォルダを変えずに、そのブランチのコミットを解析する。
+	// 空なら、作業中のフォルダを解析する。URL から取得したときは、空なら既定のブランチを取得する。
 	Branch string
 	// Skip は、解析しないフォルダ。書き方は gosource.Load の skip と同じ。
 	Skip []string
