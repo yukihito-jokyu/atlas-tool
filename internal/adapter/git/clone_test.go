@@ -81,6 +81,7 @@ func TestCloneRefusesWithReason(t *testing.T) {
 		{"ないリポジトリ", fileURL(filepath.Join(t.TempDir(), "missing.git")), "", domain.ErrRepoUnreachable},
 		{"読めないリポジトリ", fileURL(unreadable), "", domain.ErrRepoUnreachable},
 		{"ないブランチ", fileURL(remote), "missing", domain.ErrBranchNotFound},
+		{"タグだけがある名前", fileURL(remote), "v1.0.0", domain.ErrBranchNotFound},
 		{"つながらない", "http://" + closedAddress(t) + "/example.git", "", domain.ErrOffline},
 	}
 	for _, tt := range tests {
@@ -200,7 +201,7 @@ func TestCloneWithoutGit(t *testing.T) {
 	}
 }
 
-// main に 2 つ、dev に 1 つコミットした、取得元の bare のリポジトリ
+// main に 2 つ、dev に 1 つコミットし、main にタグ v1.0.0 を付けた、取得元の bare のリポジトリ
 func newRemote(t *testing.T) string {
 	t.Helper()
 
@@ -212,6 +213,7 @@ func newRemote(t *testing.T) string {
 	writeFile(t, filepath.Join(work, "main.go"), "package main\n")
 	gitOutput(t, work, "add", ".")
 	gitOutput(t, work, "commit", "-q", "-m", "second")
+	gitOutput(t, work, "tag", "v1.0.0")
 	gitOutput(t, work, "switch", "-q", "-c", "dev")
 	writeFile(t, filepath.Join(work, "dev.go"), "package main\n")
 	gitOutput(t, work, "add", ".")

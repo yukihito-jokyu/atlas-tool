@@ -63,7 +63,7 @@ func Clone(ctx context.Context, url, branch, dir string) error {
 	err := cmd.Run()
 	switch {
 	case err == nil:
-		return nil
+		return checkBranch(ctx, branch, dir)
 	case errors.Is(err, exec.ErrNotFound):
 		return fmt.Errorf("clone: %w", domain.ErrNoGit)
 	case ctx.Err() != nil:
@@ -79,4 +79,22 @@ func Clone(ctx context.Context, url, branch, dir string) error {
 	}
 
 	return fmt.Errorf("clone: %w", domain.ErrFetchFailed)
+}
+
+// git clone --branch は同じ名前のタグも受け付けるので、取得したものがブランチかを確かめる
+func checkBranch(ctx context.Context, branch, dir string) error {
+	if branch == "" {
+		return nil
+	}
+
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "symbolic-ref", "-q", "HEAD").Output()
+	if ctx.Err() != nil {
+		return fmt.Errorf("clone: %w", ctx.Err())
+	}
+
+	if err != nil || string(bytes.TrimSpace(out)) != "refs/heads/"+branch {
+		return fmt.Errorf("clone: %w", domain.ErrBranchNotFound)
+	}
+
+	return nil
 }
