@@ -28,6 +28,7 @@ const (
 	anyLoopbackPort = "127.0.0.1:0"
 	// 記録したポートを、応答しないプログラムがふさいでいても、起動を待たせない長さ
 	probeTimeout = 2 * time.Second
+	openWait     = 2 * time.Second
 )
 
 // 画面は開けるので、足りなくても起動は止めない。git の外のフォルダも解析できるので、git がなくても解析はできる
@@ -83,9 +84,19 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	if site, ok := runningSite(ctx, at.saved); ok {
 		fmt.Fprintln(out, site.String())
 
-		// すぐに終わるので、開き終わるまで待つ
-		if err := open(site.String()); err != nil {
-			logger.WarnContext(ctx, "could not open browser", "error", err)
+		// ブラウザが閉じるまで戻らない OS があるので、開き始める間だけ待って終わる。開くコマンドは、終わった後も残る
+		opened := make(chan error, 1)
+
+		go func() { opened <- open(site.String()) }()
+
+		select {
+		case err := <-opened:
+			if err != nil {
+				logger.WarnContext(ctx, "could not open browser", "error", err)
+			}
+
+		case <-time.After(openWait):
+		case <-ctx.Done():
 		}
 
 		return nil

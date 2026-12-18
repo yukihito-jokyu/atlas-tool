@@ -91,6 +91,45 @@ func TestRunAgainOpensRunningAtlas(t *testing.T) {
 	}
 }
 
+func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	running, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	browserClosed := make(chan struct{})
+
+	t.Cleanup(func() { close(browserClosed) })
+
+	// ブラウザが閉じるまで戻らない OS の、開くコマンドのまね
+	open := func(string) error {
+		<-browserClosed
+
+		return nil
+	}
+
+	var out strings.Builder
+
+	at := place{freeAddress(t), store.New(dir)}
+	done := make(chan error, 1)
+
+	go func() { done <- run(t.Context(), slog.New(slog.DiscardHandler), &out, at, open) }()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+
+	case <-time.After(5 * time.Second):
+		t.Fatal("run waited for the browser to close, want it to return")
+	}
+
+	if printed := strings.TrimSpace(out.String()); printed != running {
+		t.Errorf("printed %q, want running %q", printed, running)
+	}
+}
+
 func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	t.Parallel()
 
