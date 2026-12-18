@@ -49,7 +49,13 @@ func TestCheckRepositoryStopsAGitThatDoesNotAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := syscall.Kill(-group, 0); err == nil {
-		t.Error("CheckRepository() left the processes of git")
+	// SIGKILL の後、親を失った sleep が init に引き取られて消えるまで、少し間がある
+	deadline := time.Now().Add(2 * time.Second)
+	for syscall.Kill(-group, 0) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("CheckRepository() left the processes of git")
+		}
+
+		time.Sleep(10 * time.Millisecond)
 	}
 }

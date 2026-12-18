@@ -23,6 +23,14 @@ var (
 	ErrStopped = errors.New("analysis stopped")
 
 	errCanceled = errors.New("analysis canceled")
+
+	// noRun は、待つ解析がないことを表す、閉じたもの。
+	noRun = func() chan struct{} {
+		c := make(chan struct{})
+		close(c)
+
+		return c
+	}()
 )
 
 // runKey は、Work が進める解析の ctx に、その解析の run を持たせるキー。保存を始めたときに、どの解析かを見分ける。
@@ -110,6 +118,9 @@ type AnalyzeUsecase struct {
 	cancelCurrent context.CancelCauseFunc
 	// saving は、current の結果を保存している間だけあり、保存が終わると閉じる。
 	saving chan struct{}
+	// done は、current の解析が終わり、後片付けを終えると閉じる。currentID は、current のプロジェクトの ID。
+	done      chan struct{}
+	currentID string
 }
 
 // NewAnalyzeUsecase は、AnalyzeUsecase を返す。analyzer は、解析するプログラムを見分ける値で、空なら保存した結果を使わない。
@@ -196,11 +207,24 @@ func (u *AnalyzeUsecase) Progress(id string) (AnalysisRun, error) {
 // Cancel は、id のプロジェクトの解析をやめ、やめた後の様子を返す。動いている解析は止め、待っているだけの解析は始めない。
 // やめた解析は、失敗にも、止められた解析にもせず、保存した結果から、解析済みか未解析に戻す。解析していなければ、何もせずに今の様子を返す。
 func (u *AnalyzeUsecase) Cancel(id string) (AnalysisRun, error) {
-	if err := u.drop(id); err != nil {
+	if _, err := u.drop(id, false); err != nil {
 		return AnalysisRun{}, err
 	}
 
 	return u.state(id)
+}
+
+// Forget は、id のプロジェクトの解析をやめ、動いていた解析が後片付けを終えるまで待ってから、この起動で覚えた様子を忘れる。
+// 一覧から外すときに呼ぶ。待つのは、止まりきらない解析が、外した後に結果や印を書き、取得したフォルダを使い続けないためである。
+func (u *AnalyzeUsecase) Forget(id string) error {
+	done, err := u.drop(id, true)
+	if err != nil {
+		return err
+	}
+
+	<-done
+
+	return nil
 }
 
 // Running は、この起動で始めたか、前の起動で止められた、id のプロジェクトの解析の様子を返す。どちらもなければ、false を返す。
@@ -238,7 +262,9 @@ func (u *AnalyzeUsecase) Open(
 // 動いている解析の印は、Work が止まった後で消す。待っている解析は、前の起動で止められた印が残っていれば、ここで消す。
 // ロックの中で消すのは、やめた直後に始め直した解析が置いた印を、消さないためである。
 // 保存の途中では止められないので、保存が終わるのを待ってからやめる。待たずに返ると、返った後で前回の結果が置き換わる。
-func (u *AnalyzeUsecase) drop(id string) error {
+// forget なら、解析中でない様子も忘れる。動いている解析を止めたときは、その解析が後片付けを終えると閉じるものを返し、
+// ほかは閉じた noRun を返す。
+func (u *AnalyzeUsecase) drop(id string, forget bool) (<-chan struct{}, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -253,8 +279,8 @@ func (u *AnalyzeUsecase) drop(id string) error {
 		run, ok = u.runs[id]
 	}
 
-	if !ok || run.State != domain.ProjectAnalyzing {
-		return nil
+	if !ok || (run.State != domain.ProjectAnalyzing && !forget) {
+		return u.stopping(id, forget), nil
 	}
 
 	delete(u.runs, id)
@@ -262,16 +288,30 @@ func (u *AnalyzeUsecase) drop(id string) error {
 	if run == u.current {
 		u.cancelCurrent(errCanceled)
 
-		return nil
+		return u.done, nil
+	}
+
+	if run.State != domain.ProjectAnalyzing {
+		return noRun, nil
 	}
 
 	u.waiting = slices.DeleteFunc(u.waiting, func(p domain.Project) bool { return p.ID == id })
 
 	if err := u.store.ClearUnfinished(id); err != nil {
-		return fmt.Errorf("cancel analysis of %s: %w", id, err)
+		return nil, fmt.Errorf("cancel analysis of %s: %w", id, err)
 	}
 
-	return nil
+	return u.stopping(id, forget), nil
+}
+
+// stopping は、forget のとき、id の解析が runs から消えていても、まだ後片付けをしていれば、それを終えると閉じるものを返す。
+// やめた直後は、Cancel が runs から消しても、やめた解析がまだ動いている。ほかは閉じた noRun を返す。
+func (u *AnalyzeUsecase) stopping(id string, forget bool) <-chan struct{} {
+	if forget && u.current != nil && u.currentID == id {
+		return u.done
+	}
+
+	return noRun
 }
 
 func (u *AnalyzeUsecase) state(id string) (AnalysisRun, error) {
@@ -450,7 +490,7 @@ func (u *AnalyzeUsecase) next(ctx context.Context) (domain.Project, context.Cont
 	u.waiting = u.waiting[1:]
 
 	running, cancel := context.WithCancelCause(ctx)
-	u.current, u.cancelCurrent = u.runs[project.ID], cancel
+	u.current, u.cancelCurrent, u.done, u.currentID = u.runs[project.ID], cancel, make(chan struct{}), project.ID
 	running = context.WithValue(running, runKey{}, u.current)
 
 	return project, running, true
@@ -495,8 +535,9 @@ func (u *AnalyzeUsecase) analyze(
 	defer u.mu.Unlock()
 
 	u.cancelCurrent(nil)
+	close(u.done)
 
-	u.current, u.cancelCurrent = nil, nil
+	u.current, u.cancelCurrent, u.done, u.currentID = nil, nil, nil, ""
 
 	run.began, run.tracing = time.Time{}, time.Time{}
 

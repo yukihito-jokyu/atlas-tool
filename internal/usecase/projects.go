@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,6 +27,8 @@ type SavedProjects interface {
 type ProjectStore interface {
 	SavedProjects
 	SaveProjects(projects []domain.Project) error
+	// RemoveAnalysis は、保存した解析結果と、解析を始めた印を消す。なくてもエラーにしない。
+	RemoveAnalysis(id string) error
 	// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
 	ReposDir() string
 	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。ReposDir と同じボリュームにある。
@@ -36,6 +39,8 @@ type ProjectStore interface {
 type AnalysisRuns interface {
 	// Running は、id のプロジェクトの解析の様子を返す。始めていなければ、false を返す。
 	Running(id string) (AnalysisRun, bool)
+	// Forget は、解析をやめ、止まるのを待ってから、この起動で覚えた様子を忘れる。
+	Forget(id string) error
 }
 
 // ProjectSummary は、一覧に出す 1 つのプロジェクト。
@@ -138,6 +143,49 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 	return summaries, nil
 }
 
+// Remove は、id のプロジェクトを一覧から外す（PRJ-12）。解析していればやめて、止まるのを待ってから、解析結果と解析を始めた印を消す。
+// フォルダで追加したプロジェクトのフォルダは消さない。URL から取得したリポジトリは、atlas が保存先に置いた写しなので消す。
+// 登録は結果の後に外すので、結果を消せなければ一覧に残り、もう一度外せる。登録していなければ ErrProjectNotFound を返す。
+func (u *ProjectsUsecase) Remove(id string) error {
+	// 外している間に同じフォルダを追加されても、追加した登録を消さないように、追加と 1 つずつにする
+	u.adding.Lock()
+	defer u.adding.Unlock()
+
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	i := slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
+	if i < 0 {
+		return fmt.Errorf("remove %s: %w", id, ErrProjectNotFound)
+	}
+
+	project := projects[i]
+
+	if err = u.runs.Forget(id); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	if err = u.saved.RemoveAnalysis(id); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	if err = u.saved.SaveProjects(slices.Delete(slices.Clone(projects), i, i+1)); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	// 保存した Dir や ID が書き換えられていても保存先の外を消さないよう、addRepo が置く場所と同じで、ID が 1 つのフォルダ名のときだけ消す。
+	// 消せずに残っても、次の追加は addRepo が番号を変えて避ける
+	if project.URL != "" && project.Dir == filepath.Join(u.repos, project.ID) && isFolderName(project.ID) {
+		if err = removeInStore(u.repos, project.ID); err != nil {
+			return fmt.Errorf("remove %s: %w", id, err)
+		}
+	}
+
+	return nil
+}
+
 // Git は、id のプロジェクトで git を使えない理由を返す。登録していなければ ErrProjectNotFound を返す。
 // 保存せずに、読むたびに確かめる。git init した後や、git を入れて起動し直した後に、古い理由を出さないためである。
 func (u *ProjectsUsecase) Git(ctx context.Context, id string) (GitProblem, error) {
@@ -170,4 +218,23 @@ func (u *ProjectsUsecase) shorten(dir string) string {
 	}
 
 	return filepath.Join("~", rest)
+}
+
+func isFolderName(name string) bool {
+	return name != "." && name != ".." && filepath.Base(name) == name
+}
+
+// removeInStore は、repos の name を、repos の親を根にして消す。repos がリンクでも、根の外へはたどらない。
+func removeInStore(repos, name string) error {
+	root, err := os.OpenRoot(filepath.Dir(repos))
+	if err != nil {
+		return fmt.Errorf("open store folder: %w", err)
+	}
+	defer root.Close()
+
+	if err = root.RemoveAll(filepath.Join(filepath.Base(repos), name)); err != nil {
+		return fmt.Errorf("remove fetched copy: %w", err)
+	}
+
+	return nil
 }

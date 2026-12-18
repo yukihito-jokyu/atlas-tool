@@ -289,6 +289,11 @@ func do(t *testing.T, req *http.Request) (int, string, string) {
 		t.Fatal(err)
 	}
 
+	// 204 には中身も種類もない
+	if res.StatusCode == http.StatusNoContent {
+		return res.StatusCode, "", string(body)
+	}
+
 	contentType, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if err != nil {
 		t.Fatal(err)

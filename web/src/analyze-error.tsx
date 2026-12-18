@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { fetchProjects, readAnalysis, startAnalysis } from "./api";
+import { fetchProjects, isFromURL, readAnalysis, startAnalysis } from "./api";
 import type { AnalysisResponse } from "./api-types";
 import { ErrorIcon } from "./icons";
 import { screenHref, useScreenParam } from "./screens";
@@ -87,15 +87,11 @@ type Watch =
   | { kind: "missing" }
   | { kind: "failed"; analysis: AnalysisResponse; fromURL: boolean };
 
-// 一覧は、URL から追加したプロジェクトの場所に、登録したときに直した GitHub の URL を返す。https か SSH の形のどちらかになる。
 // 読めなければ、これまでどおりフォルダとして案内する
 async function readFromURL(project: string) {
   try {
     const projects = await fetchProjects();
-    return projects.some(
-      ({ name, location }) =>
-        name === project && (location.startsWith("https://github.com/") || location.startsWith("git@github.com:")),
-    );
+    return projects.some(({ name, location }) => name === project && isFromURL(location));
   } catch {
     return false;
   }

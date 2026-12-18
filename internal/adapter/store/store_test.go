@@ -272,6 +272,56 @@ func TestUnfinishedMarkStaysUntilCleared(t *testing.T) {
 	}
 }
 
+// PRJ-12。一覧から外すと、そのプロジェクトの解析結果と解析を始めた印を消し、ほかのプロジェクトのものと登録は残す。
+func TestRemoveAnalysisRemovesOnlyThatProjectsResultAndMark(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	s := New(dir)
+	projects := []domain.Project{{ID: "p1", Dir: "/src/app"}, {ID: "p2", Dir: "/src/other"}}
+
+	if err := s.SaveProjects(projects); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []string{"p1", "p2"} {
+		if err := s.SaveAnalysis(id, sampleAnalysis()); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := s.MarkUnfinished(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 2 回目は、消すものがなくてもエラーにしない
+	for range 2 {
+		if err := New(dir).RemoveAnalysis("p1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := New(dir).Analysis("p1"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Analysis(p1) after removing = %v, want %v", err, fs.ErrNotExist)
+	}
+
+	if New(dir).Unfinished("p1") {
+		t.Error("Unfinished(p1) after removing = true, want false")
+	}
+
+	if _, err := New(dir).Analysis("p2"); err != nil {
+		t.Errorf("Analysis(p2) = %v, want the saved analysis", err)
+	}
+
+	if !New(dir).Unfinished("p2") {
+		t.Error("Unfinished(p2) = false, want the mark kept")
+	}
+
+	if got, err := New(dir).Projects(); err != nil || !reflect.DeepEqual(got, projects) {
+		t.Errorf("Projects() = %v, %v, want %v", got, err, projects)
+	}
+}
+
 // PRJ-16。強制終了で残った一時のフォルダを消し、保存したものは消さない。
 func TestRemoveTempRemovesLeftoversAndKeepsTheSaved(t *testing.T) {
 	t.Parallel()

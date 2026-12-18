@@ -169,6 +169,20 @@ func (s *Store) Unfinished(id string) bool {
 	return err == nil
 }
 
+// RemoveAnalysis は、プロジェクト id の解析結果と、解析を始めた印を消す。なくてもエラーにしない。
+func (s *Store) RemoveAnalysis(id string) error {
+	path, err := s.analysisPath(id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove analysis of %s: %w", id, err)
+	}
+
+	return s.ClearUnfinished(id)
+}
+
 // SaveProjects は、プロジェクトの一覧を置き換える。
 func (s *Store) SaveProjects(projects []domain.Project) error {
 	return save(filepath.Join(s.dir, projectsFile), ProjectsVersion, projects)

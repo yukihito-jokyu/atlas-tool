@@ -26,6 +26,11 @@ export async function fetchProjects(): Promise<ProjectItem[]> {
   return body.projects ?? [];
 }
 
+// 一覧は、URL から追加したプロジェクトの場所に、登録したときに直した GitHub の URL を返す。https か SSH の形のどちらかになる
+export function isFromURL(location: string) {
+  return location.startsWith("https://github.com/") || location.startsWith("git@github.com:");
+}
+
 // 変更の確認と注意するファイルで git を使えない理由を返す。使えるときと、わからないときは空にする
 export async function fetchGitProblem(project: string): Promise<string> {
   const path = `/api/projects/${encodeURIComponent(project)}/git`;
@@ -87,4 +92,13 @@ export async function addProject(
     return { ok: false, ...body };
   }
   throw new Error(`POST /api/projects: ${response.status}`);
+}
+
+// 登録していないプロジェクトは、もう外れているので、外せたものとする。ほかの失敗は投げる
+export async function removeProject(project: string): Promise<void> {
+  const path = `/api/projects/${encodeURIComponent(project)}`;
+  const response = await fetch(path, { method: "DELETE" });
+  if (!response.ok && response.status !== notFound) {
+    throw new Error(`DELETE ${path}: ${response.status}`);
+  }
 }

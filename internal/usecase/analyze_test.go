@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -448,8 +449,10 @@ type repository struct {
 	temp       string
 	saved      map[string][]byte
 	unfinished map[string]bool
-	markErr    error
-	clock      time.Time
+	// marking は、やめた解析の後片付けと、外すときの後片付けが、同時に印を消すことがあるので使う
+	marking sync.Mutex
+	markErr error
+	clock   time.Time
 	// updates は、取得したリポジトリのフォルダとブランチ。取得すると、updateErr を返すか、今のコミットを updated にする。
 	updates   []string
 	updateErr error
@@ -509,19 +512,34 @@ func (r *repository) MarkUnfinished(id string) error {
 		return r.markErr
 	}
 
+	r.marking.Lock()
+	defer r.marking.Unlock()
+
 	r.unfinished[id] = true
 
 	return nil
 }
 
 func (r *repository) ClearUnfinished(id string) error {
+	r.marking.Lock()
+	defer r.marking.Unlock()
+
 	delete(r.unfinished, id)
 
 	return nil
 }
 
 func (r *repository) Unfinished(id string) bool {
+	r.marking.Lock()
+	defer r.marking.Unlock()
+
 	return r.unfinished[id]
+}
+
+func (r *repository) RemoveAnalysis(id string) error {
+	delete(r.saved, id)
+
+	return r.ClearUnfinished(id)
 }
 
 func (r *repository) Projects() ([]domain.Project, error) {
