@@ -348,6 +348,12 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 		failed(project.ID, err)
 	}
 
+	// Start が読んだ後に、前の解析が結果を保存していることがある
+	var previous time.Time
+	if err != nil {
+		previous = u.previous(project.ID)
+	}
+
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -360,6 +366,7 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 
 	run.State = domain.ProjectFailed
 	run.Failed = u.now()
+	run.Previous = previous
 	run.Err = err
 }
 

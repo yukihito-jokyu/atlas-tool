@@ -220,6 +220,43 @@ func TestFailedAnalysisKeepsTheReasonAndThePreviousResult(t *testing.T) {
 	})
 }
 
+// 開始の要求が前回の結果を読んだ後に、前の解析が結果を保存しても、失敗したら保存されている前回の結果を返す。
+func TestFailedAnalysisReturnsThePreviousResultSavedAfterStart(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
+
+		saved := make(chan struct{})
+		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+			<-saved
+
+			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
+		}
+		u := startWorking(t, r, load, nil)
+
+		if run, err := u.Start("p1"); err != nil || !run.Previous.IsZero() {
+			t.Fatalf("Start() = %+v, %v, want no previous result", run, err)
+		}
+
+		// 解析が前回の結果を読んでから、前の解析が保存したことにする
+		synctest.Wait()
+
+		previous := time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+		if err := r.SaveAnalysis("p1", &domain.Analysis{Finished: previous}); err != nil {
+			t.Fatal(err)
+		}
+
+		close(saved)
+		synctest.Wait()
+
+		if got := progressOf(t, u, "p1"); got.State != domain.ProjectFailed || !got.Previous.Equal(previous) {
+			t.Errorf("Progress() = %+v, want failed with the previous result at %v", got, previous)
+		}
+	})
+}
+
 // PRJ-16。止めると解析も止まり、書き出したブランチのファイルを消してから Work が戻る。止めたのは失敗として知らせない。
 func TestStoppingRemovesTheWrittenOutFilesBeforeWorkReturns(t *testing.T) {
 	t.Parallel()
