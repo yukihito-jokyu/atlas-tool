@@ -14,13 +14,16 @@ const maxTabs = 15;
 
 type Answer = { status: number; json?: unknown };
 
-// GET の一覧と、POST の追加は同じパスなので、メソッドで分けて答え、送った POST を残す
-async function answerAdd(page: Page, answer: Answer) {
+// GET の一覧と、POST の追加は同じパスなので、メソッドで分けて答え、送った POST を残す。
+// answered を渡すと、それが終わるまで POST に答えない
+async function answerAdd(page: Page, answer: Answer, answered?: Promise<unknown>) {
   const posts: Request[] = [];
   await page.route("/api/projects", async (route) => {
     if (route.request().method() === "POST") {
       posts.push(route.request());
-      await route.fulfill(answer);
+      await answered;
+      // 画面がやめた送信には、もう答えられない
+      await route.fulfill(answer).catch(() => null);
       return;
     }
     await route.fulfill({ json: added });
@@ -30,6 +33,10 @@ async function answerAdd(page: Page, answer: Answer) {
 
 function location(page: Page) {
   return page.getByRole("textbox", { name: "リポジトリの場所" });
+}
+
+function branch(page: Page) {
+  return page.getByRole("textbox", { name: "解析するブランチ" });
 }
 
 async function tabUntilFocused(page: Page, target: Locator, remaining = maxTabs): Promise<void> {
@@ -54,7 +61,10 @@ test("画面案の欄が出て、言語は Go だけを選べる", async ({ page
   await expect(languages.getByRole("radio", { name: /^TypeScript/u })).toBeDisabled();
   await expect(languages.getByRole("radio", { name: /^Python/u })).toBeDisabled();
 
-  await expect(page.getByRole("textbox", { name: "解析するブランチ" })).toBeDisabled();
+  await expect(branch(page)).toBeDisabled();
+  await expect(branch(page)).toHaveAccessibleDescription(
+    "GitHub の URL から追加するときに入れます。空なら既定のブランチを解析します",
+  );
   const skip = page.getByRole("textbox", { name: "解析しないフォルダ" });
   await expect(skip).toHaveValue("vendor/, testdata/");
   await expect(skip).toHaveAccessibleDescription("カンマで区切ります");
@@ -73,8 +83,69 @@ test("フォルダを入れて「解析する」を押すと、登録して一�
   await expect(page.getByRole("list", { name: "プロジェクト" })).toContainText("shop-api");
 
   expect(posts).toHaveLength(1);
-  const want: AddProjectRequest = { location: "~/work/shop-api", skip: ["vendor/", "internal/gen/"] };
+  const want: AddProjectRequest = { location: "~/work/shop-api", branch: "", skip: ["vendor/", "internal/gen/"] };
   expect(posts[0]?.postDataJSON()).toStrictEqual(want);
+});
+
+for (const url of [
+  "https://github.com/golang/example",
+  "git@github.com:golang/example.git",
+  "github.com/golang/example",
+]) {
+  test(`URL ${url} を入れると、解析するブランチを入れられる`, async ({ page }) => {
+    await page.goto("/#/project-add");
+
+    await location(page).fill(url);
+    await expect(branch(page)).toBeEnabled();
+
+    await location(page).fill("~/work/shop-api");
+    await expect(branch(page)).toBeDisabled();
+  });
+}
+
+test("URL から追加する間は取得していることを出し、終われば一覧に戻る", async ({ page }) => {
+  const release: Array<() => void> = [];
+  const answered = new Promise((resolve) => {
+    release.push(() => resolve(null));
+  });
+  const posts = await answerAdd(page, { status: 201, json: { name: "example" } }, answered);
+  await page.goto("/#/project-add");
+
+  await location(page).fill("https://github.com/golang/example");
+  await branch(page).fill(" dev ");
+  await page.getByRole("button", { name: "解析する" }).click();
+
+  await expect(page.getByRole("status")).toHaveText("GitHub から取得しています。大きなリポジトリは数分かかります。");
+  await page.getByRole("button", { name: "解析する" }).click();
+  release[0]?.();
+
+  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
+  expect(posts).toHaveLength(1);
+  const want: AddProjectRequest = {
+    location: "https://github.com/golang/example",
+    branch: "dev",
+    skip: ["vendor/", "testdata/"],
+  };
+  expect(posts[0]?.postDataJSON()).toStrictEqual(want);
+});
+
+test("取得の間に「やめる」を押すと、一覧に戻り、取得をやめる", async ({ page }) => {
+  const never = new Promise(() => {
+    // 答えないまま、画面がやめるのを待つ
+  });
+  const posts = await answerAdd(page, { status: 201, json: { name: "example" } }, never);
+  await page.goto("/#/project-add");
+
+  await location(page).fill("https://github.com/golang/example");
+  await page.getByRole("button", { name: "解析する" }).click();
+  await expect(page.getByRole("status")).toBeVisible();
+
+  const failed = page.waitForEvent("requestfailed", (request) => request.method() === "POST");
+  await page.getByRole("link", { name: "やめる" }).click();
+
+  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
+  expect((await failed).url()).toMatch(/\/api\/projects$/u);
+  expect(posts).toHaveLength(1);
 });
 
 const reasons: Array<{ problem: AddProjectProblem["problem"]; text: string }> = [
@@ -85,8 +156,34 @@ const reasons: Array<{ problem: AddProjectProblem["problem"]; text: string }> = 
   },
   { problem: "registered", text: "このフォルダは登録済みです。プロジェクトの一覧から開いてください。" },
   {
-    problem: "url",
-    text: "GitHub の URL からの追加は準備中です。今は、この端末のフォルダを指定してください。",
+    problem: "badUrl",
+    text: "GitHub のリポジトリの URL として読めません。https://github.com/持ち主/名前 か git@github.com:持ち主/名前.git の形で入れてください。",
+  },
+  {
+    problem: "credentials",
+    text: "URL に名前かトークンが入っています。atlas はトークンを受け取らないので、外して入れてください。非公開のリポジトリは、端末の git の権限で取得します。",
+  },
+  { problem: "repoRegistered", text: "このリポジトリは登録済みです。プロジェクトの一覧から開いてください。" },
+  {
+    problem: "repoNoGoMod",
+    text: "このリポジトリに go.mod が見つかりません。Go のモジュールがあるリポジトリを指定してください。",
+  },
+  {
+    problem: "unreachable",
+    text: "リポジトリが見つからないか、この端末の git に読む権限がありません。URL と、端末で git clone できるかを確かめてください。",
+  },
+  { problem: "offline", text: "GitHub につながりません。ネットワークを確かめて、もう一度押してください。" },
+  {
+    problem: "noGit",
+    text: "git が見つからないので、取得できません。https://git-scm.com/downloads から入れて、もう一度押してください。",
+  },
+  {
+    problem: "timeout",
+    text: "取得が 10 分で終わりませんでした。端末で git clone したフォルダを指定してください。",
+  },
+  {
+    problem: "fetchFailed",
+    text: "取得できませんでした。端末で git clone できるかを確かめて、もう一度押してください。",
   },
 ];
 
@@ -106,13 +203,31 @@ for (const { problem, text } of reasons) {
   });
 }
 
+test("ブランチがなければ、ブランチの欄に理由を出す", async ({ page }) => {
+  await answerAdd(page, { status: 422, json: { problem: "noBranch" } });
+  await page.goto("/#/project-add");
+
+  await location(page).fill("https://github.com/golang/example");
+  await branch(page).fill("missing");
+  await page.getByRole("button", { name: "解析する" }).click();
+
+  const text = "このブランチがリポジトリにありません。名前を確かめるか、空にして既定のブランチを解析してください。";
+  await expect(page.getByRole("alert")).toHaveText(text);
+  await expect(branch(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(branch(page)).toHaveAccessibleDescription(new RegExp(`^${text}`, "u"));
+  await expect(branch(page)).toBeFocused();
+  await expect(location(page)).not.toHaveAttribute("aria-invalid", "true");
+});
+
 test("場所が空なら、送らずに入れるよう伝える", async ({ page }) => {
   const posts = await answerAdd(page, { status: 201, json: { name: "x" } });
   await page.goto("/#/project-add");
 
   await page.getByRole("button", { name: "解析する" }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("リポジトリの場所が空です。フォルダの場所を入れてください。");
+  await expect(page.getByRole("alert")).toHaveText(
+    "リポジトリの場所が空です。GitHub の URL か、フォルダの場所を入れてください。",
+  );
   expect(posts).toHaveLength(0);
 });
 
