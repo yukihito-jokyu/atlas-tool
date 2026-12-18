@@ -82,8 +82,8 @@
   position: relative;
 }
 
-/* 行の「…」のメニューの形を使い、ボタンの左にそろえて開く */
-.switch-menu {
+/* 行の「…」のメニューの形を使い、ボタンの左にそろえて開く。.project-menu と同じ詳細度だと、CSS を読む順で負ける */
+.project-menu.switch-menu {
   left: 0;
   right: auto;
   z-index: 2;

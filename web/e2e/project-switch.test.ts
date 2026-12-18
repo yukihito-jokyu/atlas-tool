@@ -256,3 +256,18 @@ for (const look of looks) {
     });
   });
 }
+
+test("メニューは、画面案の幅で、ボタンの左端にそろえて、一覧の「…」のメニューより前に出る", async ({ page }) => {
+  await answer(page);
+  await page.goto("/#/graph?project=shop-api");
+  await switchButton(page).click();
+
+  const style = await switchMenu(page).evaluate((element) => {
+    const { width, zIndex } = getComputedStyle(element);
+    return { width, zIndex };
+  });
+  expect(style).toStrictEqual({ width: "352px", zIndex: "2" });
+  const menuBox = await switchMenu(page).boundingBox();
+  const buttonBox = await switchButton(page).boundingBox();
+  expect(menuBox?.x).toBe(buttonBox?.x);
+});

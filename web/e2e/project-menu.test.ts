@@ -25,6 +25,9 @@ test("「…」を押すと、もう一度解析する、プロジェクトの�
     defaultProjects.length,
   );
 
+  const width = await menu(page, "shop-api").evaluate((element) => getComputedStyle(element).width);
+  expect(width).toBe("300px");
+
   await page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 }).click();
   await expect(menu(page, "shop-api")).toHaveCount(0);
   await expect(button).toHaveAttribute("aria-expanded", "false");
