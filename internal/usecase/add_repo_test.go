@@ -157,6 +157,27 @@ func TestAddRemovesTheClonedRepositoryWhenTheProjectsCannotBeSaved(t *testing.T)
 	assertNothingAdded(t, &savedProjects{}, repos)
 }
 
+func TestAddDoesNotRegisterWhenCanceledAfterTheFetch(t *testing.T) {
+	t.Parallel()
+
+	repos := t.TempDir()
+	saved := &savedProjects{}
+	ctx, cancel := context.WithCancel(t.Context())
+	findGoMod := func(dir string, folders []string) error {
+		cancel()
+
+		return findGoModAtTop(dir, folders)
+	}
+
+	_, err := NewProjectsUsecase(saved, findGoMod, (&fakeClone{goMod: true}).clone, repos, "").
+		Add(ctx, "https://github.com/golang/example", "", nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Add() error = %v, want %v", err, context.Canceled)
+	}
+
+	assertNothingAdded(t, saved, repos)
+}
+
 func TestAddLimitsTheTimeToFetch(t *testing.T) {
 	t.Parallel()
 

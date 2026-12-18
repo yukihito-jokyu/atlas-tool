@@ -50,16 +50,7 @@ func (u *ProjectsUsecase) addRepo(ctx context.Context, location, branch string, 
 		}
 	}()
 
-	fetching, cancel := context.WithTimeout(ctx, fetchLimit)
-	err = u.clone(fetching, repo.CloneURL(), branch, dir)
-
-	cancel()
-
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "", fmt.Errorf("add %s: %w", name, ErrFetchTimeout)
-	}
-
-	if err != nil {
+	if err = u.fetch(ctx, repo.CloneURL(), branch, dir); err != nil {
 		return "", fmt.Errorf("add %s: %w", name, err)
 	}
 
@@ -81,6 +72,10 @@ func (u *ProjectsUsecase) addRepo(ctx context.Context, location, branch string, 
 		return "", fmt.Errorf("add %s: %w", name, ErrRepoRegistered)
 	}
 
+	if err = ctx.Err(); err != nil {
+		return "", fmt.Errorf("add %s: %w", name, err)
+	}
+
 	// 一覧から外したプロジェクトのフォルダが残っていることも、macOS で大文字と小文字だけが違う名前もあるので、フォルダがあれば使わない
 	id := freeID(projects, repo.Name, func(id string) bool {
 		_, statErr := os.Lstat(filepath.Join(u.repos, id))
@@ -88,6 +83,7 @@ func (u *ProjectsUsecase) addRepo(ctx context.Context, location, branch string, 
 		return !errors.Is(statErr, fs.ErrNotExist)
 	})
 
+	// 名前を変えてから保存する。間で止まっても残るのは登録のないフォルダだけで、次の追加は番号を変えて避ける
 	cloned := filepath.Join(u.repos, id)
 	if err = os.Rename(dir, cloned); err != nil {
 		return "", fmt.Errorf("add %s: %w", name, err)
@@ -103,6 +99,18 @@ func (u *ProjectsUsecase) addRepo(ctx context.Context, location, branch string, 
 	dir = ""
 
 	return id, nil
+}
+
+func (u *ProjectsUsecase) fetch(ctx context.Context, url, branch, dir string) error {
+	fetching, cancel := context.WithTimeout(ctx, fetchLimit)
+	defer cancel()
+
+	err := u.clone(fetching, url, branch, dir)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ErrFetchTimeout
+	}
+
+	return err
 }
 
 // https と ssh、末尾の .git、大文字と小文字が違っても、同じリポジトリと見る
