@@ -19,7 +19,7 @@ func TestSavedProjectsAndAnalysisOpenFromANewStore(t *testing.T) {
 	dir := t.TempDir()
 	projects := []domain.Project{
 		{ID: "p1", Dir: "/src/app", Skip: []string{"vendor/", "testdata/"}},
-		{ID: "p2", Dir: "/src/other", URL: "https://github.com/example/other"},
+		{ID: "p2", Dir: "/src/other", URL: "https://github.com/example/other", Branch: "release"},
 	}
 	analysis := sampleAnalysis()
 
@@ -223,6 +223,15 @@ func TestOpenSavesWhereTheOSFollowsLinks(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(tmp, "original")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("original next to link exists (%v), want nothing written there", err)
+	}
+
+	resolved, evalErr := filepath.EvalSymlinks(tmp)
+	if evalErr != nil {
+		t.Fatal(evalErr)
+	}
+
+	if want := filepath.Join(resolved, "other", "original", "repos"); s.ReposDir() != want {
+		t.Errorf("ReposDir() = %s, want %s", s.ReposDir(), want)
 	}
 }
 

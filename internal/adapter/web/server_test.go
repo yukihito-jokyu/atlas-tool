@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -9,7 +10,9 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const testToken = "token"
@@ -175,6 +178,50 @@ func TestServeRecordsStartAndStop(t *testing.T) {
 	}
 }
 
+// 取得の途中で止めると、取得を止めて作りかけのフォルダを消し終えるまで、atlas が終わらないことを確かめる
+func TestServeStopsAddingAndWaitsForItWhenStopped(t *testing.T) {
+	t.Parallel()
+
+	adding := &blockingAdd{started: make(chan struct{})}
+	ln := listen(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+
+	var record strings.Builder
+
+	go func() { served <- Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken, adding) }()
+
+	go func() {
+		req, err := http.NewRequestWithContext(
+			t.Context(), http.MethodPost, "http://"+ln.Addr().String()+"/api/projects",
+			strings.NewReader(`{"location":"https://github.com/o/app"}`),
+		)
+		if err != nil {
+			return
+		}
+
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			res.Body.Close()
+		}
+	}()
+
+	<-adding.started
+	cancel()
+
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+
+	if !adding.finished.Load() {
+		t.Error("Serve returned before the add stopped")
+	}
+
+	// 止めたのは失敗ではないので、記録しない
+	if strings.Contains(record.String(), "api failed") {
+		t.Errorf("record = %q, want no failure", record.String())
+	}
+}
+
 func listen(t *testing.T) net.Listener {
 	t.Helper()
 
@@ -245,4 +292,21 @@ func do(t *testing.T, req *http.Request) (int, string, string) {
 	}
 
 	return res.StatusCode, contentType, string(body)
+}
+
+// 止められるまで返らず、止められても後片付けに少しかかる Add
+type blockingAdd struct {
+	projectList
+
+	started  chan struct{}
+	finished atomic.Bool
+}
+
+func (b *blockingAdd) Add(ctx context.Context, _, _ string, _ []string) (string, error) {
+	close(b.started)
+	<-ctx.Done()
+	time.Sleep(100 * time.Millisecond)
+	b.finished.Store(true)
+
+	return "", fmt.Errorf("add: %w", ctx.Err())
 }

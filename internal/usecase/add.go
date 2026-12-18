@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -17,27 +19,29 @@ var (
 	ErrFolderNotFound = errors.New("folder not found")
 	// ErrRegistered は、追加するフォルダが、登録済みのプロジェクトと同じであることを表す。
 	ErrRegistered = errors.New("folder already registered")
-	// ErrURLNotSupported は、URL からの追加をまだ受け付けないことを表す。
-	ErrURLNotSupported = errors.New("adding from a URL is not supported yet")
+	// ErrRepoRegistered は、追加する GitHub のリポジトリが、登録済みのプロジェクトと同じであることを表す。
+	ErrRepoRegistered = errors.New("repository already registered")
+	// ErrRepoNoGoMod は、取得したリポジトリに、解析する go.mod がないことを表す。
+	ErrRepoNoGoMod = errors.New("go.mod not found in the repository")
+	// ErrFetchTimeout は、リポジトリの取得が、決めた時間で終わらなかったことを表す。
+	ErrFetchTimeout = errors.New("fetching the repository took too long")
 )
+
+// 大きなリポジトリでも終わり、ネットワークが止まったときに画面を待たせ続けない長さ
+const fetchLimit = 10 * time.Minute
 
 // FindGoModFunc は、dir とその下に、解析する go.mod があるかを確かめる。なければ domain.ErrNoGoMod を包んで返す。
 type FindGoModFunc func(dir string, skip []string) error
 
-// Add は、この端末のフォルダ location を、skip のフォルダを除いて解析するプロジェクトとして登録し、その ID を返す。
-// location は、絶対パスか、~ から書いた場所にする。atlas を起動したフォルダは画面からわからないので、相対パスは受け付けない。
-// 登録済みかは、リンクをたどった同じフォルダかで決め、保存するのは入れた場所のほうにする。
-func (u *ProjectsUsecase) Add(location string, skip []string) (string, error) {
-	location = strings.TrimSpace(location)
-	if strings.Contains(location, "://") || strings.HasPrefix(location, "git@") ||
-		strings.HasPrefix(location, "github.com/") {
-		return "", ErrURLNotSupported
-	}
+// CloneFunc は、url のリポジトリを、空のフォルダ dir に取得する。branch が空なら既定のブランチにする。
+// 取得できなければ domain の理由を、ctx が切れたら ctx のエラーを包んで返す。
+type CloneFunc func(ctx context.Context, url, branch, dir string) error
 
-	dir, err := u.folder(location)
-	if err != nil {
-		return "", err
-	}
+// Add は、location のリポジトリを、skip のフォルダを除いて解析するプロジェクトとして登録し、その ID を返す。
+// location は、GitHub の URL か、この端末のフォルダにする。branch は、URL から取得して解析するブランチで、空なら既定のブランチにする。
+// フォルダは作業中のブランチのまま解析するので、branch を使わない。
+func (u *ProjectsUsecase) Add(ctx context.Context, location, branch string, skip []string) (string, error) {
+	location = strings.TrimSpace(location)
 
 	var folders []string
 
@@ -45,6 +49,22 @@ func (u *ProjectsUsecase) Add(location string, skip []string) (string, error) {
 		if folder = strings.TrimSpace(folder); folder != "" {
 			folders = append(folders, folder)
 		}
+	}
+
+	if strings.Contains(location, "://") || strings.HasPrefix(location, "git@") ||
+		strings.HasPrefix(location, "github.com/") {
+		return u.addRepo(ctx, location, strings.TrimSpace(branch), folders)
+	}
+
+	return u.addFolder(location, folders)
+}
+
+// フォルダは、絶対パスか、~ から書いた場所にする。atlas を起動したフォルダは画面からわからないので、相対パスは受け付けない。
+// 登録済みかは、リンクをたどった同じフォルダかで決め、保存するのは入れた場所のほうにする。
+func (u *ProjectsUsecase) addFolder(location string, folders []string) (string, error) {
+	dir, err := u.folder(location)
+	if err != nil {
+		return "", err
 	}
 
 	if err = u.findGoMod(dir, folders); err != nil {
@@ -64,7 +84,7 @@ func (u *ProjectsUsecase) Add(location string, skip []string) (string, error) {
 		return "", fmt.Errorf("add %s: %w", dir, ErrRegistered)
 	}
 
-	project := domain.Project{ID: freeID(projects, filepath.Base(dir)), Dir: dir, Skip: folders}
+	project := domain.Project{ID: freeID(projects, filepath.Base(dir), nil), Dir: dir, Skip: folders}
 	if err = u.saved.SaveProjects(append(slices.Clip(projects), project)); err != nil {
 		return "", fmt.Errorf("add %s: %w", dir, err)
 	}
@@ -97,10 +117,12 @@ func isSameFolder(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(x, y)
 }
 
-// ID は、画面の URL と解析結果の保存に使うので、フォルダの名前が同じでも重ならないよう、後ろに番号を付ける
-func freeID(projects []domain.Project, name string) string {
+// ID は、画面の URL と解析結果の保存に使うので、フォルダの名前が同じでも重ならないよう、後ろに番号を付ける。
+// inUse が true を返す ID も使わない。
+func freeID(projects []domain.Project, name string, inUse func(id string) bool) string {
 	taken := func(id string) bool {
-		return slices.ContainsFunc(projects, func(p domain.Project) bool { return p.ID == id })
+		return slices.ContainsFunc(projects, func(p domain.Project) bool { return p.ID == id }) ||
+			(inUse != nil && inUse(id))
 	}
 
 	id := name

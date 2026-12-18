@@ -20,7 +20,7 @@ func TestAddSavesFolderWithItsNameAndSkippedFolders(t *testing.T) {
 
 	skip := []string{" vendor/ ", "", "testdata/"}
 
-	got, err := newProjects(saved, t.TempDir()).Add(repo+string(filepath.Separator), skip)
+	got, err := newProjects(saved, t.TempDir()).Add(t.Context(), repo+string(filepath.Separator), "main", skip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestAddExpandsHome(t *testing.T) {
 	writeGoMod(t, repo)
 
 	saved := &savedProjects{}
-	if _, err := newProjects(saved, home).Add(filepath.Join("~", "work", "app"), nil); err != nil {
+	if _, err := newProjects(saved, home).Add(t.Context(), filepath.Join("~", "work", "app"), "", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -63,7 +63,7 @@ func TestAddGivesAnotherNameWhenTheNameIsTaken(t *testing.T) {
 		{ID: "app-2", Dir: writeRepo(t, "app", true)},
 	}}
 
-	got, err := newProjects(saved, "").Add(writeRepo(t, "app", true), nil)
+	got, err := newProjects(saved, "").Add(t.Context(), writeRepo(t, "app", true), "", nil)
 	if err != nil || got != "app-3" {
 		t.Errorf("Add() = %q, %v, want app-3", got, err)
 	}
@@ -97,9 +97,6 @@ func TestAddRefusesWithReason(t *testing.T) {
 		{"末尾に区切り", registered + string(filepath.Separator), ErrRegistered},
 		{"リンク", link, ErrRegistered},
 		{"ホームから", filepath.Join("~", "app"), ErrRegistered},
-		{"URL", "https://github.com/example/shop-api", ErrURLNotSupported},
-		{"SSH", "git@github.com:example/shop-api.git", ErrURLNotSupported},
-		{"スキームのない URL", "github.com/example/shop-api", ErrURLNotSupported},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,7 +104,7 @@ func TestAddRefusesWithReason(t *testing.T) {
 
 			saved := &savedProjects{projects: []domain.Project{{ID: "app", Dir: registered}}}
 
-			if _, err := newProjects(saved, home).Add(tt.location, nil); !errors.Is(err, tt.want) {
+			if _, err := newProjects(saved, home).Add(t.Context(), tt.location, "", nil); !errors.Is(err, tt.want) {
 				t.Errorf("Add(%q) error = %v, want %v", tt.location, err, tt.want)
 			}
 
@@ -129,7 +126,8 @@ func TestAddLooksForGoModWithSkippedFolders(t *testing.T) {
 		return nil
 	}
 
-	_, err := NewProjectsUsecase(&savedProjects{}, find, "").Add(writeRepo(t, "app", false), []string{"tools/"})
+	_, err := NewProjectsUsecase(&savedProjects{}, find, nil, "", "").
+		Add(t.Context(), writeRepo(t, "app", false), "", []string{"tools/"})
 	if err != nil || !reflect.DeepEqual(got, []string{"tools/"}) {
 		t.Errorf("Add() = %v, looked with skip %v, want nil and [tools/]", err, got)
 	}
@@ -141,13 +139,13 @@ func TestAddFailsWhenTheProjectsCannotBeSaved(t *testing.T) {
 	saveErr := errors.New("disk full")
 	saved := &savedProjects{saveErr: saveErr}
 
-	if _, err := newProjects(saved, "").Add(writeRepo(t, "app", true), nil); !errors.Is(err, saveErr) {
+	if _, err := newProjects(saved, "").Add(t.Context(), writeRepo(t, "app", true), "", nil); !errors.Is(err, saveErr) {
 		t.Errorf("Add() error = %v, want %v", err, saveErr)
 	}
 }
 
 func newProjects(saved *savedProjects, home string) *ProjectsUsecase {
-	return NewProjectsUsecase(saved, findGoModAtTop, home)
+	return NewProjectsUsecase(saved, findGoModAtTop, nil, "", home)
 }
 
 // gosource.FindGoMod の代わり。下のフォルダの探し方は gosource で確かめる

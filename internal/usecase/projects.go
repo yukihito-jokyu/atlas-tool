@@ -41,13 +41,18 @@ type ProjectSummary struct {
 type ProjectsUsecase struct {
 	saved     ProjectStore
 	findGoMod FindGoModFunc
+	clone     CloneFunc
+	repos     string
 	home      string
 	adding    sync.Mutex
 }
 
-// NewProjectsUsecase は、ProjectsUsecase を返す。home は、利用者のホームのフォルダで、わからなければ空にする。
-func NewProjectsUsecase(saved ProjectStore, findGoMod FindGoModFunc, home string) *ProjectsUsecase {
-	return &ProjectsUsecase{saved: saved, findGoMod: findGoMod, home: home}
+// NewProjectsUsecase は、ProjectsUsecase を返す。repos は、GitHub から取得したリポジトリを置くフォルダ。
+// home は、利用者のホームのフォルダで、わからなければ空にする。
+func NewProjectsUsecase(
+	saved ProjectStore, findGoMod FindGoModFunc, clone CloneFunc, repos, home string,
+) *ProjectsUsecase {
+	return &ProjectsUsecase{saved: saved, findGoMod: findGoMod, clone: clone, repos: repos, home: home}
 }
 
 // List は、登録したプロジェクトを、解析の様子とともに、登録した順に返す。

@@ -21,13 +21,14 @@ import (
 // 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
 const (
 	AnalysisVersion uint32 = 3
-	ProjectsVersion uint32 = 2
+	ProjectsVersion uint32 = 3
 )
 
 const (
 	folderMode   = 0o700
 	projectsFile = "projects.gob"
 	analysesDir  = "analyses"
+	reposDir     = "repos"
 	appDir       = "atlas-tool"
 )
 
@@ -83,6 +84,11 @@ func Open(dir string) (*Store, error) {
 	}
 
 	return New(resolved), nil
+}
+
+// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
+func (s *Store) ReposDir() string {
+	return filepath.Join(s.dir, reposDir)
 }
 
 // SaveProjects は、プロジェクトの一覧を置き換える。

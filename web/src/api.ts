@@ -29,9 +29,11 @@ const unprocessable = 422;
 // 登録できない理由は 422 で返るので、投げずに返す。ほかの失敗は投げる
 export async function addProject(
   request: AddProjectRequest,
+  signal?: AbortSignal,
 ): Promise<({ ok: true } & AddProjectResponse) | ({ ok: false } & AddProjectProblem)> {
   const response = await fetch("/api/projects", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });

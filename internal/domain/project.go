@@ -5,6 +5,15 @@ import "errors"
 // ErrOutdatedAnalysis は、保存した解析結果の形が今の版と違い、解析し直しが要ることを表す。
 var ErrOutdatedAnalysis = errors.New("saved analysis is outdated")
 
+// リポジトリを取得できない理由。GitHub は、ないリポジトリと読む権限がないリポジトリを、同じ答えで返すので分けない。
+var (
+	ErrRepoUnreachable = errors.New("repository not found or not readable")
+	ErrBranchNotFound  = errors.New("branch not found")
+	ErrOffline         = errors.New("cannot reach the server")
+	ErrNoGit           = errors.New("git not found")
+	ErrFetchFailed     = errors.New("fetch failed")
+)
+
 // Project は、解析するリポジトリ。
 type Project struct {
 	// ID は、プロジェクトを見分ける名前。解析結果は、この名前で保存する。
@@ -13,6 +22,8 @@ type Project struct {
 	Dir string
 	// URL は、GitHub から取得したリポジトリの URL。端末のフォルダを指定して追加したときは空にする。
 	URL string
+	// Branch は、URL から取得して解析するブランチ。空なら、リポジトリの既定のブランチにする。
+	Branch string
 	// Skip は、解析しないフォルダ。書き方は gosource.Load の skip と同じ。
 	Skip []string
 }
