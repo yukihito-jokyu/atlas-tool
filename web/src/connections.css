@@ -75,7 +75,7 @@
   padding: 3px;
   box-sizing: border-box;
   border-radius: 13px;
-  background: var(--hairline);
+  background: var(--muted);
   display: flex;
   align-items: center;
   cursor: pointer;
