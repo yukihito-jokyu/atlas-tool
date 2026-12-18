@@ -32,7 +32,43 @@
 }
 
 .analyzing-note {
+  flex: 1 1 320px;
   margin: 0;
+}
+
+.analyzing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+/* 画面案「プロジェクトを追加」の「やめる」と同じ形 */
+.analyzing-cancel {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.analyzing-cancel:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.analyzing-cancel-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--danger);
 }
 
 .analyzing-card,

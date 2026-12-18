@@ -21,7 +21,12 @@ var (
 	ErrProjectNotFound = errors.New("project not found")
 	// ErrStopped は、前の起動で、解析の途中で atlas を止めたことを表す。
 	ErrStopped = errors.New("analysis stopped")
+
+	errCanceled = errors.New("analysis canceled")
 )
+
+// runKey は、Work が進める解析の ctx に、その解析の run を持たせるキー。保存を始めたときに、どの解析かを見分ける。
+type runKey struct{}
 
 // AnalysisStore は、登録したプロジェクトを読み、プロジェクトごとの解析結果を保存する。
 type AnalysisStore interface {
@@ -100,6 +105,11 @@ type AnalyzeUsecase struct {
 	runs    map[string]*AnalysisRun
 	waiting []domain.Project
 	wake    chan struct{}
+	// current は Work が進めている解析で、cancelCurrent でそれだけを止める。
+	current       *AnalysisRun
+	cancelCurrent context.CancelCauseFunc
+	// saving は、current の結果を保存している間だけあり、保存が終わると閉じる。
+	saving chan struct{}
 }
 
 // NewAnalyzeUsecase は、AnalyzeUsecase を返す。analyzer は、解析するプログラムを見分ける値で、空なら保存した結果を使わない。
@@ -180,21 +190,17 @@ func (u *AnalyzeUsecase) RestoreStopped() error {
 
 // Progress は、id のプロジェクトの解析の様子を返す。この起動で始めた解析も、止められた解析もなければ、保存した結果があるかを返す。
 func (u *AnalyzeUsecase) Progress(id string) (AnalysisRun, error) {
-	if run, ok := u.runOf(id); ok {
-		return run, nil
-	}
+	return u.state(id)
+}
 
-	if _, err := u.project(id); err != nil {
+// Cancel は、id のプロジェクトの解析をやめ、やめた後の様子を返す。動いている解析は止め、待っているだけの解析は始めない。
+// やめた解析は、失敗にも、止められた解析にもせず、保存した結果から、解析済みか未解析に戻す。解析していなければ、何もせずに今の様子を返す。
+func (u *AnalyzeUsecase) Cancel(id string) (AnalysisRun, error) {
+	if err := u.drop(id); err != nil {
 		return AnalysisRun{}, err
 	}
 
-	// 読めない結果は、解析し直すので、未解析とする
-	state := domain.ProjectAnalyzed
-	if _, err := u.store.Analysis(id); err != nil {
-		state = domain.ProjectNotAnalyzed
-	}
-
-	return AnalysisRun{State: state}, nil
+	return u.state(id)
 }
 
 // Running は、この起動で始めたか、前の起動で止められた、id のプロジェクトの解析の様子を返す。どちらもなければ、false を返す。
@@ -213,8 +219,8 @@ func (u *AnalyzeUsecase) Work(ctx context.Context, failed func(id string, err er
 		case <-u.wake:
 		}
 
-		for project, ok := u.next(); ok && ctx.Err() == nil; project, ok = u.next() {
-			u.analyze(ctx, project, failed)
+		for project, running, ok := u.next(ctx); ok && ctx.Err() == nil; project, running, ok = u.next(ctx) {
+			u.analyze(ctx, running, project, failed)
 		}
 	}
 }
@@ -227,6 +233,63 @@ func (u *AnalyzeUsecase) Open(
 	ctx context.Context, project domain.Project, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	return u.openAnalysis(ctx, project, report)
+}
+
+// 動いている解析の印は、Work が止まった後で消す。待っている解析は、前の起動で止められた印が残っていれば、ここで消す。
+// ロックの中で消すのは、やめた直後に始め直した解析が置いた印を、消さないためである。
+// 保存の途中では止められないので、保存が終わるのを待ってからやめる。待たずに返ると、返った後で前回の結果が置き換わる。
+func (u *AnalyzeUsecase) drop(id string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	run, ok := u.runs[id]
+	for ok && run == u.current && u.saving != nil {
+		saving := u.saving
+
+		u.mu.Unlock()
+		<-saving
+		u.mu.Lock()
+
+		run, ok = u.runs[id]
+	}
+
+	if !ok || run.State != domain.ProjectAnalyzing {
+		return nil
+	}
+
+	delete(u.runs, id)
+
+	if run == u.current {
+		u.cancelCurrent(errCanceled)
+
+		return nil
+	}
+
+	u.waiting = slices.DeleteFunc(u.waiting, func(p domain.Project) bool { return p.ID == id })
+
+	if err := u.store.ClearUnfinished(id); err != nil {
+		return fmt.Errorf("cancel analysis of %s: %w", id, err)
+	}
+
+	return nil
+}
+
+func (u *AnalyzeUsecase) state(id string) (AnalysisRun, error) {
+	if run, ok := u.runOf(id); ok {
+		return run, nil
+	}
+
+	if _, err := u.project(id); err != nil {
+		return AnalysisRun{}, err
+	}
+
+	// 読めない結果は、解析し直すので、未解析とする
+	state := domain.ProjectAnalyzed
+	if _, err := u.store.Analysis(id); err != nil {
+		state = domain.ProjectNotAnalyzed
+	}
+
+	return AnalysisRun{State: state}, nil
 }
 
 func (u *AnalyzeUsecase) openAnalysis(
@@ -283,9 +346,10 @@ func (u *AnalyzeUsecase) openAnalysis(
 	}
 
 	// Commit は止められても失敗を返さないので、止められた後の commit は信じられない。
-	if err := ctx.Err(); err != nil {
+	if err := u.beginSave(ctx); err != nil {
 		return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
 	}
+	defer u.endSave(ctx)
 
 	analysis.Commit = commit
 	analysis.Condition = condition
@@ -296,6 +360,33 @@ func (u *AnalyzeUsecase) openAnalysis(
 	}
 
 	return analysis, nil
+}
+
+// 止められたかを見るのと、保存を始めたと示すのを、drop と同じロックの中でする。
+func (u *AnalyzeUsecase) beginSave(ctx context.Context) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+
+	if run, ok := ctx.Value(runKey{}).(*AnalysisRun); ok && run == u.current {
+		u.saving = make(chan struct{})
+	}
+
+	return nil
+}
+
+func (u *AnalyzeUsecase) endSave(ctx context.Context) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if run, ok := ctx.Value(runKey{}).(*AnalysisRun); ok && run == u.current && u.saving != nil {
+		close(u.saving)
+
+		u.saving = nil
+	}
 }
 
 func (u *AnalyzeUsecase) project(id string) (domain.Project, error) {
@@ -346,27 +437,40 @@ func (u *AnalyzeUsecase) estimated(run *AnalysisRun) AnalysisRun {
 	return estimated
 }
 
-func (u *AnalyzeUsecase) next() (domain.Project, bool) {
+// 取り出すのと同じロックの中で、やめられるようにする。分けると、その間に Cancel されても止められない。
+func (u *AnalyzeUsecase) next(ctx context.Context) (domain.Project, context.Context, bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
 	if len(u.waiting) == 0 {
-		return domain.Project{}, false
+		return domain.Project{}, nil, false
 	}
 
 	project := u.waiting[0]
 	u.waiting = u.waiting[1:]
 
-	return project, true
+	running, cancel := context.WithCancelCause(ctx)
+	u.current, u.cancelCurrent = u.runs[project.ID], cancel
+	running = context.WithValue(running, runKey{}, u.current)
+
+	return project, running, true
 }
 
 // 結果を保存してから解析済みにする。逆だと、一覧が一瞬、未解析になる。
-func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, failed func(id string, err error)) {
+// stopping は atlas を止めると切れ、running はそれに加えて、この解析をやめると切れる。
+// やめた解析は、Cancel が runs から外しているので、ここで書き換えるのは、もう誰も読まない run である。
+func (u *AnalyzeUsecase) analyze(
+	stopping, running context.Context, project domain.Project, failed func(id string, err error),
+) {
+	u.mu.Lock()
+	run := u.current
+	run.began = u.now()
+	u.mu.Unlock()
+
 	report := func(progress domain.Progress) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 
-		run := u.runs[project.ID]
 		run.Progress = progress
 
 		if progress.Stage == domain.StageTraceCalls {
@@ -374,13 +478,10 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 		}
 	}
 
-	u.mu.Lock()
-	u.runs[project.ID].began = u.now()
-	u.mu.Unlock()
 	report(domain.Progress{Stage: domain.StageReadFiles})
 
-	err := u.analyzeMarked(ctx, project, report)
-	if err != nil && ctx.Err() == nil {
+	err := u.analyzeMarked(stopping, running, project, report)
+	if err != nil && running.Err() == nil {
 		failed(project.ID, err)
 	}
 
@@ -393,7 +494,10 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	run := u.runs[project.ID]
+	u.cancelCurrent(nil)
+
+	u.current, u.cancelCurrent = nil, nil
+
 	run.began, run.tracing = time.Time{}, time.Time{}
 
 	if err == nil {
@@ -413,23 +517,24 @@ func (u *AnalyzeUsecase) analyzingWorkingFolder(id string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	if run, ok := u.runs[id]; ok {
+	if run, ok := u.runs[id]; ok && run == u.current {
 		run.Branch = ""
 	}
 }
 
 // 解析を始めた印を置いてから解析する。止めて途中で終わった解析は、印を残し、次の起動で失敗とする。
+// やめた解析は、利用者が止めたとわかっているので、印を消す。
 func (u *AnalyzeUsecase) analyzeMarked(
-	ctx context.Context, project domain.Project, report func(domain.Progress),
+	stopping, running context.Context, project domain.Project, report func(domain.Progress),
 ) error {
 	if err := u.store.MarkUnfinished(project.ID); err != nil {
 		return fmt.Errorf("analyze %s: %w", project.ID, err)
 	}
 
-	// 保存した後に止められても、印を残して失敗とする。
-	_, err := u.openAnalysis(ctx, project, report)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return errors.Join(err, ctxErr)
+	// 保存した後に止められても、印を残して失敗とする。止める前にやめていれば、印を消す。
+	_, err := u.openAnalysis(running, project, report)
+	if stoppingErr := stopping.Err(); stoppingErr != nil && !errors.Is(context.Cause(running), errCanceled) {
+		return errors.Join(err, stoppingErr)
 	}
 
 	if clearErr := u.store.ClearUnfinished(project.ID); clearErr != nil {

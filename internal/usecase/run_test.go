@@ -605,9 +605,10 @@ var steps = []domain.Progress{
 }
 
 type steppedLoad struct {
-	r     *repository
-	next  chan struct{}
-	loads int
+	r       *repository
+	next    chan struct{}
+	loads   int
+	stopped bool
 }
 
 func newSteppedLoad(r *repository) *steppedLoad {
@@ -625,6 +626,8 @@ func (s *steppedLoad) load(
 		select {
 		case <-s.next:
 		case <-ctx.Done():
+			s.stopped = true
+
 			return nil, fmt.Errorf("load: %w", ctx.Err())
 		}
 	}
