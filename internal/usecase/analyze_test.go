@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -18,6 +20,8 @@ const (
 	commitA  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	commitB  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	analyzer = "build-1"
+	// exportedMark は、書き出したフォルダにだけ置くファイル。
+	exportedMark = "exported"
 )
 
 func TestOpenUsesTheSavedAnalysisOfTheSameCommitAndCondition(t *testing.T) {
@@ -193,7 +197,7 @@ func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 	r.commits = []string{commitB}
 	r.loadErr = errors.New("go list failed")
 
-	u := NewAnalyzeUsecase(r, r.load, r.commit, analyzer, r.now)
+	u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
 	if _, err := u.Open(t.Context(), project); !errors.Is(err, r.loadErr) {
 		t.Fatalf("Open() error = %v, want %v", err, r.loadErr)
 	}
@@ -208,15 +212,120 @@ func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 	}
 }
 
+func TestOpenAnalyzesAnotherBranchFromItsCommit(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	r.temp = t.TempDir()
+	r.branches = map[string]string{"feature": commitB}
+	project := domain.Project{ID: "p1", Dir: "/src/app", Branch: "feature"}
+
+	got := open(t, r, analyzer, project)
+	if got.Commit != commitB {
+		t.Errorf("Commit = %q, want the commit of the branch %q", got.Commit, commitB)
+	}
+
+	if len(r.loaded) != 1 || r.loaded[0].dir == project.Dir || !r.loaded[0].exported {
+		t.Errorf("analyzed %+v, want the files of the branch written out once", r.loaded)
+	}
+
+	open(t, r, analyzer, project)
+
+	if len(r.loaded) != 1 || r.exports != 1 {
+		t.Errorf(
+			"analyzed %d and wrote out %d times, want the saved analysis of the same commit",
+			len(r.loaded),
+			r.exports,
+		)
+	}
+
+	assertEmpty(t, r.temp)
+}
+
+func TestOpenAnalyzesTheWorkingFolderOfTheCurrentBranch(t *testing.T) {
+	t.Parallel()
+
+	for name, branch := range map[string]string{"no branch": "", "current branch": "main"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			r := newRepository("")
+			r.branches = map[string]string{"main": ""}
+			project := domain.Project{ID: "p1", Dir: "/src/app", Branch: branch}
+
+			if got := open(t, r, analyzer, project); got.Commit != "" {
+				t.Errorf("Commit = %q, want empty for uncommitted changes", got.Commit)
+			}
+
+			if len(r.loaded) != 1 || r.loaded[0].dir != project.Dir || r.exports != 0 {
+				t.Errorf(
+					"analyzed %+v after %d write-outs, want the working folder %s",
+					r.loaded,
+					r.exports,
+					project.Dir,
+				)
+			}
+		})
+	}
+}
+
+func TestOpenRemovesTheWrittenOutFilesWhenAnalysisFails(t *testing.T) {
+	t.Parallel()
+
+	failure := errors.New("failed")
+
+	cases := map[string]func(r *repository){
+		"analysis":  func(r *repository) { r.loadErr = failure },
+		"write-out": func(r *repository) { r.exportErr = failure },
+	}
+	for name, fail := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			r := newRepository(commitA)
+			r.temp = t.TempDir()
+			r.branches = map[string]string{"feature": commitB}
+			fail(r)
+
+			u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
+
+			_, err := u.Open(t.Context(), domain.Project{ID: "p1", Dir: "/src/app", Branch: "feature"})
+			if !errors.Is(err, failure) {
+				t.Errorf("Open() error = %v, want %v", err, failure)
+			}
+
+			assertEmpty(t, r.temp)
+		})
+	}
+}
+
+func TestOpenFailsWhenTheBranchIsMissing(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	r.branches = map[string]string{}
+	u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
+
+	_, err := u.Open(t.Context(), domain.Project{ID: "p1", Dir: "/src/app", Branch: "feature"})
+	if !errors.Is(err, domain.ErrBranchNotFound) || len(r.loaded) != 0 {
+		t.Errorf("Open() error = %v after %d analyses, want %v", err, len(r.loaded), domain.ErrBranchNotFound)
+	}
+}
+
 func open(t *testing.T, r *repository, analyzer string, project domain.Project) *domain.Analysis {
 	t.Helper()
 
-	got, err := NewAnalyzeUsecase(r, r.load, r.commit, analyzer, r.now).Open(t.Context(), project)
+	got, err := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now).Open(t.Context(), project)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return got
+}
+
+type loaded struct {
+	dir      string
+	exported bool
 }
 
 // repository は、git、解析、保存の代わり。保存は gob を通し、本物と同じく空の slice を nil で読み戻す。
@@ -226,8 +335,26 @@ type repository struct {
 	unreadable []domain.Unreadable
 	loadErr    error
 	loads      int
+	loaded     []loaded
+	branches   map[string]string
+	exportErr  error
+	exports    int
+	temp       string
 	saved      map[string][]byte
 	clock      time.Time
+}
+
+func assertEmpty(t *testing.T, dir string) {
+	t.Helper()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(entries) != 0 {
+		t.Errorf("%s has %v, want the written-out files removed", dir, entries)
+	}
 }
 
 func newRepository(commits ...string) *repository {
@@ -263,6 +390,38 @@ func (r *repository) Analysis(id string) (*domain.Analysis, error) {
 	return &analysis, nil
 }
 
+func (r *repository) TempDir() string {
+	return r.temp
+}
+
+func (r *repository) git() Git {
+	return Git{Commit: r.commit, Branch: r.branch, Export: r.export}
+}
+
+func (r *repository) branch(_ context.Context, _, branch string) (string, error) {
+	commit, ok := r.branches[branch]
+	if !ok {
+		return "", fmt.Errorf("branch %q: %w", branch, domain.ErrBranchNotFound)
+	}
+
+	return commit, nil
+}
+
+func (r *repository) export(_ context.Context, _, _, into string) (string, error) {
+	r.exports++
+
+	if r.exportErr != nil {
+		return "", r.exportErr
+	}
+
+	dir := filepath.Join(into, "app")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("export: %w", err)
+	}
+
+	return dir, os.WriteFile(filepath.Join(dir, exportedMark), nil, 0o600) //nolint:wrapcheck // 試すための代わり
+}
+
 func (r *repository) commit(context.Context, string) string {
 	c := r.commits[0]
 	if len(r.commits) > 1 {
@@ -278,6 +437,9 @@ func (r *repository) load(_ context.Context, dir string, _ []string) (*domain.An
 	}
 
 	r.loads++
+
+	_, err := os.Stat(filepath.Join(dir, exportedMark))
+	r.loaded = append(r.loaded, loaded{dir: dir, exported: err == nil})
 
 	return &domain.Analysis{
 		Functions:  []domain.Function{{FullName: fmt.Sprintf("%s.main%d", dir, r.loads), Name: "main"}},

@@ -233,6 +233,10 @@ func TestOpenSavesWhereTheOSFollowsLinks(t *testing.T) {
 	if want := filepath.Join(resolved, "other", "original", "repos"); s.ReposDir() != want {
 		t.Errorf("ReposDir() = %s, want %s", s.ReposDir(), want)
 	}
+
+	if want := filepath.Join(resolved, "other", "original", "tmp"); s.TempDir() != want {
+		t.Errorf("TempDir() = %s, want %s", s.TempDir(), want)
+	}
 }
 
 func sampleAnalysis() *domain.Analysis {
