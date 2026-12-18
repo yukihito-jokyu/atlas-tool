@@ -965,6 +965,9 @@ func TestLoadKeepsGoMod(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("GOFLAGS", "-mod=mod")
 
+			assertNoTelemetry := watchTelemetry(t)
+			defer assertNoTelemetry()
+
 			files := map[string]string{
 				"app/go.mod": mod,
 				"app/a.go":   "package app\n\nimport _ \"example.com/dep\"\n",

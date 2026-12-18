@@ -19,6 +19,10 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
+// 利用者が go telemetry on にしていると、go は数えた値を telemetry.go.dev に送るプロセスを別に立て、その設定も取得する。
+// GO_TELEMETRY_CHILD=2 は、そのプロセスから動いた go の印で、これがあると go は立てない。手元で数えるのは続く。
+const noTelemetryUpload = "GO_TELEMETRY_CHILD=2"
+
 var (
 	errBroken     = errors.New("broken file")
 	errNoFolder   = errors.New("no such folder")
@@ -142,6 +146,7 @@ func readJSON(ctx context.Context, dir string, to any, args ...string) error {
 func runGo(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), noTelemetryUpload)
 
 	out, err := cmd.Output()
 	if err != nil {
@@ -301,7 +306,7 @@ func (j joined) findStopped(ctx context.Context, root string) error {
 
 		cmd := exec.CommandContext(ctx, "go", args...)
 		cmd.Dir = m.dir
-		cmd.Env = append(cmd.Environ(), "GOWORK="+j.file())
+		cmd.Env = append(cmd.Environ(), noTelemetryUpload, "GOWORK="+j.file())
 
 		exit := (*exec.ExitError)(nil)
 

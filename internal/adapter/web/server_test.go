@@ -55,6 +55,49 @@ func TestServe(t *testing.T) {
 	})
 }
 
+func TestServeRefusesOtherHosts(t *testing.T) {
+	t.Parallel()
+
+	base := startServer(t)
+	port := strings.TrimPrefix(base, "http://127.0.0.1:")
+
+	tests := []struct {
+		host string
+		want int
+	}{
+		{"127.0.0.1:" + port, http.StatusOK},
+		{"localhost:" + port, http.StatusOK},
+		{"attacker.example:" + port, http.StatusForbidden},
+		{"0.0.0.0:" + port, http.StatusForbidden},
+		{"localhost:1", http.StatusForbidden},
+		{"localhost", http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		for _, path := range []string{"/", "/api/version"} {
+			t.Run(tt.host+path, func(t *testing.T) {
+				t.Parallel()
+
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+path, http.NoBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				req.Host = tt.host
+
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer res.Body.Close()
+
+				if res.StatusCode != tt.want {
+					t.Errorf("GET %s with Host %s = %d, want %d", path, tt.host, res.StatusCode, tt.want)
+				}
+			})
+		}
+	}
+}
+
 func TestServeRecordsStartAndStop(t *testing.T) {
 	t.Parallel()
 

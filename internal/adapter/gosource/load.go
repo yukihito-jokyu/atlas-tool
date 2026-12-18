@@ -120,7 +120,10 @@ func resolveFolder(dir string) (string, error) {
 }
 
 func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, error) {
-	config := &packages.Config{Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true}
+	config := &packages.Config{
+		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true,
+		Env: append(exec.CommandContext(ctx, "go").Environ(), noTelemetryUpload),
+	}
 
 	file, goflags, err := readEnv(ctx, r.dir)
 	if err != nil {
@@ -147,7 +150,7 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 		}
 		defer os.RemoveAll(work.dir)
 
-		config.Env = append(exec.CommandContext(ctx, "go").Environ(), "GOWORK="+work.file())
+		config.Env = append(config.Env, "GOWORK="+work.file())
 		config.BuildFlags = []string{readonly}
 	}
 
