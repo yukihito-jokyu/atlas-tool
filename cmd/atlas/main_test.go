@@ -166,6 +166,24 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	}
 }
 
+func TestRunStartsInCopiedFolder(t *testing.T) {
+	t.Parallel()
+
+	original, copied := t.TempDir(), t.TempDir()
+	running, _ := startRunIn(t, original, freeAddress(t), nil)
+
+	if err := os.CopyFS(copied, os.DirFS(original)); err != nil {
+		t.Fatal(err)
+	}
+
+	address := freeAddress(t)
+
+	printed, _ := startRunIn(t, copied, address, nil)
+	if printed != "http://"+address {
+		t.Errorf("printed %q, want a new atlas at http://%s, not the original %q", printed, address, running)
+	}
+}
+
 func TestRunAgainThroughLinkOpensRunningAtlas(t *testing.T) {
 	t.Parallel()
 

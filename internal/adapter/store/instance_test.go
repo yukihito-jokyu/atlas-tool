@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"testing"
 )
 
@@ -27,5 +28,22 @@ func TestInstanceNotSaved(t *testing.T) {
 
 	if got, err := New(t.TempDir()).Instance(); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Instance() = %+v, %v, want fs.ErrNotExist", got, err)
+	}
+}
+
+func TestInstanceOfCopiedFolderIsNotRead(t *testing.T) {
+	t.Parallel()
+
+	original, copied := t.TempDir(), t.TempDir()
+	if err := New(original).SaveInstance(Instance{Address: "127.0.0.1:28527", Token: "token"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.CopyFS(copied, os.DirFS(original)); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := New(copied).Instance(); err == nil {
+		t.Errorf("Instance() = %+v, want an error for the record of another folder", got)
 	}
 }
