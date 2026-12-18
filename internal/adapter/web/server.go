@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -29,8 +30,13 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener) error {
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/", http.FileServerFS(site))
 
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		return fmt.Errorf("read server port: %w", err)
+	}
+
 	srv := &http.Server{
-		Handler:           mux,
+		Handler:           onlyHosts(mux, ln.Addr().String(), net.JoinHostPort("localhost", port)),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
@@ -47,4 +53,18 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener) error {
 	logger.InfoContext(ctx, "atlas stopped")
 
 	return nil
+}
+
+// onlyHosts は、Host が hosts のどれでもない要求を断る。
+// 外のサイトが自分の名前を 127.0.0.1 に向け直すと（DNS rebinding）、そのページから API を読めてしまうため。
+func onlyHosts(next http.Handler, hosts ...string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !slices.Contains(hosts, r.Host) {
+			http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }
