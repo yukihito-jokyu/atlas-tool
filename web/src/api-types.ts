@@ -3,3 +3,16 @@
 export type VersionResponse = {
   version: string;
 };
+
+export type ProjectItem = {
+  name: string;
+  location: string;
+  state: string;
+  goVersion: string;
+  files: number;
+  finished: string;
+};
+
+export type ProjectsResponse = {
+  projects: ProjectItem[] | null;
+};

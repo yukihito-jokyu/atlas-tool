@@ -31,6 +31,7 @@ func TestTypeScriptFile(t *testing.T) {
 
 	want, err := typeScript(
 		reflect.TypeFor[VersionResponse](),
+		reflect.TypeFor[ProjectsResponse](),
 	)
 	if err != nil {
 		t.Fatal(err)
