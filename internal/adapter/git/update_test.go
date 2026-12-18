@@ -1,0 +1,157 @@
+package git
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+func TestUpdateMovesTheWorkingFolderToTheNewCommitOfTheBranch(t *testing.T) {
+	t.Parallel()
+
+	for _, branch := range []string{"", "main", "dev"} {
+		t.Run("branch "+branch, func(t *testing.T) {
+			t.Parallel()
+
+			remote := newRemote(t)
+			dir := t.TempDir()
+
+			if err := Clone(t.Context(), fileURL(remote), branch, dir); err != nil {
+				t.Fatal(err)
+			}
+
+			want := pushCommit(t, remote, cmp.Or(branch, "main"), "new.go")
+
+			if err := Update(t.Context(), dir, branch); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := os.Stat(filepath.Join(dir, "new.go")); err != nil {
+				t.Errorf("new.go of the new commit: %v", err)
+			}
+
+			if got := Commit(t.Context(), dir); got != want {
+				t.Errorf("Commit() = %q, want the new commit %q", got, want)
+			}
+		})
+	}
+}
+
+func TestUpdateFollowsARewrittenHistory(t *testing.T) {
+	t.Parallel()
+
+	remote := newRemote(t)
+	dir := t.TempDir()
+
+	if err := Clone(t.Context(), fileURL(remote), "", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	work := t.TempDir()
+	gitOutput(t, work, "clone", "-q", remote, ".")
+	gitOutput(t, work, "reset", "-q", "--hard", "HEAD~1")
+	writeFile(t, filepath.Join(work, "other.go"), "package main\n")
+	gitOutput(t, work, "add", ".")
+	gitOutput(t, work, "commit", "-q", "-m", "rewritten")
+	gitOutput(t, work, "push", "-q", "--force", "origin", "main")
+
+	if err := Update(t.Context(), dir, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := strings.TrimSpace(gitOutput(t, work, "rev-parse", "HEAD")); Commit(t.Context(), dir) != want {
+		t.Errorf("Commit() = %q, want the rewritten commit %q", Commit(t.Context(), dir), want)
+	}
+}
+
+func TestUpdateRefusesWithReason(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		branch string
+		change func(t *testing.T, remote string)
+		want   error
+	}{
+		{"消したブランチ", "dev", func(t *testing.T, remote string) {
+			t.Helper()
+			gitOutput(t, remote, "branch", "-q", "-D", "dev")
+		}, domain.ErrBranchNotFound},
+		{"消したリポジトリ", "", func(t *testing.T, remote string) {
+			t.Helper()
+
+			if err := os.RemoveAll(remote); err != nil {
+				t.Fatal(err)
+			}
+		}, domain.ErrRepoUnreachable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			remote := newRemote(t)
+			dir := t.TempDir()
+
+			if err := Clone(t.Context(), fileURL(remote), tt.branch, dir); err != nil {
+				t.Fatal(err)
+			}
+
+			tt.change(t, remote)
+
+			if err := Update(t.Context(), dir, tt.branch); !errors.Is(err, tt.want) {
+				t.Errorf("Update() error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdateOffline(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := Clone(t.Context(), fileURL(newRemote(t)), "", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	gitOutput(t, dir, "remote", "set-url", "origin", "http://"+closedAddress(t)+"/example.git")
+
+	if err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrOffline) {
+		t.Errorf("Update() error = %v, want %v", err, domain.ErrOffline)
+	}
+}
+
+func TestUpdateStopsWhenTheContextEnds(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := Clone(t.Context(), fileURL(newRemote(t)), "", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if err := Update(ctx, dir, ""); !errors.Is(err, context.Canceled) {
+		t.Errorf("Update() error = %v, want %v", err, context.Canceled)
+	}
+}
+
+// remote の branch に、name のファイルを足したコミットを push し、そのコミットを返す
+func pushCommit(t *testing.T, remote, branch, name string) string {
+	t.Helper()
+
+	work := t.TempDir()
+	gitOutput(t, work, "clone", "-q", "--branch="+branch, remote, ".")
+	writeFile(t, filepath.Join(work, name), "package main\n")
+	gitOutput(t, work, "add", ".")
+	gitOutput(t, work, "commit", "-q", "-m", "new")
+	gitOutput(t, work, "push", "-q", "origin", branch)
+
+	return strings.TrimSpace(gitOutput(t, work, "rev-parse", "HEAD"))
+}
