@@ -26,7 +26,9 @@ var cloneProblems = []struct {
 	}},
 	{domain.ErrRepoUnreachable, []string{
 		"not found", "terminal prompts disabled", "could not read Username", "could not read Password",
-		"Authentication failed", "Permission denied", "does not appear to be a git repository",
+		// ssh の Permission denied には、この後に Could not read from remote repository が続く。
+		// Permission denied だけで見ると、手元のファイルに書けないときも当たるので、見ない
+		"Authentication failed", "does not appear to be a git repository",
 		"Could not read from remote repository", "Host key verification failed", "The requested URL returned error",
 	}},
 }

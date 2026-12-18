@@ -114,6 +114,53 @@ func TestUpdateRefusesWithReason(t *testing.T) {
 	}
 }
 
+func TestUpdateAfterAStoppedUpdate(t *testing.T) {
+	t.Parallel()
+
+	remote := newRemote(t)
+	dir := t.TempDir()
+
+	if err := Clone(t.Context(), fileURL(remote), "", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	// 書き出しの途中で止めた git が残すもの
+	writeFile(t, filepath.Join(dir, ".git", "index.lock"), "")
+
+	want := pushCommit(t, remote, "main", "new.go")
+
+	if err := Update(t.Context(), dir, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := Commit(t.Context(), dir); got != want {
+		t.Errorf("Commit() = %q, want the new commit %q", got, want)
+	}
+}
+
+func TestUpdateThatCannotWriteHereIsNotUnreachable(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root は、読み取り専用のファイルにも書ける")
+	}
+
+	dir := t.TempDir()
+	if err := Clone(t.Context(), fileURL(newRemote(t)), "", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, filepath.Join(dir, ".git", "FETCH_HEAD"), "")
+
+	if err := os.Chmod(filepath.Join(dir, ".git", "FETCH_HEAD"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrFetchFailed) {
+		t.Errorf("Update() error = %v, want %v", err, domain.ErrFetchFailed)
+	}
+}
+
 func TestUpdateOffline(t *testing.T) {
 	t.Parallel()
 

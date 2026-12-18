@@ -3,7 +3,11 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -41,6 +45,11 @@ func Update(ctx context.Context, dir, branch string) error {
 
 	if err != nil {
 		return fmt.Errorf("update %s: %w", current, domain.ErrBranchNotFound)
+	}
+
+	// 書き出しの途中で止めた git が残したもの。dir は atlas だけが使い、解析は一度に 1 つなので、ほかの git のものではない
+	if err := os.Remove(filepath.Join(dir, ".git", "index.lock")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("update: %w: %w", domain.ErrFetchFailed, err)
 	}
 
 	// 作業中のフォルダに書き出すときに、LFS のようなフィルターが取得元とやりとりすることがあるので、取得と同じく尋ねさせない。
