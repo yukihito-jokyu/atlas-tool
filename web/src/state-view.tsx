@@ -81,7 +81,7 @@ export function Reloadable({ view: View }: { view: ComponentType<Retry> }) {
   }
 
   return (
-    <div ref={holderRef} tabIndex={-1}>
+    <div ref={holderRef} className="reload-holder" tabIndex={-1}>
       <View key={attempt} onRetry={retry} focusRetry={attempt > 0} />
     </div>
   );

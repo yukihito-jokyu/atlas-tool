@@ -152,10 +152,13 @@ test("読み込めなければ、理由とすることを文で出し、「も�
   await expect(alert.getByRole("heading", { name: "プロジェクトを読み込めませんでした", level: 2 })).toBeVisible();
   await expect(alert).toContainText("atlas が動いているかを確かめて、もう一度読み込んでください。");
 
-  await alert.getByRole("button", { name: "もう一度読み込む" }).click();
+  await alert.getByRole("button", { name: "もう一度読み込む" }).focus();
+  await page.keyboard.press("Enter");
 
   await expect(rows(page)).toHaveCount(projects.length);
   await expect(alert).toHaveCount(0);
+  // 預かったフォーカスの印で、画面全体を囲まない
+  expect(await page.locator(":focus").evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("none");
 });
 
 test("知らない状態が返ってきたら、読み込めなかったことにする", async ({ page }) => {
