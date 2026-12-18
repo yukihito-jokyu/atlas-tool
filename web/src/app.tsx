@@ -37,19 +37,13 @@ const depths = [
 
 // FUN-03 の深さのメニューができるまで、NAV-03 の条件を URL に入れる動きを確かめるための仮の切り替え
 function DepthPlaceholder() {
-  const [param, setParam] = useScreenParam("depth");
-  const current = depths.some(({ value }) => value === param) ? param : "1";
+  const [current, setParam] = useScreenParam("depth", "1", (param) => depths.some(({ value }) => value === param));
 
   return (
     <fieldset>
       <legend>たどる深さ</legend>
       {depths.map(({ value, label }) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={value === current}
-          onClick={() => value !== current && setParam(value)}
-        >
+        <button key={value} type="button" aria-pressed={value === current} onClick={() => setParam(value)}>
           {label}
         </button>
       ))}

@@ -59,11 +59,15 @@ export function useScreen() {
   return useSyncExternalStore(subscribe, readScreen);
 }
 
-// 値の検査は、値の意味を知る画面の側で行う
-export function useScreenParam(name: string) {
-  const value = useSyncExternalStore(subscribe, () => splitHash().params.get(name));
+// 値が壊れていれば initial を返す。今と同じ値への書き換えは、履歴に積まないように無視する
+export function useScreenParam(name: string, initial: string, isValid: (value: string) => boolean) {
+  const param = useSyncExternalStore(subscribe, () => splitHash().params.get(name));
+  const value = param !== null && isValid(param) ? param : initial;
 
   function setValue(next: string) {
+    if (next === value) {
+      return;
+    }
     const { params } = splitHash();
     params.set(name, next);
     // pushState と違い、hash への代入は hashchange を出すので、購読している画面が描き直される
