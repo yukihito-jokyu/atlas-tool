@@ -11,3 +11,10 @@ body {
   font-weight: 700;
   text-decoration: underline;
 }
+
+/* 版の文字 1 行と同じ大きさ */
+.version-skeleton {
+  width: 6em;
+  height: 1.2em;
+  margin: 1em 0 0;
+}

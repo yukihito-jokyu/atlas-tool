@@ -22,6 +22,7 @@ function Icon({ size, strokeWidth = "1.8", children }: { size: number; strokeWid
 const menuIconSize = 20;
 const smallIconSize = 16;
 const logoIconSize = 18;
+const stateIconSize = 30;
 
 const graphPaths = (
   <>
@@ -124,6 +125,26 @@ export function SearchIcon() {
     <Icon size={menuIconSize}>
       <circle cx="11" cy="11" r="7" />
       <path d="M20 20l-3.5-3.5" />
+    </Icon>
+  );
+}
+
+// 晴天の EmptyState の線画
+export function EmptyIcon() {
+  return (
+    <Icon size={stateIconSize} strokeWidth="1.6">
+      <path d="M3.5 13.5l2.6-7.2a2 2 0 011.9-1.3h8a2 2 0 011.9 1.3l2.6 7.2v4a2 2 0 01-2 2h-13a2 2 0 01-2-2z" />
+      <path d="M3.5 13.5h4.5l1.5 2.5h5l1.5-2.5h4.5" />
+    </Icon>
+  );
+}
+
+// 晴天の状態の印「丸に !」。画面案の「解析できませんでした」と同じ形
+export function ErrorIcon() {
+  return (
+    <Icon size={stateIconSize} strokeWidth="1.6">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v6M12 16.5h.01" />
     </Icon>
   );
 }

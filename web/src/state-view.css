@@ -1,0 +1,86 @@
+/* 形と大きさは、晴天の EmptyState、ErrorState、Skeleton のまま */
+
+.state-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: var(--space-2xl) 0;
+  text-align: center;
+}
+
+.state-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  /* 晴天でこの台だけに使う角丸で、名前の付いた値がない */
+  border-radius: 20px;
+  background: var(--tint);
+  color: var(--link);
+}
+
+.state-error .state-icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.state-view h2 {
+  margin: 6px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.state-view p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+/* 明では brand の上の白い文字の明暗差が小さいため、晴天の決まりで 19px の太字にする */
+.state-view button {
+  margin-top: var(--space-sm);
+  height: 48px;
+  padding: 0 var(--space-xl);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--brand);
+  box-shadow: var(--shadow-press);
+  color: var(--on-brand);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.state-skeleton > * {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--tint);
+  animation: state-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes state-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state-skeleton > * {
+    animation: none;
+  }
+}
+
+.state-skeleton,
+.state-loading-label {
+  display: block;
+}
+
+.state-loading-label {
+  margin: var(--space-sm) 0 var(--space-lg);
+  font-size: 14px;
+  color: var(--muted);
+}
