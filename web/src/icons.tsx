@@ -21,6 +21,7 @@ function Icon({ size, strokeWidth = "1.8", children }: { size: number; strokeWid
 
 const menuIconSize = 20;
 const smallIconSize = 16;
+const checkIconSize = 18;
 const logoIconSize = 18;
 const stateIconSize = 30;
 const startIconSize = 56;
@@ -121,6 +122,14 @@ export function ChevronIcon() {
   return (
     <Icon size={smallIconSize}>
       <path d="M6 9l6 6 6-6" />
+    </Icon>
+  );
+}
+
+export function CheckIcon() {
+  return (
+    <Icon size={checkIconSize}>
+      <path d="M5 12l5 5 9-10" />
     </Icon>
   );
 }

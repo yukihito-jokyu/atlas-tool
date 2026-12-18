@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 
 import { fetchProjects, startAnalysis } from "./api";
 
+import type { ProjectItem } from "./api-types";
 import {
-  ChevronIcon,
   DiffIcon,
   EntryIcon,
   GraphIcon,
@@ -16,12 +16,10 @@ import {
   SettingsIcon,
   TourIcon,
 } from "./icons";
+import { ProjectSwitch } from "./project-switch";
 import { screenHref, screenTitles, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
 import { formatTime } from "./time";
-
-// プロジェクトの API ができるまでの仮の値。画面案と同じものを出す
-const placeholderProject = { name: "shop-api", language: "Go 1.23" };
 
 const menuItems: Array<{ id: ScreenId; icon: ReactNode }> = [
   { id: "graph", icon: <GraphIcon /> },
@@ -44,16 +42,17 @@ function Logo() {
   );
 }
 
+// ヘッダーの名前の Go の版、最終解析の時刻、プロジェクトを選ぶメニューは、この一覧から読む。
 // 一覧の API は、解析中も失敗も、保存した結果が終わった時刻を返す。
 // ヘッダーは画面を移っても描き直されないので、解析が終わって「つながり」へ移ったときのように、画面が変わるたびに読み直す。
 // 一覧は保存したすべての結果を読むので、深さのような画面の中の条件が変わっただけでは読み直さない
-function useFinished(project: string) {
-  const [read, setRead] = useState({ project: "", finished: "" });
+function useProjects(project: string) {
+  const [read, setRead] = useState<{ project: string; projects: ProjectItem[] | null }>({
+    project: "",
+    projects: null,
+  });
 
   useEffect(() => {
-    if (project === "") {
-      return;
-    }
     let stopped = false;
     let latest = 0;
 
@@ -62,14 +61,14 @@ function useFinished(project: string) {
       const mine = latest;
       try {
         const projects = await fetchProjects();
-        // 先に頼んだ古い答えが後から届いても、新しい時刻を戻さない
+        // 先に頼んだ古い答えが後から届いても、新しい一覧を戻さない
         if (!stopped && mine === latest) {
-          setRead({ project, finished: projects.find(({ name }) => name === project)?.finished ?? "" });
+          setRead({ project, projects });
         }
       } catch {
-        // 読めなくても画面は使えるので、時刻を出さずにおく
+        // 読めなくても画面は使えるので、版と時刻を出さずにおく
         if (!stopped && mine === latest) {
-          setRead({ project, finished: "" });
+          setRead({ project, projects: null });
         }
       }
     }
@@ -90,7 +89,7 @@ function useFinished(project: string) {
     };
   }, [project]);
 
-  return read.project === project ? read.finished : "";
+  return read.project === project ? read.projects : null;
 }
 
 // PRJ-17。解析中なら、POST は新しく始めずに動いている解析を返すので、そのまま「解析しています」へ移る
@@ -121,18 +120,15 @@ function AnalyzeButton({ project }: { project: string }) {
 
 function ProjectHeader() {
   const [project] = useScreenParam("project", "", () => true);
-  const finished = useFinished(project);
+  const projects = useProjects(project);
+  const finished = projects?.find(({ name }) => name === project)?.finished ?? "";
 
   return (
     <header className="header">
       <a className="logo" href={screenHref("projects")} aria-label="プロジェクトの一覧へ">
         <Logo />
       </a>
-      <a className="project-button" href={screenHref("project-menu")}>
-        {placeholderProject.name}
-        <span className="project-language">{placeholderProject.language}</span>
-        <ChevronIcon />
-      </a>
+      <ProjectSwitch project={project} projects={projects} />
       <a className="search" href={screenHref("search")} aria-label="ファイルや関数を探す">
         <SearchIcon />
         <span>ファイルや関数を探す</span>
