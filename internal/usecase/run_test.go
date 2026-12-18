@@ -54,8 +54,9 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 			synctest.Wait()
 
 			want.Progress, want.tracing, want.Estimate = progress, estimates[i].tracing, estimates[i].estimate
-			if got := progressOf(t, u, "p1"); got != want {
-				t.Errorf("Progress() = %+v, want %+v", got, want)
+			// 解析中にもう一度始めても、同じ見込みを返す
+			if got, again := progressOf(t, u, "p1"), startedAgain(t, u, "p1"); got != want || again != want {
+				t.Errorf("Progress() = %+v, Start() again = %+v, want %+v", got, again, want)
 			}
 
 			time.Sleep(time.Second)
@@ -578,6 +579,17 @@ func progressOf(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
 	t.Helper()
 
 	run, err := u.Progress(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return run
+}
+
+func startedAgain(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
+	t.Helper()
+
+	run, err := u.Start(id)
 	if err != nil {
 		t.Fatal(err)
 	}

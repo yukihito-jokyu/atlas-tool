@@ -125,7 +125,7 @@ func (u *AnalyzeUsecase) Start(id string) (AnalysisRun, error) {
 	defer u.mu.Unlock()
 
 	if run, ok := u.runs[id]; ok && run.State == domain.ProjectAnalyzing {
-		return *run, nil
+		return u.estimated(run), nil
 	}
 
 	// 前に解析があるときだけ、待つと出す。ないときに出すと、Work が取り出すまでの一瞬、待つと出てしまう
@@ -331,14 +331,19 @@ func (u *AnalyzeUsecase) runOf(id string) (AnalysisRun, bool) {
 		return AnalysisRun{}, false
 	}
 
+	return u.estimated(run), true
+}
+
+// estimated は、u.mu を持って呼ぶ。解析中なら、今の時刻での見込みを入れて返す。
+func (u *AnalyzeUsecase) estimated(run *AnalysisRun) AnalysisRun {
 	if run.State != domain.ProjectAnalyzing {
-		return *run, true
+		return *run
 	}
 
 	estimated := *run
 	estimated.Estimate = run.Progress.Estimate(run.began, run.tracing, u.now())
 
-	return estimated, true
+	return estimated
 }
 
 func (u *AnalyzeUsecase) next() (domain.Project, bool) {
