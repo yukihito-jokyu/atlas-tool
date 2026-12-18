@@ -198,7 +198,7 @@ func TestOpenKeepsTheSavedAnalysisWhenAnalysisFails(t *testing.T) {
 	r.loadErr = errors.New("go list failed")
 
 	u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
-	if _, err := u.Open(t.Context(), project); !errors.Is(err, r.loadErr) {
+	if _, err := u.Open(t.Context(), project, ignoreProgress); !errors.Is(err, r.loadErr) {
 		t.Fatalf("Open() error = %v, want %v", err, r.loadErr)
 	}
 
@@ -289,7 +289,7 @@ func TestOpenRemovesTheWrittenOutFilesWhenAnalysisFails(t *testing.T) {
 
 			u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
 
-			_, err := u.Open(t.Context(), domain.Project{ID: "p1", Dir: "/src/app", Branch: "feature"})
+			_, err := u.Open(t.Context(), domain.Project{ID: "p1", Dir: "/src/app", Branch: "feature"}, ignoreProgress)
 			if !errors.Is(err, failure) {
 				t.Errorf("Open() error = %v, want %v", err, failure)
 			}
@@ -306,16 +306,18 @@ func TestOpenFailsWhenTheBranchIsMissing(t *testing.T) {
 	r.branches = map[string]string{}
 	u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now)
 
-	_, err := u.Open(t.Context(), domain.Project{ID: "p1", Dir: "/src/app", Branch: "feature"})
+	_, err := u.Open(t.Context(), domain.Project{ID: "p1", Dir: "/src/app", Branch: "feature"}, ignoreProgress)
 	if !errors.Is(err, domain.ErrBranchNotFound) || len(r.loaded) != 0 {
 		t.Errorf("Open() error = %v after %d analyses, want %v", err, len(r.loaded), domain.ErrBranchNotFound)
 	}
 }
 
+func ignoreProgress(domain.Progress) {}
+
 func open(t *testing.T, r *repository, analyzer string, project domain.Project) *domain.Analysis {
 	t.Helper()
 
-	got, err := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now).Open(t.Context(), project)
+	got, err := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, r.now).Open(t.Context(), project, ignoreProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,6 +332,7 @@ type loaded struct {
 
 // repository は、git、解析、保存の代わり。保存は gob を通し、本物と同じく空の slice を nil で読み戻す。
 type repository struct {
+	projects   []domain.Project
 	commits    []string
 	missing    []domain.Missing
 	unreadable []domain.Unreadable
@@ -390,6 +393,20 @@ func (r *repository) Analysis(id string) (*domain.Analysis, error) {
 	return &analysis, nil
 }
 
+func (r *repository) Projects() ([]domain.Project, error) {
+	return r.projects, nil
+}
+
+func (r *repository) SaveProjects(projects []domain.Project) error {
+	r.projects = projects
+
+	return nil
+}
+
+func (*repository) ReposDir() string {
+	return ""
+}
+
 func (r *repository) TempDir() string {
 	return r.temp
 }
@@ -431,7 +448,12 @@ func (r *repository) commit(context.Context, string) string {
 	return c
 }
 
-func (r *repository) load(_ context.Context, dir string, _ []string) (*domain.Analysis, error) {
+func (r *repository) load(
+	_ context.Context,
+	dir string,
+	_ []string,
+	_ func(domain.Progress),
+) (*domain.Analysis, error) {
 	if r.loadErr != nil {
 		return nil, r.loadErr
 	}

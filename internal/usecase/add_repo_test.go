@@ -161,7 +161,7 @@ func TestAddDoesNotRegisterWhenCanceledAfterTheFetch(t *testing.T) {
 	t.Parallel()
 
 	repos := t.TempDir()
-	saved := &savedProjects{}
+	saved := &savedProjects{repos: repos}
 	ctx, cancel := context.WithCancel(t.Context())
 	findGoMod := func(dir string, folders []string) error {
 		cancel()
@@ -169,7 +169,7 @@ func TestAddDoesNotRegisterWhenCanceledAfterTheFetch(t *testing.T) {
 		return findGoModAtTop(dir, folders)
 	}
 
-	_, err := NewProjectsUsecase(saved, findGoMod, (&fakeClone{goMod: true}).clone, repos, "").
+	_, err := NewProjectsUsecase(saved, findGoMod, (&fakeClone{goMod: true}).clone, "", fakeRuns(nil)).
 		Add(ctx, "https://github.com/golang/example", "", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Add() error = %v, want %v", err, context.Canceled)
@@ -195,7 +195,9 @@ func TestAddLimitsTheTimeToFetch(t *testing.T) {
 }
 
 func newRepoProjects(saved *savedProjects, fake *fakeClone, repos string) *ProjectsUsecase {
-	return NewProjectsUsecase(saved, findGoModAtTop, fake.clone, repos, "")
+	saved.repos = repos
+
+	return NewProjectsUsecase(saved, findGoModAtTop, fake.clone, "", fakeRuns(nil))
 }
 
 // git の代わり。取得の途中で失敗しても、書きかけのファイルが残るようにする

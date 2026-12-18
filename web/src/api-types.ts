@@ -30,3 +30,13 @@ export type AddProjectResponse = {
 export type AddProjectProblem = {
   problem: string;
 };
+
+export type AnalysisResponse = {
+  state: string;
+  stage: string;
+  branch: string;
+  started: string;
+  files: number;
+  functions: number;
+  calls: number;
+};

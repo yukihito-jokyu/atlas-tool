@@ -37,7 +37,7 @@ func TestAnalyzeKeepsTheWorkInProgress(t *testing.T) {
 	write(t, dir, "new.go", "package main\n\nfunc Untracked() {}\n")
 
 	saved := store.New(t.TempDir())
-	u := usecase.NewAnalyzeUsecase(saved, gosource.Load,
+	u := usecase.NewAnalyzeUsecase(saved, gosource.LoadWithProgress,
 		usecase.Git{Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export}, "test", time.Now)
 
 	for _, c := range []struct {
@@ -51,7 +51,9 @@ func TestAnalyzeKeepsTheWorkInProgress(t *testing.T) {
 	} {
 		before := repositoryState(t, dir)
 
-		analysis, err := u.Open(t.Context(), domain.Project{ID: "app-" + c.branch, Dir: dir, Branch: c.branch})
+		project := domain.Project{ID: "app-" + c.branch, Dir: dir, Branch: c.branch}
+
+		analysis, err := u.Open(t.Context(), project, func(domain.Progress) {})
 		if err != nil {
 			t.Fatalf("branch %q: %v", c.branch, err)
 		}

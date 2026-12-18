@@ -29,6 +29,21 @@ type Projects interface {
 	Add(ctx context.Context, location, branch string, skip []string) (string, error)
 }
 
+// API は、画面の API が使うもの。
+type API struct {
+	// Projects は、/api/projects で、一覧を作り、登録する。
+	Projects Projects
+	// Analyses は、/api/projects/{id}/analysis で、解析を始め、その様子を返す。
+	Analyses Analyses
+}
+
+// Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
+type Analyses interface {
+	// Start は、解析を始めて、終わるのを待たずに返る。解析が動いていれば、新しく始めずに、その様子を返す。
+	Start(id string) (usecase.AnalysisRun, error)
+	Progress(id string) (usecase.AnalysisRun, error)
+}
+
 // ProjectsResponse は、GET /api/projects の応答。
 type ProjectsResponse struct {
 	Projects []ProjectItem `json:"projects"`
@@ -65,6 +80,24 @@ type AddProjectProblem struct {
 	// Problem は、addProblems の名前のどれか。
 	Problem string `json:"problem"`
 }
+
+// AnalysisResponse は、POST と GET の /api/projects/{id}/analysis の応答。
+type AnalysisResponse struct {
+	// State は、domain.ProjectState の値。
+	State string `json:"state"`
+	// Stage は、解析中のときの段階で、stageNames の名前のどれか。解析中でなければ、Stage、Branch、Started を空にする。
+	Stage  string `json:"stage"`
+	Branch string `json:"branch"`
+	// Started は、解析を始めた時刻を RFC 3339 で書いたもの。
+	Started string `json:"started"`
+	// Files、Functions、Calls は、終わった段階で数えたもの。終わっていない段階の数は 0 にする。
+	Files     int `json:"files"`
+	Functions int `json:"functions"`
+	Calls     int `json:"calls"`
+}
+
+// domain.Stage の順に並べる。
+var stageNames = [...]string{"waiting", "readFiles", "findFunctions", "traceCalls", "matchTests"}
 
 var addProblems = []struct {
 	err     error
@@ -155,6 +188,43 @@ func handleAddProject(logger *slog.Logger, projects Projects) http.HandlerFunc {
 
 		writeJSON(w, r, logger, http.StatusCreated, AddProjectResponse{Name: name})
 	}
+}
+
+func handleAnalysis(
+	logger *slog.Logger, status int, read func(id string) (usecase.AnalysisRun, error),
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		run, err := read(r.PathValue("id"))
+		if errors.Is(err, usecase.ErrProjectNotFound) {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		if err != nil {
+			fail(w, r, logger, err)
+
+			return
+		}
+
+		writeJSON(w, r, logger, status, newAnalysisResponse(run))
+	}
+}
+
+func newAnalysisResponse(run usecase.AnalysisRun) AnalysisResponse {
+	res := AnalysisResponse{
+		State:     string(run.State),
+		Files:     run.Progress.Files,
+		Functions: run.Progress.Functions,
+		Calls:     run.Progress.Calls,
+	}
+	if run.State == domain.ProjectAnalyzing {
+		res.Stage = stageNames[run.Progress.Stage]
+		res.Branch = run.Branch
+		res.Started = run.Started.Format(time.RFC3339)
+	}
+
+	return res
 }
 
 // 2 つ目の atlas が、記録したアドレスで動いているのが同じ保存先の atlas かを確かめるのに使う。画面は使わないので型を作らない。

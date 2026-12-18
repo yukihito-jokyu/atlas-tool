@@ -87,6 +87,7 @@ type savedProjects struct {
 	errs        map[string]error
 	saved       []domain.Project
 	saveErr     error
+	repos       string
 }
 
 func (s *savedProjects) Projects() ([]domain.Project, error) {
@@ -103,6 +104,10 @@ func (s *savedProjects) Analysis(id string) (*domain.Analysis, error) {
 	}
 
 	return nil, fs.ErrNotExist
+}
+
+func (s *savedProjects) ReposDir() string {
+	return s.repos
 }
 
 func (s *savedProjects) SaveProjects(projects []domain.Project) error {
@@ -128,4 +133,47 @@ func TestListShortensHomeWithTrailingSeparator(t *testing.T) {
 	if want := filepath.FromSlash("~/work/app"); len(got) != 1 || got[0].Location != want {
 		t.Errorf("List() = %+v, want Location %q", got, want)
 	}
+}
+
+// PRJ-08。解析している間と、失敗した後は、保存した結果があっても、その様子を出す。
+func TestListShowsAnalysesInProgressAndFailed(t *testing.T) {
+	t.Parallel()
+
+	finished := time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+	saved := &savedProjects{
+		projects: []domain.Project{{ID: "running"}, {ID: "failed"}, {ID: "done"}, {ID: "new"}},
+		analyses: map[string]*domain.Analysis{
+			"failed": {GoVersion: "1.23", Finished: finished},
+			"done":   {GoVersion: "1.23", Finished: finished},
+		},
+	}
+	runs := fakeRuns{
+		"running": {State: domain.ProjectAnalyzing},
+		"failed":  {State: domain.ProjectFailed},
+		"done":    {State: domain.ProjectAnalyzed},
+	}
+
+	got, err := NewProjectsUsecase(saved, findGoModAtTop, nil, home, runs).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []ProjectSummary{
+		{Name: "running", State: domain.ProjectAnalyzing},
+		{Name: "failed", State: domain.ProjectFailed, GoVersion: "1.23", Finished: finished},
+		{Name: "done", State: domain.ProjectAnalyzed, GoVersion: "1.23", Finished: finished},
+		{Name: "new", State: domain.ProjectNotAnalyzed},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("List() = %+v, want %+v", got, want)
+	}
+}
+
+// fakeRuns は、プロジェクトの ID ごとの、この起動で始めた解析。
+type fakeRuns map[string]AnalysisRun
+
+func (f fakeRuns) Running(id string) (AnalysisRun, bool) {
+	run, ok := f[id]
+
+	return run, ok
 }
