@@ -127,6 +127,38 @@ func Use(s lib.Store) { lib.Run(s) }
 	}
 }
 
+func TestLoadGoVersion(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"最も新しいモジュールの版", map[string]string{
+			"a/go.mod": "module example.com/a\n\ngo 1.26.0\n", "a/a.go": "package a\n",
+			"b/go.mod": "module example.com/b\n\ngo 1.27.0\n", "b/b.go": "package b\n",
+		}, "1.27.0"},
+		{"go の版を書いていない", map[string]string{
+			"go.mod": "module example.com/app\n", "app.go": "package app\n",
+		}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := Load(t.Context(), writeModule(t, tc.files), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got.GoVersion != tc.want {
+				t.Errorf("GoVersion = %q, want %q", got.GoVersion, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadModulesSkip(t *testing.T) {
 	t.Parallel()
 

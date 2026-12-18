@@ -126,6 +126,19 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 	return modules, nil
 }
 
+// go の版を書いていない go.mod は、go/version が正しくない版として最も古く扱うので、ほかに版があれば選ばれない。
+func newestGoVersion(modules []module) string {
+	newest := ""
+
+	for _, m := range modules {
+		if version.Compare("go"+m.version, "go"+newest) > 0 {
+			newest = m.version
+		}
+	}
+
+	return newest
+}
+
 func readJSON(ctx context.Context, dir string, to any, args ...string) error {
 	out, err := runGo(ctx, dir, args...)
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && ctx.Err() == nil {
