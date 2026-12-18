@@ -88,6 +88,8 @@ type savedProjects struct {
 	errs        map[string]error
 	saved       []domain.Project
 	saveErr     error
+	removed     []string
+	removeErr   error
 	repos       string
 	temp        string
 }
@@ -106,6 +108,16 @@ func (s *savedProjects) Analysis(id string) (*domain.Analysis, error) {
 	}
 
 	return nil, fs.ErrNotExist
+}
+
+func (s *savedProjects) RemoveAnalysis(id string) error {
+	if s.removeErr != nil {
+		return s.removeErr
+	}
+
+	s.removed = append(s.removed, id)
+
+	return nil
 }
 
 func (s *savedProjects) ReposDir() string {
@@ -187,6 +199,10 @@ func (f fakeRuns) Running(id string) (AnalysisRun, bool) {
 	run, ok := f[id]
 
 	return run, ok
+}
+
+func (fakeRuns) Forget(string) error {
+	return nil
 }
 
 // PRJ-08。保存先を読む間に初めての解析が終わっても、一度もなかった「未解析」を返さない。

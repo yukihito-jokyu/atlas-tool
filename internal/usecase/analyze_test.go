@@ -524,6 +524,13 @@ func (r *repository) Unfinished(id string) bool {
 	return r.unfinished[id]
 }
 
+func (r *repository) RemoveAnalysis(id string) error {
+	delete(r.saved, id)
+	delete(r.unfinished, id)
+
+	return nil
+}
+
 func (r *repository) Projects() ([]domain.Project, error) {
 	return r.projects, nil
 }
