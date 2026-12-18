@@ -130,7 +130,6 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	return web.Serve(ctx, logger, ln, token, usecase.NewProjectsUsecase(at.saved, userHome()))
 }
 
-// ホームがわからなくても、フォルダを ~ から書かずに出せば足りる。
 func userHome() string {
 	home, err := os.UserHomeDir()
 	if err != nil {

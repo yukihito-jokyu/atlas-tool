@@ -10,7 +10,6 @@ import type { ScreenId } from "./screens";
 import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
-// 解析中と失敗の移る先は、まだ中身のない画面
 const states = {
   analyzed: { label: "解析済み", action: "開く", screen: "graph" },
   analyzing: { label: "解析中", action: "様子を見る", screen: "analyzing" },

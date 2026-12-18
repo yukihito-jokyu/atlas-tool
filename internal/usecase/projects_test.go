@@ -80,7 +80,6 @@ func TestListFailsWhenTheProjectsCannotBeRead(t *testing.T) {
 	}
 }
 
-// savedProjects は、保存先の代わり。
 type savedProjects struct {
 	projects    []domain.Project
 	projectsErr error

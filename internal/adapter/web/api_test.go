@@ -155,7 +155,6 @@ func TestDisplayVersion(t *testing.T) {
 	}
 }
 
-// projectList は、プロジェクトの一覧を作る usecase の代わり。
 type projectList struct {
 	summaries []usecase.ProjectSummary
 	err       error

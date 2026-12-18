@@ -99,7 +99,6 @@ func writeJSON(w http.ResponseWriter, r *http.Request, logger *slog.Logger, body
 	}
 }
 
-// 理由には保存先のパスなどが入るので、応答には入れず、記録にだけ出す。
 func fail(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
 	logger.ErrorContext(r.Context(), "api failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

@@ -3,7 +3,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { ProjectItem, ProjectsResponse } from "../src/api-types";
 
-// 時刻は、ブラウザの地域の時刻で出す。どこで流しても同じになるよう、地域を決める
 test.use({ timezoneId: "Asia/Tokyo" });
 
 const shopApi: ProjectItem = {
@@ -157,7 +156,6 @@ test("読み込めなければ、理由とすることを文で出し、「も�
 
   await expect(rows(page)).toHaveCount(projects.length);
   await expect(alert).toHaveCount(0);
-  // 預かったフォーカスの印で、画面全体を囲まない
   expect(await page.locator(":focus").evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("none");
 });
 
