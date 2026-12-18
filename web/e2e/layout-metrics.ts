@@ -70,6 +70,16 @@ function sharesEnd(s: Segment, t: Segment) {
   return s.from === t.from || s.from === t.to || s.to === t.from || s.to === t.to;
 }
 
+// 図の大きさの外に出た箱と折れ点の数。外に出ると、画面で切れる
+function outsideOf(layout: Layout) {
+  const out = (x: number, y: number) =>
+    x < -epsilon || y < -epsilon || x > layout.width + epsilon || y > layout.height + epsilon;
+  return (
+    layout.boxes.filter((box) => out(box.x, box.y) || out(box.x + box.width, box.y + box.height)).length +
+    layout.lines.flatMap((line) => line.points).filter(([x, y]) => out(x, y)).length
+  );
+}
+
 export function measure(layout: Layout) {
   const segments = segmentsOf(layout);
   let overlaps = 0;
@@ -85,5 +95,5 @@ export function measure(layout: Layout) {
       .slice(i + 1)
       .filter((t) => s.line !== t.line && !sharesEnd(s, t) && collinearOverlap(s.a, s.b, t.a, t.b)).length;
   }
-  return { overlaps, crossBox, overlapSegments };
+  return { overlaps, crossBox, overlapSegments, outside: outsideOf(layout) };
 }

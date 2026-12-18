@@ -121,7 +121,8 @@ class Placement {
       boxes,
       lines,
       width: last < 0 ? 0 : this.left(last) + width,
-      height: Math.max(0, ...boxes.map((box) => box.y + height)),
+      // 層を飛ばす線は、いちばん下の箱より下の中継点を通ることがある
+      height: Math.max(0, ...this.layers.layerOf.map((_, node) => this.at(node) + this.height(node) / half)),
     };
   }
 

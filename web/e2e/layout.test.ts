@@ -6,7 +6,7 @@ import type { Edge, Layout } from "../src/layout";
 import { measure } from "./layout-metrics";
 
 const spacing = { width: 136, height: 56, gapX: 48, gapY: 40 };
-const clean = { overlaps: 0, crossBox: 0, overlapSegments: 0 };
+const clean = { overlaps: 0, crossBox: 0, overlapSegments: 0, outside: 0 };
 const fewestBoxes = 4;
 const moreBoxes = 36;
 const edgeChance = 0.12;
@@ -91,6 +91,20 @@ test("層を飛ばす線は、中の層で箱の間を通る", () => {
 
   expect(columns(layout)).toStrictEqual([["a"], ["b", "x"], ["c"]]);
   expect(measure(layout)).toStrictEqual(clean);
+});
+
+test("いちばん下の箱より下を通る線も、図の大きさに入る", () => {
+  const edges = [
+    { from: "s1", to: "s2" },
+    { from: "s2", to: "s3" },
+    { from: "s3", to: "s4" },
+    { from: "s4", to: "t" },
+    { from: "s1", to: "t" },
+    { from: "s2", to: "t" },
+    { from: "s3", to: "t" },
+  ];
+
+  expect(measure(layoutLayers(["s1", "s2", "s3", "s4", "t"], edges, spacing))).toStrictEqual(clean);
 });
 
 test("たくさんの線が 1 つの箱に出入りしても、重ならない", () => {
