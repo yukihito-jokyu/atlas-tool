@@ -164,7 +164,7 @@ func TestServeRecordsStartAndStop(t *testing.T) {
 
 	var record strings.Builder
 
-	if err := Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken, projectList{}); err != nil {
+	if err := Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken, &projectList{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -191,10 +191,10 @@ func listen(t *testing.T) net.Listener {
 func startServer(t *testing.T) string {
 	t.Helper()
 
-	return startServerWith(t, slog.New(slog.DiscardHandler), projectList{})
+	return startServerWith(t, slog.New(slog.DiscardHandler), &projectList{})
 }
 
-func startServerWith(t *testing.T, logger *slog.Logger, projects ProjectLister) string {
+func startServerWith(t *testing.T, logger *slog.Logger, projects Projects) string {
 	t.Helper()
 
 	ln := listen(t)
@@ -221,6 +221,12 @@ func get(t *testing.T, url string) (int, string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	return do(t, req)
+}
+
+func do(t *testing.T, req *http.Request) (int, string, string) {
+	t.Helper()
 
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -95,6 +96,37 @@ func TestRunListsSavedProjects(t *testing.T) {
 	}
 	if !slices.Equal(got.Projects, want) {
 		t.Errorf("GET /api/projects = %+v, want %+v", got.Projects, want)
+	}
+}
+
+func TestRunAddsFolderAndListsIt(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	mod := filepath.Join(repo, "app", "go.mod")
+
+	if err := os.MkdirAll(filepath.Dir(mod), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(mod, []byte("module example.com/app\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	site, _ := startRun(t, freeAddress(t), nil)
+	add := `{"location":` + strconv.Quote(repo) + `,"skip":["vendor/"]}`
+
+	for _, want := range []int{http.StatusCreated, http.StatusUnprocessableEntity} {
+		if got := postJSON(t, site+"/api/projects", add); got != want {
+			t.Errorf("POST /api/projects = %d, want %d", got, want)
+		}
+	}
+
+	got := listProjects(t, site)
+
+	want := []web.ProjectItem{{Name: "shop-api", Location: repo, State: "notAnalyzed"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("GET /api/projects = %+v, want %+v", got, want)
 	}
 }
 
@@ -461,6 +493,47 @@ func startRunIn(t *testing.T, dir, address string, openErr error) (string, strin
 	}
 
 	return strings.TrimSpace(string(line[:n])), <-opened
+}
+
+func postJSON(t *testing.T, target, body string) int {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	return res.StatusCode
+}
+
+func listProjects(t *testing.T, site string) []web.ProjectItem {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site+"/api/projects", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	var got web.ProjectsResponse
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+
+	return got.Projects
 }
 
 func openStore(t *testing.T, dir string) *store.Store {
