@@ -2,6 +2,8 @@ package store
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 )
 
@@ -41,7 +43,18 @@ func (s *Store) Instance() (Instance, error) {
 		return Instance{}, err
 	}
 
-	if record.Dir != s.dir {
+	// 大文字と小文字を区別しないファイルシステムでは、同じフォルダでもつづりが違うことがあるので、文字列では比べない
+	recorded, err := os.Stat(record.Dir)
+	if err != nil {
+		return Instance{}, fmt.Errorf("find recorded folder: %w", err)
+	}
+
+	own, err := os.Stat(s.dir)
+	if err != nil {
+		return Instance{}, fmt.Errorf("find store folder: %w", err)
+	}
+
+	if !os.SameFile(recorded, own) {
 		return Instance{}, errOtherFolder
 	}
 

@@ -201,6 +201,22 @@ func TestRunAgainThroughLinkOpensRunningAtlas(t *testing.T) {
 	}
 }
 
+func TestRunAgainWithOtherCaseOpensRunningAtlas(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	running, _ := startRunIn(t, filepath.Join(tmp, "store"), freeAddress(t), nil)
+
+	if _, err := os.Stat(filepath.Join(tmp, "STORE")); err != nil {
+		t.Skip("the file system tells upper and lower case apart")
+	}
+
+	printed, opened := runAgain(t, filepath.Join(tmp, "STORE"), freeAddress(t))
+	if printed != running || opened != running {
+		t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
+	}
+}
+
 func TestRunStartsWhenRecordIsBroken(t *testing.T) {
 	t.Parallel()
 
