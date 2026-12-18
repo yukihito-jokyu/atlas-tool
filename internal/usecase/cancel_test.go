@@ -1,7 +1,9 @@
 package usecase
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -213,6 +215,102 @@ func TestCancelAWaitingAnalysisClearsTheStoppedMark(t *testing.T) {
 			t.Errorf("List() on the next start = %v, want %v", got, want)
 		}
 	})
+}
+
+// ANA-20。保存を始めた後にやめると、保存が終わるのを待ってから返る。やめた後で保存した結果が置き換わらない。
+func TestCancelWhileSavingReturnsAfterTheSave(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
+
+		if err := r.SaveAnalysis("p1", &domain.Analysis{GoVersion: "1.23"}); err != nil {
+			t.Fatal(err)
+		}
+
+		saving := &pausedSave{repository: r, started: make(chan struct{}), resume: make(chan struct{})}
+		u := NewAnalyzeUsecase(saving, r.load, r.git(), analyzer, time.Now)
+		work(t, u, nil)
+
+		startedAgain(t, u, "p1")
+		<-saving.started
+
+		canceled := make(chan string, 1)
+
+		go func() {
+			canceledOf(t, u, "p1")
+
+			saved, err := r.Analysis("p1")
+			if err != nil {
+				t.Error(err)
+			}
+
+			canceled <- saved.GoVersion
+		}()
+
+		synctest.Wait()
+		close(saving.resume)
+		synctest.Wait()
+
+		atCancel := <-canceled
+		if saved, err := r.Analysis("p1"); err != nil || saved.GoVersion != atCancel {
+			t.Errorf(
+				"saved analysis after Cancel() returned = %+v, %v, want the one when it returned (%s)",
+				saved,
+				err,
+				atCancel,
+			)
+		}
+	})
+}
+
+// ANA-20、PRJ-16。やめた直後、後片付けの前に atlas を止めても、止められた印を残さない。
+func TestStopRightAfterCancelClearsTheStoppedMark(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
+		entered, finish := make(chan struct{}), make(chan struct{})
+		load := func(ctx context.Context, _ string, _ []string, _ func(domain.Progress)) (*domain.Analysis, error) {
+			close(entered)
+			<-ctx.Done()
+			<-finish
+
+			return nil, fmt.Errorf("load: %w", ctx.Err())
+		}
+		u := NewAnalyzeUsecase(r, load, r.git(), analyzer, time.Now)
+		stop := work(t, u, nil)
+
+		startedAgain(t, u, "p1")
+		<-entered
+		canceledOf(t, u, "p1")
+
+		go stop()
+
+		synctest.Wait()
+		close(finish)
+		synctest.Wait()
+
+		notAnalyzed := []domain.ProjectState{domain.ProjectNotAnalyzed}
+		if got := listedStates(t, r, restart(t, r)); !slices.Equal(got, notAnalyzed) {
+			t.Errorf("List() on the next start = %v, want %v", got, notAnalyzed)
+		}
+	})
+}
+
+type pausedSave struct {
+	*repository
+
+	started, resume chan struct{}
+}
+
+func (s *pausedSave) SaveAnalysis(id string, analysis *domain.Analysis) error {
+	close(s.started)
+	<-s.resume
+
+	return s.repository.SaveAnalysis(id, analysis)
 }
 
 func canceledOf(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
