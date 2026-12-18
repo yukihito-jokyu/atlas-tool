@@ -68,6 +68,9 @@ function useFinished(project: string) {
         }
       } catch {
         // 読めなくても画面は使えるので、時刻を出さずにおく
+        if (!stopped && mine === latest) {
+          setRead({ project, finished: "" });
+        }
       }
     }
     const screenOf = () => globalThis.location.hash.split("?")[0];

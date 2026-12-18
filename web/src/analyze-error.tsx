@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { readAnalysis, startAnalysis } from "./api";
+import { fetchProjects, readAnalysis, startAnalysis } from "./api";
 import type { AnalysisResponse } from "./api-types";
 import { ErrorIcon } from "./icons";
 import { screenHref, useScreenParam } from "./screens";
@@ -9,7 +9,7 @@ import type { Retry } from "./state-view";
 import { formatTime } from "./time";
 
 // ANA-13。API は理由を名前で返し、文は画面で持つ。branch が空なら、作業中のフォルダを解析した
-const reasons: Record<string, (branch: string) => { title: string; fix: string }> = {
+const reasons: Record<string, (branch: string, fromURL: boolean) => { title: string; fix: string }> = {
   noGoMod: (branch) => ({
     title: "go.mod を読めませんでした。",
     fix: `${branch === "" ? "作業中のフォルダ" : `${branch} の最新のコミット`}で go.mod が見つかりません。リポジトリの一番上に go.mod があるか、設定の「解析しないフォルダ」に入っていないかを確かめてください。`,
@@ -24,16 +24,21 @@ const reasons: Record<string, (branch: string) => { title: string; fix: string }
     fix: `${branch === "" ? "新しいコミットを取得する" : `ブランチ ${branch} を読む`}には git が要ります。https://git-scm.com/downloads から入れてから、atlas を起動し直してください。`,
   }),
   // ブランチが空なのは、URL から追加したプロジェクトの既定のブランチが、取得元で消えたとき
-  noBranch: (branch) =>
-    branch === ""
-      ? {
-          title: "解析するブランチが見つかりませんでした。",
-          fix: "取得元のリポジトリから、取得したブランチが消えています。設定で、解析するブランチの名前を確かめてください。",
-        }
-      : {
-          title: `ブランチ ${branch} が見つかりませんでした。`,
-          fix: `ローカルにも origin にも ${branch} がありません。設定で、解析するブランチの名前を確かめてください。`,
-        },
+  // URL から追加したプロジェクトでは、取得したブランチが手元に残っていても、取得元から消えると当たる
+  noBranch: (branch, fromURL) => {
+    if (branch === "") {
+      return {
+        title: "解析するブランチが見つかりませんでした。",
+        fix: "取得元のリポジトリから、取得したブランチが消えています。設定で、解析するブランチの名前を確かめてください。",
+      };
+    }
+    return {
+      title: `ブランチ ${branch} が見つかりませんでした。`,
+      fix: fromURL
+        ? `取得元のリポジトリから ${branch} が消えています。設定で、解析するブランチの名前を確かめてください。`
+        : `ローカルにも origin にも ${branch} がありません。設定で、解析するブランチの名前を確かめてください。`,
+    };
+  },
   partialClone: (branch) => ({
     title: `${branch} のファイルの中身が手元にありませんでした。`,
     fix: "部分 clone（--filter を付けた clone）では、取得していない中身を読みに行きません。そのブランチに切り替えて中身を取得するか、--filter を付けずに clone し直してから、もう一度解析してください。",
@@ -70,14 +75,28 @@ const otherReason = {
   fix: "詳しい理由は、atlas を起動した端末に出しています。それを確かめてから、もう一度解析してください。",
 };
 
-function reasonOf({ reason, branch }: AnalysisResponse) {
+function reasonOf({ reason, branch }: AnalysisResponse, fromURL: boolean) {
   // constructor のような、Object から受け継いだ名前を、理由として呼ばない
   const make = Object.hasOwn(reasons, reason) ? reasons[reason] : undefined;
-  return make === undefined ? otherReason : make(branch);
+  return make === undefined ? otherReason : make(branch, fromURL);
 }
 
 type Watch =
-  { kind: "loading" } | { kind: "error" } | { kind: "missing" } | { kind: "failed"; analysis: AnalysisResponse };
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "missing" }
+  | { kind: "failed"; analysis: AnalysisResponse; fromURL: boolean };
+
+// 一覧は、URL から追加したプロジェクトの場所に、登録したときに直した GitHub の URL を返す。
+// 読めなければ、これまでどおりフォルダとして案内する
+async function readFromURL(project: string) {
+  try {
+    const projects = await fetchProjects();
+    return projects.some(({ name, location }) => name === project && location.startsWith("https://github.com/"));
+  } catch {
+    return false;
+  }
+}
 
 function useFailure(project: string): Watch {
   const [watch, setWatch] = useState<Watch>({ kind: "loading" });
@@ -87,7 +106,7 @@ function useFailure(project: string): Watch {
 
     async function load() {
       try {
-        const analysis = await readAnalysis(project);
+        const [analysis, fromURL] = await Promise.all([readAnalysis(project), readFromURL(project)]);
         if (stopped) {
           return;
         }
@@ -101,7 +120,7 @@ function useFailure(project: string): Watch {
           globalThis.location.replace(screenHref(next, { project }));
           return;
         }
-        setWatch({ kind: "failed", analysis });
+        setWatch({ kind: "failed", analysis, fromURL });
       } catch {
         if (!stopped) {
           setWatch({ kind: "error" });
@@ -128,7 +147,7 @@ const missing = (
   />
 );
 
-function Failure({ project, analysis }: { project: string; analysis: AnalysisResponse }) {
+function Failure({ project, analysis, fromURL }: { project: string; analysis: AnalysisResponse; fromURL: boolean }) {
   const [start, setStart] = useState<Start>("idle");
 
   async function analyzeAgain() {
@@ -150,7 +169,7 @@ function Failure({ project, analysis }: { project: string; analysis: AnalysisRes
     return missing;
   }
 
-  const { title, fix } = reasonOf(analysis);
+  const { title, fix } = reasonOf(analysis, fromURL);
   const previous =
     analysis.previous === ""
       ? "前回の結果はありません"
@@ -211,7 +230,7 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
       return missing;
     }
     case "failed": {
-      return <Failure project={project} analysis={watch.analysis} />;
+      return <Failure project={project} analysis={watch.analysis} fromURL={watch.fromURL} />;
     }
   }
 }

@@ -114,6 +114,17 @@ test("解析の結果がなければ、最終解析の時刻を出さない", as
   await expect(page.getByRole("banner").getByText(/最終解析/u)).toHaveCount(0);
 });
 
+test("画面を移った後に一覧を読めなければ、前の時刻を消す", async ({ page }) => {
+  await answer(page);
+  await page.goto("/#/graph?project=shop-api");
+  await expect(page.getByRole("banner").getByText("最終解析 12月7日(月) 14:32")).toBeVisible();
+
+  await page.route("/api/projects", (route) => route.fulfill({ status: serverError }));
+  await page.goto("/#/project-settings?project=shop-api");
+
+  await expect(page.getByRole("banner").getByText(/最終解析/u)).toHaveCount(0);
+});
+
 test("キーボードで「解析する」を押せる", async ({ page }) => {
   const { server } = await answer(page);
   await page.goto("/#/graph?project=shop-api");

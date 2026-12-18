@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import type { AnalysisResponse } from "../src/api-types";
+import type { AnalysisResponse, ProjectItem } from "../src/api-types";
 
 test.use({ timezoneId: "Asia/Tokyo" });
 
@@ -105,6 +105,32 @@ for (const { reason, title } of reasons) {
     await expect(page.getByText(title)).toBeVisible();
   });
 }
+
+test("URL から追加したプロジェクトでブランチがなければ、取得元から消えたと案内する", async ({ page }) => {
+  const project: ProjectItem = {
+    name: "shop-api",
+    location: "https://github.com/example/shop-api",
+    state: "failed",
+    goVersion: "",
+    files: 0,
+    finished: "",
+  };
+  await answerAnalysis(page, { ...failed, reason: "noBranch" });
+  await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));
+  await page.goto("/#/analyze-error?project=shop-api");
+
+  await expect(page.getByText(/取得元のリポジトリから main が消えています。/u)).toBeVisible();
+  await expect(page.getByText(/ローカルにも origin にも/u)).toHaveCount(0);
+});
+
+test("フォルダから追加したプロジェクトでブランチがなければ、ローカルにも origin にもないと案内する", async ({
+  page,
+}) => {
+  await answerAnalysis(page, { ...failed, reason: "noBranch" });
+  await page.goto("/#/analyze-error?project=shop-api");
+
+  await expect(page.getByText(/ローカルにも origin にも main がありません。/u)).toBeVisible();
+});
 
 test("止められた解析は、失敗した時刻を出さない", async ({ page }) => {
   await answerAnalysis(page, { ...failed, reason: "stopped", failed: "" });
