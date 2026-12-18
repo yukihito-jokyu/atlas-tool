@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -16,6 +17,12 @@ type SavedProjects interface {
 	Projects() ([]domain.Project, error)
 	// Analysis は、保存した解析結果を返す。保存していないときと、読めないときは、エラーを返す。
 	Analysis(id string) (*domain.Analysis, error)
+}
+
+// ProjectStore は、登録したプロジェクトを読み、置き換える。
+type ProjectStore interface {
+	SavedProjects
+	SaveProjects(projects []domain.Project) error
 }
 
 // ProjectSummary は、一覧に出す 1 つのプロジェクト。
@@ -30,15 +37,17 @@ type ProjectSummary struct {
 	Finished  time.Time
 }
 
-// ProjectsUsecase は、登録したプロジェクトの一覧を作る。
+// ProjectsUsecase は、登録したプロジェクトの一覧を作り、プロジェクトを登録する。
 type ProjectsUsecase struct {
-	saved SavedProjects
-	home  string
+	saved     ProjectStore
+	findGoMod FindGoModFunc
+	home      string
+	adding    sync.Mutex
 }
 
 // NewProjectsUsecase は、ProjectsUsecase を返す。home は、利用者のホームのフォルダで、わからなければ空にする。
-func NewProjectsUsecase(saved SavedProjects, home string) *ProjectsUsecase {
-	return &ProjectsUsecase{saved: saved, home: home}
+func NewProjectsUsecase(saved ProjectStore, findGoMod FindGoModFunc, home string) *ProjectsUsecase {
+	return &ProjectsUsecase{saved: saved, findGoMod: findGoMod, home: home}
 }
 
 // List は、登録したプロジェクトを、解析の様子とともに、登録した順に返す。

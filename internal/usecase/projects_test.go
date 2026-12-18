@@ -42,7 +42,7 @@ func TestListShowsEachProjectWithItsLastAnalysis(t *testing.T) {
 		},
 	}
 
-	got, err := NewProjectsUsecase(saved, home).List()
+	got, err := newProjects(saved, home).List()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestListShowsEachProjectWithItsLastAnalysis(t *testing.T) {
 func TestListWithoutProjectsIsEmpty(t *testing.T) {
 	t.Parallel()
 
-	got, err := NewProjectsUsecase(&savedProjects{}, home).List()
+	got, err := newProjects(&savedProjects{}, home).List()
 	if err != nil || len(got) != 0 {
 		t.Errorf("List() = %v, %v, want no projects and no error", got, err)
 	}
@@ -75,7 +75,7 @@ func TestListFailsWhenTheProjectsCannotBeRead(t *testing.T) {
 
 	readErr := errors.New("unsupported save format version")
 
-	if _, err := NewProjectsUsecase(&savedProjects{projectsErr: readErr}, home).List(); !errors.Is(err, readErr) {
+	if _, err := newProjects(&savedProjects{projectsErr: readErr}, home).List(); !errors.Is(err, readErr) {
 		t.Errorf("List() error = %v, want %v", err, readErr)
 	}
 }
@@ -85,6 +85,8 @@ type savedProjects struct {
 	projectsErr error
 	analyses    map[string]*domain.Analysis
 	errs        map[string]error
+	saved       []domain.Project
+	saveErr     error
 }
 
 func (s *savedProjects) Projects() ([]domain.Project, error) {
@@ -103,12 +105,22 @@ func (s *savedProjects) Analysis(id string) (*domain.Analysis, error) {
 	return nil, fs.ErrNotExist
 }
 
+func (s *savedProjects) SaveProjects(projects []domain.Project) error {
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+
+	s.saved = projects
+
+	return nil
+}
+
 func TestListShortensHomeWithTrailingSeparator(t *testing.T) {
 	t.Parallel()
 
 	saved := &savedProjects{projects: []domain.Project{{ID: "app", Dir: filepath.FromSlash("/home/me/work/app")}}}
 
-	got, err := NewProjectsUsecase(saved, home+string(filepath.Separator)).List()
+	got, err := newProjects(saved, home+string(filepath.Separator)).List()
 	if err != nil {
 		t.Fatal(err)
 	}

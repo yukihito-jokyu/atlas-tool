@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/gosource"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
@@ -127,7 +128,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		}
 	}()
 
-	return web.Serve(ctx, logger, ln, token, usecase.NewProjectsUsecase(at.saved, userHome()))
+	return web.Serve(ctx, logger, ln, token, usecase.NewProjectsUsecase(at.saved, gosource.FindGoMod, userHome()))
 }
 
 func userHome() string {
