@@ -32,6 +32,12 @@
   margin: 0;
 }
 
+.projects-problem {
+  margin: 0;
+  font-size: 14px;
+  color: var(--danger);
+}
+
 /* 画面案は 17px だが、明では brand の上の白い文字の明暗差が小さいため、晴天の決まりで 19px の太字にする */
 .projects-add {
   margin-left: auto;
@@ -56,7 +62,6 @@
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
-  overflow: hidden;
 }
 
 .project-row {
@@ -144,11 +149,131 @@
   padding: 0 14px;
 }
 
-.project-more {
+.project-more-wrap {
+  position: relative;
   flex: 0 0 var(--touch-min);
+}
+
+.project-more {
+  width: var(--touch-min);
   padding: 0;
   color: var(--muted);
   cursor: pointer;
+}
+
+/* 一覧の枠に切られないよう、行の外へはみ出して重ねる */
+.project-menu {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  right: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 300px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.project-menu-item {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.project-menu-item:hover,
+.project-menu-item:focus-visible {
+  background: var(--tint);
+}
+
+.project-menu-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 確認の画面案はないので、晴天のカードとボタンで作る */
+.confirm {
+  box-sizing: border-box;
+  width: 440px;
+  max-width: calc(100% - 2 * var(--space-2xl));
+  padding: var(--space-2xl);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.confirm::backdrop {
+  background: var(--scrim);
+}
+
+.confirm h2 {
+  margin: 0 0 var(--space-md);
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.confirm p {
+  margin: 0 0 var(--space-sm);
+  word-break: auto-phrase;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.confirm .confirm-problem {
+  color: var(--danger);
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  margin-top: var(--space-xl);
+}
+
+.confirm-actions button {
+  height: var(--touch-min);
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.confirm-actions .confirm-remove {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+  font-weight: 700;
+}
+
+.confirm-actions .confirm-remove:disabled {
+  cursor: wait;
 }
 
 /* 2 行の高さ */

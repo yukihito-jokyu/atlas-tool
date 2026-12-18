@@ -1,11 +1,13 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { fetchProjects } from "./api";
 import type { ProjectItem } from "./api-types";
 import { NoProjectFrame } from "./frame";
-import { MoreIcon, StartIcon } from "./icons";
+import { StartIcon } from "./icons";
 import { useLoaded } from "./loaded";
 import type { Loaded } from "./loaded";
+import { RemoveDialog, RowMenu } from "./project-actions";
+import type { RowActions } from "./project-actions";
 import { screenHref } from "./screens";
 import { formatTime } from "./time";
 import type { ScreenId } from "./screens";
@@ -45,12 +47,14 @@ function Summary({ project }: { project: Project }) {
   );
 }
 
-function Row({ project }: { project: Project }) {
+function Row({ project, onRemoved, onProblem }: { project: Project } & RowActions) {
   const nameId = useId();
   const state = states[project.state];
+  const [confirming, setConfirming] = useState(false);
+  const rowRef = useRef<HTMLLIElement>(null);
 
   return (
-    <li className="project-row">
+    <li ref={rowRef} className="project-row">
       <span className="project-name">
         <strong id={nameId}>{project.name}</strong>
         <span>{project.location}</span>
@@ -68,15 +72,23 @@ function Row({ project }: { project: Project }) {
       >
         {state.action}
       </a>
-      {/* PRJ-10 のメニューができるまでは、押しても何も起きない */}
-      <button className="project-more" type="button" aria-label={`${project.name} の操作`}>
-        <MoreIcon />
-      </button>
+      <RowMenu project={project} onRemove={() => setConfirming(true)} onProblem={onProblem} />
+      {confirming && (
+        <RemoveDialog
+          project={project}
+          onRemoved={onRemoved}
+          onClose={() => {
+            setConfirming(false);
+            // 選んだ項目はメニューごと消えているので、開いた「…」へ戻す
+            rowRef.current?.querySelector<HTMLElement>(".project-more")?.focus();
+          }}
+        />
+      )}
     </li>
   );
 }
 
-function Body({ state, onRetry, focusRetry }: Retry & { state: Loaded<Project[]> }) {
+function Body({ state, onRetry, focusRetry, ...actions }: Retry & RowActions & { state: Loaded<Project[]> }) {
   switch (state.kind) {
     case "loading": {
       return (
@@ -101,7 +113,7 @@ function Body({ state, onRetry, focusRetry }: Retry & { state: Loaded<Project[]>
         <>
           <ul className="projects-list" aria-label="プロジェクト">
             {state.value.map((project) => (
-              <Row key={project.name} project={project} />
+              <Row key={project.name} project={project} {...actions} />
             ))}
           </ul>
           <p className="projects-note">
@@ -120,7 +132,7 @@ function Start() {
       <span className="start-icon">
         <StartIcon />
       </span>
-      <h1>ホーム</h1>
+      <h1 tabIndex={-1}>ホーム</h1>
       <p>
         まだプロジェクトがありません。
         <br />
@@ -136,7 +148,24 @@ function Start() {
 
 // 件数も読み込んだ結果から出すので、読み直すときは見出しから作り直す
 function ProjectsPage(retry: Retry) {
-  const state = useLoaded(loadProjects);
+  const loaded = useLoaded(loadProjects);
+  // 外したものは、読み直さずに除く。読み直すと、見出しが一度消えてから出る
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [problem, setProblem] = useState("");
+  const state: Loaded<Project[]> =
+    loaded.kind === "done" ? { kind: "done", value: loaded.value.filter(({ name }) => !removed.has(name)) } : loaded;
+
+  // 外した行と一緒にフォーカスが消えるので、見出しへ移す。0 件ならホームの見出しになる
+  useEffect(() => {
+    if (removed.size > 0) {
+      document.querySelector<HTMLElement>("main h1")?.focus();
+    }
+  }, [removed]);
+
+  const actions: RowActions = {
+    onRemoved: (name) => setRemoved((names) => new Set([...names, name])),
+    onProblem: setProblem,
+  };
 
   // ホームの画面案には、全体の設定がない
   if (state.kind === "done" && state.value.length === 0) {
@@ -154,14 +183,19 @@ function ProjectsPage(retry: Retry) {
       <div className="projects">
         {!loading && (
           <div className="projects-head">
-            <h1>プロジェクト</h1>
+            <h1 tabIndex={-1}>プロジェクト</h1>
             {state.kind === "done" && <span className="projects-count">{state.value.length}</span>}
             <a className="projects-add" href={screenHref("project-add")}>
               プロジェクトを追加
             </a>
           </div>
         )}
-        <Body state={state} {...retry} />
+        {problem !== "" && (
+          <p role="alert" className="projects-problem">
+            {problem}
+          </p>
+        )}
+        <Body state={state} {...retry} {...actions} />
       </div>
     </NoProjectFrame>
   );
