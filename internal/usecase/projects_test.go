@@ -102,3 +102,18 @@ func (s *savedProjects) Analysis(id string) (*domain.Analysis, error) {
 
 	return nil, fs.ErrNotExist
 }
+
+func TestListShortensHomeWithTrailingSeparator(t *testing.T) {
+	t.Parallel()
+
+	saved := &savedProjects{projects: []domain.Project{{ID: "app", Dir: filepath.FromSlash("/home/me/work/app")}}}
+
+	got, err := NewProjectsUsecase(saved, home+string(filepath.Separator)).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := filepath.FromSlash("~/work/app"); len(got) != 1 || got[0].Location != want {
+		t.Errorf("List() = %+v, want Location %q", got, want)
+	}
+}

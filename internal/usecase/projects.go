@@ -72,7 +72,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 }
 
 func (u *ProjectsUsecase) shorten(dir string) string {
-	rest, ok := strings.CutPrefix(dir, u.home+string(filepath.Separator))
+	rest, ok := strings.CutPrefix(dir, filepath.Clean(u.home)+string(filepath.Separator))
 	if u.home == "" || !ok {
 		return dir
 	}
