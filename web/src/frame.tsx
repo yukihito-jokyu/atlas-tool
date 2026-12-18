@@ -104,17 +104,19 @@ export function ProjectFrame({ current, children }: { current: ScreenId; childre
 }
 
 // プロジェクトを開いていない画面。NAV-01 のメニューは出さない
-export function NoProjectFrame({ children }: { children: ReactNode }) {
+export function NoProjectFrame({ settings = true, children }: { settings?: boolean; children: ReactNode }) {
   return (
     <div className="frame">
       <header className="header">
         <span className="logo">
           <Logo />
         </span>
-        <a className="settings-button" href={screenHref("settings")}>
-          <SettingsIcon />
-          {screenTitles.settings}
-        </a>
+        {settings && (
+          <a className="settings-button" href={screenHref("settings")}>
+            <SettingsIcon />
+            {screenTitles.settings}
+          </a>
+        )}
       </header>
       <main className="frame-main">{children}</main>
     </div>

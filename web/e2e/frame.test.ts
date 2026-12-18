@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+import type { ProjectItem } from "../src/api-types";
+
 const menuItems = [
   "つながり",
   "変更の確認",
@@ -79,6 +81,15 @@ test("キーボードだけで、メニューを移って開ける", async ({ pa
 });
 
 test("左上の atlas-tool から、プロジェクトの一覧へ移る", async ({ page }) => {
+  const project: ProjectItem = {
+    name: "shop-api",
+    location: "~/work/shop-api",
+    state: "notAnalyzed",
+    goVersion: "",
+    files: 0,
+    finished: "",
+  };
+  await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));
   await page.goto("/#/graph");
 
   await page.getByRole("link", { name: "プロジェクトの一覧へ" }).click();

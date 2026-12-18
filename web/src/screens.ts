@@ -49,8 +49,12 @@ function splitHash() {
   return { path, params: new URLSearchParams(`?${query.join("?")}`) };
 }
 
+// PRJ-04。起動したときに開く、# の無い URL では、プロジェクトの一覧を出す
 function readScreen(): ScreenId {
   const { path } = splitHash();
+  if (path === "") {
+    return "projects";
+  }
   return isScreenId(path) ? path : "graph";
 }
 

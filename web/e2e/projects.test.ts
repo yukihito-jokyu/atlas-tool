@@ -130,16 +130,6 @@ test("キーボードだけで、行の「理由を見る」へ移って開け�
   await expect(page.getByRole("heading", { name: "解析できませんでした", level: 1 })).toBeVisible();
 });
 
-test("1 つもないときは、空白にせず、プロジェクトを追加するよう案内する", async ({ page }) => {
-  // e2e の atlas の保存先には、プロジェクトがない。本物の API の応答で確かめる
-  await page.goto("/#/projects");
-
-  await expect(page.getByRole("heading", { name: "プロジェクトはまだありません", level: 2 })).toBeVisible();
-  await expect(page.getByText("「プロジェクトを追加」から")).toBeVisible();
-  await expect(page.getByRole("link", { name: "プロジェクトを追加" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "プロジェクト" })).toHaveCount(0);
-});
-
 test("読み込めなければ、理由とすることを文で出し、「もう一度読み込む」で読み直す", async ({ page }) => {
   let calls = 0;
   await page.route("/api/projects", async (route) => {

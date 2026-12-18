@@ -156,3 +156,58 @@
   width: 100%;
   height: 168px;
 }
+
+/* ホームは、ヘッダーの下の残りの高さの真ん中に置く */
+.frame-main:has(> .start) {
+  display: flex;
+}
+
+/* 画面案は 520px だが、PlemolJP では本文の 2 行目が 524px あり、末尾だけが 3 行目に落ちるため広げる */
+.start {
+  box-sizing: border-box;
+  width: 540px;
+  max-width: 100%;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+  text-align: center;
+}
+
+.start-icon {
+  display: flex;
+  color: var(--muted);
+}
+
+.start h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.start p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.start .start-note {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* 明では brand の上の白い文字の明暗差が小さいため、晴天の決まりで 19px の太字にする */
+.start-add {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 var(--space-xl);
+  border-radius: var(--radius-md);
+  background: var(--brand);
+  box-shadow: var(--shadow-press);
+  color: var(--on-brand);
+  font-size: 19px;
+  font-weight: 700;
+  text-decoration: none;
+}
