@@ -8,11 +8,15 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
 )
 
 var (
@@ -59,6 +63,173 @@ func TestRunUsesFreePortWhenBusy(t *testing.T) {
 	}
 
 	assertServes(t, printed)
+}
+
+func TestRunAgainOpensRunningAtlas(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		address string
+	}{
+		{"default port", freeAddress(t)},
+		{"free port taken instead of busy one", listenLoopback(t).Addr().String()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			running, _ := startRunIn(t, dir, tt.address, nil)
+
+			printed, opened := runAgain(t, dir, tt.address)
+
+			if printed != running || opened != running {
+				t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
+			}
+		})
+	}
+}
+
+func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	running, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	browserClosed := make(chan struct{})
+
+	t.Cleanup(func() { close(browserClosed) })
+
+	open := func(string) error {
+		<-browserClosed
+
+		return nil
+	}
+
+	var out strings.Builder
+
+	at := place{freeAddress(t), openStore(t, dir)}
+	done := make(chan error, 1)
+
+	go func() { done <- run(t.Context(), slog.New(slog.DiscardHandler), &out, at, open) }()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+
+	case <-time.After(5 * time.Second):
+		t.Fatal("run waited for the browser to close, want it to return")
+	}
+
+	if printed := strings.TrimSpace(out.String()); printed != running {
+		t.Errorf("printed %q, want running %q", printed, running)
+	}
+}
+
+func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
+	t.Parallel()
+
+	other, _ := startRun(t, freeAddress(t), nil)
+
+	tests := []struct {
+		name     string
+		instance store.Instance
+	}{
+		{"closed port", store.Instance{Address: freeAddress(t), Token: "token"}},
+		{"atlas of another folder", store.Instance{Address: strings.TrimPrefix(other, "http://"), Token: "token"}},
+		{"not loopback", store.Instance{Address: "example.com:80", Token: "token"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			if err := openStore(t, dir).SaveInstance(tt.instance); err != nil {
+				t.Fatal(err)
+			}
+
+			address := freeAddress(t)
+
+			printed, opened := startRunIn(t, dir, address, nil)
+			if printed != "http://"+address || opened != printed {
+				t.Errorf("printed %q and opened %q, want a new atlas at http://%s", printed, opened, address)
+			}
+
+			again, _ := runAgain(t, dir, freeAddress(t))
+			if again != printed {
+				t.Errorf("run again printed %q, want the new atlas %q", again, printed)
+			}
+		})
+	}
+}
+
+func TestRunStartsInCopiedFolder(t *testing.T) {
+	t.Parallel()
+
+	original, copied := t.TempDir(), t.TempDir()
+	running, _ := startRunIn(t, original, freeAddress(t), nil)
+
+	if err := os.CopyFS(copied, os.DirFS(original)); err != nil {
+		t.Fatal(err)
+	}
+
+	address := freeAddress(t)
+
+	printed, _ := startRunIn(t, copied, address, nil)
+	if printed != "http://"+address {
+		t.Errorf("printed %q, want a new atlas at http://%s, not the original %q", printed, address, running)
+	}
+}
+
+func TestRunAgainThroughLinkOpensRunningAtlas(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "store")
+	running, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	if err := os.Symlink(dir, filepath.Join(tmp, "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	printed, opened := runAgain(t, filepath.Join(tmp, "link"), freeAddress(t))
+	if printed != running || opened != running {
+		t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
+	}
+}
+
+func TestRunAgainWithOtherCaseOpensRunningAtlas(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	running, _ := startRunIn(t, filepath.Join(tmp, "store"), freeAddress(t), nil)
+
+	if _, err := os.Stat(filepath.Join(tmp, "STORE")); err != nil {
+		t.Skip("the file system tells upper and lower case apart")
+	}
+
+	printed, opened := runAgain(t, filepath.Join(tmp, "STORE"), freeAddress(t))
+	if printed != running || opened != running {
+		t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
+	}
+}
+
+func TestRunStartsWhenRecordIsBroken(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "instance.gob"), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	address := freeAddress(t)
+
+	if printed, _ := startRunIn(t, dir, address, nil); printed != "http://"+address {
+		t.Errorf("printed %q, want a new atlas at http://%s", printed, address)
+	}
 }
 
 func TestRunServesWhenBrowserFails(t *testing.T) {
@@ -194,6 +365,12 @@ func TestReportMissingTools(t *testing.T) {
 func startRun(t *testing.T, address string, openErr error) (string, string) {
 	t.Helper()
 
+	return startRunIn(t, t.TempDir(), address, openErr)
+}
+
+func startRunIn(t *testing.T, dir, address string, openErr error) (string, string) {
+	t.Helper()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	out, printer := io.Pipe()
 	opened := make(chan string, 1)
@@ -206,7 +383,7 @@ func startRun(t *testing.T, address string, openErr error) (string, string) {
 	}
 
 	go func() {
-		err := run(ctx, slog.New(slog.DiscardHandler), printer, address, open)
+		err := run(ctx, slog.New(slog.DiscardHandler), printer, place{address, openStore(t, dir)}, open)
 		printer.CloseWithError(err)
 
 		done <- err
@@ -228,6 +405,48 @@ func startRun(t *testing.T, address string, openErr error) (string, string) {
 	}
 
 	return strings.TrimSpace(string(line[:n])), <-opened
+}
+
+func openStore(t *testing.T, dir string) *store.Store {
+	t.Helper()
+
+	saved, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return saved
+}
+
+func runAgain(t *testing.T, dir, address string) (string, string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	var out strings.Builder
+
+	opened := make(chan string, 1)
+	open := func(site string) error {
+		opened <- site
+
+		return nil
+	}
+
+	if err := run(ctx, slog.New(slog.DiscardHandler), &out, place{address, openStore(t, dir)}, open); err != nil {
+		t.Fatal(err)
+	}
+
+	if ctx.Err() != nil {
+		t.Fatal("run kept serving, want it to return after opening the running atlas")
+	}
+
+	select {
+	case site := <-opened:
+		return strings.TrimSpace(out.String()), site
+	default:
+		return strings.TrimSpace(out.String()), ""
+	}
 }
 
 func assertServes(t *testing.T, site string) {

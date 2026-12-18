@@ -61,6 +61,30 @@ func New(dir string) *Store {
 	return &Store{dir: dir}
 }
 
+// Open は、dir を作り、OS がたどる実際のフォルダに保存する Store を返す。
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, folderMode); err != nil {
+		return nil, fmt.Errorf("create store folder: %w", err)
+	}
+
+	// filepath.Abs と filepath.Join は、リンクをたどる前に「..」を消してしまうので、作業フォルダを文字列でつなぐ
+	if !filepath.IsAbs(dir) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return nil, fmt.Errorf("find working folder: %w", err)
+		}
+
+		dir = wd + string(filepath.Separator) + dir
+	}
+
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve store folder: %w", err)
+	}
+
+	return New(resolved), nil
+}
+
 // SaveProjects は、プロジェクトの一覧を置き換える。
 func (s *Store) SaveProjects(projects []domain.Project) error {
 	return save(filepath.Join(s.dir, projectsFile), ProjectsVersion, projects)

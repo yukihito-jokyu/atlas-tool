@@ -2,25 +2,33 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"runtime"
 	"syscall"
+	"time"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
 )
 
 const (
 	loopbackAddress = "127.0.0.1:28527"
 	anyLoopbackPort = "127.0.0.1:0"
+	// 記録したポートを、応答しないプログラムがふさいでいても、起動を待たせない長さ
+	probeTimeout = 2 * time.Second
+	openWait     = 2 * time.Second
 )
 
 // 画面は開けるので、足りなくても起動は止めない。git の外のフォルダも解析できるので、git がなくても解析はできる
@@ -29,14 +37,28 @@ var requiredTools = []struct{ command, name, lost, site string }{
 	{"git", "git", "GitHub からの取得と、変更の確認", "https://git-scm.com/downloads"},
 }
 
+type place struct {
+	address string
+	saved   *store.Store
+}
+
 var errUnknownOS = errors.New("no command to open a browser on this OS")
 
 func main() {
 	logger := slog.Default()
 
 	noOpen := flag.Bool("no-open", false, "ブラウザを開かない")
+	dir := flag.String("dir", "", "保存先のフォルダ（省略すると利用者の設定のフォルダの下）")
 
 	flag.Parse()
+
+	if *dir == "" {
+		var err error
+		if *dir, err = store.DefaultDir(); err != nil {
+			logger.Error("atlas failed", "error", err)
+			os.Exit(1)
+		}
+	}
 
 	open := openBrowser
 	if *noOpen {
@@ -47,7 +69,10 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
-	err := run(ctx, logger, os.Stdout, loopbackAddress, open)
+	saved, err := store.Open(*dir)
+	if err == nil {
+		err = run(ctx, logger, os.Stdout, place{loopbackAddress, saved}, open)
+	}
 
 	stop()
 
@@ -57,10 +82,38 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, logger *slog.Logger, out io.Writer, address string, open func(site string) error) error {
-	ln, err := listen(ctx, logger, address)
+func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open func(site string) error) error {
+	if site, ok := runningSite(ctx, at.saved); ok {
+		fmt.Fprintln(out, site.String())
+
+		// ブラウザが閉じるまで戻らない OS があるので、開き始める間だけ待って終わる。開くコマンドは、終わった後も残る
+		opened := make(chan error, 1)
+
+		go func() { opened <- open(site.String()) }()
+
+		select {
+		case err := <-opened:
+			if err != nil {
+				logger.WarnContext(ctx, "could not open browser", "error", err)
+			}
+
+		case <-time.After(openWait):
+		case <-ctx.Done():
+		}
+
+		return nil
+	}
+
+	ln, err := listen(ctx, logger, at.address)
 	if err != nil {
 		return err
+	}
+
+	token := rand.Text()
+	if err := at.saved.SaveInstance(store.Instance{Address: ln.Addr().String(), Token: token}); err != nil {
+		ln.Close()
+
+		return fmt.Errorf("record running atlas: %w", err)
 	}
 
 	site := url.URL{Scheme: "http", Host: ln.Addr().String()}
@@ -73,7 +126,43 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, address string
 		}
 	}()
 
-	return web.Serve(ctx, logger, ln)
+	return web.Serve(ctx, logger, ln, token)
+}
+
+// 落ちた atlas の記録が残っていることも、そのポートを別の保存先の atlas が使っていることもあるので、印で確かめる。
+func runningSite(ctx context.Context, saved *store.Store) (*url.URL, bool) {
+	instance, err := saved.Instance()
+	if err != nil {
+		return nil, false
+	}
+
+	// 記録の中身をそのままブラウザに渡さないように、この PC のアドレスとして読めるものだけを使う
+	address, err := netip.ParseAddrPort(instance.Address)
+	if err != nil || !address.Addr().IsLoopback() {
+		return nil, false
+	}
+
+	site := &url.URL{Scheme: "http", Host: address.String()}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, site.JoinPath("api", "instance").String(), http.NoBody)
+	if err != nil {
+		return nil, false
+	}
+
+	client := http.Client{Timeout: probeTimeout}
+
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(len(instance.Token))+1))
+	if err != nil || res.StatusCode != http.StatusOK || string(body) != instance.Token {
+		return nil, false
+	}
+
+	return site, true
 }
 
 func reportMissingTools(out io.Writer, lookPath func(file string) (string, error)) {
