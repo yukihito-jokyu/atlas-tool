@@ -19,7 +19,6 @@ const stages = [
   { id: "matchTests", label: "テストを対応づける", count: () => null },
 ];
 
-// 終わったら、そこへ移る
 const leaveTo: Record<string, ScreenId> = { analyzed: "graph", failed: "analyze-error" };
 
 type Watch =
@@ -28,7 +27,6 @@ type Watch =
   | { kind: "missing" }
   | { kind: "analyzing"; analysis: AnalysisResponse; current: number };
 
-// 進めている段階の番号。ほかのプロジェクトの解析を待つ間は -1。知らない段階なら、出せないので投げる
 function currentStage(analysis: AnalysisResponse) {
   const current = stages.findIndex(({ id }) => id === analysis.stage);
   if (analysis.state !== "analyzing" || (current === -1 && analysis.stage !== "waiting")) {

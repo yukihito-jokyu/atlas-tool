@@ -386,7 +386,6 @@ func TestDisplayVersion(t *testing.T) {
 	}
 }
 
-// projectList は、Projects と Analyses の代わり。
 type projectList struct {
 	summaries   []usecase.ProjectSummary
 	err         error

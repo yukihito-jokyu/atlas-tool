@@ -25,7 +25,6 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 		stages := newSteppedLoad(r)
 		u := startWorking(t, r, stages.load, nil)
 
-		// ほかに解析がなければ、待たずに読み始める
 		want := AnalysisRun{
 			State: domain.ProjectAnalyzing, Branch: "main", Started: time.Now(),
 			Progress: domain.Progress{Stage: domain.StageReadFiles},
@@ -275,7 +274,6 @@ func progressOf(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
 	return run
 }
 
-// steps は、steppedLoad が 1 段ずつ知らせる進み具合。
 var steps = []domain.Progress{
 	{Stage: domain.StageReadFiles},
 	{Stage: domain.StageFindFunctions, Files: 2},
@@ -283,7 +281,6 @@ var steps = []domain.Progress{
 	{Stage: domain.StageMatchTests, Files: 2, Functions: 5, Calls: 7},
 }
 
-// steppedLoad は、steps を 1 つ知らせるたびに、next を受けるまで止まる解析。
 type steppedLoad struct {
 	r     *repository
 	next  chan struct{}
@@ -312,12 +309,10 @@ func (s *steppedLoad) load(
 	return s.r.load(ctx, dir, skip, report)
 }
 
-// finish は、動いている解析と、待っている解析を、すべて終わらせる。
 func (s *steppedLoad) finish() {
 	close(s.next)
 }
 
-// startWorking は、解析を進める Work を動かし、テストの終わりに止める。failed が nil なら、失敗を気にしない。
 func startWorking(t *testing.T, r *repository, load LoadFunc, failed func(id string, err error)) *AnalyzeUsecase {
 	t.Helper()
 

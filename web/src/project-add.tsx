@@ -75,7 +75,6 @@ function splitFolders(value: string) {
 
 type AddResult = Awaited<ReturnType<typeof addProject>> | null;
 
-// result は、登録できなかった答えか、答えがなかったこと
 function problemOf(result: Exclude<AddResult, { ok: true }>): Problem {
   const name = result?.problem ?? "";
   const branchText = branchReasons[name];

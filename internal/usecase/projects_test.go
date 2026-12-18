@@ -169,7 +169,6 @@ func TestListShowsAnalysesInProgressAndFailed(t *testing.T) {
 	}
 }
 
-// fakeRuns は、プロジェクトの ID ごとの、この起動で始めた解析。
 type fakeRuns map[string]AnalysisRun
 
 func (f fakeRuns) Running(id string) (AnalysisRun, bool) {
