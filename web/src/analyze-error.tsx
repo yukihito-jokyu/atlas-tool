@@ -18,7 +18,8 @@ function Body({ project }: { project: string }) {
         setStart("missing");
         return;
       }
-      globalThis.location.assign(screenHref("analyzing", { project }));
+      // 履歴に積むと、解析が終わった後の「戻る」で、古い失敗の画面に戻る
+      globalThis.location.replace(screenHref("analyzing", { project }));
     } catch {
       setStart("error");
     }

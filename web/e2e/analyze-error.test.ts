@@ -43,8 +43,9 @@ async function answerAnalysis(page: Page, postStatus = accepted) {
 
 const again = (page: Page) => page.getByRole("button", { name: "もう一度解析する" });
 
-test("「もう一度解析する」を押すと、解析を始めて「解析しています」へ移る", async ({ page }) => {
+test("「もう一度解析する」を押すと、解析を始めて「解析しています」へ移り、戻るで一覧に戻る", async ({ page }) => {
   const server = await answerAnalysis(page);
+  await page.goto("/#/projects");
   await page.goto("/#/analyze-error?project=shop-api");
 
   await expect(page.getByRole("heading", { name: "解析できませんでした", level: 1 })).toBeVisible();
@@ -53,6 +54,9 @@ test("「もう一度解析する」を押すと、解析を始めて「解析�
   await expect(page.getByRole("heading", { name: "解析しています", level: 1 })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/analyzing?project=shop-api");
   expect(server.posts).toBe(1);
+
+  await page.goBack();
+  expect(new URL(page.url()).hash).toBe("#/projects");
 });
 
 test("始められなければ、理由を出し、もう一度押せる", async ({ page }) => {
