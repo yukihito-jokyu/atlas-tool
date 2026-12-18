@@ -296,12 +296,36 @@ func TestRemoveTempRemovesLeftoversAndKeepsTheSaved(t *testing.T) {
 		}
 	}
 
-	if _, err := os.Stat(s.TempDir()); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("temporary folder after RemoveTemp() = %v, want removed", err)
+	if _, err := os.Stat(filepath.Join(s.TempDir(), "export-1")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("leftover after RemoveTemp() = %v, want removed", err)
 	}
 
 	if projects, err := s.Projects(); err != nil || len(projects) != 1 {
 		t.Errorf("Projects() = %+v, %v, want the saved one", projects, err)
+	}
+}
+
+// PRJ-16。tmp の下にある、atlas が作ったのでないフォルダは、登録したプロジェクトかもしれないので消さない。
+func TestRemoveTempKeepsFoldersAtlasDidNotMake(t *testing.T) {
+	t.Parallel()
+
+	s := New(t.TempDir())
+	own := filepath.Join(s.TempDir(), "app")
+
+	if err := os.MkdirAll(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(own, "main.go"), []byte("package main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.RemoveTemp(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(own, "main.go")); err != nil {
+		t.Errorf("registered folder after RemoveTemp() = %v, want kept", err)
 	}
 }
 

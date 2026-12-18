@@ -87,7 +87,7 @@ func TestRunAfterAKillShowsFailedAndRemovesTemporaryFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, leftover := range []string{"export-1/app", "clone-1"} {
+	for _, leftover := range []string{"export-1/app", "clone-1", "app"} {
 		if err := os.MkdirAll(filepath.Join(saved.TempDir(), leftover), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -104,8 +104,15 @@ func TestRunAfterAKillShowsFailedAndRemovesTemporaryFolders(t *testing.T) {
 		t.Errorf("GET /api/projects states = %v, want %v", states, want)
 	}
 
-	if _, err := os.Stat(saved.TempDir()); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("temporary folder after starting = %v, want removed", err)
+	for _, leftover := range []string{"export-1", "clone-1"} {
+		if _, err := os.Stat(filepath.Join(saved.TempDir(), leftover)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s after starting = %v, want removed", leftover, err)
+		}
+	}
+
+	// tmp の下に置いた利用者のフォルダは、登録したプロジェクトかもしれないので残す。
+	if _, err := os.Stat(filepath.Join(saved.TempDir(), "app")); err != nil {
+		t.Errorf("user folder after starting = %v, want kept", err)
 	}
 }
 

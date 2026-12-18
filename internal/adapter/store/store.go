@@ -99,10 +99,26 @@ func (s *Store) TempDir() string {
 	return filepath.Join(s.dir, tempDir)
 }
 
-// RemoveTemp は、TempDir を中身ごと消す。強制終了した atlas が残した一時のフォルダを片付けるために、起動したときに呼ぶ。
+// RemoveTemp は、強制終了した atlas が TempDir に残した一時のフォルダを消す。起動したときに呼ぶ。
+// atlas が作る名前（usecase の clone-*、export-*）だけを消す。tmp の下のフォルダを登録した利用者のソースを消さないため。
 func (s *Store) RemoveTemp() error {
-	if err := os.RemoveAll(s.TempDir()); err != nil {
-		return fmt.Errorf("remove temporary folder: %w", err)
+	entries, err := os.ReadDir(s.TempDir())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("read temporary folder: %w", err)
+	}
+
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), "clone-") && !strings.HasPrefix(e.Name(), "export-") {
+			continue
+		}
+
+		if err := os.RemoveAll(filepath.Join(s.TempDir(), e.Name())); err != nil {
+			return fmt.Errorf("remove temporary folder: %w", err)
+		}
 	}
 
 	return nil
