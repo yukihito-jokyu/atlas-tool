@@ -34,6 +34,9 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 			t.Fatalf("Start() = %+v, %v, want %+v", run, err, want)
 		}
 
+		// main は今いるブランチなので、作業中のフォルダを解析する
+		want.Branch = ""
+
 		for _, progress := range steps {
 			synctest.Wait()
 
@@ -200,7 +203,7 @@ func TestFailedAnalysisKeepsTheReasonAndThePreviousResult(t *testing.T) {
 		synctest.Wait()
 
 		want := AnalysisRun{
-			State: domain.ProjectFailed, Branch: "main", Started: started,
+			State: domain.ProjectFailed, Started: started,
 			Failed: started.Add(time.Minute), Previous: previous,
 			Progress: domain.Progress{Stage: domain.StageReadFiles},
 		}
@@ -253,6 +256,32 @@ func TestFailedAnalysisReturnsThePreviousResultSavedAfterStart(t *testing.T) {
 
 		if got := progressOf(t, u, "p1"); got.State != domain.ProjectFailed || !got.Previous.Equal(previous) {
 			t.Errorf("Progress() = %+v, want failed with the previous result at %v", got, previous)
+		}
+	})
+}
+
+// #57。指定したブランチが今いるブランチなら、作業中のフォルダを解析したので、ブランチを空にする。
+func TestAnalysisOfTheCurrentBranchShowsTheWorkingFolder(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app", Branch: "main"}}
+		r.branches = map[string]string{"main": ""}
+
+		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
+		}
+		u := startWorking(t, r, load, nil)
+
+		if _, err := u.Start("p1"); err != nil {
+			t.Fatal(err)
+		}
+
+		synctest.Wait()
+
+		if got := progressOf(t, u, "p1"); got.State != domain.ProjectFailed || got.Branch != "" {
+			t.Errorf("Progress() = %+v, want failed without a branch", got)
 		}
 	})
 }

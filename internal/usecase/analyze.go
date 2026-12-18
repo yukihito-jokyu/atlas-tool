@@ -234,6 +234,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 	exported := commit != ""
 	if !exported {
 		commit = u.git.Commit(ctx, project.Dir)
+		u.analyzingWorkingFolder(project.ID)
 	}
 
 	condition := domain.Condition{Skip: project.Skip, Analyzer: u.analyzer}
@@ -368,6 +369,16 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 	run.Failed = u.now()
 	run.Previous = previous
 	run.Err = err
+}
+
+// 今いるブランチを指定していても、作業中のフォルダを解析したと出す。
+func (u *AnalyzeUsecase) analyzingWorkingFolder(id string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if run, ok := u.runs[id]; ok {
+		run.Branch = ""
+	}
 }
 
 // 解析を始めた印を置いてから解析する。止めて途中で終わった解析は、印を残し、次の起動で失敗とする。
