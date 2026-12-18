@@ -45,7 +45,8 @@ function Logo() {
 }
 
 // 一覧の API は、解析中も失敗も、保存した結果が終わった時刻を返す。
-// ヘッダーは画面を移っても描き直されないので、解析が終わって「つながり」へ移ったときのように、URL が変わるたびに読み直す
+// ヘッダーは画面を移っても描き直されないので、解析が終わって「つながり」へ移ったときのように、画面が変わるたびに読み直す。
+// 一覧は保存したすべての結果を読むので、深さのような画面の中の条件が変わっただけでは読み直さない
 function useFinished(project: string) {
   const [read, setRead] = useState({ project: "", finished: "" });
 
@@ -69,10 +70,15 @@ function useFinished(project: string) {
         // 読めなくても画面は使えるので、時刻を出さずにおく
       }
     }
+    const screenOf = () => globalThis.location.hash.split("?")[0];
+    let screen = screenOf();
     function reload() {
-      void load();
+      if (screenOf() !== screen) {
+        screen = screenOf();
+        void load();
+      }
     }
-    reload();
+    void load();
     globalThis.addEventListener("hashchange", reload);
 
     return () => {
