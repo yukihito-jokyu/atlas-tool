@@ -45,21 +45,46 @@ type moduleVersion struct{ Path, Version string }
 
 type replacement struct{ Old, New moduleVersion }
 
+// FindGoMod は、Load と同じ決まりで dir とその下を探し、解析する go.mod が 1 つでもあれば nil を返す。
+// なければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。go を動かさないので、go がなくても使える。
+func FindGoMod(dir string, skip []string) error {
+	root, err := resolveFolder(dir)
+	if err != nil {
+		return err
+	}
+
+	found := false
+
+	err = walkGoMods(root, skip, func(dir string) error {
+		if isMarker(dir) {
+			return nil
+		}
+
+		found = true
+
+		return fs.SkipAll
+	})
+
+	switch {
+	case err != nil:
+		return err
+	case !found:
+		return fmt.Errorf("%w in %s", domain.ErrNoGoMod, root)
+	default:
+		return nil
+	}
+}
+
 func findModules(ctx context.Context, root string, skip []string) ([]module, error) {
 	var dirs []string
 
-	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
-		switch {
-		case name != root && entry.IsDir() && (isUnlisted(entry.Name()) || isSkipped(fromRoot(root, name), skip)):
-			return filepath.SkipDir
-		case err == nil && name != root && !entry.IsDir() && entry.Name() == "go.mod":
-			dirs = append(dirs, filepath.Dir(name))
-		}
+	err := walkGoMods(root, skip, func(dir string) error {
+		dirs = append(dirs, dir)
 
-		return err
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("find go.mod: %w", err)
+		return nil, err
 	}
 
 	if len(dirs) == 0 {
@@ -74,6 +99,24 @@ func findModules(ctx context.Context, root string, skip []string) ([]module, err
 	}
 
 	return readModules(ctx, root, dirs)
+}
+
+func walkGoMods(root string, skip []string, found func(dir string) error) error {
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case name != root && entry.IsDir() && (isUnlisted(entry.Name()) || isSkipped(fromRoot(root, name), skip)):
+			return filepath.SkipDir
+		case err == nil && name != root && !entry.IsDir() && entry.Name() == "go.mod":
+			return found(filepath.Dir(name))
+		}
+
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("find go.mod: %w", err)
+	}
+
+	return nil
 }
 
 // 中身のない go.mod は、そのフォルダを ./... から外す印として置かれる。空白とコメントだけのものも、go は同じに扱う。

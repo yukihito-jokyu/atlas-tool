@@ -659,6 +659,55 @@ func TestGoDoesNotStartTelemetry(t *testing.T) {
 	assertNoTelemetry()
 }
 
+func TestFindGoMod(t *testing.T) {
+	t.Parallel()
+
+	const mod = "module example.com/app\n"
+
+	tests := []struct {
+		name  string
+		files map[string]string
+		skip  []string
+		want  error
+	}{
+		{"直下にある", map[string]string{"go.mod": mod}, nil, nil},
+		{"下のフォルダにある", map[string]string{"app/go.mod": mod}, nil, nil},
+		{"解析しないフォルダにだけある", map[string]string{"tools/go.mod": mod}, []string{"tools/"}, domain.ErrNoGoMod},
+		{"go が含めないフォルダにだけある", map[string]string{
+			"vendor/go.mod": mod, "testdata/go.mod": mod, "_old/go.mod": mod, ".git/go.mod": mod,
+		}, nil, domain.ErrNoGoMod},
+		{"中身のない印だけがある", map[string]string{"go.mod": "// 外す印\n"}, nil, domain.ErrNoGoMod},
+		{"ない", map[string]string{"main.go": "package main\n"}, nil, domain.ErrNoGoMod},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := FindGoMod(writeModule(t, tt.files), tt.skip)
+			if !errors.Is(err, tt.want) || (tt.want == nil) != (err == nil) {
+				t.Errorf("FindGoMod() = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestFindGoModFollowsLinkedFolder(t *testing.T) {
+	t.Parallel()
+
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(writeModule(t, map[string]string{"go.mod": "module example.com/app\n"}), link); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := FindGoMod(link, nil); err != nil {
+		t.Errorf("FindGoMod(link) = %v, want nil", err)
+	}
+
+	if err := FindGoMod(filepath.Join(link, "missing"), nil); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("FindGoMod(missing) = %v, want %v", err, fs.ErrNotExist)
+	}
+}
+
 func writeProxy(t *testing.T) string {
 	t.Helper()
 
