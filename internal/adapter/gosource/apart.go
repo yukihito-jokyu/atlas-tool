@@ -63,8 +63,16 @@ func LoadApart(name string, args ...string) func(
 	return func(
 		ctx context.Context, dir string, skip []string, report func(domain.Progress),
 	) (*domain.Analysis, error) {
+		// 子は止めるときに SIGKILL で止めるので、子が作る一時のファイル（go.work、go のビルド）は、親が消す
+		temp, err := os.MkdirTemp("", "atlas-apart-")
+		if err != nil {
+			return nil, fmt.Errorf("start analysis process: %w", err)
+		}
+		defer os.RemoveAll(temp)
+
 		//nolint:gosec // 動かすのは main.go が渡す atlas 自身で、引数も main.go が決める
 		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Env = append(cmd.Environ(), "TMPDIR="+temp)
 		cmd.Stderr = os.Stderr
 		cmd.WaitDelay = waitAfterStop
 		separate(cmd)

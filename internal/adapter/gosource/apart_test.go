@@ -142,6 +142,57 @@ func TestLoadApartStopsTheProcessWhenCanceled(t *testing.T) {
 	}
 }
 
+// ANA-20、ANA-21。複数モジュールの解析を、go が動いている間に止めても、一時のフォルダ（go.work など）を残さない。
+func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
+	// cgo のコンパイラを、呼ばれたと知らせて止まるものにし、go が動いている間に止める
+	called := filepath.Join(t.TempDir(), "called")
+	compiler := filepath.Join(t.TempDir(), "cc")
+	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
+	if err := os.WriteFile(compiler, []byte("#!/bin/sh\ntouch "+called+"\nsleep 60\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("CC", compiler)
+	t.Setenv("CGO_ENABLED", "1")
+
+	// 前の実行の cgo の結果を go のキャッシュから使うと、コンパイラを呼ばない
+	dir := writeModule(t, map[string]string{
+		"one/go.mod": "module example.com/one\n\ngo 1.22\n",
+		"one/a.go":   "package one\n\n// " + rand.Text() + "\n\nimport \"C\"\n",
+		"two/go.mod": "module example.com/two\n\ngo 1.22\n",
+		"two/b.go":   "package two\n",
+	})
+
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := LoadApart(os.Args[0], serveApartArg)(ctx, dir, nil, func(domain.Progress) {})
+		done <- err
+	}()
+
+	for !exists(called) {
+		select {
+		case err := <-done:
+			t.Fatalf("LoadApart() returned before go called the compiler: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	cancel()
+
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("LoadApart() error = %v, want %v", err, context.Canceled)
+	}
+
+	if left, err := os.ReadDir(temp); err != nil || len(left) != 0 {
+		t.Errorf("temp folder after LoadApart() was canceled = %v, %v, want empty", left, err)
+	}
+}
+
 func throughGob(t *testing.T, analysis *domain.Analysis) *domain.Analysis {
 	t.Helper()
 
