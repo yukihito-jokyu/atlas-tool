@@ -1,27 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-
 import { fetchVersion } from "./api";
 import { NoProjectFrame, ProjectFrame } from "./frame";
 import { screenTitles, useScreen, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
-import { StateView } from "./state-view";
+import { useLoaded } from "./loaded";
+import { Projects } from "./projects";
+import { Reloadable, StateView } from "./state-view";
+import type { Retry } from "./state-view";
 
-type VersionState = { kind: "loading" } | { kind: "error" } | { kind: "done"; version: string };
-
-function Version({ onRetry, focusRetry }: { onRetry: () => void; focusRetry: boolean }) {
-  const [state, setState] = useState<VersionState>({ kind: "loading" });
-
-  useEffect(() => {
-    async function showVersion() {
-      try {
-        const { version } = await fetchVersion();
-        setState({ kind: "done", version });
-      } catch {
-        setState({ kind: "error" });
-      }
-    }
-    void showVersion();
-  }, []);
+function Version({ onRetry, focusRetry }: Retry) {
+  const state = useLoaded(fetchVersion);
 
   switch (state.kind) {
     case "loading": {
@@ -43,29 +30,17 @@ function Version({ onRetry, focusRetry }: { onRetry: () => void; focusRetry: boo
       );
     }
     case "done": {
-      return <p>{state.version}</p>;
+      return <p>{state.value.version}</p>;
     }
   }
 }
 
 // つながりの中身ができるまでは、ここに名前と版を出す
 function NameAndVersion() {
-  // key を変えて作り直し、読み込みを初めからやり直す
-  const [attempt, setAttempt] = useState(0);
-  // 作り直すとボタンが消えるので、フォーカスを外側に預けて BODY に落とさない。読めた後もここに残る
-  const holderRef = useRef<HTMLDivElement>(null);
-
-  function retry() {
-    holderRef.current?.focus();
-    setAttempt((count) => count + 1);
-  }
-
   return (
     <>
       <h1>atlas</h1>
-      <div ref={holderRef} tabIndex={-1}>
-        <Version key={attempt} onRetry={retry} focusRetry={attempt > 0} />
-      </div>
+      <Reloadable view={Version} />
     </>
   );
 }
@@ -96,7 +71,11 @@ function NotYet({ id }: { id: ScreenId }) {
   return (
     <>
       <h1>{screenTitles[id]}</h1>
-      <StateView kind="empty" title="この画面はまだありません" description="今は「つながり」の画面だけを使えます。" />
+      <StateView
+        kind="empty"
+        title="この画面はまだありません"
+        description="今は「つながり」と「プロジェクト」の画面だけを使えます。"
+      />
     </>
   );
 }
@@ -104,7 +83,15 @@ function NotYet({ id }: { id: ScreenId }) {
 export function App() {
   const screen = useScreen();
 
-  if (screen === "projects" || screen === "settings") {
+  if (screen === "projects") {
+    return (
+      <NoProjectFrame>
+        <Projects />
+      </NoProjectFrame>
+    );
+  }
+
+  if (screen === "project-add" || screen === "settings") {
     return (
       <NoProjectFrame>
         <NotYet id={screen} />

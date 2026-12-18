@@ -102,7 +102,10 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 	c.addEntries(found)
 	c.addRequests()
 
-	return c.sorted(), nil
+	analysis := c.sorted()
+	analysis.GoVersion = newestGoVersion(analyzedModules(modules, pkgs, c.files))
+
+	return analysis, nil
 }
 
 func resolveFolder(dir string) (string, error) {

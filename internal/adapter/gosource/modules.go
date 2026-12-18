@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/tools/go/packages"
+
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
@@ -124,6 +126,29 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 	}
 
 	return modules, nil
+}
+
+// 読めなかったテストだけのパッケージのように、ファイルが 1 つも解析結果に入らなかったパッケージは数えない。
+func analyzedModules(modules []module, pkgs []*packages.Package, analyzed map[string]string) []module {
+	return slices.DeleteFunc(slices.Clone(modules), func(m module) bool {
+		return !slices.ContainsFunc(pkgs, func(p *packages.Package) bool {
+			return p.Module != nil && p.Module.Path == m.path &&
+				slices.ContainsFunc(p.GoFiles, func(name string) bool { return analyzed[name] != "" })
+		})
+	})
+}
+
+// go の版を書いていない go.mod は、go/version が正しくない版として最も古く扱うので、ほかに版があれば選ばれない。
+func newestGoVersion(modules []module) string {
+	newest := ""
+
+	for _, m := range modules {
+		if version.Compare("go"+m.version, "go"+newest) > 0 {
+			newest = m.version
+		}
+	}
+
+	return newest
 }
 
 func readJSON(ctx context.Context, dir string, to any, args ...string) error {

@@ -6,6 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
 // VersionResponse は、GET /api/version の応答。
@@ -13,9 +16,57 @@ type VersionResponse struct {
 	Version string `json:"version"`
 }
 
+// ProjectLister は、一覧に出すプロジェクトを返す。
+type ProjectLister interface {
+	List() ([]usecase.ProjectSummary, error)
+}
+
+// ProjectsResponse は、GET /api/projects の応答。
+type ProjectsResponse struct {
+	Projects []ProjectItem `json:"projects"`
+}
+
+// ProjectItem は、一覧の 1 つのプロジェクト。
+type ProjectItem struct {
+	Name     string `json:"name"`
+	Location string `json:"location"`
+	// State は、domain.ProjectState の値。
+	State     string `json:"state"`
+	GoVersion string `json:"goVersion"`
+	Files     int    `json:"files"`
+	// Finished は、最後に解析が終わった時刻を RFC 3339 で書いたもの。解析結果がなければ空にする。
+	Finished string `json:"finished"`
+}
+
 func handleVersion(logger *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, logger, VersionResponse{Version: currentVersion()})
+	}
+}
+
+func handleProjects(logger *slog.Logger, projects ProjectLister) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		summaries, err := projects.List()
+		if err != nil {
+			fail(w, r, logger, err)
+
+			return
+		}
+
+		items := make([]ProjectItem, 0, len(summaries))
+
+		for _, s := range summaries {
+			item := ProjectItem{
+				Name: s.Name, Location: s.Location, State: string(s.State), GoVersion: s.GoVersion, Files: s.Files,
+			}
+			if !s.Finished.IsZero() {
+				item.Finished = s.Finished.Format(time.RFC3339)
+			}
+
+			items = append(items, item)
+		}
+
+		writeJSON(w, r, logger, ProjectsResponse{Projects: items})
 	}
 }
 
@@ -44,7 +95,11 @@ func writeJSON(w http.ResponseWriter, r *http.Request, logger *slog.Logger, body
 	w.Header().Set("Content-Type", "application/json")
 
 	if err := json.NewEncoder(w).Encode(body); err != nil {
-		logger.ErrorContext(r.Context(), "api failed", "method", r.Method, "path", r.URL.Path, "error", err)
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		fail(w, r, logger, err)
 	}
+}
+
+func fail(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	logger.ErrorContext(r.Context(), "api failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 }

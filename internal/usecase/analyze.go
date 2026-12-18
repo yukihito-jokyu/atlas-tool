@@ -4,6 +4,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -27,11 +28,14 @@ type AnalyzeUsecase struct {
 	load     LoadFunc
 	commit   CommitFunc
 	analyzer string
+	now      func() time.Time
 }
 
 // NewAnalyzeUsecase は、AnalyzeUsecase を返す。analyzer は、解析するプログラムを見分ける値で、空なら保存した結果を使わない。
-func NewAnalyzeUsecase(store AnalysisStore, load LoadFunc, commit CommitFunc, analyzer string) *AnalyzeUsecase {
-	return &AnalyzeUsecase{store: store, load: load, commit: commit, analyzer: analyzer}
+func NewAnalyzeUsecase(
+	store AnalysisStore, load LoadFunc, commit CommitFunc, analyzer string, now func() time.Time,
+) *AnalyzeUsecase {
+	return &AnalyzeUsecase{store: store, load: load, commit: commit, analyzer: analyzer, now: now}
 }
 
 // Open は、project の解析結果を返す。保存した結果が今のコミットと条件のものなら、解析せずにそれを返す。
@@ -56,6 +60,7 @@ func (u *AnalyzeUsecase) Open(ctx context.Context, project domain.Project) (*dom
 
 	analysis.Commit = commit
 	analysis.Condition = condition
+	analysis.Finished = u.now()
 
 	if err := u.store.SaveAnalysis(project.ID, analysis); err != nil {
 		return nil, fmt.Errorf("save analysis of %s: %w", project.ID, err)

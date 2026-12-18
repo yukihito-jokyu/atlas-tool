@@ -129,6 +129,14 @@ export function SearchIcon() {
   );
 }
 
+export function MoreIcon() {
+  return (
+    <Icon size={menuIconSize} strokeWidth="3">
+      <path d="M6 12h.01M12 12h.01M18 12h.01" />
+    </Icon>
+  );
+}
+
 // 晴天の EmptyState の線画
 export function EmptyIcon() {
   return (

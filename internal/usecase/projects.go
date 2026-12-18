@@ -1,0 +1,81 @@
+package usecase
+
+import (
+	"cmp"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+// SavedProjects は、登録したプロジェクトと、その解析結果を読む。
+type SavedProjects interface {
+	// Projects は、登録したプロジェクトを、登録した順に返す。
+	Projects() ([]domain.Project, error)
+	// Analysis は、保存した解析結果を返す。保存していないときと、読めないときは、エラーを返す。
+	Analysis(id string) (*domain.Analysis, error)
+}
+
+// ProjectSummary は、一覧に出す 1 つのプロジェクト。
+type ProjectSummary struct {
+	Name string
+	// Location は、GitHub の URL か、リポジトリのフォルダ。利用者のホームの下のフォルダは ~ から書く。
+	Location string
+	State    domain.ProjectState
+	// GoVersion、Files、Finished は、保存した解析結果のもの。なければ空と 0 にする。
+	GoVersion string
+	Files     int
+	Finished  time.Time
+}
+
+// ProjectsUsecase は、登録したプロジェクトの一覧を作る。
+type ProjectsUsecase struct {
+	saved SavedProjects
+	home  string
+}
+
+// NewProjectsUsecase は、ProjectsUsecase を返す。home は、利用者のホームのフォルダで、わからなければ空にする。
+func NewProjectsUsecase(saved SavedProjects, home string) *ProjectsUsecase {
+	return &ProjectsUsecase{saved: saved, home: home}
+}
+
+// List は、登録したプロジェクトを、解析の様子とともに、登録した順に返す。
+func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return nil, fmt.Errorf("list projects: %w", err)
+	}
+
+	summaries := make([]ProjectSummary, 0, len(projects))
+
+	for _, p := range projects {
+		summary := ProjectSummary{
+			Name:     p.ID,
+			Location: cmp.Or(p.URL, u.shorten(p.Dir)),
+			State:    domain.ProjectNotAnalyzed,
+		}
+
+		// 読めない解析結果は、開くときに解析し直すので、1 つのために一覧を出せなくしない
+		if analysis, err := u.saved.Analysis(p.ID); err == nil {
+			summary.State = domain.ProjectAnalyzed
+			summary.GoVersion = analysis.GoVersion
+			summary.Files = len(analysis.Files)
+			summary.Finished = analysis.Finished
+		}
+
+		summaries = append(summaries, summary)
+	}
+
+	return summaries, nil
+}
+
+func (u *ProjectsUsecase) shorten(dir string) string {
+	rest, ok := strings.CutPrefix(dir, filepath.Clean(u.home)+string(filepath.Separator))
+	if u.home == "" || !ok {
+		return dir
+	}
+
+	return filepath.Join("~", rest)
+}

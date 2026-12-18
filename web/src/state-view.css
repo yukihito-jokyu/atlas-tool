@@ -84,3 +84,8 @@
   font-size: 14px;
   color: var(--muted);
 }
+
+/* 読み直す間だけフォーカスを預かる入れ物で、押せるものではないので、キーボードで移った印を出さない */
+.reload-holder:focus-visible {
+  outline: none;
+}

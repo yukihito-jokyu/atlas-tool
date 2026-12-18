@@ -21,6 +21,7 @@ import (
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
 const (
@@ -126,7 +127,16 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		}
 	}()
 
-	return web.Serve(ctx, logger, ln, token)
+	return web.Serve(ctx, logger, ln, token, usecase.NewProjectsUsecase(at.saved, userHome()))
+}
+
+func userHome() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	return home
 }
 
 // 落ちた atlas の記録が残っていることも、そのポートを別の保存先の atlas が使っていることもあるので、印で確かめる。

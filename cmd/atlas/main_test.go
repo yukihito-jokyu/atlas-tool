@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
 var (
@@ -40,6 +43,59 @@ func TestRunOpensPrintedURL(t *testing.T) {
 	}
 
 	assertServes(t, printed)
+}
+
+func TestRunListsSavedProjects(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	saved := openStore(t, dir)
+
+	err := saved.SaveProjects([]domain.Project{
+		{ID: "shop-api", Dir: "/src/shop-api", URL: "https://github.com/example/shop-api"},
+		{ID: "market-api", Dir: "/src/market-api"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = saved.SaveAnalysis("shop-api", &domain.Analysis{
+		GoVersion: "1.27.0",
+		Finished:  time.Date(2026, time.December, 7, 5, 32, 0, 0, time.UTC),
+		Files:     []domain.File{{Path: "main.go"}, {Path: "main_test.go"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site+"/api/projects", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	var got web.ProjectsResponse
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []web.ProjectItem{
+		{
+			Name: "shop-api", Location: "https://github.com/example/shop-api", State: "analyzed",
+			GoVersion: "1.27.0", Files: 2, Finished: "2026-12-07T05:32:00Z",
+		},
+		{Name: "market-api", Location: "/src/market-api", State: "notAnalyzed"},
+	}
+	if !slices.Equal(got.Projects, want) {
+		t.Errorf("GET /api/projects = %+v, want %+v", got.Projects, want)
+	}
 }
 
 func TestRunUsesFreePortWhenBusy(t *testing.T) {

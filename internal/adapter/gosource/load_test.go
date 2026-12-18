@@ -60,6 +60,10 @@ func TestLoadSample(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if got.GoVersion != "1.27.0" {
+		t.Errorf("GoVersion = %q, want 1.27.0", got.GoVersion)
+	}
+
 	assertSame(t, "unreadable", got.Unreadable, nil)
 	assertSame(t, "functions", got.Functions, want.Functions)
 	assertSame(t, "types", got.Types, want.Types)

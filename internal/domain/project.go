@@ -11,6 +11,22 @@ type Project struct {
 	ID string
 	// Dir は、リポジトリのフォルダ。
 	Dir string
+	// URL は、GitHub から取得したリポジトリの URL。端末のフォルダを指定して追加したときは空にする。
+	URL string
 	// Skip は、解析しないフォルダ。書き方は gosource.Load の skip と同じ。
 	Skip []string
 }
+
+// ProjectState は、プロジェクトの解析の様子。
+type ProjectState string
+
+const (
+	// ProjectNotAnalyzed は、使える解析結果がないこと。保存した結果の形が古いときと、読めないときも含む。
+	ProjectNotAnalyzed ProjectState = "notAnalyzed"
+	// ProjectAnalyzed は、解析結果があること。
+	ProjectAnalyzed ProjectState = "analyzed"
+	// ProjectAnalyzing は、解析していること。解析を動かす仕組みができるまで使わない。
+	ProjectAnalyzing ProjectState = "analyzing"
+	// ProjectFailed は、最後の解析に失敗したこと。解析を動かす仕組みができるまで使わない。
+	ProjectFailed ProjectState = "failed"
+)
