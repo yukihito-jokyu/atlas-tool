@@ -1,0 +1,68 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type { FocusEvent, KeyboardEvent } from "react";
+
+function itemsOf(menu: HTMLElement | null) {
+  return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+}
+
+// WAI-ARIA のメニューボタン。項目は矢印のほかに Tab でもたどれ、フォーカスがメニューの外へ出たら閉じる
+export function useMenuButton() {
+  const [open, setOpen] = useState<"closed" | "first" | "last">("closed");
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (open !== "closed") {
+      const items = itemsOf(menuRef.current);
+      (open === "first" ? items.at(0) : items.at(-1))?.focus();
+    }
+  }, [open]);
+
+  function close() {
+    setOpen("closed");
+    buttonRef.current?.focus();
+  }
+
+  function onButtonKey(event: KeyboardEvent) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setOpen(event.key === "ArrowDown" ? "first" : "last");
+    }
+  }
+
+  function onMenuKey(event: KeyboardEvent) {
+    const all = itemsOf(menuRef.current);
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const moves: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 };
+    const next = moves[event.key];
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (next !== undefined) {
+      event.preventDefault();
+      all.at((next + all.length) % all.length)?.focus();
+    }
+  }
+
+  return {
+    isOpen: open !== "closed",
+    dismiss: () => setOpen("closed"),
+    wrapProps: {
+      onBlur: (event: FocusEvent) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setOpen("closed");
+        }
+      },
+    },
+    buttonProps: {
+      ref: buttonRef,
+      "aria-haspopup": "menu" as const,
+      "aria-expanded": open !== "closed",
+      "aria-controls": open === "closed" ? undefined : menuId,
+      onClick: () => setOpen(open === "closed" ? "first" : "closed"),
+      onKeyDown: onButtonKey,
+    },
+    menuProps: { ref: menuRef, id: menuId, role: "menu", tabIndex: -1, onKeyDown: onMenuKey },
+  };
+}
