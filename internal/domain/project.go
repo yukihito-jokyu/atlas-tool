@@ -14,6 +14,9 @@ var (
 	ErrFetchFailed     = errors.New("fetch failed")
 )
 
+// ErrNotRepository は、フォルダを git で管理していないので、履歴と変更を読めないことを表す（ANA-24）。
+var ErrNotRepository = errors.New("not in a git repository")
+
 // Project は、解析するリポジトリ。
 type Project struct {
 	// ID は、プロジェクトを見分ける名前。解析結果は、この名前で保存する。

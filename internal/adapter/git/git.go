@@ -4,9 +4,16 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os/exec"
 	"slices"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
+
+// errNotWorkTree は、.git の中のように、リポジトリの中でも作業中のフォルダでないことを表す。
+var errNotWorkTree = errors.New("not in a work tree")
 
 // Commit は、dir があるリポジトリの今のコミットを返す。
 // 未コミットの変更か、無視していない新しいファイルがあると、中身がコミットと違うので、空を返す。
@@ -38,6 +45,35 @@ func Commit(ctx context.Context, dir string) string {
 	}
 
 	return string(bytes.TrimSpace(head))
+}
+
+// CheckRepository は、dir が git で管理しているフォルダかを確かめる。リポジトリの下のフォルダは、管理しているとする。
+// git がなければ domain.ErrNoGit を、git の外なら domain.ErrNotRepository を包んで返す。
+// フォルダがないなど、どちらとも言えないときは、ほかのエラーを返す。
+func CheckRepository(ctx context.Context, dir string) error {
+	cmd := readCommand(ctx, "rev-parse", "--is-inside-work-tree")
+	cmd.Dir = dir
+	// 見分けるのに使う文を、利用者の言葉の設定で変えさせない
+	cmd.Env = append(cmd.Env, "LC_ALL=C")
+
+	var stderr bytes.Buffer
+
+	cmd.Stderr = &stderr
+
+	out, err := cmd.Output()
+
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return fmt.Errorf("check repository: %w", domain.ErrNoGit)
+	case err == nil && string(bytes.TrimSpace(out)) == "true":
+		return nil
+	case err != nil && bytes.HasPrefix(stderr.Bytes(), []byte("fatal: not a git repository")):
+		return fmt.Errorf("check repository: %w", domain.ErrNotRepository)
+	case err != nil:
+		return fmt.Errorf("check repository: %w", err)
+	}
+
+	return fmt.Errorf("check repository: %w", errNotWorkTree)
 }
 
 func output(dir string, cmd *exec.Cmd) ([]byte, error) {
