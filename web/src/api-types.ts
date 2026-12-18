@@ -42,4 +42,6 @@ export type AnalysisResponse = {
   files: number;
   functions: number;
   calls: number;
+  percent: number;
+  remaining: number;
 };

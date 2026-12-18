@@ -81,6 +81,11 @@ type AnalysisRun struct {
 	// Err は、失敗した理由。止められて終わらなかった解析では ErrStopped にする。
 	Err      error
 	Progress domain.Progress
+	// Estimate は、解析中のときの、終わるまでの見込み。
+	Estimate domain.Estimate
+
+	// began は、ファイルを読み始めた時刻、tracing は、つながりを調べ始めた時刻。
+	began, tracing time.Time
 }
 
 // AnalyzeUsecase は、プロジェクトの解析結果を用意する。解析は、Work で 1 つずつ進める。
@@ -326,7 +331,14 @@ func (u *AnalyzeUsecase) runOf(id string) (AnalysisRun, bool) {
 		return AnalysisRun{}, false
 	}
 
-	return *run, true
+	if run.State != domain.ProjectAnalyzing {
+		return *run, true
+	}
+
+	estimated := *run
+	estimated.Estimate = run.Progress.Estimate(run.began, run.tracing, u.now())
+
+	return estimated, true
 }
 
 func (u *AnalyzeUsecase) next() (domain.Project, bool) {
@@ -349,8 +361,17 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 		u.mu.Lock()
 		defer u.mu.Unlock()
 
-		u.runs[project.ID].Progress = progress
+		run := u.runs[project.ID]
+		run.Progress = progress
+
+		if progress.Stage == domain.StageTraceCalls {
+			run.tracing = u.now()
+		}
 	}
+
+	u.mu.Lock()
+	u.runs[project.ID].began = u.now()
+	u.mu.Unlock()
 	report(domain.Progress{Stage: domain.StageReadFiles})
 
 	err := u.analyzeMarked(ctx, project, report)
@@ -368,6 +389,8 @@ func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, fa
 	defer u.mu.Unlock()
 
 	run := u.runs[project.ID]
+	run.began, run.tracing = time.Time{}, time.Time{}
+
 	if err == nil {
 		run.State = domain.ProjectAnalyzed
 

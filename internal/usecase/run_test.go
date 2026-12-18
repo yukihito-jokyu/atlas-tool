@@ -36,14 +36,29 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 
 		// main は今いるブランチなので、作業中のフォルダを解析する
 		want.Branch = ""
+		want.began = time.Now()
+		tracing := want.began.Add(2 * time.Second)
 
-		for _, progress := range steps {
+		// ANA-19。段階は 1 秒ずつ進め、関数が 5 つなら、つながりを調べ始めてから 2.001 秒で終わると見込む
+		estimates := []struct {
+			tracing  time.Time
+			estimate domain.Estimate
+		}{
+			{},
+			{},
+			{tracing, domain.Estimate{Percent: 49, Remaining: 2001 * time.Millisecond}},
+			{tracing, domain.Estimate{Percent: 74, Remaining: 1001 * time.Millisecond}},
+		}
+
+		for i, progress := range steps {
 			synctest.Wait()
 
-			want.Progress = progress
+			want.Progress, want.tracing, want.Estimate = progress, estimates[i].tracing, estimates[i].estimate
 			if got := progressOf(t, u, "p1"); got != want {
 				t.Errorf("Progress() = %+v, want %+v", got, want)
 			}
+
+			time.Sleep(time.Second)
 
 			stages.next <- struct{}{}
 		}

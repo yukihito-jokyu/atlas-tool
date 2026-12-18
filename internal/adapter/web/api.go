@@ -101,6 +101,10 @@ type AnalysisResponse struct {
 	Files     int `json:"files"`
 	Functions int `json:"functions"`
 	Calls     int `json:"calls"`
+	// Percent は、解析中のときの、終わった割合。見積もれないうちは 0 にする。
+	Percent int `json:"percent"`
+	// Remaining は、解析中のときの、終わるまでの残りの秒数で、切り上げる。見積もれないうちと、見込んだ時刻を過ぎたら 0 にする。
+	Remaining int `json:"remaining"`
 }
 
 // domain.Stage の順に並べる。
@@ -249,6 +253,8 @@ func newAnalysisResponse(run usecase.AnalysisRun) AnalysisResponse {
 		res.Branch = run.Branch
 		res.Started = run.Started.Format(time.RFC3339)
 		res.Previous = formatTime(run.Previous)
+		res.Percent = run.Estimate.Percent
+		res.Remaining = int((run.Estimate.Remaining + time.Second - 1) / time.Second)
 
 	case domain.ProjectFailed:
 		res.Branch = run.Branch
