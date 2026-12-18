@@ -67,7 +67,8 @@ func CheckRepository(ctx context.Context, dir string) error {
 		return fmt.Errorf("check repository: %w", domain.ErrNoGit)
 	case err == nil && string(bytes.TrimSpace(out)) == "true":
 		return nil
-	case err != nil && bytes.HasPrefix(stderr.Bytes(), []byte("fatal: not a git repository")):
+	// 親のフォルダまで探して見つからなかったときだけ、git の外とする。.git が消えたリポジトリを指すときは、別の文で終わる
+	case err != nil && bytes.HasPrefix(stderr.Bytes(), []byte("fatal: not a git repository (or any")):
 		return fmt.Errorf("check repository: %w", domain.ErrNotRepository)
 	case err != nil:
 		return fmt.Errorf("check repository: %w", err)

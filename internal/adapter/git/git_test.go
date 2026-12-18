@@ -230,9 +230,16 @@ func TestCheckRepositoryTellsOutsideOfGitFromMissingGit(t *testing.T) {
 	}
 
 	// 見分けられないときは、git の外と言わない。git init が直し方にならないからである。
-	if err := CheckRepository(t.Context(), filepath.Join(outside, "missing")); err == nil ||
-		errors.Is(err, domain.ErrNotRepository) {
-		t.Errorf("CheckRepository() of a missing folder = %v, want another error", err)
+	brokenLink := t.TempDir()
+	writeFile(t, filepath.Join(brokenLink, ".git"), "gitdir: "+filepath.Join(brokenLink, "missing")+"\n")
+
+	for name, dir := range map[string]string{
+		"missing folder":                   filepath.Join(outside, "missing"),
+		".git that points to missing data": brokenLink,
+	} {
+		if err := CheckRepository(t.Context(), dir); err == nil || errors.Is(err, domain.ErrNotRepository) {
+			t.Errorf("CheckRepository() of %s = %v, want another error", name, err)
+		}
 	}
 
 	t.Setenv("PATH", t.TempDir())
