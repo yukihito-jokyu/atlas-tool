@@ -70,7 +70,13 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 			t.Errorf("Progress() after the analysis = %+v, want analyzed", got)
 		}
 
-		summaries, err := NewProjectsUsecase(r, findGoModAtTop, nil, "", u).List()
+		summaries, err := NewProjectsUsecase(
+			r,
+			findGoModAtTop,
+			ProjectGit{CheckRepository: inRepository},
+			"",
+			u,
+		).List(t.Context())
 		if err != nil || len(summaries) != 1 || summaries[0].State != domain.ProjectAnalyzed {
 			t.Errorf("List() after the analysis = %+v, %v, want analyzed", summaries, err)
 		}
@@ -173,7 +179,13 @@ func TestFailedAnalysisIsShownAsFailed(t *testing.T) {
 			t.Errorf("Progress() = %+v, want failed", got)
 		}
 
-		summaries, err := NewProjectsUsecase(r, findGoModAtTop, nil, "", u).List()
+		summaries, err := NewProjectsUsecase(
+			r,
+			findGoModAtTop,
+			ProjectGit{CheckRepository: inRepository},
+			"",
+			u,
+		).List(t.Context())
 		if err != nil || len(summaries) != 1 || summaries[0].State != domain.ProjectFailed {
 			t.Errorf("List() = %+v, %v, want failed", summaries, err)
 		}
@@ -562,7 +574,13 @@ func restart(t *testing.T, r *repository) *AnalyzeUsecase {
 func listedStates(t *testing.T, r *repository, u *AnalyzeUsecase) []domain.ProjectState {
 	t.Helper()
 
-	summaries, err := NewProjectsUsecase(r, findGoModAtTop, nil, "", u).List()
+	summaries, err := NewProjectsUsecase(
+		r,
+		findGoModAtTop,
+		ProjectGit{CheckRepository: inRepository},
+		"",
+		u,
+	).List(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

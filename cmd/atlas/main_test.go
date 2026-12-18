@@ -101,10 +101,12 @@ func TestRunListsSavedProjects(t *testing.T) {
 	}
 }
 
+// ANA-24。git の外のフォルダも追加でき、変更の確認と注意するファイルで git を使えない理由を返す。
+// 一時のフォルダがどこかのリポジトリの下にあっても、その外と見るよう、探すのを一時のフォルダで止める。
 func TestRunAddsFolderAndListsIt(t *testing.T) {
-	t.Parallel()
-
 	repo := filepath.Join(t.TempDir(), "shop-api")
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(repo))
+
 	mod := filepath.Join(repo, "app", "go.mod")
 
 	if err := os.MkdirAll(filepath.Dir(mod), 0o750); err != nil {
@@ -126,7 +128,9 @@ func TestRunAddsFolderAndListsIt(t *testing.T) {
 
 	got := listProjects(t, site)
 
-	want := []web.ProjectItem{{Name: "shop-api", Location: shownLocation(t, repo), State: "notAnalyzed"}}
+	want := []web.ProjectItem{
+		{Name: "shop-api", Location: shownLocation(t, repo), State: "notAnalyzed", GitProblem: "outsideGit"},
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("GET /api/projects = %+v, want %+v", got, want)
 	}

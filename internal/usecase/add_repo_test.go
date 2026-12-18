@@ -174,7 +174,13 @@ func TestAddDoesNotRegisterWhenCanceledAfterTheFetch(t *testing.T) {
 		return findGoModAtTop(dir, folders)
 	}
 
-	_, err := NewProjectsUsecase(saved, findGoMod, (&fakeClone{goMod: true}).clone, "", fakeRuns(nil)).
+	_, err := NewProjectsUsecase(
+		saved,
+		findGoMod,
+		ProjectGit{Clone: (&fakeClone{goMod: true}).clone, CheckRepository: inRepository},
+		"",
+		fakeRuns(nil),
+	).
 		Add(ctx, "https://github.com/golang/example", "", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Add() error = %v, want %v", err, context.Canceled)
@@ -203,7 +209,13 @@ func newRepoProjects(saved *savedProjects, fake *fakeClone, repos string) *Proje
 	saved.repos = repos
 	saved.temp = filepath.Join(filepath.Dir(repos), "tmp")
 
-	return NewProjectsUsecase(saved, findGoModAtTop, fake.clone, "", fakeRuns(nil))
+	return NewProjectsUsecase(
+		saved,
+		findGoModAtTop,
+		ProjectGit{Clone: fake.clone, CheckRepository: inRepository},
+		"",
+		fakeRuns(nil),
+	)
 }
 
 // git の代わり。取得の途中で失敗しても、書きかけのファイルが残るようにする

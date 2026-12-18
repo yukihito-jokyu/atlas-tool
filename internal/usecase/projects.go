@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -45,13 +47,32 @@ type ProjectSummary struct {
 	GoVersion string
 	Files     int
 	Finished  time.Time
+	Git       GitProblem
+}
+
+// GitProblem は、変更の確認と注意するファイルで git を使えない理由。
+type GitProblem int
+
+const (
+	// GitUsable は、git を使えるか、使えないとわからないこと。わからないときに git init を直し方として出さないため、分けない。
+	GitUsable GitProblem = iota
+	// GitMissing は、PATH に git がないこと。
+	GitMissing
+	// GitOutside は、プロジェクトのフォルダを git で管理していないこと。
+	GitOutside
+)
+
+// ProjectGit は、プロジェクトの登録と一覧で使う git。
+type ProjectGit struct {
+	Clone           CloneFunc
+	CheckRepository CheckRepositoryFunc
 }
 
 // ProjectsUsecase は、登録したプロジェクトの一覧を作り、プロジェクトを登録する。
 type ProjectsUsecase struct {
 	saved     ProjectStore
 	findGoMod FindGoModFunc
-	clone     CloneFunc
+	git       ProjectGit
 	repos     string
 	temp      string
 	home      string
@@ -62,12 +83,12 @@ type ProjectsUsecase struct {
 // NewProjectsUsecase は、ProjectsUsecase を返す。home は、利用者のホームのフォルダで、わからなければ空にする。
 // runs は、この起動で始めた解析の様子を返す。
 func NewProjectsUsecase(
-	saved ProjectStore, findGoMod FindGoModFunc, clone CloneFunc, home string, runs AnalysisRuns,
+	saved ProjectStore, findGoMod FindGoModFunc, git ProjectGit, home string, runs AnalysisRuns,
 ) *ProjectsUsecase {
 	return &ProjectsUsecase{
 		saved:     saved,
 		findGoMod: findGoMod,
-		clone:     clone,
+		git:       git,
 		repos:     saved.ReposDir(),
 		temp:      saved.TempDir(),
 		home:      home,
@@ -75,8 +96,13 @@ func NewProjectsUsecase(
 	}
 }
 
+// CheckRepositoryFunc は、dir が git で管理しているフォルダかを確かめる。
+// git がなければ domain.ErrNoGit を、git の外なら domain.ErrNotRepository を包んで返す。
+type CheckRepositoryFunc func(ctx context.Context, dir string) error
+
 // List は、登録したプロジェクトを、解析の様子とともに、登録した順に返す。
-func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
+// git を使えるかは、保存せずに、読むたびに確かめる。git init した後や、git を入れて起動し直した後に、古い理由を出さないためである。
+func (u *ProjectsUsecase) List(ctx context.Context) ([]ProjectSummary, error) {
 	projects, err := u.saved.Projects()
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
@@ -89,6 +115,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 			Name:     p.ID,
 			Location: cmp.Or(p.URL, u.shorten(p.Dir)),
 			State:    domain.ProjectNotAnalyzed,
+			Git:      u.gitProblem(ctx, p.Dir),
 		}
 
 		// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
@@ -111,6 +138,19 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 	}
 
 	return summaries, nil
+}
+
+func (u *ProjectsUsecase) gitProblem(ctx context.Context, dir string) GitProblem {
+	err := u.git.CheckRepository(ctx, dir)
+
+	switch {
+	case errors.Is(err, domain.ErrNoGit):
+		return GitMissing
+	case errors.Is(err, domain.ErrNotRepository):
+		return GitOutside
+	}
+
+	return GitUsable
 }
 
 func (u *ProjectsUsecase) shorten(dir string) string {

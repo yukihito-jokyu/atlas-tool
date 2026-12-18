@@ -105,7 +105,7 @@ func (u *ProjectsUsecase) fetch(ctx context.Context, url, branch, dir string) er
 	fetching, cancel := context.WithTimeout(ctx, fetchLimit)
 	defer cancel()
 
-	err := u.clone(fetching, url, branch, dir)
+	err := u.git.Clone(fetching, url, branch, dir)
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ErrFetchTimeout
 	}

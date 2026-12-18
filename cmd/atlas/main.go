@@ -172,7 +172,13 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		logger.WarnContext(ctx, "could not restore stopped analyses", "error", err)
 	}
 
-	projects := usecase.NewProjectsUsecase(at.saved, gosource.FindGoMod, git.Clone, userHome(), analyses)
+	projects := usecase.NewProjectsUsecase(
+		at.saved,
+		gosource.FindGoMod,
+		usecase.ProjectGit{Clone: git.Clone, CheckRepository: git.CheckRepository},
+		userHome(),
+		analyses,
+	)
 
 	// 解析の git も端末から切り離して動かすので、止めるときは、解析を止めて一時のフォルダを消し終えるまで待つ
 	working, stop := context.WithCancel(ctx)

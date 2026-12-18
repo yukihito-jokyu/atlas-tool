@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -42,7 +43,7 @@ func TestListShowsEachProjectWithItsLastAnalysis(t *testing.T) {
 		},
 	}
 
-	got, err := newProjects(saved, home).List()
+	got, err := newProjects(saved, home).List(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestListShowsEachProjectWithItsLastAnalysis(t *testing.T) {
 func TestListWithoutProjectsIsEmpty(t *testing.T) {
 	t.Parallel()
 
-	got, err := newProjects(&savedProjects{}, home).List()
+	got, err := newProjects(&savedProjects{}, home).List(t.Context())
 	if err != nil || len(got) != 0 {
 		t.Errorf("List() = %v, %v, want no projects and no error", got, err)
 	}
@@ -75,7 +76,7 @@ func TestListFailsWhenTheProjectsCannotBeRead(t *testing.T) {
 
 	readErr := errors.New("unsupported save format version")
 
-	if _, err := newProjects(&savedProjects{projectsErr: readErr}, home).List(); !errors.Is(err, readErr) {
+	if _, err := newProjects(&savedProjects{projectsErr: readErr}, home).List(t.Context()); !errors.Is(err, readErr) {
 		t.Errorf("List() error = %v, want %v", err, readErr)
 	}
 }
@@ -130,7 +131,7 @@ func TestListShortensHomeWithTrailingSeparator(t *testing.T) {
 
 	saved := &savedProjects{projects: []domain.Project{{ID: "app", Dir: filepath.FromSlash("/home/me/work/app")}}}
 
-	got, err := newProjects(saved, home+string(filepath.Separator)).List()
+	got, err := newProjects(saved, home+string(filepath.Separator)).List(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,13 @@ func TestListShowsAnalysesInProgressAndFailed(t *testing.T) {
 		"done":    {State: domain.ProjectAnalyzed},
 	}
 
-	got, err := NewProjectsUsecase(saved, findGoModAtTop, nil, home, runs).List()
+	got, err := NewProjectsUsecase(
+		saved,
+		findGoModAtTop,
+		ProjectGit{CheckRepository: inRepository},
+		home,
+		runs,
+	).List(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +199,13 @@ func TestListDoesNotShowNotAnalyzedWhenAnalysisFinishesWhileReading(t *testing.T
 		runs:          runs,
 	}
 
-	got, err := NewProjectsUsecase(saved, findGoModAtTop, nil, home, runs).List()
+	got, err := NewProjectsUsecase(
+		saved,
+		findGoModAtTop,
+		ProjectGit{CheckRepository: inRepository},
+		home,
+		runs,
+	).List(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,3 +230,42 @@ func (s *finishWhileReading) Analysis(id string) (*domain.Analysis, error) {
 
 	return s.savedProjects.Analysis(id)
 }
+
+// ANA-24。変更の確認と注意するファイルで git を使えない理由を、git の外のフォルダと、git がないときで分けて返す。
+func TestListTellsWhyGitCannotBeUsed(t *testing.T) {
+	t.Parallel()
+
+	unknown := errors.New("cannot change to the folder")
+	reasons := map[string]error{
+		filepath.FromSlash("/work/outside"): fmt.Errorf("check: %w", domain.ErrNotRepository),
+		filepath.FromSlash("/work/no-git"):  fmt.Errorf("check: %w", domain.ErrNoGit),
+		filepath.FromSlash("/work/missing"): unknown,
+	}
+	check := func(_ context.Context, dir string) error { return reasons[dir] }
+	saved := &savedProjects{projects: []domain.Project{
+		{ID: "inside", Dir: filepath.FromSlash("/work/inside")},
+		{ID: "outside", Dir: filepath.FromSlash("/work/outside")},
+		{ID: "no-git", Dir: filepath.FromSlash("/work/no-git")},
+		{ID: "missing", Dir: filepath.FromSlash("/work/missing")},
+	}}
+
+	got, err := NewProjectsUsecase(
+		saved,
+		findGoModAtTop,
+		ProjectGit{CheckRepository: check},
+		home,
+		fakeRuns(nil),
+	).List(t.Context())
+	if err != nil || len(got) != 4 {
+		t.Fatalf("List() = %+v, %v, want 4 projects", got, err)
+	}
+
+	// git の外か、わからないときは、git の外と言わない
+	for i, want := range []GitProblem{GitUsable, GitOutside, GitMissing, GitUsable} {
+		if got[i].Git != want {
+			t.Errorf("List()[%d].Git = %v, want %v", i, got[i].Git, want)
+		}
+	}
+}
+
+func inRepository(context.Context, string) error { return nil }

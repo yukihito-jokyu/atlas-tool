@@ -14,6 +14,9 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
+// noGit は、PATH に git がないことを表す、応答の理由の名前。
+const noGit = "noGit"
+
 // 場所、ブランチと、解析しないフォルダの数行には十分で、間違えて送った大きなものを読み切らない大きさ
 const maxAddRequest = 64 << 10
 
@@ -24,7 +27,7 @@ type VersionResponse struct {
 
 // Projects は、一覧に出すプロジェクトを返し、プロジェクトを登録する。
 type Projects interface {
-	List() ([]usecase.ProjectSummary, error)
+	List(ctx context.Context) ([]usecase.ProjectSummary, error)
 	// Add は、登録したプロジェクトの名前を返す。
 	Add(ctx context.Context, location, branch string, skip []string) (string, error)
 }
@@ -61,6 +64,8 @@ type ProjectItem struct {
 	Files     int    `json:"files"`
 	// Finished は、最後に解析が終わった時刻を RFC 3339 で書いたもの。解析結果がなければ空にする。
 	Finished string `json:"finished"`
+	// GitProblem は、変更の確認と注意するファイルで git を使えない理由で、noGit か outsideGit。使えるときと、わからないときは空にする。
+	GitProblem string `json:"gitProblem"`
 }
 
 // AddProjectRequest は、POST /api/projects の要求。
@@ -120,7 +125,7 @@ var failureReasons = []struct {
 	{usecase.ErrStopped, "stopped"},
 	{domain.ErrNoGoMod, "noGoMod"},
 	{domain.ErrNoGo, "noGo"},
-	{domain.ErrNoGit, "noGit"},
+	{domain.ErrNoGit, noGit},
 	{domain.ErrBranchNotFound, "noBranch"},
 	{domain.ErrPartialClone, "partialClone"},
 	{domain.ErrNothingReadable, "nothingReadable"},
@@ -144,7 +149,7 @@ var addProblems = []struct {
 	{domain.ErrRepoUnreachable, "unreachable"},
 	{domain.ErrBranchNotFound, "noBranch"},
 	{domain.ErrOffline, "offline"},
-	{domain.ErrNoGit, "noGit"},
+	{domain.ErrNoGit, noGit},
 	{usecase.ErrFetchTimeout, "timeout"},
 	{domain.ErrFetchFailed, "fetchFailed"},
 }
@@ -157,7 +162,7 @@ func handleVersion(logger *slog.Logger) http.HandlerFunc {
 
 func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		summaries, err := projects.List()
+		summaries, err := projects.List(r.Context())
 		if err != nil {
 			fail(w, r, logger, err)
 
@@ -169,6 +174,7 @@ func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		for _, s := range summaries {
 			item := ProjectItem{
 				Name: s.Name, Location: s.Location, State: string(s.State), GoVersion: s.GoVersion, Files: s.Files,
+				GitProblem: gitProblem(s.Git),
 			}
 			if !s.Finished.IsZero() {
 				item.Finished = s.Finished.Format(time.RFC3339)
@@ -278,6 +284,18 @@ func failureReason(err error) string {
 	}
 
 	return "other"
+}
+
+func gitProblem(problem usecase.GitProblem) string {
+	switch problem {
+	case usecase.GitMissing:
+		return noGit
+	case usecase.GitOutside:
+		return "outsideGit"
+	case usecase.GitUsable:
+	}
+
+	return ""
 }
 
 func formatTime(t time.Time) string {

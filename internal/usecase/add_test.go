@@ -126,7 +126,7 @@ func TestAddLooksForGoModWithSkippedFolders(t *testing.T) {
 		return nil
 	}
 
-	_, err := NewProjectsUsecase(&savedProjects{}, find, nil, "", fakeRuns(nil)).
+	_, err := NewProjectsUsecase(&savedProjects{}, find, ProjectGit{CheckRepository: inRepository}, "", fakeRuns(nil)).
 		Add(t.Context(), writeRepo(t, "app", false), "", []string{"tools/"})
 	if err != nil || !reflect.DeepEqual(got, []string{"tools/"}) {
 		t.Errorf("Add() = %v, looked with skip %v, want nil and [tools/]", err, got)
@@ -145,7 +145,7 @@ func TestAddFailsWhenTheProjectsCannotBeSaved(t *testing.T) {
 }
 
 func newProjects(saved *savedProjects, home string) *ProjectsUsecase {
-	return NewProjectsUsecase(saved, findGoModAtTop, nil, home, fakeRuns(nil))
+	return NewProjectsUsecase(saved, findGoModAtTop, ProjectGit{CheckRepository: inRepository}, home, fakeRuns(nil))
 }
 
 // gosource.FindGoMod の代わり。下のフォルダの探し方は gosource で確かめる

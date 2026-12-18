@@ -70,6 +70,14 @@ func TestProjectsAPI(t *testing.T) {
 			GoVersion: "1.23.0", Files: 27, Finished: time.Date(2026, time.December, 7, 14, 32, 5, 0, tokyo),
 		},
 		{Name: "market-api", Location: "~/work/market-api", State: domain.ProjectNotAnalyzed},
+		{
+			Name: "draft", Location: "~/work/draft", State: domain.ProjectNotAnalyzed,
+			Git: usecase.GitOutside,
+		},
+		{
+			Name: "draft-2", Location: "~/work/draft-2", State: domain.ProjectNotAnalyzed,
+			Git: usecase.GitMissing,
+		},
 	}})
 
 	status, contentType, body := get(t, base+"/api/projects")
@@ -79,9 +87,13 @@ func TestProjectsAPI(t *testing.T) {
 
 	want := `{"projects":[` +
 		`{"name":"shop-api","location":"https://github.com/example/shop-api","state":"analyzed",` +
-		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00"},` +
+		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00","gitProblem":""},` +
 		`{"name":"market-api","location":"~/work/market-api","state":"notAnalyzed",` +
-		`"goVersion":"","files":0,"finished":""}` +
+		`"goVersion":"","files":0,"finished":"","gitProblem":""},` +
+		`{"name":"draft","location":"~/work/draft","state":"notAnalyzed",` +
+		`"goVersion":"","files":0,"finished":"","gitProblem":"outsideGit"},` +
+		`{"name":"draft-2","location":"~/work/draft-2","state":"notAnalyzed",` +
+		`"goVersion":"","files":0,"finished":"","gitProblem":"noGit"}` +
 		`]}` + "\n"
 	if body != want {
 		t.Errorf("GET /api/projects body = %s, want %s", body, want)
@@ -480,7 +492,7 @@ type projectList struct {
 	canceled    []string
 }
 
-func (p *projectList) List() ([]usecase.ProjectSummary, error) {
+func (p *projectList) List(context.Context) ([]usecase.ProjectSummary, error) {
 	return p.summaries, p.err
 }
 
