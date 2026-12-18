@@ -157,7 +157,6 @@
   height: 168px;
 }
 
-/* ホームは、ヘッダーの下の残りの高さの真ん中に置く */
 .frame-main:has(> .start) {
   display: flex;
 }
