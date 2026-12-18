@@ -1,0 +1,105 @@
+package usecase
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+var home = filepath.FromSlash("/home/me")
+
+func TestListShowsEachProjectWithItsLastAnalysis(t *testing.T) {
+	t.Parallel()
+
+	finished := time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+	saved := &savedProjects{
+		projects: []domain.Project{
+			{
+				ID:  "shop-api",
+				Dir: filepath.FromSlash("/home/me/.cache/shop-api"),
+				URL: "https://github.com/example/shop-api",
+			},
+			{ID: "market-api", Dir: filepath.FromSlash("/home/me/work/market-api")},
+			{ID: "old-api", Dir: filepath.FromSlash("/srv/old-api")},
+			{ID: "broken-api", Dir: filepath.FromSlash("/home/meme/broken-api")},
+		},
+		analyses: map[string]*domain.Analysis{
+			"shop-api": {
+				GoVersion: "1.23.0",
+				Finished:  finished,
+				Files:     []domain.File{{Path: "main.go"}, {Path: "main_test.go"}},
+			},
+		},
+		errs: map[string]error{
+			"old-api":    fmt.Errorf("open analysis of old-api: %w", domain.ErrOutdatedAnalysis),
+			"broken-api": errors.New("decode: unexpected EOF"),
+		},
+	}
+
+	got, err := NewProjectsUsecase(saved, home).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []ProjectSummary{
+		{
+			Name: "shop-api", Location: "https://github.com/example/shop-api", State: domain.ProjectAnalyzed,
+			GoVersion: "1.23.0", Files: 2, Finished: finished,
+		},
+		{Name: "market-api", Location: filepath.FromSlash("~/work/market-api"), State: domain.ProjectNotAnalyzed},
+		{Name: "old-api", Location: filepath.FromSlash("/srv/old-api"), State: domain.ProjectNotAnalyzed},
+		{Name: "broken-api", Location: filepath.FromSlash("/home/meme/broken-api"), State: domain.ProjectNotAnalyzed},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("List() = %+v, want %+v", got, want)
+	}
+}
+
+func TestListWithoutProjectsIsEmpty(t *testing.T) {
+	t.Parallel()
+
+	got, err := NewProjectsUsecase(&savedProjects{}, home).List()
+	if err != nil || len(got) != 0 {
+		t.Errorf("List() = %v, %v, want no projects and no error", got, err)
+	}
+}
+
+func TestListFailsWhenTheProjectsCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	readErr := errors.New("unsupported save format version")
+
+	if _, err := NewProjectsUsecase(&savedProjects{projectsErr: readErr}, home).List(); !errors.Is(err, readErr) {
+		t.Errorf("List() error = %v, want %v", err, readErr)
+	}
+}
+
+// savedProjects は、保存先の代わり。
+type savedProjects struct {
+	projects    []domain.Project
+	projectsErr error
+	analyses    map[string]*domain.Analysis
+	errs        map[string]error
+}
+
+func (s *savedProjects) Projects() ([]domain.Project, error) {
+	return s.projects, s.projectsErr
+}
+
+func (s *savedProjects) Analysis(id string) (*domain.Analysis, error) {
+	if err, ok := s.errs[id]; ok {
+		return nil, err
+	}
+
+	if a, ok := s.analyses[id]; ok {
+		return a, nil
+	}
+
+	return nil, fs.ErrNotExist
+}
