@@ -99,6 +99,30 @@ test("キーボードで「もう一度読み込む」を押すと、また失�
   await expect(page.locator(":focus")).toContainText("devel");
 });
 
+test("読み直しを待つ間にほかへ移ったら、また失敗してもフォーカスを奪い返さない", async ({ page }) => {
+  const requests = ["失敗", "読み直し"];
+  const held: Route[] = [];
+  await page.route("/api/version", async (route) => {
+    held.push(route);
+    // 読み直しの応答は、ほかへ移ってから返す
+    if (held.length < requests.length) {
+      await route.fulfill({ status: 500 });
+    }
+  });
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "もう一度読み込む" });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => held.length).toBe(requests.length);
+
+  const elsewhere = page.getByRole("button", { name: "3 段まで" });
+  await elsewhere.focus();
+  await held.at(-1)?.fulfill({ status: 500 });
+
+  await expect(retry).toBeVisible();
+  await expect(elsewhere).toBeFocused();
+});
+
 test("まだない画面は、空白にせず、ないことを文で出す", async ({ page }) => {
   await page.goto("/#/diff");
 

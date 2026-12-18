@@ -41,8 +41,10 @@ export function StateView(props: StateViewProps) {
   const focusRetry = props.kind === "error" && props.focusRetry === true;
 
   useEffect(() => {
-    if (focusRetry) {
-      retryRef.current?.focus();
+    const button = retryRef.current;
+    // 押した後にフォーカスを預けた外側の要素か BODY に居るときだけ戻す。待つ間にほかへ移っていたら奪わない
+    if (focusRetry && button && document.activeElement?.contains(button)) {
+      button.focus();
     }
   }, [focusRetry]);
 
