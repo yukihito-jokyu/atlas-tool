@@ -49,14 +49,21 @@ type Estimate struct {
 
 // Estimate は、began にファイルを読み始め、tracing につながりを調べ始めた解析の、now での見込みを返す。
 // ファイルを読む時間は、go のビルドのキャッシュの有無で何倍も変わり、途中の進みも数えられないので、つながりを調べ始めるまでは見積もらない。
-// 終わる時刻は、調べ始めたときの関数の数で決めて動かさないので、残り時間は増えない。
+// 終わる時刻は、調べ始めたときの関数の数で決めて動かさないので、残り時間は増えない。見込んだ時間の倍を過ぎたら、見積もらない。
 func (p Progress) Estimate(began, tracing, now time.Time) Estimate {
 	if p.Stage < StageTraceCalls || began.IsZero() || tracing.IsZero() {
 		return Estimate{}
 	}
 
-	end := tracing.Add(traceBase + time.Duration(p.Functions)*tracePerFunction +
-		time.Duration(p.Functions*p.Functions*traceSquaredNanos))
+	expected := traceBase + time.Duration(p.Functions)*tracePerFunction +
+		time.Duration(p.Functions*p.Functions*traceSquaredNanos)
+
+	// 依存先が大きいと、見込みの何倍もかかる。いつまでも「もうすぐ」と出さず、見積もれないものとする
+	if now.Sub(tracing) > 2*expected {
+		return Estimate{}
+	}
+
+	end := tracing.Add(expected)
 	percent := int(wholePercent * now.Sub(began) / end.Sub(began))
 
 	return Estimate{Percent: min(max(percent, 1), wholePercent-1), Remaining: max(end.Sub(now), 0)}

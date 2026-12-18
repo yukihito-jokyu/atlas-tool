@@ -44,8 +44,14 @@ func TestEstimate(t *testing.T) {
 		{
 			"見込んだ時刻を過ぎた",
 			Progress{Stage: StageMatchTests, Files: 900, Functions: 10000, Calls: 30000},
-			tracing, at(30 * time.Second),
+			tracing, at(12 * time.Second),
 			Estimate{Percent: 99, Remaining: 0},
+		},
+		{
+			"見込んだ時間の倍かかった",
+			Progress{Stage: StageMatchTests, Files: 900, Functions: 10000, Calls: 30000},
+			tracing, at(14 * time.Second),
+			Estimate{},
 		},
 		{
 			"読むのが一瞬だった",
@@ -74,7 +80,8 @@ func TestEstimateCountsDown(t *testing.T) {
 	progress := Progress{Stage: StageTraceCalls, Files: 2000, Functions: 25000}
 
 	last := progress.Estimate(began, tracing, tracing)
-	for now := tracing; now.Before(tracing.Add(time.Minute)); now = now.Add(time.Second) {
+	// 関数が 25000 なら 7.6 秒と見込むので、15 秒までは見積もりを出す
+	for now := tracing; now.Before(tracing.Add(15 * time.Second)); now = now.Add(time.Second) {
 		if now.Equal(tracing.Add(5 * time.Second)) {
 			progress.Stage = StageMatchTests
 		}
@@ -88,6 +95,10 @@ func TestEstimateCountsDown(t *testing.T) {
 	}
 
 	if last.Remaining != 0 || last.Percent != 99 {
-		t.Errorf("Estimate() long after the expected end = %+v, want 99%% and no time left", last)
+		t.Errorf("Estimate() after the expected end = %+v, want 99%% and no time left", last)
+	}
+
+	if got := progress.Estimate(began, tracing, tracing.Add(time.Minute)); got != (Estimate{}) {
+		t.Errorf("Estimate() long after the expected end = %+v, want none", got)
 	}
 }
