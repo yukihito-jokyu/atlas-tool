@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // Stage は、解析の段階。ANA-11 の順に進む。
 type Stage int
 
@@ -25,4 +27,34 @@ type Progress struct {
 	Functions int
 	// Calls は、見つけた呼び出しの数。
 	Calls int
+}
+
+// つながりを調べる時間は、関数の数におおよそ比例し、依存先のパッケージの分の 2 秒ほどが加わる。値は、2026 年 12 月に
+// 21 から 2385 ファイルのリポジトリで計ったもの（docs/requirements.md の ANA-19 の段落）。
+const (
+	traceBase        = 2 * time.Second
+	tracePerFunction = 200 * time.Microsecond
+	wholePercent     = 100
+)
+
+// Estimate は、解析が終わるまでの見込み。見積もれないうちは空にする。
+type Estimate struct {
+	// Percent は、終わった割合。見積もれたら 1 から 99 のどれか。
+	Percent int
+	// Remaining は、終わるまでの残り時間。見込んだ時刻を過ぎたら 0 にする。
+	Remaining time.Duration
+}
+
+// Estimate は、began にファイルを読み始め、tracing につながりを調べ始めた解析の、now での見込みを返す。
+// ファイルを読む時間は、go のビルドのキャッシュの有無で何倍も変わり、途中の進みも数えられないので、つながりを調べ始めるまでは見積もらない。
+// 終わる時刻は、調べ始めたときの関数の数で決めて動かさないので、残り時間は増えない。
+func (p Progress) Estimate(began, tracing, now time.Time) Estimate {
+	if p.Stage < StageTraceCalls || began.IsZero() || tracing.IsZero() {
+		return Estimate{}
+	}
+
+	end := tracing.Add(traceBase + time.Duration(p.Functions)*tracePerFunction)
+	percent := int(wholePercent * now.Sub(began) / end.Sub(began))
+
+	return Estimate{Percent: min(max(percent, 1), wholePercent-1), Remaining: max(end.Sub(now), 0)}
 }
