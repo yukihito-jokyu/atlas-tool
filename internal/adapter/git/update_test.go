@@ -124,8 +124,13 @@ func TestUpdateAfterAStoppedUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 書き出しの途中で止めた git が残すもの
-	writeFile(t, filepath.Join(dir, ".git", "index.lock"), "")
+	// 取得と書き出しの途中で止めた git が残すもの
+	for _, lock := range []string{
+		"index.lock", "packed-refs.lock", "shallow.lock", "FETCH_HEAD.lock",
+		"refs/heads/main.lock", "refs/remotes/origin/main.lock",
+	} {
+		writeFile(t, filepath.Join(dir, ".git", lock), "")
+	}
 
 	want := pushCommit(t, remote, "main", "new.go")
 
