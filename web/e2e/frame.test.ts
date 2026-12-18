@@ -83,6 +83,6 @@ test("左上の atlas-tool から、プロジェクトの一覧へ移る", async
 
   await page.getByRole("link", { name: "プロジェクトの一覧へ" }).click();
 
-  await expect(page.getByRole("heading", { name: "プロジェクトの一覧", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
   await expect(menu(page)).toHaveCount(0);
 });

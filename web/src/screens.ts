@@ -12,6 +12,8 @@ export type ScreenId =
   | "project-menu"
   | "search"
   | "analyzing"
+  | "analyze-error"
+  | "project-add"
   | "settings";
 
 export const screenTitles: Record<ScreenId, string> = {
@@ -26,6 +28,8 @@ export const screenTitles: Record<ScreenId, string> = {
   "project-menu": "プロジェクトを選ぶメニュー",
   search: "検索の候補",
   analyzing: "解析しています",
+  "analyze-error": "解析できませんでした",
+  "project-add": "プロジェクトを追加",
   settings: "全体の設定",
 };
 

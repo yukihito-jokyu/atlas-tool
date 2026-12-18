@@ -3,6 +3,7 @@ import { NoProjectFrame, ProjectFrame } from "./frame";
 import { screenTitles, useScreen, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
 import { useLoaded } from "./loaded";
+import { Projects } from "./projects";
 import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
@@ -78,7 +79,15 @@ function NotYet({ id }: { id: ScreenId }) {
 export function App() {
   const screen = useScreen();
 
-  if (screen === "projects" || screen === "settings") {
+  if (screen === "projects") {
+    return (
+      <NoProjectFrame>
+        <Projects />
+      </NoProjectFrame>
+    );
+  }
+
+  if (screen === "project-add" || screen === "settings") {
     return (
       <NoProjectFrame>
         <NotYet id={screen} />
