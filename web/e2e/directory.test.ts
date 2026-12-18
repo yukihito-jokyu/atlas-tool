@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import type { PackagesResponse } from "../src/api-types";
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
 import { serverError } from "./project-server";
 import { answerPackages } from "./packages-server";
@@ -62,12 +63,138 @@ test("DIR-01。パッケージの図に、パッケージごとのファイル�
   await expect(page.locator(".map-box")).toHaveCount(expected.packages.length);
   await expectMarks(page, "");
   const imports = expected.packages.flatMap((pkg) => pkg.imports.map((to) => [pkg.path, to] as const));
-  await expect(page.locator(".map-line")).toHaveCount(imports.length);
+  await expect(page.locator(".map-line:not(.map-line-test)")).toHaveCount(imports.length);
   await Promise.all(
     imports.map(async ([from, to]) => await expect(line(page, from, to)).toHaveClass(/map-line-plain/u)),
   );
   await expect(page.getByText("パッケージを押すと、直したときに影響するパッケージに色が付きます。")).toBeVisible();
 });
+
+// テストの箱ごとの、テストが import する線。確かめる相手のパッケージへの線も含む
+const testLines = expected.packages
+  .filter((pkg) => pkg.testFiles > 0)
+  .flatMap((pkg) =>
+    [pkg.path, ...pkg.testImports.filter((to) => to !== pkg.path)].map((to) => [pkg.path, to] as const),
+  );
+
+function testLine(page: Page, tested: string, to: string) {
+  return page.locator(`.map-line-test[data-from="${tested} test"][data-to="${to}"]`);
+}
+
+function hideTests(page: Page) {
+  return page.getByRole("switch", { name: "テストを隠す" });
+}
+
+test("DIR-06。テストの箱と線を出し、隠すとテストだけが消え、箱の数は変わらない。キーボードで切り替え、URL に入る", async ({
+  page,
+}) => {
+  await open(page);
+  const tested = expected.packages.filter((pkg) => pkg.testFiles > 0);
+  const plain = page.locator(".map-line:not(.map-line-test)");
+
+  await expect(page.locator(".map-test")).toHaveCount(tested.length);
+  await Promise.all(
+    tested.map(
+      async (pkg) =>
+        await expect(page.locator(".map-test").filter({ hasText: pkg.dir })).toHaveText(
+          `${pkg.dir}テスト · ${pkg.testFiles}ファイル`,
+        ),
+    ),
+  );
+  await expect(page.locator(".map-line-test")).toHaveCount(testLines.length);
+  await Promise.all(testLines.map(async ([from, to]) => await expect(testLine(page, from, to)).toHaveCount(1)));
+  await expect(page.getByRole("list", { name: "凡例" }).getByRole("listitem").last()).toHaveText("テスト");
+  await expect(hideTests(page)).not.toBeChecked();
+  const lines = await plain.evaluateAll((paths) => paths.map((p) => `${p.dataset.from} ${p.dataset.to}`));
+
+  await hideTests(page).focus();
+  await page.keyboard.press("Space");
+
+  await expect(hideTests(page)).toBeChecked();
+  await expect(page.locator(".map-test")).toHaveCount(0);
+  await expect(page.locator(".map-line-test")).toHaveCount(0);
+  await expect(page.locator(".map-box")).toHaveCount(expected.packages.length);
+  await expectMarks(page, "");
+  expect(await plain.evaluateAll((paths) => paths.map((p) => `${p.dataset.from} ${p.dataset.to}`))).toStrictEqual(
+    lines,
+  );
+  await expect(page.getByRole("list", { name: "凡例" }).getByRole("listitem")).not.toContainText(["テスト"]);
+  expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api&tests=hide");
+
+  await page.keyboard.press("Space");
+
+  await expect(hideTests(page)).not.toBeChecked();
+  await expect(page.locator(".map-test")).toHaveCount(tested.length);
+});
+
+test("NAV-03。URL でテストを隠して開くと、隠したまま選び直せ、「戻る」で隠す前に戻る", async ({ page }) => {
+  await open(page, "#/graph?project=shop-api&tests=hide");
+
+  await expect(hideTests(page)).toBeChecked();
+  await expect(page.locator(".map-test")).toHaveCount(0);
+
+  await box(page, "internal/order").click();
+  await expectMarks(page, order);
+  await expect(page.locator(".map-test")).toHaveCount(0);
+
+  await hideTests(page).click();
+  await expect(page.locator(".map-test")).not.toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator(".map-test")).toHaveCount(0);
+});
+
+test("DIR-06。テストのファイルだけのパッケージは、それ自体をテストとして出し、隠すと消える", async ({ page }) => {
+  await answer(page);
+  const json: PackagesResponse = {
+    packages: [
+      { path: "m/api", dir: "api", files: 2, functions: 2, testFiles: 1, testImports: [] },
+      { path: "m/e2e", dir: "e2e", files: 3, functions: 0, testFiles: 3, testImports: ["m/api"] },
+    ],
+    imports: [],
+    selected: "",
+    impacts: [],
+  };
+  await page.route("/api/projects/*/packages*", (route) => route.fulfill({ json }));
+  await page.goto("/#/graph?project=shop-api");
+
+  await expect(box(page, "e2e")).toHaveAttribute("data-test", "");
+  await expect(box(page, "e2e")).toHaveAccessibleName("テスト e2e 3ファイル · 関数 0");
+  await expect(page.locator(".map-test")).toHaveCount(1);
+  await expect(page.locator('.map-line-test[data-from="m/e2e"][data-to="m/api"]')).toHaveCount(1);
+
+  await hideTests(page).click();
+
+  await expect(page.locator(".map-box")).toHaveCount(1);
+  await expect(box(page, "api")).toHaveAccessibleName("api 2ファイル · 関数 2");
+  await expect(page.locator(".map-test, .map-line-test")).toHaveCount(0);
+});
+
+for (const look of [
+  { colorScheme: "light", soft: "rgb(223, 245, 241)", strong: "rgb(0, 120, 106)" },
+  { colorScheme: "dark", soft: "rgb(11, 45, 41)", strong: "rgb(53, 214, 190)" },
+] as const) {
+  test.describe(`${look.colorScheme} の OS 設定`, () => {
+    test.use({ colorScheme: look.colorScheme });
+
+    test("MAP-07。テストの箱と線と凡例は、テストの色で出す", async ({ page }) => {
+      await open(page);
+      const testBox = page.locator(".map-test").first();
+      const style = await testBox.evaluate((element) => {
+        const css = getComputedStyle(element);
+        return { background: css.backgroundColor, border: css.borderTopColor };
+      });
+      expect(style).toStrictEqual({ background: look.soft, border: look.strong });
+      expect(
+        await page
+          .locator(".map-line-test")
+          .first()
+          .evaluate((path) => getComputedStyle(path).stroke),
+      ).toBe(look.strong);
+      const legend = page.getByRole("list", { name: "凡例" }).getByRole("listitem").last().locator(".legend-box");
+      expect(await legend.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(look.soft);
+    });
+  });
+}
 
 test("パッケージを押すと選び、影響する範囲の色と文字が変わり、URL に入る", async ({ page }) => {
   const asked = await open(page);
@@ -88,6 +215,7 @@ test("パッケージを押すと選び、影響する範囲の色と文字が�
     "選択中",
     "直接に影響",
     "間接に影響",
+    "テスト",
   ]);
 });
 
