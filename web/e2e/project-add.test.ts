@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page, Request } from "@playwright/test";
 
-import type { AddProjectProblem, AddProjectRequest, ProjectsResponse } from "../src/api-types";
+import type { AddProjectProblem, AddProjectRequest, AnalysisResponse, ProjectsResponse } from "../src/api-types";
 
 const added: ProjectsResponse = {
   projects: [
@@ -28,7 +28,23 @@ async function answerAdd(page: Page, answer: Answer, answered?: Promise<unknown>
     }
     await route.fulfill({ json: added });
   });
+  // 追加の後に移る「解析しています」で、本物の atlas に解析を始めさせない
+  const analyzing: AnalysisResponse = {
+    state: "analyzing",
+    stage: "readFiles",
+    branch: "",
+    started: "2026-12-07T14:31:00+09:00",
+    files: 0,
+    functions: 0,
+    calls: 0,
+  };
+  await page.route("/api/projects/*/analysis", (route) => route.fulfill({ json: analyzing }));
   return posts;
+}
+
+async function expectAnalyzing(page: Page, project: string) {
+  await expect(page.getByRole("heading", { name: "解析しています", level: 1 })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe(`#/analyzing?project=${project}`);
 }
 
 function location(page: Page) {
@@ -70,7 +86,7 @@ test("画面案の欄が出て、言語は Go だけを選べる", async ({ page
   await expect(skip).toHaveAccessibleDescription("カンマで区切ります");
 });
 
-test("フォルダを入れて「解析する」を押すと、登録して一覧に戻る", async ({ page }) => {
+test("フォルダを入れて「解析する」を押すと、登録して解析を始める", async ({ page }) => {
   const posts = await answerAdd(page, { status: 201, json: { name: "shop-api" } });
   await page.goto("/#/project-add");
 
@@ -78,9 +94,7 @@ test("フォルダを入れて「解析する」を押すと、登録して一�
   await page.getByRole("textbox", { name: "解析しないフォルダ" }).fill("vendor/, , internal/gen/ ");
   await page.getByRole("button", { name: "解析する" }).click();
 
-  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
-  expect(new URL(page.url()).hash).toBe("#/projects");
-  await expect(page.getByRole("list", { name: "プロジェクト" })).toContainText("shop-api");
+  await expectAnalyzing(page, "shop-api");
 
   expect(posts).toHaveLength(1);
   const want: AddProjectRequest = { location: "~/work/shop-api", branch: "", skip: ["vendor/", "internal/gen/"] };
@@ -103,7 +117,7 @@ for (const url of [
   });
 }
 
-test("URL から追加する間は取得していることを出し、終われば一覧に戻る", async ({ page }) => {
+test("URL から追加する間は取得していることを出し、終われば解析を始める", async ({ page }) => {
   const release: Array<() => void> = [];
   const answered = new Promise((resolve) => {
     release.push(() => resolve(null));
@@ -119,7 +133,7 @@ test("URL から追加する間は取得していることを出し、終われ�
   await page.getByRole("button", { name: "解析する" }).click();
   release[0]?.();
 
-  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
+  await expectAnalyzing(page, "example");
   expect(posts).toHaveLength(1);
   const want: AddProjectRequest = {
     location: "https://github.com/golang/example",
@@ -267,7 +281,7 @@ test("キーボードだけで、場所を入れて登録できる", async ({ pa
   expect(await submit.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
 
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
+  await expectAnalyzing(page, "shop-api");
   expect(posts).toHaveLength(1);
 });
 
