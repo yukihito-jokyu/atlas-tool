@@ -25,6 +25,9 @@ test("「…」を押すと、もう一度解析する、プロジェクトの�
     defaultProjects.length,
   );
 
+  const width = await menu(page, "shop-api").evaluate((element) => getComputedStyle(element).width);
+  expect(width).toBe("300px");
+
   await page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 }).click();
   await expect(menu(page, "shop-api")).toHaveCount(0);
   await expect(button).toHaveAttribute("aria-expanded", "false");
@@ -141,4 +144,23 @@ test("プロジェクトの設定を選ぶと、そのプロジェクトの設�
 
   await expect(page.getByRole("heading", { name: "プロジェクトの設定", level: 1 })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/project-settings?project=new-api");
+});
+
+test("最初の項目から Shift+Tab で「…」へ戻ると閉じ、開いているときに「…」を押しても閉じる", async ({ page }) => {
+  await answer(page);
+  await page.goto("/#/projects");
+  const button = moreButton(page, "shop-api");
+
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+Tab");
+  await expect(menu(page, "shop-api")).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+
+  await button.click();
+  await expect(menu(page, "shop-api")).toBeVisible();
+  await button.click();
+  await expect(menu(page, "shop-api")).toHaveCount(0);
+  await expect(button).toBeFocused();
 });

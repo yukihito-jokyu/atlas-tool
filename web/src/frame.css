@@ -46,6 +46,7 @@
 
 .project-button,
 .settings-button {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -61,6 +62,64 @@
 .settings-button svg,
 .project-language {
   color: var(--muted);
+}
+
+.project-button {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 画面案の 2px の枠。幅を変えずに太くする */
+.project-button[aria-expanded="true"] {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+
+.switch {
+  position: relative;
+}
+
+/* 行の「…」のメニューの形を使い、ボタンの左にそろえて開く。.project-menu と同じ詳細度だと、CSS を読む順で負ける */
+.project-menu.switch-menu {
+  left: 0;
+  right: auto;
+  z-index: 2;
+  width: 352px;
+}
+
+/* 多くても、一覧、追加、設定が画面の外へ出ないよう、プロジェクトの部分だけをスクロールする */
+.switch-projects {
+  max-height: min(336px, 50vh);
+  overflow-y: auto;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.project-menu-item.switch-item {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.switch-item[aria-current="true"] {
+  background: var(--tint);
+}
+
+.switch-item svg {
+  flex: 0 0 auto;
+  color: var(--link);
+}
+
+.switch-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
 }
 
 .settings-button {

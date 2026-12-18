@@ -9,7 +9,6 @@ export type ScreenId =
   | "rules"
   | "project-settings"
   | "projects"
-  | "project-menu"
   | "search"
   | "analyzing"
   | "analyze-error"
@@ -25,7 +24,6 @@ export const screenTitles: Record<ScreenId, string> = {
   rules: "構造のルール",
   "project-settings": "プロジェクトの設定",
   projects: "プロジェクトの一覧",
-  "project-menu": "プロジェクトを選ぶメニュー",
   search: "検索の候補",
   analyzing: "解析しています",
   "analyze-error": "解析できませんでした",

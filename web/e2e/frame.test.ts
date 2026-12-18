@@ -31,12 +31,12 @@ async function tabUntilFocused(page: Page, target: Locator, remaining = maxTabs)
   await tabUntilFocused(page, target, remaining - 1);
 }
 
-test("ヘッダーに、プロジェクトの一覧、プロジェクト名、検索、解析するが出る", async ({ page }) => {
+test("ヘッダーに、プロジェクトの一覧、プロジェクトを選ぶ、検索、解析するが出る", async ({ page }) => {
   await page.goto("/#/graph");
 
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "プロジェクトの一覧へ" })).toBeVisible();
-  await expect(header.getByRole("link", { name: /shop-api/u })).toBeVisible();
+  await expect(header.getByRole("button", { name: "プロジェクトを選ぶ" })).toBeVisible();
   await expect(header.getByRole("link", { name: "ファイルや関数を探す" })).toBeVisible();
   await expect(header.getByRole("link", { name: "解析する" })).toBeVisible();
 });

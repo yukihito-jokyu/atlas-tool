@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
 
 import { isFromURL, removeProject, startAnalysis } from "./api";
 import type { ProjectItem } from "./api-types";
 import { MoreIcon } from "./icons";
+import { useMenuButton } from "./menu-button";
 import { screenHref, screenTitles } from "./screens";
 
 export type RowActions = {
@@ -12,57 +12,17 @@ export type RowActions = {
   onProblem: (problem: string) => void;
 };
 
-function itemsOf(menu: HTMLElement | null) {
-  return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
-}
-
-// PRJ-10。WAI-ARIA のメニューボタン。項目は矢印のほかに Tab でもたどれ、フォーカスがメニューの外へ出たら閉じる
+// PRJ-10
 export function RowMenu({
   project,
   onRemove,
   onProblem,
 }: { project: ProjectItem; onRemove: () => void } & Pick<RowActions, "onProblem">) {
-  const [open, setOpen] = useState<"closed" | "first" | "last">("closed");
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const menu = useMenuButton();
   const label = `${project.name} の操作`;
 
-  useEffect(() => {
-    if (open !== "closed") {
-      const items = itemsOf(menuRef.current);
-      (open === "first" ? items.at(0) : items.at(-1))?.focus();
-    }
-  }, [open]);
-
-  function close() {
-    setOpen("closed");
-    buttonRef.current?.focus();
-  }
-
-  function onButtonKey(event: KeyboardEvent) {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      setOpen(event.key === "ArrowDown" ? "first" : "last");
-    }
-  }
-
-  function onMenuKey(event: KeyboardEvent) {
-    const all = itemsOf(menuRef.current);
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const moves: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 };
-    const next = moves[event.key];
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    } else if (next !== undefined) {
-      event.preventDefault();
-      all.at((next + all.length) % all.length)?.focus();
-    }
-  }
-
   async function analyze() {
-    setOpen("closed");
+    menu.dismiss();
     try {
       // 登録が消えていれば、「解析しています」がないことを文で出す
       await startAnalysis(project.name);
@@ -73,37 +33,12 @@ export function RowMenu({
   }
 
   return (
-    <span
-      className="project-more-wrap"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setOpen("closed");
-        }
-      }}
-    >
-      <button
-        ref={buttonRef}
-        className="project-more"
-        type="button"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open !== "closed"}
-        aria-controls={open === "closed" ? undefined : menuId}
-        onClick={() => setOpen(open === "closed" ? "first" : "closed")}
-        onKeyDown={onButtonKey}
-      >
+    <span className="project-more-wrap">
+      <button type="button" className="project-more" aria-label={label} {...menu.buttonProps}>
         <MoreIcon />
       </button>
-      {open !== "closed" && (
-        <div
-          ref={menuRef}
-          id={menuId}
-          className="project-menu"
-          role="menu"
-          tabIndex={-1}
-          aria-label={label}
-          onKeyDown={onMenuKey}
-        >
+      {menu.isOpen && (
+        <div className="project-menu" aria-label={label} {...menu.menuProps}>
           <button type="button" role="menuitem" className="project-menu-item" onClick={() => void analyze()}>
             もう一度解析する
           </button>
@@ -119,7 +54,7 @@ export function RowMenu({
             role="menuitem"
             className="project-menu-item"
             onClick={() => {
-              setOpen("closed");
+              menu.dismiss();
               onRemove();
             }}
           >
