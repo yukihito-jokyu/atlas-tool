@@ -122,6 +122,38 @@ func TestRemoveAWaitingProjectDoesNotStopTheRunningOne(t *testing.T) {
 	})
 }
 
+// PRJ-12。やめた直後に始め直してから外しても、やめた解析が止まりきるまで待つ。待たないと、取得したフォルダで git が動き続ける。
+func TestRemoveRightAfterCancelAndStartWaitsForTheCanceledAnalysis(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/one"}}
+		stages := newSteppedLoad(r)
+		u := startWorking(t, r, stages.load, nil)
+
+		startedAgain(t, u, "p1")
+		synctest.Wait()
+		canceledOf(t, u, "p1")
+		startedAgain(t, u, "p1")
+
+		if err := newProjectsWith(r, u).Remove("p1"); err != nil {
+			t.Fatal(err)
+		}
+
+		if !stages.stopped {
+			t.Error("Remove() returned before the canceled analysis stopped")
+		}
+
+		synctest.Wait()
+
+		if stages.loads != 1 || len(r.saved) != 0 || len(r.unfinished) != 0 {
+			t.Errorf("after Remove() %d analyses, saved %v, marks %v, want 1 and none",
+				stages.loads, slices.Collect(maps.Keys(r.saved)), r.unfinished)
+		}
+	})
+}
+
 // PRJ-12。URL から取得したリポジトリは、atlas が保存先に置いた写しなので消す。保存先の外のフォルダは、URL のプロジェクトでも消さない。
 func TestRemoveDeletesTheFetchedCopyOnly(t *testing.T) {
 	t.Parallel()

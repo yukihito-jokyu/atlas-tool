@@ -118,8 +118,9 @@ type AnalyzeUsecase struct {
 	cancelCurrent context.CancelCauseFunc
 	// saving は、current の結果を保存している間だけあり、保存が終わると閉じる。
 	saving chan struct{}
-	// done は、current の解析が終わり、後片付けを終えると閉じる。
-	done chan struct{}
+	// done は、current の解析が終わり、後片付けを終えると閉じる。currentID は、current のプロジェクトの ID。
+	done      chan struct{}
+	currentID string
 }
 
 // NewAnalyzeUsecase は、AnalyzeUsecase を返す。analyzer は、解析するプログラムを見分ける値で、空なら保存した結果を使わない。
@@ -298,6 +299,11 @@ func (u *AnalyzeUsecase) drop(id string, forget bool) (<-chan struct{}, error) {
 
 	if err := u.store.ClearUnfinished(id); err != nil {
 		return nil, fmt.Errorf("cancel analysis of %s: %w", id, err)
+	}
+
+	// やめた直後に始め直していると、やめた解析が、まだ同じプロジェクトで動いている
+	if forget && u.current != nil && u.currentID == id {
+		return u.done, nil
 	}
 
 	return noRun, nil
@@ -479,7 +485,7 @@ func (u *AnalyzeUsecase) next(ctx context.Context) (domain.Project, context.Cont
 	u.waiting = u.waiting[1:]
 
 	running, cancel := context.WithCancelCause(ctx)
-	u.current, u.cancelCurrent, u.done = u.runs[project.ID], cancel, make(chan struct{})
+	u.current, u.cancelCurrent, u.done, u.currentID = u.runs[project.ID], cancel, make(chan struct{}), project.ID
 	running = context.WithValue(running, runKey{}, u.current)
 
 	return project, running, true
@@ -526,7 +532,7 @@ func (u *AnalyzeUsecase) analyze(
 	u.cancelCurrent(nil)
 	close(u.done)
 
-	u.current, u.cancelCurrent, u.done = nil, nil, nil
+	u.current, u.cancelCurrent, u.done, u.currentID = nil, nil, nil, ""
 
 	run.began, run.tracing = time.Time{}, time.Time{}
 
