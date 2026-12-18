@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 var errNoBrowser = errors.New("no browser")
@@ -62,6 +64,54 @@ func TestRunServesWhenBrowserFails(t *testing.T) {
 	printed, _ := startRun(t, freeAddress(t), errNoBrowser)
 
 	assertServes(t, printed)
+}
+
+func TestRunIsNotReachableFromOtherHosts(t *testing.T) {
+	t.Parallel()
+
+	others := otherHostAddresses(t)
+
+	host, _, err := net.SplitHostPort(loopbackAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		address string
+	}{
+		{"default host", net.JoinHostPort(host, "0")},
+		{"busy port", listenLoopback(t).Addr().String()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			printed, _ := startRun(t, tt.address, nil)
+
+			site, err := url.Parse(printed)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// 届かないアドレスは、断られずに待たされることがある。待たされたものも、つながらなかったとする。
+			d := net.Dialer{Timeout: time.Second}
+
+			var dials sync.WaitGroup
+
+			for _, other := range others {
+				dials.Go(func() {
+					address := net.JoinHostPort(other, site.Port())
+					if conn, err := d.DialContext(t.Context(), "tcp", address); err == nil {
+						conn.Close()
+						t.Errorf("connected to %s while serving %s, want refused", address, printed)
+					}
+				})
+			}
+
+			dials.Wait()
+		})
+	}
 }
 
 func TestBrowserCommand(t *testing.T) {
@@ -181,4 +231,47 @@ func listenLoopback(t *testing.T) net.Listener {
 	t.Cleanup(func() { ln.Close() })
 
 	return ln
+}
+
+// otherHostAddresses は、この PC のループバック以外のアドレスを返す。同じネットワークの別の端末は、これらに向けて接続する。
+func otherHostAddresses(t *testing.T) []string {
+	t.Helper()
+
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var others []string
+
+	for _, i := range interfaces {
+		if i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+
+		addresses, err := i.Addrs()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, a := range addresses {
+			ip, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+
+			other := ip.IP.String()
+			if ip.IP.IsLinkLocalUnicast() {
+				other += "%" + i.Name
+			}
+
+			others = append(others, other)
+		}
+	}
+
+	if len(others) == 0 {
+		t.Skip("no address other than loopback")
+	}
+
+	return others
 }
