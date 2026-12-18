@@ -172,6 +172,21 @@ func TestPackagesAPIWithoutPackages(t *testing.T) {
 	}
 }
 
+// NAV-04。解析結果がまだないときは、画面が未解析だと分かるように 409 で理由を返す
+func TestPackagesAPIWithoutAnalysis(t *testing.T) {
+	t.Parallel()
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{
+		packagesErr: fmt.Errorf("read packages of app: %w", usecase.ErrNotAnalyzed),
+	})
+
+	status, contentType, body := get(t, base+"/api/projects/app/packages")
+	if want := `{"problem":"notAnalyzed"}` + "\n"; status != http.StatusConflict ||
+		contentType != "application/json" || body != want {
+		t.Errorf("GET packages = %d %s %q, want 409 application/json %q", status, contentType, body, want)
+	}
+}
+
 func TestPackagesAPIFailure(t *testing.T) {
 	t.Parallel()
 

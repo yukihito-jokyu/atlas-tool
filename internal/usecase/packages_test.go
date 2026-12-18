@@ -54,12 +54,15 @@ func TestPackagesOfAnUnknownProjectIsNotFound(t *testing.T) {
 	}
 }
 
-func TestPackagesFailsWhenTheAnalysisCannotBeRead(t *testing.T) {
+// 読めない結果は、一覧と同じく未解析とする
+func TestPackagesWithoutAReadableAnalysisIsNotAnalyzed(t *testing.T) {
 	t.Parallel()
 
-	_, err := newProjects(packagesSaved(), home).Packages("old-api", "")
-	if !errors.Is(err, domain.ErrOutdatedAnalysis) {
-		t.Errorf("Packages() error = %v, want %v", err, domain.ErrOutdatedAnalysis)
+	for _, id := range []string{"old-api", "new-api"} {
+		_, err := newProjects(packagesSaved(), home).Packages(id, "")
+		if !errors.Is(err, ErrNotAnalyzed) {
+			t.Errorf("Packages(%q) error = %v, want %v", id, err, ErrNotAnalyzed)
+		}
 	}
 }
 
@@ -83,7 +86,7 @@ func impactDepths(impacts []domain.Impact[domain.Package, domain.Import]) map[st
 
 func packagesSaved() *savedProjects {
 	return &savedProjects{
-		projects: []domain.Project{{ID: "shop-api"}, {ID: "old-api"}},
+		projects: []domain.Project{{ID: "shop-api"}, {ID: "old-api"}, {ID: "new-api"}},
 		analyses: map[string]*domain.Analysis{
 			"shop-api": {
 				Packages: []domain.Package{

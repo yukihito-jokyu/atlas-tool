@@ -34,7 +34,8 @@ type Projects interface {
 	Git(ctx context.Context, id string) (usecase.GitProblem, error)
 	// Remove は、プロジェクトを一覧から外す。登録していなければ usecase.ErrProjectNotFound を返す。
 	Remove(id string) error
-	// Packages は、保存した解析結果から、パッケージの図を返す。登録していなければ usecase.ErrProjectNotFound を返す。
+	// Packages は、保存した解析結果から、パッケージの図を返す。登録していなければ usecase.ErrProjectNotFound を、
+	// 使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
 	Packages(id, selected string) (usecase.PackageView, error)
 }
 
@@ -134,6 +135,12 @@ type PackagesResponse struct {
 	Selected string `json:"selected"`
 	// Impacts は、Selected を直すと影響を受けるパッケージ。段、path の順に並べる。
 	Impacts []PackageImpact `json:"impacts"`
+}
+
+// PackagesProblem は、GET /api/projects/{id}/packages で、使える解析結果がないときの、409 の応答。
+type PackagesProblem struct {
+	// Problem は、notAnalyzed。
+	Problem string `json:"problem"`
 }
 
 // PackageItem は、図の 1 つのパッケージ。
@@ -313,6 +320,12 @@ func handlePackages(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		view, err := projects.Packages(r.PathValue("id"), r.URL.Query().Get("package"))
 		if errors.Is(err, usecase.ErrProjectNotFound) {
 			http.NotFound(w, r)
+
+			return
+		}
+
+		if errors.Is(err, usecase.ErrNotAnalyzed) {
+			writeJSON(w, r, logger, http.StatusConflict, PackagesProblem{Problem: string(domain.ProjectNotAnalyzed)})
 
 			return
 		}

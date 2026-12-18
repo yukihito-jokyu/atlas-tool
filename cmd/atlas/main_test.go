@@ -101,6 +101,27 @@ func TestRunListsSavedProjects(t *testing.T) {
 	}
 }
 
+// NAV-04。解析結果がまだないプロジェクトの図を求めても、500 番台でなく、未解析だと分かる応答を返す
+func TestRunAnswersPackagesWithoutAnalysis(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := openStore(t, dir).SaveProjects([]domain.Project{{ID: "market-api", Dir: "/src/market-api"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	for path, want := range map[string]string{
+		"/api/projects/market-api/packages": "409 {\"problem\":\"notAnalyzed\"}\n",
+		"/api/projects/unknown/packages":    "404 404 page not found\n",
+	} {
+		if got := getText(t, site+path); got != want {
+			t.Errorf("GET %s = %q, want %q", path, got, want)
+		}
+	}
+}
+
 // ANA-24。git の外のフォルダも追加でき、変更の確認と注意するファイルで git を使えない理由を返す。
 // 一時のフォルダがどこかのリポジトリの下にあっても、その外と見るよう、探すのを一時のフォルダで止める。
 func TestRunAddsFolderAndListsIt(t *testing.T) {
@@ -564,6 +585,29 @@ func listProjects(t *testing.T, site string) []web.ProjectItem {
 	readJSON(t, site+"/api/projects", &got)
 
 	return got.Projects
+}
+
+// getText は、状態の番号と本文を「409 本文」の形で返す。
+func getText(t *testing.T, address string) string {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return strconv.Itoa(res.StatusCode) + " " + string(body)
 }
 
 func readJSON(t *testing.T, address string, body any) {

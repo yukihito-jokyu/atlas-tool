@@ -19,6 +19,8 @@ const tempMode = 0o700
 var (
 	// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
 	ErrProjectNotFound = errors.New("project not found")
+	// ErrNotAnalyzed は、使える解析結果がないことを表す。まだ解析していないときと、保存した結果が古いか読めないとき。
+	ErrNotAnalyzed = errors.New("not analyzed")
 	// ErrStopped は、前の起動で、解析の途中で atlas を止めたことを表す。
 	ErrStopped = errors.New("analysis stopped")
 

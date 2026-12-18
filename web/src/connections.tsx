@@ -18,7 +18,7 @@ const units = [
 
 // 選び直したときは、読み終えるまで前の図を出したままにして、ちらつかせない
 function usePackages(project: string, selected: string) {
-  const [state, setState] = useState<Loaded<PackagesResponse>>({ kind: "loading" });
+  const [state, setState] = useState<Loaded<PackagesResponse | "missing" | "notAnalyzed">>({ kind: "loading" });
 
   useEffect(() => {
     let stopped = false;
@@ -70,6 +70,25 @@ function Packages({ onRetry, focusRetry }: Retry) {
       );
     }
     case "done": {
+      if (state.value === "missing") {
+        return (
+          <StateView
+            kind="empty"
+            title="プロジェクトが見つかりません"
+            description="一覧から外したか、名前が違います。プロジェクトの一覧から開いてください。"
+          />
+        );
+      }
+      // NAV-04 で振り分けた後に、結果が読めなくなったとき。「解析しています」へ移すと、この起動で解析済みとした様子と食い違い、行き来が止まらない
+      if (state.value === "notAnalyzed") {
+        return (
+          <StateView
+            kind="empty"
+            title="使える解析の結果がありません"
+            description="保存した結果を読めませんでした。ヘッダーの「解析する」で解析し直してください。"
+          />
+        );
+      }
       if ((state.value.packages ?? []).length === 0) {
         return (
           <StateView

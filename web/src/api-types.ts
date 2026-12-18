@@ -73,3 +73,7 @@ export type PackagesResponse = {
   selected: string;
   impacts: PackageImpact[] | null;
 };
+
+export type PackagesProblem = {
+  problem: string;
+};

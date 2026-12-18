@@ -17,7 +17,7 @@ type PackageView struct {
 }
 
 // Packages は、id のプロジェクトの保存した解析結果から、パッケージの図を返す。selected は、選んだパッケージの Path。
-// 登録していなければ ErrProjectNotFound を返す。
+// 登録していなければ ErrProjectNotFound を、使える解析結果がなければ ErrNotAnalyzed を返す。
 func (u *ProjectsUsecase) Packages(id, selected string) (PackageView, error) {
 	projects, err := u.saved.Projects()
 	if err != nil {
@@ -30,7 +30,7 @@ func (u *ProjectsUsecase) Packages(id, selected string) (PackageView, error) {
 
 	analysis, err := u.saved.Analysis(id)
 	if err != nil {
-		return PackageView{}, fmt.Errorf("read packages of %s: %w", id, err)
+		return PackageView{}, fmt.Errorf("read packages of %s: %w: %w", id, ErrNotAnalyzed, err)
 	}
 
 	view := PackageView{Map: domain.PackageMapOf(analysis)}
