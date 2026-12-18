@@ -43,6 +43,7 @@ var requiredTools = []struct{ command, name, lost, site string }{
 type place struct {
 	address string
 	saved   *store.Store
+	load    usecase.LoadFunc
 }
 
 var errUnknownOS = errors.New("no command to open a browser on this OS")
@@ -75,7 +76,7 @@ func main() {
 
 	saved, err := store.Open(*dir)
 	if err == nil {
-		err = run(ctx, logger, os.Stdout, place{loopbackAddress, saved}, open)
+		err = run(ctx, logger, os.Stdout, place{loopbackAddress, saved, gosource.LoadWithProgress}, open)
 	}
 
 	stop()
@@ -132,11 +133,17 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 
 	analyses := usecase.NewAnalyzeUsecase(
 		at.saved,
-		gosource.LoadWithProgress,
+		at.load,
 		usecase.Git{Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export},
 		gosource.Version(),
 		time.Now,
 	)
+
+	// 一覧を読める前に入れないと、止められた解析が一瞬、解析済みか未解析と出る
+	if err := analyses.RestoreStopped(); err != nil {
+		logger.WarnContext(ctx, "could not restore stopped analyses", "error", err)
+	}
+
 	projects := usecase.NewProjectsUsecase(at.saved, gosource.FindGoMod, git.Clone, userHome(), analyses)
 
 	// 解析の git も端末から切り離して動かすので、止めるときは、解析を止めて一時のフォルダを消し終えるまで待つ

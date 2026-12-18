@@ -209,6 +209,113 @@ func TestStoppingRemovesTheWrittenOutFilesBeforeWorkReturns(t *testing.T) {
 	}
 }
 
+// PRJ-16。止めて終わらなかった解析は、次の起動で失敗と出し、もう一度解析できる。待っていただけの解析は失敗にしない。
+func TestStoppedAnalysisIsFailedOnTheNextStartAndCanBeAnalyzedAgain(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/one"}, {ID: "p2", Dir: "/src/two"}}
+
+		if err := r.SaveAnalysis("p1", &domain.Analysis{GoVersion: "1.23"}); err != nil {
+			t.Fatal(err)
+		}
+
+		stopWhileAnalyzing(t, r, "p1", "p2")
+
+		next := restart(t, r)
+
+		if got := progressOf(t, next, "p1"); got != (AnalysisRun{State: domain.ProjectFailed}) {
+			t.Errorf("Progress() of the stopped analysis = %+v, want failed", got)
+		}
+
+		failed := []domain.ProjectState{domain.ProjectFailed, domain.ProjectNotAnalyzed}
+		if got := listedStates(t, r, next); !slices.Equal(got, failed) {
+			t.Errorf("List() on the next start = %v, want %v", got, failed)
+		}
+
+		work(t, next, nil)
+
+		if _, err := next.Start("p1"); err != nil {
+			t.Fatal(err)
+		}
+
+		synctest.Wait()
+
+		analyzed := []domain.ProjectState{domain.ProjectAnalyzed, domain.ProjectNotAnalyzed}
+		if got := listedStates(t, r, next); !slices.Equal(got, analyzed) {
+			t.Errorf("List() after analyzing again = %v, want %v", got, analyzed)
+		}
+
+		if got := listedStates(t, r, restart(t, r)); !slices.Equal(got, analyzed) {
+			t.Errorf("List() on the start after analyzing again = %v, want %v", got, analyzed)
+		}
+	})
+}
+
+// PRJ-16。止められずに終わった解析は、成功しても失敗しても、次の起動で止められた失敗としない。
+func TestFinishedAnalysisIsNotFailedOnTheNextStart(t *testing.T) {
+	t.Parallel()
+
+	for name, c := range map[string]struct {
+		loadErr error
+		want    domain.ProjectState
+	}{
+		"analyzed": {nil, domain.ProjectAnalyzed},
+		"failed":   {errors.New("go list failed"), domain.ProjectNotAnalyzed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				r := newRepository(commitA)
+				r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
+				r.loadErr = c.loadErr
+				u := startWorking(t, r, r.load, nil)
+
+				if _, err := u.Start("p1"); err != nil {
+					t.Fatal(err)
+				}
+
+				synctest.Wait()
+
+				if got := progressOf(t, restart(t, r), "p1"); got.State != c.want {
+					t.Errorf("Progress() on the next start = %+v, want %s", got, c.want)
+				}
+			})
+		})
+	}
+}
+
+// 印を置けなければ、解析せずに失敗とし、理由を知らせる。
+func TestAnalysisFailsWhenItCannotBeMarked(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
+		r.markErr = errors.New("disk full")
+
+		var reasons []error
+
+		u := startWorking(t, r, r.load, func(_ string, err error) { reasons = append(reasons, err) })
+
+		if _, err := u.Start("p1"); err != nil {
+			t.Fatal(err)
+		}
+
+		synctest.Wait()
+
+		if got := progressOf(t, u, "p1"); got.State != domain.ProjectFailed || r.loads != 0 {
+			t.Errorf("Progress() = %+v after %d loads, want failed without loading", got, r.loads)
+		}
+
+		if len(reasons) != 1 || !errors.Is(reasons[0], r.markErr) {
+			t.Errorf("reported %v, want %v once", reasons, r.markErr)
+		}
+	})
+}
+
 func TestProgressWithoutAnalysisShowsTheSavedState(t *testing.T) {
 	t.Parallel()
 
@@ -245,6 +352,35 @@ func TestUnknownProjectIsNotFound(t *testing.T) {
 	if _, err := u.Progress("p2"); !errors.Is(err, ErrProjectNotFound) {
 		t.Errorf("Progress() error = %v, want %v", err, ErrProjectNotFound)
 	}
+}
+
+// stopWhileAnalyzing は、ids の解析を順に頼み、最初の解析が終わる前に止める。
+func stopWhileAnalyzing(t *testing.T, r *repository, ids ...string) {
+	t.Helper()
+
+	u := NewAnalyzeUsecase(r, newSteppedLoad(r).load, r.git(), analyzer, time.Now)
+	stop := work(t, u, nil)
+
+	for _, id := range ids {
+		if _, err := u.Start(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	synctest.Wait()
+	stop()
+}
+
+// restart は、同じ保存先で起動し直したときの AnalyzeUsecase を返す。
+func restart(t *testing.T, r *repository) *AnalyzeUsecase {
+	t.Helper()
+
+	u := NewAnalyzeUsecase(r, r.load, r.git(), analyzer, time.Now)
+	if err := u.RestoreStopped(); err != nil {
+		t.Fatal(err)
+	}
+
+	return u
 }
 
 func listedStates(t *testing.T, r *repository, u *AnalyzeUsecase) []domain.ProjectState {
@@ -321,11 +457,22 @@ func startWorking(t *testing.T, r *repository, load LoadFunc, failed func(id str
 	}
 
 	u := NewAnalyzeUsecase(r, load, r.git(), analyzer, time.Now)
+	work(t, u, failed)
+
+	return u
+}
+
+// work は、u の Work を動かし、返す関数を呼ぶか、テストが終わると止めて、Work が戻るのを待つ。
+func work(t *testing.T, u *AnalyzeUsecase, failed func(id string, err error)) func() {
+	t.Helper()
+
 	ctx, cancel := context.WithCancel(t.Context())
 
 	var working sync.WaitGroup
 	working.Go(func() { u.Work(ctx, failed) })
-	t.Cleanup(func() { cancel(); working.Wait() })
 
-	return u
+	stop := func() { cancel(); working.Wait() }
+	t.Cleanup(stop)
+
+	return stop
 }

@@ -239,6 +239,39 @@ func TestOpenSavesWhereTheOSFollowsLinks(t *testing.T) {
 	}
 }
 
+// PRJ-16。解析を始めた印は、消すまで、作り直した Store からも見える。
+func TestUnfinishedMarkStaysUntilCleared(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	if New(dir).Unfinished("p1") {
+		t.Fatal("Unfinished() before marking = true, want false")
+	}
+
+	if err := New(dir).MarkUnfinished("p1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if !New(dir).Unfinished("p1") || New(dir).Unfinished("p2") {
+		t.Error("Unfinished() after marking p1, want true only for p1")
+	}
+
+	if _, err := New(dir).Analysis("p1"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Analysis() with only the mark = %v, want %v", err, fs.ErrNotExist)
+	}
+
+	for range 2 {
+		if err := New(dir).ClearUnfinished("p1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if New(dir).Unfinished("p1") {
+		t.Error("Unfinished() after clearing = true, want false")
+	}
+}
+
 func sampleAnalysis() *domain.Analysis {
 	return &domain.Analysis{
 		Commit:    "0123456789abcdef0123456789abcdef01234567",

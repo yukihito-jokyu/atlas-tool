@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -26,6 +27,7 @@ const (
 
 const (
 	folderMode   = 0o700
+	fileMode     = 0o600
 	projectsFile = "projects.gob"
 	analysesDir  = "analyses"
 	reposDir     = "repos"
@@ -97,6 +99,51 @@ func (s *Store) TempDir() string {
 	return filepath.Join(s.dir, tempDir)
 }
 
+// MarkUnfinished は、プロジェクト id の解析を始めた印を置く。印は ClearUnfinished で消すまで残る。
+// 中身のないファイルで、あるかないかだけを使うので、保存の形の版を付けない。
+func (s *Store) MarkUnfinished(id string) error {
+	path, err := s.unfinishedPath(id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(path), folderMode); err != nil {
+		return fmt.Errorf("create save folder: %w", err)
+	}
+
+	if err := os.WriteFile(path, nil, fileMode); err != nil {
+		return fmt.Errorf("mark analysis of %s: %w", id, err)
+	}
+
+	return nil
+}
+
+// ClearUnfinished は、プロジェクト id の解析を始めた印を消す。印がなくてもエラーにしない。
+func (s *Store) ClearUnfinished(id string) error {
+	path, err := s.unfinishedPath(id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("clear analysis mark of %s: %w", id, err)
+	}
+
+	return nil
+}
+
+// Unfinished は、プロジェクト id の解析を始めた印があるかを返す。確かめられないときは、ないとする。
+func (s *Store) Unfinished(id string) bool {
+	path, err := s.unfinishedPath(id)
+	if err != nil {
+		return false
+	}
+
+	_, err = os.Lstat(path)
+
+	return err == nil
+}
+
 // SaveProjects は、プロジェクトの一覧を置き換える。
 func (s *Store) SaveProjects(projects []domain.Project) error {
 	return save(filepath.Join(s.dir, projectsFile), ProjectsVersion, projects)
@@ -163,6 +210,15 @@ func (s *Store) analysisPath(id string) (string, error) {
 	sum := sha256.Sum256([]byte(id))
 
 	return filepath.Join(s.dir, analysesDir, hex.EncodeToString(sum[:])+".gob"), nil
+}
+
+func (s *Store) unfinishedPath(id string) (string, error) {
+	path, err := s.analysisPath(id)
+	if err != nil {
+		return "", err
+	}
+
+	return strings.TrimSuffix(path, ".gob") + ".unfinished", nil
 }
 
 // 同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。

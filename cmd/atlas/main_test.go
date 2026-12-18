@@ -18,9 +18,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/gosource"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
 var (
@@ -197,7 +199,7 @@ func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
 
 	var out strings.Builder
 
-	at := place{freeAddress(t), openStore(t, dir)}
+	at := place{freeAddress(t), openStore(t, dir), gosource.LoadWithProgress}
 	done := make(chan error, 1)
 
 	go func() { done <- run(t.Context(), slog.New(slog.DiscardHandler), &out, at, open) }()
@@ -459,6 +461,18 @@ func startRun(t *testing.T, address string, openErr error) (string, string) {
 func startRunIn(t *testing.T, dir, address string, openErr error) (string, string) {
 	t.Helper()
 
+	printed, opened, _ := startRunWith(t, dir, address, openErr, gosource.LoadWithProgress)
+
+	return printed, opened
+}
+
+// startRunWith は、run を動かし、端末に出した URL、ブラウザで開いた URL、run を止めて戻るのを待つ関数を返す。
+// 止めていなければ、テストが終わるときに止める。
+func startRunWith(
+	t *testing.T, dir, address string, openErr error, load usecase.LoadFunc,
+) (string, string, func()) {
+	t.Helper()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	out, printer := io.Pipe()
 	opened := make(chan string, 1)
@@ -471,19 +485,20 @@ func startRunIn(t *testing.T, dir, address string, openErr error) (string, strin
 	}
 
 	go func() {
-		err := run(ctx, slog.New(slog.DiscardHandler), printer, place{address, openStore(t, dir)}, open)
+		err := run(ctx, slog.New(slog.DiscardHandler), printer, place{address, openStore(t, dir), load}, open)
 		printer.CloseWithError(err)
 
 		done <- err
 	}()
 
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		cancel()
 
 		if err := <-done; err != nil {
 			t.Errorf("run: %v", err)
 		}
 	})
+	t.Cleanup(stop)
 
 	line := make([]byte, 64)
 
@@ -492,7 +507,7 @@ func startRunIn(t *testing.T, dir, address string, openErr error) (string, strin
 		t.Fatal(err)
 	}
 
-	return strings.TrimSpace(string(line[:n])), <-opened
+	return strings.TrimSpace(string(line[:n])), <-opened, stop
 }
 
 func postJSON(t *testing.T, target, body string) int {
@@ -579,7 +594,8 @@ func runAgain(t *testing.T, dir, address string) (string, string) {
 		return nil
 	}
 
-	if err := run(ctx, slog.New(slog.DiscardHandler), &out, place{address, openStore(t, dir)}, open); err != nil {
+	at := place{address, openStore(t, dir), gosource.LoadWithProgress}
+	if err := run(ctx, slog.New(slog.DiscardHandler), &out, at, open); err != nil {
 		t.Fatal(err)
 	}
 
