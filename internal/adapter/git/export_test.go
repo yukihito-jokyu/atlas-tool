@@ -26,6 +26,25 @@ func TestBranchCommitIsEmptyForTheCurrentBranch(t *testing.T) {
 	}
 }
 
+// 登録したフォルダを動かすと、ブランチがあるかを確かめられないので、ないとは言わない。
+func TestBranchCommitOfAMissingFolderIsNotAMissingBranch(t *testing.T) {
+	t.Parallel()
+
+	for name, dir := range map[string]string{
+		"missing folder":   filepath.Join(t.TempDir(), "moved"),
+		"not a repository": t.TempDir(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := BranchCommit(t.Context(), dir, "main")
+			if err == nil || errors.Is(err, domain.ErrBranchNotFound) {
+				t.Errorf("BranchCommit() error = %v, want an error other than %v", err, domain.ErrBranchNotFound)
+			}
+		})
+	}
+}
+
 func TestBranchCommitOfAnotherBranch(t *testing.T) {
 	t.Parallel()
 

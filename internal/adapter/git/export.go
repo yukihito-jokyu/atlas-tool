@@ -36,6 +36,11 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrNoGit)
 	}
 
+	// symbolic-ref -q は、HEAD がブランチでないときだけ 1 で終わる。フォルダがないか、リポジトリでなければ、ブランチがあるかわからない
+	if exit := (*exec.ExitError)(nil); err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		return "", fmt.Errorf("branch %s: %w", branch, err)
+	}
+
 	if err == nil && string(bytes.TrimSpace(head)) == "refs/heads/"+branch {
 		return "", nil
 	}
