@@ -69,10 +69,18 @@ func TestBranchCommitRefusesWhatIsNotABranch(t *testing.T) {
 	gitOutput(t, dir, "tag", "v1")
 	gitOutput(t, dir, "branch", "tree")
 
-	for _, branch := range []string{"missing", "v1", "-h", "--all", "tree:sub", "tree^{tree}"} {
+	remote := newRepository(t)
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitOutput(t, t.TempDir(), "clone", "-q", remote, clone)
+
+	for _, branch := range []string{"missing", "v1", "../tags/v1", "-h", "--all", "tree:sub", "tree^{tree}", "tree~0"} {
 		if got, err := BranchCommit(t.Context(), dir, branch); !errors.Is(err, domain.ErrBranchNotFound) {
 			t.Errorf("BranchCommit(%q) = %q, %v, want %v", branch, got, err, domain.ErrBranchNotFound)
 		}
+	}
+
+	if got, err := BranchCommit(t.Context(), clone, "HEAD"); !errors.Is(err, domain.ErrBranchNotFound) {
+		t.Errorf("BranchCommit(HEAD) of a clone = %q, %v, want %v", got, err, domain.ErrBranchNotFound)
 	}
 }
 

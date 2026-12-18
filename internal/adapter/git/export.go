@@ -36,6 +36,11 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 		return "", nil
 	}
 
+	// origin の HEAD は、ブランチでなく、origin の既定のブランチを指す名前
+	if branch == "HEAD" {
+		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
+	}
+
 	// show-ref は名前をそのまま比べるので、branch が - で始まっても、tree~1 のような書き方でも、別のものに当たらない
 	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
 		commit, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks",
@@ -63,11 +68,8 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	}
 
 	//nolint:gosec // commit は --end-of-options の後に置くので、git に引数と読まれない
-	tree, err := output(
-		dir,
-		exec.CommandContext(ctx, "git", "--no-optional-locks", "ls-tree", "-r", "-z", "--full-tree",
-			"--format=%(objectmode) %(objectname) %(path)", "--end-of-options", commit+"^{commit}"),
-	)
+	tree, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks",
+		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
 	if err != nil {
 		return "", exportError(ctx, err)
 	}
@@ -110,9 +112,11 @@ func writeTree(ctx context.Context, dir string, root *os.Root, tree []byte) erro
 
 	objects := objectReader{stdin, bufio.NewReader(stdout)}
 
+	// ls-tree -z は、ファイルごとに「モード 種類 名前」、タブ、パスを返す
 	for line := range bytes.SplitSeq(bytes.TrimSuffix(tree, []byte{0}), []byte{0}) {
-		mode, rest, _ := bytes.Cut(line, []byte(" "))
-		object, path, _ := bytes.Cut(rest, []byte(" "))
+		info, path, _ := bytes.Cut(line, []byte("\t"))
+		mode, _, _ := bytes.Cut(info, []byte(" "))
+		object := info[bytes.LastIndexByte(info, ' ')+1:]
 
 		if err = writeEntry(root, objects, string(mode), string(object), filepath.FromSlash(string(path))); err != nil {
 			cancel()
