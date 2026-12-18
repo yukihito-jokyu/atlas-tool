@@ -595,6 +595,21 @@ func TestLoadMissing(t *testing.T) {
 	}
 }
 
+// PRJ-14。Go がなければ、go.mod を確かめた後で、Go がないことを返す。
+func TestLoadWithoutGo(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	got, err := Load(t.Context(), writeModule(t, map[string]string{"go.mod": goMod, "a.go": "package a\n"}), nil)
+	if got != nil || !errors.Is(err, domain.ErrNoGo) {
+		t.Errorf("Load() = %v, %v, want %v", got, err, domain.ErrNoGo)
+	}
+
+	got, err = Load(t.Context(), writeModule(t, map[string]string{"a.go": "package a\n"}), nil)
+	if got != nil || !errors.Is(err, domain.ErrNoGoMod) {
+		t.Errorf("Load() without go.mod = %v, %v, want %v", got, err, domain.ErrNoGoMod)
+	}
+}
+
 func TestLoadUnreadable(t *testing.T) {
 	t.Parallel()
 

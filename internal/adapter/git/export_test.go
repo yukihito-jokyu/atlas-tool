@@ -26,6 +26,25 @@ func TestBranchCommitIsEmptyForTheCurrentBranch(t *testing.T) {
 	}
 }
 
+// 登録したフォルダを動かすと、ブランチがあるかを確かめられないので、ないとは言わない。
+func TestBranchCommitOfAMissingFolderIsNotAMissingBranch(t *testing.T) {
+	t.Parallel()
+
+	for name, dir := range map[string]string{
+		"missing folder":   filepath.Join(t.TempDir(), "moved"),
+		"not a repository": t.TempDir(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := BranchCommit(t.Context(), dir, "main")
+			if err == nil || errors.Is(err, domain.ErrBranchNotFound) {
+				t.Errorf("BranchCommit() error = %v, want an error other than %v", err, domain.ErrBranchNotFound)
+			}
+		})
+	}
+}
+
 func TestBranchCommitOfAnotherBranch(t *testing.T) {
 	t.Parallel()
 
@@ -256,12 +275,45 @@ func TestExportDoesNotFetchWhatAPartialCloneLacks(t *testing.T) {
 	commit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "origin/other"))
 	before := gitFiles(t, dir)
 
-	if _, err := Export(t.Context(), dir, commit, t.TempDir()); !errors.Is(err, errMissingObject) {
-		t.Errorf("Export() error = %v, want %v", err, errMissingObject)
+	if _, err := Export(t.Context(), dir, commit, t.TempDir()); !errors.Is(err, domain.ErrPartialClone) {
+		t.Errorf("Export() error = %v, want %v", err, domain.ErrPartialClone)
 	}
 
 	if after := gitFiles(t, dir); after != before {
 		t.Errorf(".git changed by Export()\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+}
+
+// treeless clone では、ほかのブランチのツリーも手元にない。
+func TestExportReportsATreelessCloneLacksTrees(t *testing.T) {
+	t.Parallel()
+
+	remote := newRepository(t)
+	gitOutput(t, remote, "config", "uploadpack.allowFilter", "true")
+	gitOutput(t, remote, "switch", "-q", "-c", "other")
+	writeFile(t, filepath.Join(remote, "other.go"), "package main\n\nfunc Other() {}\n")
+	gitOutput(t, remote, "add", ".")
+	gitOutput(t, remote, "commit", "-q", "-m", "other")
+	gitOutput(t, remote, "switch", "-q", "-")
+
+	dir := filepath.Join(t.TempDir(), "clone")
+	gitOutput(t, t.TempDir(), "clone", "-q", "--filter=tree:0", fileURL(remote), dir)
+
+	commit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "origin/other"))
+
+	if _, err := Export(t.Context(), dir, commit, t.TempDir()); !errors.Is(err, domain.ErrPartialClone) {
+		t.Errorf("Export() error = %v, want %v", err, domain.ErrPartialClone)
+	}
+}
+
+func TestExportDoesNotBlameAFullCloneForAMissingCommit(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+
+	_, err := Export(t.Context(), dir, strings.Repeat("1", 40), t.TempDir())
+	if err == nil || errors.Is(err, domain.ErrPartialClone) {
+		t.Errorf("Export() error = %v, want an error other than %v", err, domain.ErrPartialClone)
 	}
 }
 

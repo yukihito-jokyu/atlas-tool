@@ -217,6 +217,10 @@ func runGo(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd.Env = append(cmd.Environ(), noTelemetryUpload)
 
 	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, fmt.Errorf("go %s: %w", args[0], domain.ErrNoGo)
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("go %s: %w", args[0], cmp.Or(ctx.Err(), err))
 	}

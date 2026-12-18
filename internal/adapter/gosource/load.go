@@ -46,7 +46,8 @@ var (
 )
 
 // Load は、dir とその下にある Go のモジュールのすべてを、テストも含めて 1 つの結果に解析する。
-// 下の skip と go の決まりで除いた残りに go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を包んで返す。
+// 下の skip と go の決まりで除いた残りに go.mod がなければ domain.ErrNoGoMod を、dir がなければ fs.ErrNotExist を、
+// PATH に go がなければ domain.ErrNoGo を包んで返す。
 // モジュールが 2 つ以上あるか、1 つでも利用者の go.work の use になければ、利用者の go.work に足りないモジュールを足した workspace として読む。
 // 外の依存の版は全体で 1 つにそろい、モジュールの vendor は使わない。1 つの workspace にできなければ、エラーを返す。
 // 読めないパッケージがあれば、Unreadable に入れて、残りを解析する。取得できなかった依存は、Missing に入れる。go がフォルダをたどりきれなければ、エラーを返す。

@@ -21,10 +21,7 @@ const (
 	folderMode     = 0o755
 )
 
-var (
-	errBadObject     = errors.New("unexpected output of git cat-file")
-	errMissingObject = errors.New("file content not in the repository (partial clone)")
-)
+var errBadObject = errors.New("unexpected output of git cat-file")
 
 // BranchCommit は、dir があるリポジトリの branch のコミットを返す。branch が今いるブランチなら、空を返す。
 // ローカルのブランチがなければ、origin の同じ名前のブランチを使う。どちらもなければ ErrBranchNotFound を包んで返す。
@@ -37,6 +34,11 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 
 	if errors.Is(err, exec.ErrNotFound) {
 		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrNoGit)
+	}
+
+	// symbolic-ref -q は、HEAD がブランチでないときだけ 1 で終わる。フォルダがないか、リポジトリでなければ、ブランチがあるかわからない
+	if exit := (*exec.ExitError)(nil); err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		return "", fmt.Errorf("branch %s: %w", branch, err)
 	}
 
 	if err == nil && string(bytes.TrimSpace(head)) == "refs/heads/"+branch {
@@ -77,6 +79,11 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	tree, err := output(dir, readCommand(ctx,
 		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
 	if err != nil {
+		// commit は BranchCommit が返したものなので、部分 clone で読めないのは、手元にないツリーのため
+		if isPartialClone(ctx, dir) {
+			return "", fmt.Errorf("ls-tree %s: %w", commit, domain.ErrPartialClone)
+		}
+
 		return "", exportError(ctx, err)
 	}
 
@@ -92,6 +99,14 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	}
 
 	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
+}
+
+// isPartialClone は、git の版によって extensions.partialclone か remote.<名前>.promisor のどちらかにある、部分 clone の目印を探す。
+func isPartialClone(ctx context.Context, dir string) bool {
+	_, err := output(dir, readCommand(ctx,
+		"config", "--get-regexp", `^(extensions\.partialclone|remote\..*\.promisor)$`))
+
+	return err == nil
 }
 
 func writeTree(ctx context.Context, dir string, root *os.Root, tree []byte) error {
@@ -198,7 +213,7 @@ func (r objectReader) read(object string) ([]byte, error) {
 
 	fields := bytes.Fields(header)
 	if len(fields) == 2 && string(fields[1]) == "missing" {
-		return nil, fmt.Errorf("cat-file %s: %w", object, errMissingObject)
+		return nil, fmt.Errorf("cat-file %s: %w", object, domain.ErrPartialClone)
 	}
 
 	if len(fields) != 3 { //nolint:mnd // 名前、種類、大きさ

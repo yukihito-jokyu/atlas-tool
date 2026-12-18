@@ -36,6 +36,9 @@ export type AnalysisResponse = {
   stage: string;
   branch: string;
   started: string;
+  reason: string;
+  failed: string;
+  previous: string;
   files: number;
   functions: number;
   calls: number;

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -31,15 +30,18 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 		}
 		run, err := u.Start("p1")
 
-		if err != nil || !reflect.DeepEqual(run, want) {
+		if err != nil || run != want {
 			t.Fatalf("Start() = %+v, %v, want %+v", run, err, want)
 		}
+
+		// main は今いるブランチなので、作業中のフォルダを解析する
+		want.Branch = ""
 
 		for _, progress := range steps {
 			synctest.Wait()
 
 			want.Progress = progress
-			if got := progressOf(t, u, "p1"); !reflect.DeepEqual(got, want) {
+			if got := progressOf(t, u, "p1"); got != want {
 				t.Errorf("Progress() = %+v, want %+v", got, want)
 			}
 
@@ -166,6 +168,124 @@ func TestFailedAnalysisIsShownAsFailed(t *testing.T) {
 	})
 }
 
+// ANA-13。解析の中で失敗したら、理由と失敗した時刻と、前回の結果が終わった時刻を持つ。
+func TestFailedAnalysisKeepsTheReasonAndThePreviousResult(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app", Branch: "main"}, {ID: "p2", Dir: "/src/new"}}
+		r.branches = map[string]string{"main": ""}
+
+		previous := time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+		if err := r.SaveAnalysis("p1", &domain.Analysis{Finished: previous}); err != nil {
+			t.Fatal(err)
+		}
+
+		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+			time.Sleep(time.Minute)
+
+			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
+		}
+		u := startWorking(t, r, load, nil)
+
+		started := time.Now()
+
+		if run, err := u.Start("p1"); err != nil || !run.Previous.Equal(previous) {
+			t.Fatalf("Start() = %+v, %v, want the previous result at %v", run, err, previous)
+		}
+
+		if _, err := u.Start("p2"); err != nil {
+			t.Fatal(err)
+		}
+
+		time.Sleep(3 * time.Minute)
+		synctest.Wait()
+
+		want := AnalysisRun{
+			State: domain.ProjectFailed, Started: started,
+			Failed: started.Add(time.Minute), Previous: previous,
+			Progress: domain.Progress{Stage: domain.StageReadFiles},
+		}
+
+		got := progressOf(t, u, "p1")
+		if !errors.Is(got.Err, domain.ErrNoGoMod) {
+			t.Errorf("Progress(p1).Err = %v, want %v", got.Err, domain.ErrNoGoMod)
+		}
+
+		if got.Err = nil; got != want {
+			t.Errorf("Progress(p1) = %+v, want %+v", got, want)
+		}
+
+		if got := progressOf(t, u, "p2"); got.State != domain.ProjectFailed || !got.Previous.IsZero() {
+			t.Errorf("Progress(p2) = %+v, want failed without a previous result", got)
+		}
+	})
+}
+
+// 開始の要求が前回の結果を読んだ後に、前の解析が結果を保存しても、失敗したら保存されている前回の結果を返す。
+func TestFailedAnalysisReturnsThePreviousResultSavedAfterStart(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
+
+		saved := make(chan struct{})
+		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+			<-saved
+
+			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
+		}
+		u := startWorking(t, r, load, nil)
+
+		if run, err := u.Start("p1"); err != nil || !run.Previous.IsZero() {
+			t.Fatalf("Start() = %+v, %v, want no previous result", run, err)
+		}
+
+		// 解析が前回の結果を読んでから、前の解析が保存したことにする
+		synctest.Wait()
+
+		previous := time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+		if err := r.SaveAnalysis("p1", &domain.Analysis{Finished: previous}); err != nil {
+			t.Fatal(err)
+		}
+
+		close(saved)
+		synctest.Wait()
+
+		if got := progressOf(t, u, "p1"); got.State != domain.ProjectFailed || !got.Previous.Equal(previous) {
+			t.Errorf("Progress() = %+v, want failed with the previous result at %v", got, previous)
+		}
+	})
+}
+
+// #57。指定したブランチが今いるブランチなら、作業中のフォルダを解析したので、ブランチを空にする。
+func TestAnalysisOfTheCurrentBranchShowsTheWorkingFolder(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app", Branch: "main"}}
+		r.branches = map[string]string{"main": ""}
+
+		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
+		}
+		u := startWorking(t, r, load, nil)
+
+		if _, err := u.Start("p1"); err != nil {
+			t.Fatal(err)
+		}
+
+		synctest.Wait()
+
+		if got := progressOf(t, u, "p1"); got.State != domain.ProjectFailed || got.Branch != "" {
+			t.Errorf("Progress() = %+v, want failed without a branch", got)
+		}
+	})
+}
+
 // PRJ-16。止めると解析も止まり、書き出したブランチのファイルを消してから Work が戻る。止めたのは失敗として知らせない。
 func TestStoppingRemovesTheWrittenOutFilesBeforeWorkReturns(t *testing.T) {
 	t.Parallel()
@@ -217,16 +337,21 @@ func TestStoppedAnalysisIsFailedOnTheNextStartAndCanBeAnalyzedAgain(t *testing.T
 		r := newRepository(commitA)
 		r.projects = []domain.Project{{ID: "p1", Dir: "/src/one"}, {ID: "p2", Dir: "/src/two"}}
 
-		if err := r.SaveAnalysis("p1", &domain.Analysis{GoVersion: "1.23"}); err != nil {
+		previous := time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+		if err := r.SaveAnalysis("p1", &domain.Analysis{GoVersion: "1.23", Finished: previous}); err != nil {
 			t.Fatal(err)
 		}
+
+		r.projects[0].Branch = "main"
+		r.branches = map[string]string{"main": ""}
 
 		stopWhileAnalyzing(t, r, "p1", "p2")
 
 		next := restart(t, r)
 
-		if got := progressOf(t, next, "p1"); got != (AnalysisRun{State: domain.ProjectFailed}) {
-			t.Errorf("Progress() of the stopped analysis = %+v, want failed", got)
+		want := AnalysisRun{State: domain.ProjectFailed, Branch: "main", Previous: previous, Err: ErrStopped}
+		if got := progressOf(t, next, "p1"); got != want {
+			t.Errorf("Progress() of the stopped analysis = %+v, want %+v", got, want)
 		}
 
 		failed := []domain.ProjectState{domain.ProjectFailed, domain.ProjectNotAnalyzed}

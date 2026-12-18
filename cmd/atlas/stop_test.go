@@ -56,8 +56,9 @@ func TestRunShowsAStoppedAnalysisAsFailedAndAnalyzesItAgain(t *testing.T) {
 		t.Errorf("GET /api/projects on the next start = %+v, want failed", got)
 	}
 
-	if got := readAnalysis(t, site, "app"); got != (web.AnalysisResponse{State: string(domain.ProjectFailed)}) {
-		t.Errorf("GET analysis on the next start = %+v, want failed", got)
+	stopped := web.AnalysisResponse{State: string(domain.ProjectFailed), Reason: "stopped"}
+	if got := readAnalysis(t, site, "app"); got != stopped {
+		t.Errorf("GET analysis on the next start = %+v, want failed because it was stopped", got)
 	}
 
 	if got := postJSON(t, site+"/api/projects/app/analysis", ""); got != http.StatusAccepted {
