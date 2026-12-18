@@ -73,3 +73,11 @@ test("読み込めなければ、理由とすることを文で出し、「も�
   await expect(alert).toHaveCount(0);
   expect(calls).toHaveLength(["失敗", "読み直し"].length);
 });
+
+test("まだない画面は、空白にせず、ないことを文で出す", async ({ page }) => {
+  await page.goto("/#/diff");
+
+  await expect(page.getByRole("heading", { name: "変更の確認", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "この画面はまだありません", level: 2 })).toBeVisible();
+  await expect(page.getByText("今は「つながり」の画面だけを使えます。")).toBeVisible();
+});
