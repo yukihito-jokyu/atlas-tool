@@ -37,6 +37,8 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[AddProjectResponse](),
 		reflect.TypeFor[AddProjectProblem](),
 		reflect.TypeFor[AnalysisResponse](),
+		reflect.TypeFor[PackagesResponse](),
+		reflect.TypeFor[PackagesProblem](),
 	)
 	if err != nil {
 		t.Fatal(err)

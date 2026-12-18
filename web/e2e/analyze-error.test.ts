@@ -165,7 +165,7 @@ test("「前回の結果を見る」を押すと、前回の結果で「つな�
   await page.goto("/#/analyze-error?project=shop-api");
 
   await previousLink(page).click();
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api");
 
   await page.goBack();
@@ -196,7 +196,7 @@ test("3 つの操作は、キーボードで押せる", async ({ page }) => {
 
   await previousLink(page).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   await page.goBack();
 
   await settingsLink(page).focus();
@@ -273,7 +273,7 @@ test("失敗していなければ、今の様子に合う画面へ、履歴を�
   await page.goto("/#/projects");
   await page.goto("/#/analyze-error?project=shop-api");
 
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api");
 
   await page.goBack();

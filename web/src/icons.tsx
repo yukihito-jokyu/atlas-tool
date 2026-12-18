@@ -25,6 +25,7 @@ const checkIconSize = 18;
 const logoIconSize = 18;
 const stateIconSize = 30;
 const startIconSize = 56;
+const warningIconSize = 14;
 
 const graphPaths = (
   <>
@@ -186,6 +187,16 @@ export function ErrorIcon() {
     <Icon size={stateIconSize} strokeWidth="1.6">
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v6M12 16.5h.01" />
+    </Icon>
+  );
+}
+
+// 「要確認」の印。画面案のつながりの図と同じ形
+export function WarningIcon() {
+  return (
+    <Icon size={warningIconSize}>
+      <path d="M12 3l10 18H2z" />
+      <path d="M12 10v5M12 18h.01" />
     </Icon>
   );
 }

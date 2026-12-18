@@ -1,0 +1,234 @@
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.connections-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.connections-head h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.unit-switch {
+  margin: 0;
+  border: 0;
+  display: flex;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  background: var(--tint);
+  border-radius: var(--radius-md);
+}
+
+/* 名前は支援技術にだけ伝える。画面案には出していない */
+.unit-switch legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.unit-switch button {
+  min-width: 96px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* 選んでいる単位は、地の色に加えて、app.css の太さと下線でも示す */
+.unit-switch [aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.map-hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.map-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.map-scroll {
+  overflow-x: auto;
+}
+
+.map-canvas {
+  position: relative;
+  margin: 0 auto;
+}
+
+.map-lines {
+  position: absolute;
+  overflow: visible;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-line-plain {
+  stroke: var(--edge);
+}
+
+.map-line-impact {
+  stroke: var(--warning);
+}
+
+.map-arrow-plain path {
+  fill: var(--edge);
+}
+
+.map-arrow-impact path {
+  fill: var(--warning);
+}
+
+.map-box {
+  position: absolute;
+  box-sizing: border-box;
+  padding: var(--space-xs);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+/* 選んでいることは、枠と「選択中」の文字で示すので、下線は引かない */
+.map-box[aria-pressed="true"] {
+  text-decoration: none;
+  border: 2px solid var(--link);
+  box-shadow: var(--shadow-card);
+}
+
+.map-box[data-mark="direct"] {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+
+.map-box[data-mark="indirect"] {
+  border: 1px dashed var(--warning);
+}
+
+.map-name {
+  display: flex;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.map-parent,
+.map-last {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-last {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.map-size {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.map-mark {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--warning);
+}
+
+.map-box[data-mark="selected"] .map-mark {
+  color: var(--link);
+  font-weight: 700;
+}
+
+.map-box[data-mark="direct"] .map-mark {
+  font-weight: 700;
+}
+
+.map-legend {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xl);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.legend-line {
+  width: 24px;
+  height: 2px;
+  background: var(--edge);
+}
+
+.legend-box {
+  box-sizing: border-box;
+  width: 16px;
+  height: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+}
+
+.legend-box[data-mark="selected"] {
+  border: 2px solid var(--link);
+}
+
+.legend-box[data-mark="direct"] {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+
+.legend-box[data-mark="indirect"] {
+  border: 1px dashed var(--warning);
+}
+
+/* 図の大きさは読むまでわからないので、サンプルの図ほどの高さにする */
+.map-skeleton {
+  width: 100%;
+  height: 320px;
+}

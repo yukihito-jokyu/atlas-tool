@@ -119,6 +119,93 @@ func TestGitAPI(t *testing.T) {
 	}
 }
 
+// DIR-01。パッケージの図と、選んだパッケージを直すと影響を受けるパッケージを返す
+func TestPackagesAPI(t *testing.T) {
+	t.Parallel()
+
+	view := usecase.PackageView{
+		Map: domain.PackageMap{
+			Packages: []domain.PackageSize{
+				{Package: domain.Package{Path: "m/api", Dir: "api"}, Files: 1, Functions: 2},
+				{Package: domain.Package{Path: "m/model", Dir: "model"}, Files: 2, Functions: 3},
+			},
+			Imports: []domain.PackageImport{{From: "m/api", To: "m/model"}},
+		},
+		Selected: "m/model",
+		Impacts: []domain.Impact[domain.Package, domain.Import]{
+			{Target: domain.Package{Path: "m/api", Dir: "api"}, Depth: 1, Links: []domain.Import{{File: "api/api.go"}}},
+		},
+	}
+	projects := &projectList{packages: map[string]usecase.PackageView{"app": view}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	status, contentType, body := get(t, base+"/api/projects/app/packages?package=m%2Fmodel")
+	want := `{"packages":[` +
+		`{"path":"m/api","dir":"api","files":1,"functions":2},` +
+		`{"path":"m/model","dir":"model","files":2,"functions":3}],` +
+		`"imports":[{"from":"m/api","to":"m/model"}],` +
+		`"selected":"m/model",` +
+		`"impacts":[{"path":"m/api","depth":1}]}` + "\n"
+
+	if status != http.StatusOK || contentType != "application/json" || body != want {
+		t.Errorf("GET packages = %d %s %s, want 200 application/json %s", status, contentType, body, want)
+	}
+
+	if !slices.Equal(projects.selected, []string{"m/model"}) {
+		t.Errorf("selected = %v, want [m/model]", projects.selected)
+	}
+
+	if status, _, _ := get(t, base+"/api/projects/unknown/packages"); status != http.StatusNotFound {
+		t.Errorf("GET /api/projects/unknown/packages = %d, want 404", status)
+	}
+}
+
+func TestPackagesAPIWithoutPackages(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{packages: map[string]usecase.PackageView{"app": {}}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	want := `{"packages":[],"imports":[],"selected":"","impacts":[]}` + "\n"
+	if _, _, body := get(t, base+"/api/projects/app/packages"); body != want {
+		t.Errorf("GET packages body = %q, want %q", body, want)
+	}
+}
+
+// NAV-04。解析結果がまだないときは、画面が未解析だと分かるように 409 で理由を返す
+func TestPackagesAPIWithoutAnalysis(t *testing.T) {
+	t.Parallel()
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{
+		packagesErr: fmt.Errorf("read packages of app: %w", usecase.ErrNotAnalyzed),
+	})
+
+	status, contentType, body := get(t, base+"/api/projects/app/packages")
+	if want := `{"problem":"notAnalyzed"}` + "\n"; status != http.StatusConflict ||
+		contentType != "application/json" || body != want {
+		t.Errorf("GET packages = %d %s %q, want 409 application/json %q", status, contentType, body, want)
+	}
+}
+
+func TestPackagesAPIFailure(t *testing.T) {
+	t.Parallel()
+
+	var record strings.Builder
+
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{
+		packagesErr: errors.New("decode: unexpected EOF"),
+	})
+
+	status, _, body := get(t, base+"/api/projects/app/packages")
+	if want := "Internal Server Error\n"; status != http.StatusInternalServerError || body != want {
+		t.Errorf("GET packages = %d %q, want 500 %q", status, body, want)
+	}
+
+	if want := "unexpected EOF"; !strings.Contains(record.String(), want) {
+		t.Errorf("record = %q, want %q", record.String(), want)
+	}
+}
+
 func TestProjectsAPIWithoutProjects(t *testing.T) {
 	t.Parallel()
 
@@ -559,6 +646,24 @@ type projectList struct {
 	registered  []string
 	removed     []string
 	removeErr   error
+	packages    map[string]usecase.PackageView
+	packagesErr error
+	selected    []string
+}
+
+func (p *projectList) Packages(id, selected string) (usecase.PackageView, error) {
+	p.selected = append(p.selected, selected)
+
+	if p.packagesErr != nil {
+		return usecase.PackageView{}, p.packagesErr
+	}
+
+	view, ok := p.packages[id]
+	if !ok {
+		return usecase.PackageView{}, fmt.Errorf("read packages of %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return view, nil
 }
 
 func (p *projectList) Git(_ context.Context, id string) (usecase.GitProblem, error) {

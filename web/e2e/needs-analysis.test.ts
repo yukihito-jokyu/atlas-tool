@@ -92,7 +92,7 @@ for (const { name, answer } of opens) {
     const server = await answerAnalysis(page, answer);
     await page.goto("/#/graph?project=shop-api");
 
-    await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
     expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api");
     expect(server.posts).toBe(0);
   });
@@ -122,5 +122,5 @@ test("解析の様子を読み込めなければ、もう一度読み込める",
 
   server.answer = analyzed;
   await page.getByRole("button", { name: "もう一度読み込む" }).click();
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
 });

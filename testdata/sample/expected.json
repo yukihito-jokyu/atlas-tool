@@ -6,6 +6,7 @@
     "types には、パッケージの直下で宣言した型を、テストも含めてすべて書く。line は型の名前の行。",
     "comment は、宣言のすぐ上のコメントから // を除いたもの。なければ空にする。",
     "packages の testImports と testStdlib は、テストのファイルが import しているものだけを書く。",
+    "packages の files は、パッケージのファイルの数で、テストのファイルも含む。functions は、本体のある関数とメソッドのうち、テスト以外の数。",
     "imports には、ファイルに書いた import を、テストと標準ライブラリも含めて 1 行ずつ書く。packages の 4 つの一覧は、これをパッケージごとにまとめたものと同じになる。",
     "uses には、file が、サンプルの別のファイル usedFile で宣言した名前（関数、型、変数、定数、メソッド、フィールド）を使っている組を、テストも含めて 1 回ずつ書く。名前を書かずに値を渡すだけなら含めない。interface 越しの呼び出しでは、interface を宣言したファイルを書く。",
     "calls には、サンプルの中の関数を呼ぶ行と、値として書く行を書く。標準ライブラリの関数の呼び出しは書かない。",
@@ -26,6 +27,9 @@
   "packages": [
     {
       "path": "shop-api/cmd/api",
+      "dir": "cmd/api",
+      "files": 1,
+      "functions": 2,
       "imports": ["shop-api/internal/handler"],
       "stdlib": ["log", "net/http"],
       "testImports": [],
@@ -33,6 +37,9 @@
     },
     {
       "path": "shop-api/internal/auth",
+      "dir": "internal/auth",
+      "files": 2,
+      "functions": 2,
       "imports": ["shop-api/internal/model"],
       "stdlib": ["errors", "net/http"],
       "testImports": ["shop-api/internal/auth", "shop-api/internal/model"],
@@ -40,6 +47,9 @@
     },
     {
       "path": "shop-api/internal/db",
+      "dir": "internal/db",
+      "files": 2,
+      "functions": 1,
       "imports": [],
       "stdlib": ["context", "fmt", "sync"],
       "testImports": ["shop-api/internal/db"],
@@ -47,6 +57,9 @@
     },
     {
       "path": "shop-api/internal/handler",
+      "dir": "internal/handler",
+      "files": 4,
+      "functions": 5,
       "imports": ["shop-api/internal/auth", "shop-api/internal/order"],
       "stdlib": ["encoding/json", "net/http"],
       "testImports": [],
@@ -54,6 +67,9 @@
     },
     {
       "path": "shop-api/internal/model",
+      "dir": "internal/model",
+      "files": 2,
+      "functions": 3,
       "imports": [],
       "stdlib": [],
       "testImports": [],
@@ -61,6 +77,9 @@
     },
     {
       "path": "shop-api/internal/order",
+      "dir": "internal/order",
+      "files": 7,
+      "functions": 9,
       "imports": ["shop-api/internal/db", "shop-api/internal/model", "shop-api/internal/payment"],
       "stdlib": ["context", "crypto/rand", "errors", "fmt", "net/url", "strconv", "strings"],
       "testImports": ["shop-api/internal/db", "shop-api/internal/model", "shop-api/internal/payment"],
@@ -68,6 +87,9 @@
     },
     {
       "path": "shop-api/internal/payment",
+      "dir": "internal/payment",
+      "files": 3,
+      "functions": 3,
       "imports": [],
       "stdlib": ["context", "fmt", "net/http", "net/url", "strconv", "strings"],
       "testImports": ["shop-api/internal/payment"],

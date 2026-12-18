@@ -30,6 +30,9 @@ func TestLoadSample(t *testing.T) {
 
 	type packageImports struct {
 		Path        string
+		Dir         string
+		Files       int
+		Functions   int
 		Imports     []string
 		Stdlib      []string
 		TestImports []string
@@ -120,6 +123,24 @@ func TestLoadSample(t *testing.T) {
 	if len(got.Packages) != len(want.Packages) {
 		t.Fatalf("packages: got %d, want %d", len(got.Packages), len(want.Packages))
 	}
+
+	var (
+		wantSizes   []domain.PackageSize
+		wantImports []domain.PackageImport
+	)
+
+	for _, pkg := range want.Packages {
+		wantSizes = append(wantSizes, domain.PackageSize{
+			Package: domain.Package{Path: pkg.Path, Dir: pkg.Dir}, Files: pkg.Files, Functions: pkg.Functions,
+		})
+		for _, to := range pkg.Imports {
+			wantImports = append(wantImports, domain.PackageImport{From: pkg.Path, To: to})
+		}
+	}
+
+	packageMap := domain.PackageMapOf(got)
+	assertSame(t, "package sizes", packageMap.Packages, wantSizes)
+	assertSame(t, "package imports", packageMap.Imports, wantImports)
 
 	for i, pkg := range got.Packages {
 		assertSame(t, "path", []string{pkg.Path}, []string{want.Packages[i].Path})

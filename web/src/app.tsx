@@ -2,75 +2,15 @@ import { useEffect, useState } from "react";
 
 import { AnalyzeError } from "./analyze-error";
 import { Analyzing } from "./analyzing";
-import { fetchGitProblem, fetchVersion, readAnalysis } from "./api";
+import { fetchGitProblem, readAnalysis } from "./api";
+import { Connections } from "./connections";
 import { NoProjectFrame, ProjectFrame } from "./frame";
 import { screenHref, screenTitles, useScreen, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
-import { useLoaded } from "./loaded";
 import { ProjectAdd } from "./project-add";
 import { Projects } from "./projects";
 import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
-
-function Version({ onRetry, focusRetry }: Retry) {
-  const state = useLoaded(fetchVersion);
-
-  switch (state.kind) {
-    case "loading": {
-      return (
-        <StateView kind="loading" label="版を読み込んでいます">
-          <span className="version-skeleton" />
-        </StateView>
-      );
-    }
-    case "error": {
-      return (
-        <StateView
-          kind="error"
-          title="版を読み込めませんでした"
-          description="atlas が動いているかを確かめて、もう一度読み込んでください。"
-          onRetry={onRetry}
-          focusRetry={focusRetry}
-        />
-      );
-    }
-    case "done": {
-      return <p>{state.value.version}</p>;
-    }
-  }
-}
-
-// つながりの中身ができるまでは、ここに名前と版を出す
-function NameAndVersion() {
-  return (
-    <>
-      <h1>atlas</h1>
-      <Reloadable view={Version} />
-    </>
-  );
-}
-
-const depths = [
-  { value: "1", label: "1 段だけ" },
-  { value: "3", label: "3 段まで" },
-  { value: "all", label: "すべて" },
-];
-
-// FUN-03 の深さのメニューができるまで、NAV-03 の条件を URL に入れる動きを確かめるための仮の切り替え
-function DepthPlaceholder() {
-  const [current, setParam] = useScreenParam("depth", "1", (param) => depths.some(({ value }) => value === param));
-
-  return (
-    <fieldset>
-      <legend>たどる深さ</legend>
-      {depths.map(({ value, label }) => (
-        <button key={value} type="button" aria-pressed={value === current} onClick={() => setParam(value)}>
-          {label}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
 
 function NotYet({ id }: { id: ScreenId }) {
   return (
@@ -200,12 +140,7 @@ function ScreenContent({ id, project }: { id: ScreenId; project: string }) {
     return <NeedsGit id={id} use={use} project={project} />;
   }
   if (id === "graph") {
-    return (
-      <>
-        <NameAndVersion />
-        <DepthPlaceholder />
-      </>
-    );
+    return <Connections project={project} />;
   }
   return <NotYet id={id} />;
 }

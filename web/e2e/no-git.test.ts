@@ -42,7 +42,7 @@ async function answer(page: Page, git: GitResponse | number) {
 
 // ANA-24。git の外のフォルダでも、「つながり」と「入口から見る」は、失敗の画面に回さずに開く
 for (const { screen, heading } of [
-  { screen: "graph", heading: "atlas" },
+  { screen: "graph", heading: "つながり" },
   { screen: "entry", heading: "入口から見る" },
 ]) {
   test(`git の外のフォルダでも、「${heading}」を開く`, async ({ page }) => {

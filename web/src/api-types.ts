@@ -49,3 +49,31 @@ export type AnalysisResponse = {
   percent: number;
   remaining: number;
 };
+
+export type PackageItem = {
+  path: string;
+  dir: string;
+  files: number;
+  functions: number;
+};
+
+export type PackageImport = {
+  from: string;
+  to: string;
+};
+
+export type PackageImpact = {
+  path: string;
+  depth: number;
+};
+
+export type PackagesResponse = {
+  packages: PackageItem[] | null;
+  imports: PackageImport[] | null;
+  selected: string;
+  impacts: PackageImpact[] | null;
+};
+
+export type PackagesProblem = {
+  problem: string;
+};

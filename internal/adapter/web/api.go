@@ -34,6 +34,9 @@ type Projects interface {
 	Git(ctx context.Context, id string) (usecase.GitProblem, error)
 	// Remove は、プロジェクトを一覧から外す。登録していなければ usecase.ErrProjectNotFound を返す。
 	Remove(id string) error
+	// Packages は、保存した解析結果から、パッケージの図を返す。登録していなければ usecase.ErrProjectNotFound を、
+	// 使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
+	Packages(id, selected string) (usecase.PackageView, error)
 }
 
 // API は、画面の API が使うもの。
@@ -120,6 +123,46 @@ type AnalysisResponse struct {
 	Percent int `json:"percent"`
 	// Remaining は、解析中のときの、終わるまでの残りの秒数で、切り上げる。見積もれないうちと、見込んだ時刻を過ぎたら 0 にする。
 	Remaining int `json:"remaining"`
+}
+
+// PackagesResponse は、GET /api/projects/{id}/packages?package=<Path> の応答（DIR-01）。
+type PackagesResponse struct {
+	// Packages は、path の順に並べる。
+	Packages []PackageItem `json:"packages"`
+	// Imports は、テスト以外のファイルの、リポジトリの中のパッケージへの import を、パッケージの組ごとに 1 つにしたもの。
+	Imports []PackageImport `json:"imports"`
+	// Selected は、選んでいるパッケージの path。選んでいないときと、解析結果にないパッケージを選んだときは空にする。
+	Selected string `json:"selected"`
+	// Impacts は、Selected を直すと影響を受けるパッケージ。段、path の順に並べる。
+	Impacts []PackageImpact `json:"impacts"`
+}
+
+// PackagesProblem は、GET /api/projects/{id}/packages で、使える解析結果がないときの、409 の応答。
+type PackagesProblem struct {
+	// Problem は、notAnalyzed。
+	Problem string `json:"problem"`
+}
+
+// PackageItem は、図の 1 つのパッケージ。
+type PackageItem struct {
+	Path string `json:"path"`
+	// Dir は、解析したフォルダからの相対パス。
+	Dir string `json:"dir"`
+	// Files は、テストのファイルも含めた数。Functions は、テスト以外の関数とメソッドの数。
+	Files     int `json:"files"`
+	Functions int `json:"functions"`
+}
+
+// PackageImport は、from のパッケージが to のパッケージを import していること。
+type PackageImport struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// PackageImpact は、選んだパッケージを直すと影響を受けるパッケージ。depth は段で、1 なら直接、2 以上なら間接。
+type PackageImpact struct {
+	Path  string `json:"path"`
+	Depth int    `json:"depth"`
 }
 
 // domain.Stage の順に並べる。
@@ -270,6 +313,56 @@ func handleRemoveProject(logger *slog.Logger, projects Projects) http.HandlerFun
 
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+func handlePackages(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		view, err := projects.Packages(r.PathValue("id"), r.URL.Query().Get("package"))
+		if errors.Is(err, usecase.ErrProjectNotFound) {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		if errors.Is(err, usecase.ErrNotAnalyzed) {
+			writeJSON(w, r, logger, http.StatusConflict, PackagesProblem{Problem: string(domain.ProjectNotAnalyzed)})
+
+			return
+		}
+
+		if err != nil {
+			fail(w, r, logger, err)
+
+			return
+		}
+
+		writeJSON(w, r, logger, http.StatusOK, newPackagesResponse(view))
+	}
+}
+
+func newPackagesResponse(view usecase.PackageView) PackagesResponse {
+	res := PackagesResponse{
+		Packages: make([]PackageItem, 0, len(view.Map.Packages)),
+		Imports:  make([]PackageImport, 0, len(view.Map.Imports)),
+		Selected: view.Selected,
+		Impacts:  make([]PackageImpact, 0, len(view.Impacts)),
+	}
+
+	for _, p := range view.Map.Packages {
+		res.Packages = append(res.Packages, PackageItem{
+			Path: p.Package.Path, Dir: p.Package.Dir, Files: p.Files, Functions: p.Functions,
+		})
+	}
+
+	for _, imp := range view.Map.Imports {
+		res.Imports = append(res.Imports, PackageImport{From: imp.From, To: imp.To})
+	}
+
+	for _, impact := range view.Impacts {
+		res.Impacts = append(res.Impacts, PackageImpact{Path: impact.Target.Path, Depth: impact.Depth})
+	}
+
+	return res
 }
 
 func handleAnalysis(

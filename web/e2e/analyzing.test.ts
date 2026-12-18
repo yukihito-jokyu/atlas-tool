@@ -197,7 +197,7 @@ test("解析が終わると「つながり」を開き、戻るで「解析し�
 
   server.answer = { ...analyzing, state: "analyzed", stage: "", started: "" };
 
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api");
 
   await page.goBack();
@@ -223,7 +223,7 @@ test("解析している間も、ほかのプロジェクトを開ける", async
   await page.getByRole("link", { name: "プロジェクトの一覧へ" }).click();
   await page.getByRole("listitem").filter({ hasText: "market-api" }).getByRole("link", { name: "開く" }).click();
 
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/graph?project=market-api");
 });
 
@@ -301,7 +301,7 @@ test("「やめる」を押すと解析をやめ、前回の結果があれば�
   server.answer = analyzed;
   cancel.release();
 
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api");
   expect(cancel.cancels).toBe(1);
 
@@ -343,7 +343,7 @@ test("キーボードで「やめる」を押せ、続けて押しても 1 回�
 
   server.answer = analyzed;
   cancel.release();
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
 });
 
 test("やめられなければ、理由を出し、もう一度押せる", async ({ page }) => {

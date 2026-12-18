@@ -4,6 +4,8 @@ import type {
   AddProjectResponse,
   AnalysisResponse,
   GitResponse,
+  PackagesProblem,
+  PackagesResponse,
   ProjectItem,
   ProjectsResponse,
   VersionResponse,
@@ -43,7 +45,32 @@ export async function fetchGitProblem(project: string): Promise<string> {
 }
 
 const notFound = 404;
+const conflict = 409;
 const unprocessable = 422;
+
+// DIR-01。selected は、選んだパッケージの path。空なら選ばずに読む。
+// 登録していないプロジェクトは missing を、使える解析結果がないプロジェクトは notAnalyzed を返す
+export async function fetchPackages(
+  project: string,
+  selected: string,
+): Promise<PackagesResponse | "missing" | "notAnalyzed"> {
+  const query = selected === "" ? "" : `?${new URLSearchParams({ package: selected }).toString()}`;
+  const path = `/api/projects/${encodeURIComponent(project)}/packages${query}`;
+  const response = await fetch(path);
+  if (response.status === notFound) {
+    return "missing";
+  }
+  if (response.status === conflict) {
+    const body: PackagesProblem = await response.json();
+    if (body.problem === "notAnalyzed") {
+      return "notAnalyzed";
+    }
+  }
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
+}
 
 async function requestAnalysis(project: string, method: "GET" | "POST", action = ""): Promise<AnalysisResponse | null> {
   const path = `/api/projects/${encodeURIComponent(project)}/analysis${action}`;
