@@ -8,7 +8,15 @@ export function samplePackages(selected: string): PackagesResponse {
   const known = expected.packages.some((pkg) => pkg.path === selected);
   const impact = expected.packageImpacts.find((c) => c.limit === 0 && c.from.length === 1 && c.from[0] === selected);
   return {
-    packages: expected.packages.map(({ path, dir, files, functions }) => ({ path, dir, files, functions })),
+    packages: expected.packages.map(({ path, dir, files, functions, testFiles, testImports }) => ({
+      path,
+      dir,
+      files,
+      functions,
+      testFiles,
+      // 外部テストパッケージは、確かめる相手を import するので、testImports に自分が入る
+      testImports: testImports.filter((to) => to !== path),
+    })),
     imports: expected.packages.flatMap((pkg) => pkg.imports.map((to) => ({ from: pkg.path, to }))),
     selected: known ? selected : "",
     impacts: impact?.impacts.map(({ name, depth }) => ({ path: name, depth })) ?? [],

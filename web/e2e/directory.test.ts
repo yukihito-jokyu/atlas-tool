@@ -156,6 +156,8 @@ test("MAP-09。長い名前は親のフォルダの側から省き、最後の�
     dir,
     files: 1,
     functions: 1,
+    testFiles: 0,
+    testImports: [],
   }));
   await page.route("/api/projects/*/packages*", (route) =>
     route.fulfill({ json: { packages, imports: [], selected: "", impacts: [] } }),

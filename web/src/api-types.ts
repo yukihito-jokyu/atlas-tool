@@ -55,6 +55,8 @@ export type PackageItem = {
   dir: string;
   files: number;
   functions: number;
+  testFiles: number;
+  testImports: string[] | null;
 };
 
 export type PackageImport = {
