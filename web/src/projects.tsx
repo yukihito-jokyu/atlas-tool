@@ -15,7 +15,8 @@ const states = {
   analyzed: { label: "解析済み", action: "開く", screen: "graph" },
   analyzing: { label: "解析中", action: "様子を見る", screen: "analyzing" },
   failed: { label: "失敗", action: "理由を見る", screen: "analyze-error" },
-  notAnalyzed: { label: "未解析", action: "開く", screen: "graph" },
+  // NAV-04。解析していないプロジェクトは、開くと解析する
+  notAnalyzed: { label: "未解析", action: "開く", screen: "analyzing" },
 } satisfies Record<string, { label: string; action: string; screen: ScreenId }>;
 
 type ProjectState = keyof typeof states;

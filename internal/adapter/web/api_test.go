@@ -265,6 +265,102 @@ func TestAPIFailure(t *testing.T) {
 	}
 }
 
+// ANA-11。解析を始めると、終わるのを待たずに、今の段階と、終わった段階の数を返す。
+func TestStartAnalysisAPI(t *testing.T) {
+	t.Parallel()
+
+	tokyo := time.FixedZone("JST", 9*60*60)
+	projects := &projectList{runs: map[string]usecase.AnalysisRun{
+		"shop-api": {
+			State:    domain.ProjectAnalyzing,
+			Branch:   "main",
+			Started:  time.Date(2026, time.December, 7, 14, 31, 0, 0, tokyo),
+			Progress: domain.Progress{Stage: domain.StageTraceCalls, Files: 27, Functions: 58},
+		},
+	}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+	want := `{"state":"analyzing","stage":"traceCalls","branch":"main","started":"2026-12-07T14:31:00+09:00",` +
+		`"files":27,"functions":58,"calls":0}` + "\n"
+
+	status, contentType, body := post(t, base+"/api/projects/shop-api/analysis", "", nil)
+	if status != http.StatusAccepted || contentType != "application/json" || body != want {
+		t.Errorf("POST /api/projects/shop-api/analysis = %d %s %s, want 202 application/json %s",
+			status, contentType, body, want)
+	}
+
+	if !slices.Equal(projects.started, []string{"shop-api"}) {
+		t.Errorf("started %q, want shop-api", projects.started)
+	}
+
+	status, _, body = get(t, base+"/api/projects/shop-api/analysis")
+	if status != http.StatusOK || body != want {
+		t.Errorf("GET /api/projects/shop-api/analysis = %d %s, want 200 %s", status, body, want)
+	}
+
+	if len(projects.started) != 1 {
+		t.Errorf("GET started %q, want no new analysis", projects.started)
+	}
+}
+
+func TestAnalysisAPIOutsideAnalysis(t *testing.T) {
+	t.Parallel()
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{runs: map[string]usecase.AnalysisRun{
+		"done": {State: domain.ProjectAnalyzed},
+		"new":  {State: domain.ProjectNotAnalyzed},
+		"broken": {
+			State: domain.ProjectFailed, Started: time.Now(), Progress: domain.Progress{Stage: domain.StageReadFiles},
+		},
+	}})
+
+	for id, state := range map[string]string{"done": "analyzed", "new": "notAnalyzed", "broken": "failed"} {
+		want := `{"state":"` + state + `","stage":"","branch":"","started":"","files":0,"functions":0,"calls":0}` + "\n"
+		if status, _, body := get(t, base+"/api/projects/"+id+"/analysis"); status != http.StatusOK || body != want {
+			t.Errorf("GET %s = %d %s, want 200 %s", id, status, body, want)
+		}
+	}
+}
+
+func TestAnalysisAPIOfUnknownProject(t *testing.T) {
+	t.Parallel()
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{})
+
+	if status, _, _ := post(t, base+"/api/projects/missing/analysis", "", nil); status != http.StatusNotFound {
+		t.Errorf("POST = %d, want 404", status)
+	}
+
+	if status, _, _ := get(t, base+"/api/projects/missing/analysis"); status != http.StatusNotFound {
+		t.Errorf("GET = %d, want 404", status)
+	}
+}
+
+func TestAnalysisAPIFailure(t *testing.T) {
+	t.Parallel()
+
+	var record strings.Builder
+
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{
+		analysisErr: errors.New("read /store/projects.gob: unsupported save format version 1"),
+	})
+
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		req, err := http.NewRequestWithContext(t.Context(), method, base+"/api/projects/p1/analysis", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		status, _, body := do(t, req)
+		if want := "Internal Server Error\n"; status != http.StatusInternalServerError || body != want {
+			t.Errorf("%s = %d %q, want 500 %q", method, status, body, want)
+		}
+	}
+
+	if want := "unsupported save format version 1"; !strings.Contains(record.String(), want) {
+		t.Errorf("record = %q, want %q", record.String(), want)
+	}
+}
+
 func TestDisplayVersion(t *testing.T) {
 	t.Parallel()
 
@@ -291,11 +387,14 @@ func TestDisplayVersion(t *testing.T) {
 }
 
 type projectList struct {
-	summaries []usecase.ProjectSummary
-	err       error
-	added     string
-	addErr    error
-	adding    []string
+	summaries   []usecase.ProjectSummary
+	err         error
+	added       string
+	addErr      error
+	adding      []string
+	runs        map[string]usecase.AnalysisRun
+	analysisErr error
+	started     []string
 }
 
 func (p *projectList) List() ([]usecase.ProjectSummary, error) {
@@ -306,6 +405,25 @@ func (p *projectList) Add(_ context.Context, location, branch string, skip []str
 	p.adding = append([]string{location, branch}, skip...)
 
 	return p.added, p.addErr
+}
+
+func (p *projectList) Start(id string) (usecase.AnalysisRun, error) {
+	p.started = append(p.started, id)
+
+	return p.Progress(id)
+}
+
+func (p *projectList) Progress(id string) (usecase.AnalysisRun, error) {
+	if p.analysisErr != nil {
+		return usecase.AnalysisRun{}, p.analysisErr
+	}
+
+	run, ok := p.runs[id]
+	if !ok {
+		return usecase.AnalysisRun{}, fmt.Errorf("find project %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return run, nil
 }
 
 func post(t *testing.T, url, body string, headers http.Header) (int, string, string) {

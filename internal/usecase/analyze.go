@@ -3,8 +3,12 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -12,8 +16,13 @@ import (
 
 const tempMode = 0o700
 
-// AnalysisStore は、プロジェクトごとの解析結果を保存する。
+// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
+var ErrProjectNotFound = errors.New("project not found")
+
+// AnalysisStore は、登録したプロジェクトを読み、プロジェクトごとの解析結果を保存する。
 type AnalysisStore interface {
+	// Projects は、登録したプロジェクトを返す。
+	Projects() ([]domain.Project, error)
 	// Analysis は、保存した解析結果を返す。保存していないときと、読めないときは、エラーを返す。
 	Analysis(id string) (*domain.Analysis, error)
 	SaveAnalysis(id string, analysis *domain.Analysis) error
@@ -21,8 +30,10 @@ type AnalysisStore interface {
 	TempDir() string
 }
 
-// LoadFunc は、dir のリポジトリを、skip のフォルダを除いて解析する。
-type LoadFunc func(ctx context.Context, dir string, skip []string) (*domain.Analysis, error)
+// LoadFunc は、dir のリポジトリを、skip のフォルダを除いて解析し、段階に入るたびに、進み具合を report で知らせる。
+type LoadFunc func(
+	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+) (*domain.Analysis, error)
 
 // CommitFunc は、dir の今のコミットを返す。中身がコミットと同じと言えなければ、空を返す。
 type CommitFunc func(ctx context.Context, dir string) string
@@ -40,27 +51,134 @@ type Git struct {
 	Export ExportFunc
 }
 
-// AnalyzeUsecase は、プロジェクトの解析結果を用意する。
+// AnalysisRun は、この起動で始めた、プロジェクトの解析の様子。
+type AnalysisRun struct {
+	// State は、解析中、解析済み、失敗のどれか。始めた解析がなければ、保存した結果から、解析済みか未解析にする。
+	State domain.ProjectState
+	// Branch は、プロジェクトの解析するブランチ。空なら作業中のフォルダを解析する。
+	Branch string
+	// Started は、解析を始めるよう求めた時刻。
+	Started  time.Time
+	Progress domain.Progress
+}
+
+// AnalyzeUsecase は、プロジェクトの解析結果を用意する。解析は、Work で 1 つずつ進める。
 type AnalyzeUsecase struct {
 	store    AnalysisStore
 	load     LoadFunc
 	git      Git
 	analyzer string
 	now      func() time.Time
+
+	mu      sync.Mutex
+	runs    map[string]*AnalysisRun
+	waiting []domain.Project
+	wake    chan struct{}
 }
 
 // NewAnalyzeUsecase は、AnalyzeUsecase を返す。analyzer は、解析するプログラムを見分ける値で、空なら保存した結果を使わない。
 func NewAnalyzeUsecase(
 	store AnalysisStore, load LoadFunc, git Git, analyzer string, now func() time.Time,
 ) *AnalyzeUsecase {
-	return &AnalyzeUsecase{store: store, load: load, git: git, analyzer: analyzer, now: now}
+	return &AnalyzeUsecase{
+		store: store, load: load, git: git, analyzer: analyzer, now: now,
+		runs: map[string]*AnalysisRun{}, wake: make(chan struct{}, 1),
+	}
+}
+
+// Start は、id のプロジェクトの解析を、Work に頼んで返る。その解析が動いていれば、新しく始めずに、動いているものを返す。
+func (u *AnalyzeUsecase) Start(id string) (AnalysisRun, error) {
+	project, err := u.project(id)
+	if err != nil {
+		return AnalysisRun{}, err
+	}
+
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if run, ok := u.runs[id]; ok && run.State == domain.ProjectAnalyzing {
+		return *run, nil
+	}
+
+	// 前に解析があるときだけ、待つと出す。ないときに出すと、Work が取り出すまでの一瞬、待つと出てしまう
+	stage := domain.StageReadFiles
+	if slices.ContainsFunc(slices.Collect(maps.Values(u.runs)), func(r *AnalysisRun) bool {
+		return r.State == domain.ProjectAnalyzing
+	}) {
+		stage = domain.StageWaiting
+	}
+
+	run := &AnalysisRun{
+		State:    domain.ProjectAnalyzing,
+		Branch:   project.Branch,
+		Started:  u.now(),
+		Progress: domain.Progress{Stage: stage},
+	}
+	u.runs[id] = run
+	u.waiting = append(u.waiting, project)
+
+	select {
+	case u.wake <- struct{}{}:
+	default:
+	}
+
+	return *run, nil
+}
+
+// Progress は、id のプロジェクトの解析の様子を返す。この起動で始めた解析がなければ、保存した結果があるかを返す。
+func (u *AnalyzeUsecase) Progress(id string) (AnalysisRun, error) {
+	if run, ok := u.runOf(id); ok {
+		return run, nil
+	}
+
+	if _, err := u.project(id); err != nil {
+		return AnalysisRun{}, err
+	}
+
+	// 読めない結果は、解析し直すので、未解析とする
+	state := domain.ProjectAnalyzed
+	if _, err := u.store.Analysis(id); err != nil {
+		state = domain.ProjectNotAnalyzed
+	}
+
+	return AnalysisRun{State: state}, nil
+}
+
+// Running は、この起動で始めた、id のプロジェクトの解析の様子を返す。始めていなければ、false を返す。
+func (u *AnalyzeUsecase) Running(id string) (AnalysisRun, bool) {
+	return u.runOf(id)
+}
+
+// Work は、ctx が切れるまで、Start で頼まれた解析を、頼まれた順に 1 つずつ進める。
+// ctx が切れたら、動いている解析を止め、書き出したファイルを消してから返る。失敗した解析は、failed で知らせる。
+// 止めて終わった解析は、失敗として知らせない。
+func (u *AnalyzeUsecase) Work(ctx context.Context, failed func(id string, err error)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-u.wake:
+		}
+
+		for project, ok := u.next(); ok && ctx.Err() == nil; project, ok = u.next() {
+			u.analyze(ctx, project, failed)
+		}
+	}
 }
 
 // Open は、project の解析結果を返す。保存した結果が今のコミットと条件のものなら、解析せずにそれを返す。
 // そうでなければ解析し、結果を保存する。解析に失敗したら、保存した結果を残して、エラーを返す。
 // project の Branch が今いるブランチと違えば、そのコミットを一時のフォルダに書き出して解析し、解析が終われば消す。
 // そうでなければ、未コミットの変更も含めて、作業中のフォルダを解析する。
-func (u *AnalyzeUsecase) Open(ctx context.Context, project domain.Project) (*domain.Analysis, error) {
+func (u *AnalyzeUsecase) Open(
+	ctx context.Context, project domain.Project, report func(domain.Progress),
+) (*domain.Analysis, error) {
+	return u.openAnalysis(ctx, project, report)
+}
+
+func (u *AnalyzeUsecase) openAnalysis(
+	ctx context.Context, project domain.Project, report func(domain.Progress),
+) (*domain.Analysis, error) {
 	var commit string
 
 	if project.Branch != "" {
@@ -87,9 +205,9 @@ func (u *AnalyzeUsecase) Open(ctx context.Context, project domain.Project) (*dom
 	)
 
 	if exported {
-		analysis, err = u.loadCommit(ctx, project, commit)
+		analysis, err = u.loadCommit(ctx, project, commit, report)
 	} else {
-		analysis, err = u.load(ctx, project.Dir, project.Skip)
+		analysis, err = u.load(ctx, project.Dir, project.Skip, report)
 	}
 
 	if err != nil {
@@ -112,10 +230,76 @@ func (u *AnalyzeUsecase) Open(ctx context.Context, project domain.Project) (*dom
 	return analysis, nil
 }
 
+func (u *AnalyzeUsecase) project(id string) (domain.Project, error) {
+	projects, err := u.store.Projects()
+	if err != nil {
+		return domain.Project{}, fmt.Errorf("find project %s: %w", id, err)
+	}
+
+	i := slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
+	if i < 0 {
+		return domain.Project{}, fmt.Errorf("find project %s: %w", id, ErrProjectNotFound)
+	}
+
+	return projects[i], nil
+}
+
+func (u *AnalyzeUsecase) runOf(id string) (AnalysisRun, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	run, ok := u.runs[id]
+	if !ok {
+		return AnalysisRun{}, false
+	}
+
+	return *run, true
+}
+
+func (u *AnalyzeUsecase) next() (domain.Project, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if len(u.waiting) == 0 {
+		return domain.Project{}, false
+	}
+
+	project := u.waiting[0]
+	u.waiting = u.waiting[1:]
+
+	return project, true
+}
+
+// 結果を保存してから解析済みにする。逆だと、一覧が一瞬、未解析になる。
+func (u *AnalyzeUsecase) analyze(ctx context.Context, project domain.Project, failed func(id string, err error)) {
+	report := func(progress domain.Progress) {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+
+		u.runs[project.ID].Progress = progress
+	}
+	report(domain.Progress{Stage: domain.StageReadFiles})
+
+	state := domain.ProjectAnalyzed
+	if _, err := u.openAnalysis(ctx, project, report); err != nil {
+		state = domain.ProjectFailed
+
+		if ctx.Err() == nil {
+			failed(project.ID, err)
+		}
+	}
+
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	u.runs[project.ID].State = state
+}
+
 func (u *AnalyzeUsecase) loadCommit(
 	ctx context.Context,
 	project domain.Project,
 	commit string,
+	report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	if err := os.MkdirAll(u.store.TempDir(), tempMode); err != nil {
 		return nil, fmt.Errorf("write out %s: %w", project.Branch, err)
@@ -132,5 +316,5 @@ func (u *AnalyzeUsecase) loadCommit(
 		return nil, fmt.Errorf("write out %s: %w", project.Branch, err)
 	}
 
-	return u.load(ctx, dir, project.Skip)
+	return u.load(ctx, dir, project.Skip, report)
 }

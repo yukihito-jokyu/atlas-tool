@@ -1,0 +1,139 @@
+/* 余白、大きさ、色は、画面案「解析しています」のまま */
+
+.analyzing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: 0 var(--space-sm) var(--space-sm);
+}
+
+.analyzing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.analyzing-head h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.analyzing-place,
+.analyzing-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.analyzing-place {
+  margin-left: auto;
+}
+
+.analyzing-note {
+  margin: 0;
+}
+
+.analyzing-card,
+.analyzing-preview {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.analyzing-card {
+  padding: var(--space-xs) var(--space-xl);
+}
+
+.analyzing-stages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analyzing-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.analyzing-stage + .analyzing-stage {
+  border-top: 1px solid var(--hairline);
+}
+
+.analyzing-stage-name {
+  flex: 1;
+}
+
+.analyzing-stage-state {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.analyzing-stage-done {
+  color: var(--success);
+}
+
+.analyzing-stage-running {
+  color: var(--link);
+}
+
+.analyzing-stage-running .analyzing-stage-state {
+  color: var(--link);
+  font-weight: 700;
+}
+
+.analyzing-stage-done .analyzing-stage-state {
+  color: var(--success);
+}
+
+.analyzing-stage-name {
+  color: var(--ink);
+}
+
+.analyzing-waiting-mark {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--hairline);
+  border-radius: 10px;
+}
+
+.analyzing-preview {
+  box-sizing: border-box;
+  height: 300px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3xl);
+  padding: 40px;
+}
+
+.analyzing-preview-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 40px;
+}
+
+.analyzing-preview-box {
+  height: 56px;
+  border-radius: var(--radius-md);
+  background: var(--tint);
+}
+
+/* 段階の一覧と同じ大きさ */
+.analyzing-skeleton {
+  height: 220px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

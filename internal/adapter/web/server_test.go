@@ -167,7 +167,8 @@ func TestServeRecordsStartAndStop(t *testing.T) {
 
 	var record strings.Builder
 
-	if err := Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken, &projectList{}); err != nil {
+	empty := &projectList{}
+	if err := Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken, API{empty, empty}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -189,7 +190,9 @@ func TestServeStopsAddingAndWaitsForItWhenStopped(t *testing.T) {
 
 	var record strings.Builder
 
-	go func() { served <- Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken, adding) }()
+	go func() {
+		served <- Serve(ctx, slog.New(slog.NewTextHandler(&record, nil)), ln, testToken, API{adding, adding})
+	}()
 
 	go func() {
 		req, err := http.NewRequestWithContext(
@@ -241,14 +244,14 @@ func startServer(t *testing.T) string {
 	return startServerWith(t, slog.New(slog.DiscardHandler), &projectList{})
 }
 
-func startServerWith(t *testing.T, logger *slog.Logger, projects Projects) string {
+func startServerWith(t *testing.T, logger *slog.Logger, projects *projectList) string {
 	t.Helper()
 
 	ln := listen(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	served := make(chan error, 1)
 
-	go func() { served <- Serve(ctx, logger, ln, testToken, projects) }()
+	go func() { served <- Serve(ctx, logger, ln, testToken, API{projects, projects}) }()
 
 	t.Cleanup(func() {
 		cancel()

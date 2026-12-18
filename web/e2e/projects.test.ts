@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import type { ProjectItem, ProjectsResponse } from "../src/api-types";
+import type { AnalysisResponse, ProjectItem, ProjectsResponse } from "../src/api-types";
 
 test.use({ timezoneId: "Asia/Tokyo" });
 
@@ -41,6 +41,17 @@ const maxTabs = 30;
 
 async function answerProjects(page: Page, body: ProjectsResponse) {
   await page.route("/api/projects", (route) => route.fulfill({ json: body }));
+  // 「解析しています」へ移っても、本物の atlas に解析を始めさせない
+  const analyzing: AnalysisResponse = {
+    state: "analyzing",
+    stage: "readFiles",
+    branch: "",
+    started: "2026-12-07T14:31:00+09:00",
+    files: 0,
+    functions: 0,
+    calls: 0,
+  };
+  await page.route("/api/projects/*/analysis", (route) => route.fulfill({ json: analyzing }));
 }
 
 function rows(page: Page) {
@@ -89,7 +100,7 @@ const actions = [
   { name: "shop-api", action: "開く", screen: "graph", heading: "atlas" },
   { name: "shop-batch", action: "様子を見る", screen: "analyzing", heading: "解析しています" },
   { name: "mail-worker", action: "理由を見る", screen: "analyze-error", heading: "解析できませんでした" },
-  { name: "new-api", action: "開く", screen: "graph", heading: "atlas" },
+  { name: "new-api", action: "開く", screen: "analyzing", heading: "解析しています" },
 ];
 
 for (const { name, action, screen, heading } of actions) {

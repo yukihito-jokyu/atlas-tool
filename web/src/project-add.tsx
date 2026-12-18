@@ -75,11 +75,7 @@ function splitFolders(value: string) {
 
 type AddResult = Awaited<ReturnType<typeof addProject>> | null;
 
-// 登録できたら null を返し、一覧へ移る
-function problemOf(result: AddResult): Problem | null {
-  if (result?.ok === true) {
-    return null;
-  }
+function problemOf(result: Exclude<AddResult, { ok: true }>): Problem {
   const name = result?.problem ?? "";
   const branchText = branchReasons[name];
   if (branchText !== undefined) {
@@ -178,12 +174,11 @@ export function ProjectAdd() {
     }
     setFetching(false);
 
-    const next = problemOf(result);
-    if (next === null) {
-      globalThis.location.hash = screenHref("projects");
+    if (result?.ok === true) {
+      globalThis.location.hash = screenHref("analyzing", { project: result.name });
       return;
     }
-    show(next);
+    show(problemOf(result));
   }
 
   return (

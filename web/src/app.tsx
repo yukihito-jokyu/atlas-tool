@@ -1,3 +1,4 @@
+import { Analyzing } from "./analyzing";
 import { fetchVersion } from "./api";
 import { NoProjectFrame, ProjectFrame } from "./frame";
 import { screenTitles, useScreen, useScreenParam } from "./screens";
@@ -97,6 +98,14 @@ export function App() {
       <NoProjectFrame>
         <NotYet id={screen} />
       </NoProjectFrame>
+    );
+  }
+
+  if (screen === "analyzing") {
+    return (
+      <ProjectFrame current={screen}>
+        <Analyzing />
+      </ProjectFrame>
     );
   }
 

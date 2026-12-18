@@ -23,6 +23,14 @@ type SavedProjects interface {
 type ProjectStore interface {
 	SavedProjects
 	SaveProjects(projects []domain.Project) error
+	// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
+	ReposDir() string
+}
+
+// AnalysisRuns は、この起動で始めた解析の様子を返す。
+type AnalysisRuns interface {
+	// Running は、id のプロジェクトの解析の様子を返す。始めていなければ、false を返す。
+	Running(id string) (AnalysisRun, bool)
 }
 
 // ProjectSummary は、一覧に出す 1 つのプロジェクト。
@@ -44,15 +52,18 @@ type ProjectsUsecase struct {
 	clone     CloneFunc
 	repos     string
 	home      string
+	runs      AnalysisRuns
 	adding    sync.Mutex
 }
 
-// NewProjectsUsecase は、ProjectsUsecase を返す。repos は、GitHub から取得したリポジトリを置くフォルダ。
-// home は、利用者のホームのフォルダで、わからなければ空にする。
+// NewProjectsUsecase は、ProjectsUsecase を返す。home は、利用者のホームのフォルダで、わからなければ空にする。
+// runs は、この起動で始めた解析の様子を返す。
 func NewProjectsUsecase(
-	saved ProjectStore, findGoMod FindGoModFunc, clone CloneFunc, repos, home string,
+	saved ProjectStore, findGoMod FindGoModFunc, clone CloneFunc, home string, runs AnalysisRuns,
 ) *ProjectsUsecase {
-	return &ProjectsUsecase{saved: saved, findGoMod: findGoMod, clone: clone, repos: repos, home: home}
+	return &ProjectsUsecase{
+		saved: saved, findGoMod: findGoMod, clone: clone, repos: saved.ReposDir(), home: home, runs: runs,
+	}
 }
 
 // List は、登録したプロジェクトを、解析の様子とともに、登録した順に返す。
@@ -71,12 +82,20 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 			State:    domain.ProjectNotAnalyzed,
 		}
 
+		// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
+		run, running := u.runs.Running(p.ID)
+
 		// 読めない解析結果は、開くときに解析し直すので、1 つのために一覧を出せなくしない
 		if analysis, err := u.saved.Analysis(p.ID); err == nil {
 			summary.State = domain.ProjectAnalyzed
 			summary.GoVersion = analysis.GoVersion
 			summary.Files = len(analysis.Files)
 			summary.Finished = analysis.Finished
+		}
+
+		// 失敗しても前の解析結果は残るので、Go の版などは保存した結果のものを出す
+		if running && run.State != domain.ProjectAnalyzed {
+			summary.State = run.State
 		}
 
 		summaries = append(summaries, summary)

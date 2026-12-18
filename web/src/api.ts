@@ -2,6 +2,7 @@ import type {
   AddProjectProblem,
   AddProjectRequest,
   AddProjectResponse,
+  AnalysisResponse,
   ProjectItem,
   ProjectsResponse,
   VersionResponse,
@@ -24,7 +25,30 @@ export async function fetchProjects(): Promise<ProjectItem[]> {
   return body.projects ?? [];
 }
 
+const notFound = 404;
 const unprocessable = 422;
+
+async function requestAnalysis(project: string, method: "GET" | "POST"): Promise<AnalysisResponse | null> {
+  const path = `/api/projects/${encodeURIComponent(project)}/analysis`;
+  const response = await fetch(path, { method });
+  if (response.status === notFound) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`${method} ${path}: ${response.status}`);
+  }
+  return response.json();
+}
+
+// 登録していないプロジェクトは null を返す
+export async function readAnalysis(project: string) {
+  return await requestAnalysis(project, "GET");
+}
+
+// 解析が動いていれば、新しく始めずに、その様子を返す。登録していないプロジェクトは null を返す
+export async function startAnalysis(project: string) {
+  return await requestAnalysis(project, "POST");
+}
 
 // 登録できない理由は 422 で返るので、投げずに返す。ほかの失敗は投げる
 export async function addProject(
