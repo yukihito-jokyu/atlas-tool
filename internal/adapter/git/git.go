@@ -24,7 +24,10 @@ func Commit(ctx context.Context, dir string) string {
 
 	// --assume-unchanged、--skip-worktree、sparse checkout のファイルは、変わっても status に出ない。
 	// サブモジュールの中も、初期化したか、中の設定と索引しだいで、変わっても status に出ないことがある。
-	files, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "ls-files", "-v", "--stage", "-z"))
+	files, err := output(
+		dir,
+		exec.CommandContext(ctx, "git", "--no-optional-locks", "ls-files", "-v", "--stage", "-z", "--", ":/"),
+	)
 	if err != nil || slices.ContainsFunc(bytes.Split(files, []byte{0}), isHidden) {
 		return ""
 	}

@@ -93,6 +93,18 @@ func TestCommitIsUnknownWhenTheContentMayDifferFromTheCommit(t *testing.T) {
 	}
 }
 
+func TestCommitOfASubfolderSeesHiddenChangesInTheWholeRepository(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	gitOutput(t, dir, "update-index", "--assume-unchanged", "main.go")
+	writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+
+	if got := Commit(t.Context(), filepath.Join(dir, "sub")); got != "" {
+		t.Errorf("Commit() of a subfolder = %q, want empty", got)
+	}
+}
+
 func TestCommitIsUnknownOutsideACommittedRepository(t *testing.T) {
 	t.Parallel()
 
