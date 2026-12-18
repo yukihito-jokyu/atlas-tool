@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { AnalysisResponse, ProjectItem } from "../src/api-types";
+import { answerPackages } from "./packages-server";
 
 test.use({ timezoneId: "Asia/Tokyo" });
 
@@ -58,6 +59,7 @@ async function answer(page: Page, project: ProjectItem = shopApi, postStatus = a
     await route.fulfill({ json: server.analysis });
   });
   await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [server.project] } }));
+  await answerPackages(page);
   return {
     server,
     finish() {
@@ -89,7 +91,7 @@ test("「解析する」を押すと、解析を始めて「解析していま�
 
   finish();
 
-  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   await expect(page.getByRole("banner").getByText("最終解析 12月8日(火) 09:12")).toBeVisible();
 
   // 「解析しています」は履歴を置き換えて「つながり」へ移るので、戻ると押す前の画面に戻る

@@ -4,6 +4,7 @@ import type {
   AddProjectResponse,
   AnalysisResponse,
   GitResponse,
+  PackagesResponse,
   ProjectItem,
   ProjectsResponse,
   VersionResponse,
@@ -40,6 +41,17 @@ export async function fetchGitProblem(project: string): Promise<string> {
   }
   const body: GitResponse = await response.json();
   return body.problem;
+}
+
+// DIR-01。selected は、選んだパッケージの path。空なら選ばずに読む
+export async function fetchPackages(project: string, selected: string): Promise<PackagesResponse> {
+  const query = selected === "" ? "" : `?${new URLSearchParams({ package: selected }).toString()}`;
+  const path = `/api/projects/${encodeURIComponent(project)}/packages${query}`;
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
 }
 
 const notFound = 404;

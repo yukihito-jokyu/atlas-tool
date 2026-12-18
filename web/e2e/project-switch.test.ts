@@ -78,7 +78,7 @@ test("メニューに、プロジェクトと最終解析、一覧、追加、�
   expect(check !== null && name !== null && check.x > name.x + name.width && check.y < name.y + name.height).toBe(true);
   await expect(items.nth(1).locator("svg")).toHaveCount(0);
 
-  await page.getByRole("heading", { name: "atlas" }).click();
+  await page.getByRole("heading", { name: "つながり" }).click();
   await expect(switchMenu(page)).toHaveCount(0);
   await expect(switchButton(page)).toHaveAttribute("aria-expanded", "false");
 });
@@ -92,7 +92,7 @@ test("別のプロジェクトを選ぶと、そのプロジェクトの「つ�
     .getByRole("menuitem", { name: /market-api/u })
     .click();
 
-  await expect(page.getByRole("heading", { name: "atlas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり" })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/graph?project=market-api");
   await expect(switchMenu(page)).toHaveCount(0);
   await expect(switchButton(page)).toHaveText("market-apiGo 1.22");
@@ -202,7 +202,7 @@ test("プロジェクトが多くても、一覧、追加、設定は画面の�
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "atlas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "つながり" })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("#/graph?project=p29-api");
 });
 

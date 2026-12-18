@@ -111,7 +111,7 @@ test("プロジェクトが、場所、Go の版、ファイルの数、最終�
 });
 
 const actions = [
-  { name: "shop-api", action: "開く", screen: "graph", heading: "atlas" },
+  { name: "shop-api", action: "開く", screen: "graph", heading: "つながり" },
   { name: "shop-batch", action: "様子を見る", screen: "analyzing", heading: "解析しています" },
   { name: "mail-worker", action: "理由を見る", screen: "analyze-error", heading: "解析できませんでした" },
   { name: "new-api", action: "開く", screen: "analyzing", heading: "解析しています" },

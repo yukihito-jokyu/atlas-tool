@@ -26,6 +26,8 @@
   --hairline: light-dark(#d6e4f5, #22364a);
   --ink: light-dark(#0b1215, #eaf2fa);
   --muted: light-dark(#56626f, #9aadbd);
+  /* つながりの図の線。画面案の Fin-Main と Fin-MainDark の色 */
+  --edge: light-dark(#8fa0b2, #5d7287);
   --brand: light-dark(#0e96ff, #35b4ff);
   --brand-edge: light-dark(#0a72cc, #0f7fc4);
   --on-brand: light-dark(#ffffff, #07110f);
