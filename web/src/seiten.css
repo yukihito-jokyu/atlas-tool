@@ -1,4 +1,4 @@
-/* デザインシステム「晴天」の色と書体。色の値は、このファイルにだけ書く */
+/* デザインシステム「晴天」の色、書体、余白、角丸。色の値は、このファイルにだけ書く */
 
 @font-face {
   font-family: "PlemolJP";
@@ -43,4 +43,19 @@
   /* 暗では影を使わない。透明な影にして、none と同じに見せる */
   --shadow-card: 0 6px 16px -8px light-dark(rgba(14, 150, 255, 0.28), transparent);
   --shadow-press: 0 3px 0 light-dark(#0a72cc, #0f7fc4);
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --touch-min: 44px;
+  --focus-ring: 2px;
 }
