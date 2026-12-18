@@ -4,27 +4,58 @@ import { fetchVersion } from "./api";
 import { NoProjectFrame, ProjectFrame } from "./frame";
 import { screenTitles, useScreen, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
+import { StateView } from "./state-view";
 
-// つながりの中身ができるまでは、ここに名前と版を出す
-function NameAndVersion() {
-  const [versionText, setVersionText] = useState("");
+type VersionState = { kind: "loading" } | { kind: "error" } | { kind: "done"; version: string };
+
+function Version({ onRetry }: { onRetry: () => void }) {
+  const [state, setState] = useState<VersionState>({ kind: "loading" });
 
   useEffect(() => {
     async function showVersion() {
       try {
         const { version } = await fetchVersion();
-        setVersionText(version);
+        setState({ kind: "done", version });
       } catch {
-        setVersionText("版を取得できませんでした");
+        setState({ kind: "error" });
       }
     }
     void showVersion();
   }, []);
 
+  switch (state.kind) {
+    case "loading": {
+      return (
+        <StateView kind="loading" label="版を読み込んでいます">
+          <span className="version-skeleton" />
+        </StateView>
+      );
+    }
+    case "error": {
+      return (
+        <StateView
+          kind="error"
+          title="版を読み込めませんでした"
+          description="atlas が動いているかを確かめて、もう一度読み込んでください。"
+          onRetry={onRetry}
+        />
+      );
+    }
+    case "done": {
+      return <p>{state.version}</p>;
+    }
+  }
+}
+
+// つながりの中身ができるまでは、ここに名前と版を出す
+function NameAndVersion() {
+  // key を変えて作り直し、読み込みを初めからやり直す
+  const [attempt, setAttempt] = useState(0);
+
   return (
     <>
       <h1>atlas</h1>
-      <p>{versionText}</p>
+      <Version key={attempt} onRetry={() => setAttempt((count) => count + 1)} />
     </>
   );
 }
