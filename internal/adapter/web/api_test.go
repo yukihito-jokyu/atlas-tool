@@ -275,12 +275,13 @@ func TestStartAnalysisAPI(t *testing.T) {
 			State:    domain.ProjectAnalyzing,
 			Branch:   "main",
 			Started:  time.Date(2026, time.December, 7, 14, 31, 0, 0, tokyo),
+			Previous: time.Date(2026, time.December, 6, 9, 5, 0, 0, tokyo),
 			Progress: domain.Progress{Stage: domain.StageTraceCalls, Files: 27, Functions: 58},
 		},
 	}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 	want := `{"state":"analyzing","stage":"traceCalls","branch":"main","started":"2026-12-07T14:31:00+09:00",` +
-		`"files":27,"functions":58,"calls":0}` + "\n"
+		`"reason":"","failed":"","previous":"2026-12-06T09:05:00+09:00","files":27,"functions":58,"calls":0}` + "\n"
 
 	status, contentType, body := post(t, base+"/api/projects/shop-api/analysis", "", nil)
 	if status != http.StatusAccepted || contentType != "application/json" || body != want {
@@ -308,16 +309,62 @@ func TestAnalysisAPIOutsideAnalysis(t *testing.T) {
 	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{runs: map[string]usecase.AnalysisRun{
 		"done": {State: domain.ProjectAnalyzed},
 		"new":  {State: domain.ProjectNotAnalyzed},
-		"broken": {
-			State: domain.ProjectFailed, Started: time.Now(), Progress: domain.Progress{Stage: domain.StageReadFiles},
-		},
 	}})
 
-	for id, state := range map[string]string{"done": "analyzed", "new": "notAnalyzed", "broken": "failed"} {
-		want := `{"state":"` + state + `","stage":"","branch":"","started":"","files":0,"functions":0,"calls":0}` + "\n"
+	for id, state := range map[string]string{"done": "analyzed", "new": "notAnalyzed"} {
+		want := `{"state":"` + state + `","stage":"","branch":"","started":"","reason":"","failed":"","previous":"",` +
+			`"files":0,"functions":0,"calls":0}` + "\n"
 		if status, _, body := get(t, base+"/api/projects/"+id+"/analysis"); status != http.StatusOK || body != want {
 			t.Errorf("GET %s = %d %s, want 200 %s", id, status, body, want)
 		}
+	}
+}
+
+// ANA-13。失敗の理由は名前で返し、エラーの文は返さない。
+func TestFailedAnalysisAPI(t *testing.T) {
+	t.Parallel()
+
+	tokyo := time.FixedZone("JST", 9*60*60)
+	failed := time.Date(2026, time.December, 8, 9, 12, 0, 0, tokyo)
+	previous := time.Date(2026, time.December, 7, 14, 32, 0, 0, tokyo)
+	secret := errors.New("read /home/me/shop-api/go.mod: token=hunter2")
+
+	reasons := map[string]error{
+		"noGoMod":         fmt.Errorf("analyze p: %w in /home/me/shop-api", domain.ErrNoGoMod),
+		"noGo":            fmt.Errorf("analyze p: %w", domain.ErrNoGo),
+		"noGit":           fmt.Errorf("analyze p: branch main: %w", domain.ErrNoGit),
+		"noBranch":        fmt.Errorf("analyze p: branch main: %w", domain.ErrBranchNotFound),
+		"partialClone":    fmt.Errorf("write out main: %w", domain.ErrPartialClone),
+		"nothingReadable": fmt.Errorf("analyze p: %w", domain.ErrNothingReadable),
+		"stopped":         usecase.ErrStopped,
+		"other":           fmt.Errorf("analyze p: %w", secret),
+	}
+
+	runs := map[string]usecase.AnalysisRun{}
+	for name, err := range reasons {
+		runs[name] = usecase.AnalysisRun{
+			State: domain.ProjectFailed, Branch: "main", Started: failed.Add(-time.Minute), Failed: failed,
+			Previous: previous, Err: err, Progress: domain.Progress{Stage: domain.StageReadFiles},
+		}
+	}
+
+	runs["restarted"] = usecase.AnalysisRun{State: domain.ProjectFailed, Err: usecase.ErrStopped}
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{runs: runs})
+
+	for name := range reasons {
+		want := `{"state":"failed","stage":"","branch":"main","started":"","reason":"` + name + `",` +
+			`"failed":"2026-12-08T09:12:00+09:00","previous":"2026-12-07T14:32:00+09:00",` +
+			`"files":0,"functions":0,"calls":0}` + "\n"
+		if status, _, body := get(t, base+"/api/projects/"+name+"/analysis"); status != http.StatusOK || body != want {
+			t.Errorf("GET %s = %d %s, want 200 %s", name, status, body, want)
+		}
+	}
+
+	want := `{"state":"failed","stage":"","branch":"","started":"","reason":"stopped","failed":"","previous":"",` +
+		`"files":0,"functions":0,"calls":0}` + "\n"
+	if status, _, body := get(t, base+"/api/projects/restarted/analysis"); status != http.StatusOK || body != want {
+		t.Errorf("GET restarted = %d %s, want 200 %s", status, body, want)
 	}
 }
 

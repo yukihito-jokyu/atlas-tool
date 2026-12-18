@@ -85,11 +85,18 @@ type AddProjectProblem struct {
 type AnalysisResponse struct {
 	// State は、domain.ProjectState の値。
 	State string `json:"state"`
-	// Stage は、解析中のときの段階で、stageNames の名前のどれか。解析中でなければ、Stage、Branch、Started を空にする。
-	Stage  string `json:"stage"`
+	// Stage は、解析中のときの段階で、stageNames の名前のどれか。解析中でなければ、Stage と Started を空にする。
+	Stage string `json:"stage"`
+	// Branch は、解析中か失敗のときの、解析するブランチ。空なら作業中のフォルダを解析する。
 	Branch string `json:"branch"`
 	// Started は、解析を始めた時刻を RFC 3339 で書いたもの。
 	Started string `json:"started"`
+	// Reason は、失敗のときの理由で、failureReasons の名前か other。失敗でなければ空にする。
+	Reason string `json:"reason"`
+	// Failed は、失敗した時刻を RFC 3339 で書いたもの。止められた解析では空にする。
+	Failed string `json:"failed"`
+	// Previous は、解析中か失敗のときに、保存した前回の解析結果が終わった時刻を RFC 3339 で書いたもの。なければ空にする。
+	Previous string `json:"previous"`
 	// Files、Functions、Calls は、終わった段階で数えたもの。終わっていない段階の数は 0 にする。
 	Files     int `json:"files"`
 	Functions int `json:"functions"`
@@ -98,6 +105,20 @@ type AnalysisResponse struct {
 
 // domain.Stage の順に並べる。
 var stageNames = [...]string{"waiting", "readFiles", "findFunctions", "traceCalls", "matchTests"}
+
+// 失敗の理由。どれにも当たらなければ other とし、詳しい理由は記録にだけ出す。
+var failureReasons = []struct {
+	err    error
+	reason string
+}{
+	{usecase.ErrStopped, "stopped"},
+	{domain.ErrNoGoMod, "noGoMod"},
+	{domain.ErrNoGo, "noGo"},
+	{domain.ErrNoGit, "noGit"},
+	{domain.ErrBranchNotFound, "noBranch"},
+	{domain.ErrPartialClone, "partialClone"},
+	{domain.ErrNothingReadable, "nothingReadable"},
+}
 
 var addProblems = []struct {
 	err     error
@@ -218,13 +239,41 @@ func newAnalysisResponse(run usecase.AnalysisRun) AnalysisResponse {
 		Functions: run.Progress.Functions,
 		Calls:     run.Progress.Calls,
 	}
-	if run.State == domain.ProjectAnalyzing {
+	switch run.State {
+	case domain.ProjectAnalyzing:
 		res.Stage = stageNames[run.Progress.Stage]
 		res.Branch = run.Branch
 		res.Started = run.Started.Format(time.RFC3339)
+		res.Previous = formatTime(run.Previous)
+
+	case domain.ProjectFailed:
+		res.Branch = run.Branch
+		res.Reason = failureReason(run.Err)
+		res.Failed = formatTime(run.Failed)
+		res.Previous = formatTime(run.Previous)
+
+	case domain.ProjectAnalyzed, domain.ProjectNotAnalyzed:
 	}
 
 	return res
+}
+
+func failureReason(err error) string {
+	for _, r := range failureReasons {
+		if errors.Is(err, r.err) {
+			return r.reason
+		}
+	}
+
+	return "other"
+}
+
+func formatTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+
+	return t.Format(time.RFC3339)
 }
 
 // 2 つ目の atlas が、記録したアドレスで動いているのが同じ保存先の atlas かを確かめるのに使う。画面は使わないので型を作らない。
