@@ -113,3 +113,14 @@ test("? が重なった名前は、知らない名前として無視する", asy
 
   await expectDepth(page, "1 段だけ");
 });
+
+test("今いる画面のメニューも、修飾キーを押しながらなら新しいタブで開ける", async ({ page, context }) => {
+  await page.goto("/#/graph?depth=3");
+
+  const opened = context.waitForEvent("page");
+  await menuLink(page, "つながり").click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+
+  await expect(tab.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/graph?depth=3");
+});
