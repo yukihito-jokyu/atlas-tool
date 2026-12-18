@@ -14,7 +14,7 @@
   src: url("/fonts/PlemolJPHS-Bold.woff") format("woff");
 }
 
-/* light-dark() は、color-scheme に従って、左の明か右の暗の値を選ぶ。設定で明暗を決めるときは、color-scheme を上書きする */
+/* 設定で明暗を決めるときは、color-scheme を上書きする */
 :root {
   color-scheme: light dark;
 
