@@ -38,9 +38,15 @@ function isScreenId(value: string): value is ScreenId {
   return Object.hasOwn(screenTitles, value);
 }
 
+// decodeURIComponent と違い、URLSearchParams は壊れた % でも例外を投げない
+function splitHash() {
+  const [path = "", ...query] = globalThis.location.hash.replace(/^#\//u, "").split("?");
+  return { path, params: new URLSearchParams(query.join("?")) };
+}
+
 function readScreen(): ScreenId {
-  const id = globalThis.location.hash.replace(/^#\//u, "");
-  return isScreenId(id) ? id : "graph";
+  const { path } = splitHash();
+  return isScreenId(path) ? path : "graph";
 }
 
 function subscribe(onChange: () => void) {
@@ -50,4 +56,18 @@ function subscribe(onChange: () => void) {
 
 export function useScreen() {
   return useSyncExternalStore(subscribe, readScreen);
+}
+
+// 値の検査は、値の意味を知る画面の側で行う
+export function useScreenParam(name: string) {
+  const value = useSyncExternalStore(subscribe, () => splitHash().params.get(name));
+
+  function setValue(next: string) {
+    const { params } = splitHash();
+    params.set(name, next);
+    // pushState と違い、hash への代入は hashchange を出すので、購読している画面が描き直される
+    globalThis.location.hash = `/${readScreen()}?${params.toString()}`;
+  }
+
+  return [value, setValue] as const;
 }

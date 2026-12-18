@@ -1,0 +1,75 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+// 深さの切り替えは、「つながり」の本物の画面ができるまでの仮のもの
+function depth(page: Page, name: string) {
+  return page.getByRole("group", { name: "たどる深さ" }).getByRole("button", { name, exact: true });
+}
+
+async function expectDepth(page: Page, name: string) {
+  await expect(depth(page, name)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "たどる深さ" }).locator("[aria-pressed=true]")).toHaveCount(1);
+}
+
+function menuLink(page: Page, name: string) {
+  return page.getByRole("navigation", { name: "機能" }).getByRole("link", { name, exact: true });
+}
+
+test("条件を変えると URL に入り、開き直しても同じ画面と条件が出る", async ({ page, context }) => {
+  await page.goto("/#/graph");
+  await expectDepth(page, "1 段だけ");
+
+  await depth(page, "3 段まで").click();
+
+  await expectDepth(page, "3 段まで");
+  expect(new URL(page.url()).hash).toBe("#/graph?depth=3");
+
+  await page.reload();
+  await expectDepth(page, "3 段まで");
+
+  const another = await context.newPage();
+  await another.goto(page.url());
+  await expectDepth(another, "3 段まで");
+  await expect(menuLink(another, "つながり")).toHaveAttribute("aria-current", "page");
+});
+
+test("「戻る」で、直前の条件と画面に戻る", async ({ page }) => {
+  await page.goto("/#/graph");
+  await depth(page, "3 段まで").click();
+  await depth(page, "すべて").click();
+  await menuLink(page, "変更の確認").click();
+  await expect(page.getByRole("heading", { name: "変更の確認", exact: true })).toBeVisible();
+
+  await page.goBack();
+  await expectDepth(page, "すべて");
+
+  await page.goBack();
+  await expectDepth(page, "3 段まで");
+
+  await page.goBack();
+  await expectDepth(page, "1 段だけ");
+});
+
+test("ほかの画面へ移ると、前の画面の条件は持ち越さない", async ({ page }) => {
+  await page.goto("/#/graph?depth=all");
+
+  await menuLink(page, "変更の確認").click();
+  expect(new URL(page.url()).hash).toBe("#/diff");
+
+  await menuLink(page, "つながり").click();
+  await expectDepth(page, "1 段だけ");
+});
+
+test("条件の付いた URL でも、その画面が出る", async ({ page }) => {
+  await page.goto("/#/diff?base=main");
+
+  await expect(page.getByRole("heading", { name: "変更の確認", exact: true })).toBeVisible();
+  await expect(menuLink(page, "変更の確認")).toHaveAttribute("aria-current", "page");
+});
+
+test("条件の値が壊れていても、知らない名前があっても、画面は初めの値で出る", async ({ page }) => {
+  await page.goto("/#/graph?depth=%E0%A4%A&unknown=1");
+
+  await expect(page.getByRole("heading", { name: "atlas" })).toBeVisible();
+  await expectDepth(page, "1 段だけ");
+});
