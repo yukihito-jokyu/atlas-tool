@@ -384,6 +384,9 @@ func TestLoadModulesStopped(t *testing.T) {
 			t.Setenv("GOPROXY", "off")
 			t.Setenv("GOTOOLCHAIN", "local")
 
+			assertNoTelemetry := watchTelemetry(t)
+			defer assertNoTelemetry()
+
 			files := map[string]string{
 				"a/go.mod": a, "a/a.go": "package a\n",
 				"b/b.go":     "package b\n",
@@ -611,18 +614,15 @@ func TestLoadKeepsGoWorkSum(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // watchTelemetry が環境を替える
 func TestGoDoesNotStartTelemetry(t *testing.T) {
-	telemetry := t.TempDir()
-	t.Setenv("TEST_TELEMETRY_DIR", telemetry)
+	assertNoTelemetry := watchTelemetry(t)
 
 	if _, _, err := readEnv(t.Context(), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 
-	// go は、送る役のプロセスを立てる前に、この札を作る。
-	if _, err := os.Stat(filepath.Join(telemetry, "local", "upload.token")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("go started the telemetry uploader: stat upload.token = %v, want not exist", err)
-	}
+	assertNoTelemetry()
 }
 
 func writeProxy(t *testing.T) string {
@@ -696,4 +696,25 @@ func contents(t *testing.T, dir string) map[string]string {
 	}
 
 	return found
+}
+
+// watchTelemetry は、go の telemetry のフォルダを空のものに替え、go が送る役のプロセスを立てなかったかを確かめる関数を返す。
+func watchTelemetry(t *testing.T) func() {
+	t.Helper()
+
+	dir := t.TempDir()
+	t.Setenv("TEST_TELEMETRY_DIR", dir)
+
+	return func() {
+		t.Helper()
+
+		if _, err := os.Stat(filepath.Join(dir, "local")); err != nil {
+			t.Fatalf("go did not count in TEST_TELEMETRY_DIR: %v", err)
+		}
+
+		// go は、送る役のプロセスを立てる前に、この札を作る。
+		if _, err := os.Stat(filepath.Join(dir, "local", "upload.token")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("go started the telemetry uploader: stat upload.token = %v, want not exist", err)
+		}
+	}
 }
