@@ -21,13 +21,20 @@ const (
 	folderMode     = 0o755
 )
 
-var errBadObject = errors.New("unexpected output of git cat-file")
+var (
+	errBadObject     = errors.New("unexpected output of git cat-file")
+	errMissingObject = errors.New("file content not in the repository (partial clone)")
+)
 
 // BranchCommit は、dir があるリポジトリの branch のコミットを返す。branch が今いるブランチなら、空を返す。
 // ローカルのブランチがなければ、origin の同じ名前のブランチを使う。どちらもなければ ErrBranchNotFound を包んで返す。
 // 作業中のフォルダ、ブランチ、索引は変えない。
 func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 	head, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "symbolic-ref", "-q", "HEAD"))
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
+	}
+
 	if errors.Is(err, exec.ErrNotFound) {
 		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrNoGit)
 	}
@@ -62,13 +69,12 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 // サブモジュールは、初期化していないときと同じく、空のフォルダにする。
 // 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
 func Export(ctx context.Context, dir, commit, into string) (string, error) {
-	prefix, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "rev-parse", "--show-prefix"))
+	prefix, err := output(dir, readCommand(ctx, "rev-parse", "--show-prefix"))
 	if err != nil {
 		return "", exportError(ctx, err)
 	}
 
-	//nolint:gosec // commit は --end-of-options の後に置くので、git に引数と読まれない
-	tree, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks",
+	tree, err := output(dir, readCommand(ctx,
 		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
 	if err != nil {
 		return "", exportError(ctx, err)
@@ -85,7 +91,7 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 		return "", exportError(ctx, err)
 	}
 
-	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSpace(prefix)))), nil
+	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
 }
 
 func writeTree(ctx context.Context, dir string, root *os.Root, tree []byte) error {
@@ -93,7 +99,7 @@ func writeTree(ctx context.Context, dir string, root *os.Root, tree []byte) erro
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "cat-file", "--batch")
+	cmd := readCommand(ctx, "cat-file", "--batch")
 	cmd.Dir = dir
 
 	stdin, err := cmd.StdinPipe()
@@ -114,6 +120,10 @@ func writeTree(ctx context.Context, dir string, root *os.Root, tree []byte) erro
 
 	// ls-tree -z は、ファイルごとに「モード 種類 名前」、タブ、パスを返す
 	for line := range bytes.SplitSeq(bytes.TrimSuffix(tree, []byte{0}), []byte{0}) {
+		if len(line) == 0 {
+			break
+		}
+
 		info, path, _ := bytes.Cut(line, []byte("\t"))
 		mode, _, _ := bytes.Cut(info, []byte(" "))
 		object := info[bytes.LastIndexByte(info, ' ')+1:]
@@ -187,6 +197,10 @@ func (r objectReader) read(object string) ([]byte, error) {
 	}
 
 	fields := bytes.Fields(header)
+	if len(fields) == 2 && string(fields[1]) == "missing" {
+		return nil, fmt.Errorf("cat-file %s: %w", object, errMissingObject)
+	}
+
 	if len(fields) != 3 { //nolint:mnd // 名前、種類、大きさ
 		return nil, fmt.Errorf("cat-file %s: %w", object, errBadObject)
 	}
@@ -202,6 +216,24 @@ func (r objectReader) read(object string) ([]byte, error) {
 	}
 
 	return content[:size], nil
+}
+
+// readCommand は、読むだけの git を作る。
+// 部分 clone で足りない中身を取得元から取りに行くと .git に書き込み、資格情報を尋ねるおそれもあるので、取りに行かせない。
+// GIT_NO_LAZY_FETCH は git 2.45 から効く。それより古い git は取りに行くが、尋ねはしない。
+func readCommand(ctx context.Context, args ...string) *exec.Cmd {
+	//nolint:gosec // 呼び出し元は、利用者の値を --end-of-options の後にだけ置くので、git に引数と読まれない
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks"}, args...)...)
+	cmd.Env = append(cmd.Environ(),
+		"GIT_NO_LAZY_FETCH=1",
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_ASKPASS=",
+		"SSH_ASKPASS_REQUIRE=never",
+		"GCM_INTERACTIVE=never",
+	)
+	detach(cmd)
+
+	return cmd
 }
 
 func exportError(ctx context.Context, err error) error {

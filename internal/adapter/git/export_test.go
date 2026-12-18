@@ -85,6 +85,19 @@ func TestBranchCommitRefusesWhatIsNotABranch(t *testing.T) {
 }
 
 // ANA-15: ほかのブランチを書き出しても、作業中のフォルダ、索引、ブランチ、HEAD、stash、.git の中を変えない。
+func TestBranchCommitStopsWhenTheContextEnds(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := BranchCommit(ctx, dir, "HEAD"); !errors.Is(err, context.Canceled) {
+		t.Errorf("BranchCommit() error = %v, want %v", err, context.Canceled)
+	}
+}
+
 func TestExportWritesTheCommitWithoutChangingTheRepository(t *testing.T) {
 	t.Parallel()
 
@@ -187,6 +200,71 @@ func TestExportLeavesASubmoduleEmpty(t *testing.T) {
 	}
 }
 
+func TestExportOfACommitWithoutFiles(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+	gitOutput(t, dir, "commit", "-q", "--allow-empty", "-m", "empty")
+
+	commit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+
+	into := t.TempDir()
+	if _, err := Export(t.Context(), dir, commit, into); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := os.ReadDir(into)
+	if err != nil || len(entries) != 0 {
+		t.Errorf("into = %v, %v, want an empty folder", entries, err)
+	}
+}
+
+func TestExportOfAFolderStartingWithASpace(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	writeFile(t, filepath.Join(dir, " sub", "a.go"), "package sub\n")
+	gitOutput(t, dir, "add", ".")
+	gitOutput(t, dir, "commit", "-q", "-m", "space")
+
+	commit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	into := t.TempDir()
+
+	got, err := Export(t.Context(), filepath.Join(dir, " sub"), commit, into)
+	if want := filepath.Join(into, " sub"); err != nil || got != want {
+		t.Errorf("Export() = %q, %v, want %q", got, err, want)
+	}
+}
+
+// 部分 clone で足りない中身を、取得元から取りに行くと、.git に書き込む。
+func TestExportDoesNotFetchWhatAPartialCloneLacks(t *testing.T) {
+	t.Parallel()
+
+	remote := newRepository(t)
+	gitOutput(t, remote, "config", "uploadpack.allowFilter", "true")
+	gitOutput(t, remote, "config", "uploadpack.allowAnySHA1InWant", "true")
+	gitOutput(t, remote, "switch", "-q", "-c", "other")
+	writeFile(t, filepath.Join(remote, "other.go"), "package main\n\nfunc Other() {}\n")
+	gitOutput(t, remote, "add", ".")
+	gitOutput(t, remote, "commit", "-q", "-m", "other")
+	gitOutput(t, remote, "switch", "-q", "-")
+
+	dir := filepath.Join(t.TempDir(), "clone")
+	gitOutput(t, t.TempDir(), "clone", "-q", "--filter=blob:none", fileURL(remote), dir)
+
+	commit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "origin/other"))
+	before := gitFiles(t, dir)
+
+	if _, err := Export(t.Context(), dir, commit, t.TempDir()); !errors.Is(err, errMissingObject) {
+		t.Errorf("Export() error = %v, want %v", err, errMissingObject)
+	}
+
+	if after := gitFiles(t, dir); after != before {
+		t.Errorf(".git changed by Export()\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+}
+
 func TestExportStopsWhenTheContextEnds(t *testing.T) {
 	t.Parallel()
 
@@ -221,6 +299,17 @@ func snapshot(t *testing.T, dir string) string {
 
 		b.WriteString(name + ": " + string(content))
 	}
+
+	b.WriteString(gitFiles(t, dir))
+
+	return b.String()
+}
+
+// gitFiles は、.git の中のファイルの中身を並べる。
+func gitFiles(t *testing.T, dir string) string {
+	t.Helper()
+
+	var b strings.Builder
 
 	gitDir := os.DirFS(filepath.Join(dir, ".git"))
 
