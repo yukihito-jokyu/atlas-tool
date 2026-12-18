@@ -103,7 +103,7 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 	c.addRequests()
 
 	analysis := c.sorted()
-	analysis.GoVersion = newestGoVersion(analyzedModules(modules, pkgs))
+	analysis.GoVersion = newestGoVersion(analyzedModules(modules, pkgs, c.files))
 
 	return analysis, nil
 }

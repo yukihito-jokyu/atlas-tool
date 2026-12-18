@@ -128,10 +128,12 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 	return modules, nil
 }
 
-func analyzedModules(modules []module, pkgs []*packages.Package) []module {
+// 読めなかったテストだけのパッケージのように、ファイルが 1 つも解析結果に入らなかったパッケージは数えない。
+func analyzedModules(modules []module, pkgs []*packages.Package, analyzed map[string]string) []module {
 	return slices.DeleteFunc(slices.Clone(modules), func(m module) bool {
 		return !slices.ContainsFunc(pkgs, func(p *packages.Package) bool {
-			return p.Module != nil && p.Module.Path == m.path
+			return p.Module != nil && p.Module.Path == m.path &&
+				slices.ContainsFunc(p.GoFiles, func(name string) bool { return analyzed[name] != "" })
 		})
 	})
 }
