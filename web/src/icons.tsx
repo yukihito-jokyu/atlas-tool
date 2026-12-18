@@ -142,6 +142,25 @@ export function MoreIcon() {
   );
 }
 
+const stageIconSize = 20;
+
+export function StageDoneIcon() {
+  return (
+    <Icon size={stageIconSize}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12l3 3 5-6" />
+    </Icon>
+  );
+}
+
+export function StageRunningIcon() {
+  return (
+    <Icon size={stageIconSize} strokeWidth="2">
+      <path d="M12 3a9 9 0 1 1-9 9" />
+    </Icon>
+  );
+}
+
 // 晴天の EmptyState の線画
 export function EmptyIcon() {
   return (
