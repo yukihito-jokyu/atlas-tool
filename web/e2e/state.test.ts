@@ -30,7 +30,7 @@ test("0.3 秒を超える読み込みでは、読み込んでいることを文�
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(pausedAtMs);
   const release = await holdVersion(page);
-  await page.goto("/");
+  await page.goto("/#/graph");
   const status = page.getByRole("status");
 
   await page.clock.runFor(beforeDelayMs);
@@ -46,7 +46,7 @@ test("0.3 秒を超える読み込みでは、読み込んでいることを文�
 
 test("読み込み中の枠は明滅し、動きを減らす設定では止まる", async ({ page }) => {
   const release = await holdVersion(page);
-  await page.goto("/");
+  await page.goto("/#/graph");
   await expect(page.getByRole("status")).toHaveText("版を読み込んでいます");
   expect(await animatedParts(page)).toBeGreaterThan(0);
 
@@ -61,7 +61,7 @@ test("読み込めなければ、理由とすることを文で出し、「も�
     calls.push(route.request().url());
     await (calls.length === 1 ? route.fulfill({ status: 500 }) : route.continue());
   });
-  await page.goto("/");
+  await page.goto("/#/graph");
 
   const alert = page.getByRole("alert");
   await expect(alert.getByRole("heading", { name: "版を読み込めませんでした", level: 2 })).toBeVisible();
@@ -83,7 +83,7 @@ test("キーボードで「もう一度読み込む」を押すと、また失�
     calls += 1;
     await (calls <= failures ? route.fulfill({ status: 500 }) : route.continue());
   });
-  await page.goto("/");
+  await page.goto("/#/graph");
   const retry = page.getByRole("button", { name: "もう一度読み込む" });
   await expect(retry).toBeVisible();
 
@@ -109,7 +109,7 @@ test("読み直しを待つ間にほかへ移ったら、また失敗しても�
       await route.fulfill({ status: 500 });
     }
   });
-  await page.goto("/");
+  await page.goto("/#/graph");
   const retry = page.getByRole("button", { name: "もう一度読み込む" });
   await retry.focus();
   await page.keyboard.press("Enter");
