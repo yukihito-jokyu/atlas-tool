@@ -89,6 +89,10 @@ const reasons = [
   { reason: "partialClone", title: "main のファイルの中身が手元にありませんでした。" },
   { reason: "nothingReadable", title: "読めるパッケージがありませんでした。" },
   { reason: "stopped", title: "解析の途中で atlas を止めました。" },
+  { reason: "unreachable", title: "リポジトリから新しいコミットを取得できませんでした。" },
+  { reason: "offline", title: "GitHub につながりませんでした。" },
+  { reason: "timeout", title: "新しいコミットの取得が 10 分で終わりませんでした。" },
+  { reason: "fetchFailed", title: "新しいコミットを取得できませんでした。" },
   { reason: "other", title: "解析の途中で問題が起きました。" },
   { reason: "somethingNew", title: "解析の途中で問題が起きました。" },
 ];

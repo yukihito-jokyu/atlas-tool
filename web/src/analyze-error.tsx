@@ -18,14 +18,22 @@ const reasons: Record<string, (branch: string) => { title: string; fix: string }
     title: "Go が見つかりませんでした。",
     fix: "解析には Go が要ります。https://go.dev/dl/ から入れ、端末で go version が動くことを確かめてから、atlas を起動し直してください。",
   }),
+  // URL から追加したプロジェクトは、ブランチが空でも、新しいコミットの取得に git を使う
   noGit: (branch) => ({
     title: "git が見つかりませんでした。",
-    fix: `ブランチ ${branch} を読むには git が要ります。https://git-scm.com/downloads から入れてから、atlas を起動し直してください。`,
+    fix: `${branch === "" ? "新しいコミットを取得する" : `ブランチ ${branch} を読む`}には git が要ります。https://git-scm.com/downloads から入れてから、atlas を起動し直してください。`,
   }),
-  noBranch: (branch) => ({
-    title: `ブランチ ${branch} が見つかりませんでした。`,
-    fix: `ローカルにも origin にも ${branch} がありません。設定で、解析するブランチの名前を確かめてください。`,
-  }),
+  // ブランチが空なのは、URL から追加したプロジェクトの既定のブランチが、取得元で消えたとき
+  noBranch: (branch) =>
+    branch === ""
+      ? {
+          title: "解析するブランチが見つかりませんでした。",
+          fix: "取得元のリポジトリから、取得したブランチが消えています。設定で、解析するブランチの名前を確かめてください。",
+        }
+      : {
+          title: `ブランチ ${branch} が見つかりませんでした。`,
+          fix: `ローカルにも origin にも ${branch} がありません。設定で、解析するブランチの名前を確かめてください。`,
+        },
   partialClone: (branch) => ({
     title: `${branch} のファイルの中身が手元にありませんでした。`,
     fix: "部分 clone（--filter を付けた clone）では、取得していない中身を読みに行きません。そのブランチに切り替えて中身を取得するか、--filter を付けずに clone し直してから、もう一度解析してください。",
@@ -33,6 +41,22 @@ const reasons: Record<string, (branch: string) => { title: string; fix: string }
   nothingReadable: () => ({
     title: "読めるパッケージがありませんでした。",
     fix: "Go のファイルが 1 つもないか、すべてのパッケージに誤りがあります。解析するフォルダに Go のファイルがあるかを確かめ、端末で go build ./... を流して出た誤りを直してから、もう一度解析してください。",
+  }),
+  unreachable: () => ({
+    title: "リポジトリから新しいコミットを取得できませんでした。",
+    fix: "リポジトリが消えたか、この端末の git に読む権限がありません。端末で git fetch できるかを確かめてから、もう一度解析してください。",
+  }),
+  offline: () => ({
+    title: "GitHub につながりませんでした。",
+    fix: "解析の前に、新しいコミットを取得できませんでした。ネットワークを確かめて、もう一度解析してください。",
+  }),
+  timeout: () => ({
+    title: "新しいコミットの取得が 10 分で終わりませんでした。",
+    fix: "ネットワークを確かめて、もう一度解析してください。",
+  }),
+  fetchFailed: () => ({
+    title: "新しいコミットを取得できませんでした。",
+    fix: "端末で git fetch できるかを確かめてから、もう一度解析してください。",
   }),
   stopped: () => ({
     title: "解析の途中で atlas を止めました。",
