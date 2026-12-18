@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FocusEvent, KeyboardEvent } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent } from "react";
 
 function itemsOf(menu: HTMLElement | null) {
   return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
 }
 
-// WAI-ARIA のメニューボタン。項目は矢印のほかに Tab でもたどれ、フォーカスがメニューの外へ出たら閉じる
+// WAI-ARIA のメニューボタン。項目は矢印のほかに Tab でもたどれ、フォーカスがメニューの外へ出たら、ボタンへ戻るときも閉じる
 export function useMenuButton() {
   const [open, setOpen] = useState<"closed" | "first" | "last">("closed");
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -23,6 +23,19 @@ export function useMenuButton() {
     setOpen("closed");
     buttonRef.current?.focus();
   }
+
+  // 履歴を戻ると、開いたまま中の項目が描き直されて、フォーカスが失われる
+  useEffect(() => {
+    if (open === "closed") {
+      return;
+    }
+    const onHash = () => {
+      setOpen("closed");
+      buttonRef.current?.focus();
+    };
+    globalThis.addEventListener("hashchange", onHash);
+    return () => globalThis.removeEventListener("hashchange", onHash);
+  }, [open]);
 
   function onButtonKey(event: KeyboardEvent) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -48,21 +61,32 @@ export function useMenuButton() {
   return {
     isOpen: open !== "closed",
     dismiss: () => setOpen("closed"),
-    wrapProps: {
+    close,
+    buttonProps: {
+      ref: buttonRef,
+      "aria-haspopup": "menu" as const,
+      "aria-expanded": open !== "closed",
+      "aria-controls": open === "closed" ? undefined : menuId,
+      // 押した時点でフォーカスがボタンへ移ると、メニューが閉じてから押したことになり、開き直してしまう
+      onMouseDown: (event: MouseEvent) => {
+        if (open !== "closed") {
+          event.preventDefault();
+        }
+      },
+      onClick: () => (open === "closed" ? setOpen("first") : close()),
+      onKeyDown: onButtonKey,
+    },
+    menuProps: {
+      ref: menuRef,
+      id: menuId,
+      role: "menu",
+      tabIndex: -1,
+      onKeyDown: onMenuKey,
       onBlur: (event: FocusEvent) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setOpen("closed");
         }
       },
     },
-    buttonProps: {
-      ref: buttonRef,
-      "aria-haspopup": "menu" as const,
-      "aria-expanded": open !== "closed",
-      "aria-controls": open === "closed" ? undefined : menuId,
-      onClick: () => setOpen(open === "closed" ? "first" : "closed"),
-      onKeyDown: onButtonKey,
-    },
-    menuProps: { ref: menuRef, id: menuId, role: "menu", tabIndex: -1, onKeyDown: onMenuKey },
   };
 }

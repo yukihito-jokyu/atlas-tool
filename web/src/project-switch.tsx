@@ -22,7 +22,7 @@ export function ProjectSwitch({ project, projects }: { project: string; projects
   const goVersion = projects?.find(({ name }) => name === project)?.goVersion ?? "";
 
   return (
-    <span className="switch" {...menu.wrapProps}>
+    <span className="switch">
       <button type="button" className="project-button" {...menu.buttonProps}>
         {project === "" ? label : project}
         {goVersion !== "" && <span className="project-language">Go {goVersion}</span>}
@@ -43,10 +43,12 @@ export function ProjectSwitch({ project, projects }: { project: string; projects
                     href={screenHref("graph", { project: item.name })}
                     aria-current={current ? "true" : undefined}
                     onClick={(event) => {
-                      menu.dismiss();
                       // 今のプロジェクトへ移り直すと、画面の条件が消える。修飾キー付きは新しいタブで開くので止めない
                       if (current && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
                         event.preventDefault();
+                        menu.close();
+                      } else {
+                        menu.dismiss();
                       }
                     }}
                   >

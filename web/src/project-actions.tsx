@@ -33,7 +33,7 @@ export function RowMenu({
   }
 
   return (
-    <span className="project-more-wrap" {...menu.wrapProps}>
+    <span className="project-more-wrap">
       <button type="button" className="project-more" aria-label={label} {...menu.buttonProps}>
         <MoreIcon />
       </button>
