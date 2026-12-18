@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 
+import { leave, useCancel } from "./analyzing-cancel";
+import type { Canceling } from "./analyzing-cancel";
 import { readAnalysis, startAnalysis } from "./api";
 import type { AnalysisResponse } from "./api-types";
 import { StageDoneIcon, StageRunningIcon } from "./icons";
-import { screenHref, useScreenParam } from "./screens";
+import { useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
 import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -35,8 +37,9 @@ function currentStage(analysis: AnalysisResponse) {
   return current;
 }
 
-function useAnalysis(project: string): Watch {
+function useAnalysis(project: string) {
   const [watch, setWatch] = useState<Watch>({ kind: "loading" });
+  const { paused, canceling, cancel } = useCancel(project);
 
   useEffect(() => {
     let stopped = false;
@@ -45,6 +48,12 @@ function useAnalysis(project: string): Watch {
     async function poll() {
       try {
         let analysis = await readAnalysis(project);
+        if (paused.current) {
+          if (!stopped) {
+            timer = setTimeout(() => void poll(), pollMs);
+          }
+          return;
+        }
         // 開くたびに始めると、戻るや読み直しのたびに、未コミットの変更があるフォルダを解析し直す
         if (analysis?.state === "notAnalyzed") {
           analysis = await startAnalysis(project);
@@ -58,8 +67,7 @@ function useAnalysis(project: string): Watch {
         }
         const next = leaveTo[analysis.state];
         if (next !== undefined) {
-          // 履歴に積むと、「戻る」でこの画面に戻り、また移されて、前の画面へ戻れない
-          globalThis.location.replace(screenHref(next, { project }));
+          leave(next, { project });
           return;
         }
         setWatch({ kind: "analyzing", analysis, current: currentStage(analysis) });
@@ -76,9 +84,9 @@ function useAnalysis(project: string): Watch {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [project]);
+  }, [project, paused]);
 
-  return watch;
+  return { watch, canceling, cancel };
 }
 
 function formatStarted({ started }: AnalysisResponse) {
@@ -179,7 +187,19 @@ function Head({ place }: { place?: string }) {
   );
 }
 
-function Progress({ project, analysis, current }: { project: string; analysis: AnalysisResponse; current: number }) {
+function Progress({
+  project,
+  analysis,
+  current,
+  canceling,
+  onCancel,
+}: {
+  project: string;
+  analysis: AnalysisResponse;
+  current: number;
+  canceling: Canceling;
+  onCancel: () => void;
+}) {
   const place = [project, analysis.branch, `開始 ${formatStarted(analysis)}`].filter((part) => part !== "");
   const running = stages[current];
   return (
@@ -202,7 +222,20 @@ function Progress({ project, analysis, current }: { project: string; analysis: A
           </div>
         ))}
       </div>
-      <p className="analyzing-note">終わると「つながり」を開きます。この画面を離れても解析は続きます。</p>
+      <div className="analyzing-foot">
+        <p className="analyzing-note">
+          終わると「つながり」を開きます。この画面を離れても解析は続きます。
+          {analysis.previous !== "" && "やめると、前回の結果が残ります。"}
+        </p>
+        <button className="analyzing-cancel" type="button" disabled={canceling === "canceling"} onClick={onCancel}>
+          やめる
+        </button>
+      </div>
+      {canceling === "failed" && (
+        <p className="analyzing-cancel-error" role="alert">
+          解析をやめられませんでした。atlas が動いているかを確かめて、もう一度押してください。
+        </p>
+      )}
       {/* 段階が進むたびに、支援技術に 1 行で知らせる。一覧ごと知らせると、毎回 4 行を読み上げる */}
       <output className="visually-hidden">
         {running === undefined ? "ほかのプロジェクトの解析が終わるのを待っています" : `${running.label}を進めています`}
@@ -212,7 +245,7 @@ function Progress({ project, analysis, current }: { project: string; analysis: A
 }
 
 function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
-  const watch = useAnalysis(project);
+  const { watch, canceling, cancel } = useAnalysis(project);
 
   switch (watch.kind) {
     case "loading": {
@@ -252,7 +285,15 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
       );
     }
     case "analyzing": {
-      return <Progress project={project} analysis={watch.analysis} current={watch.current} />;
+      return (
+        <Progress
+          project={project}
+          analysis={watch.analysis}
+          current={watch.current}
+          canceling={canceling}
+          onCancel={() => void cancel()}
+        />
+      );
     }
   }
 }
