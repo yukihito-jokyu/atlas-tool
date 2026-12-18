@@ -124,7 +124,7 @@ func TestRunAddsFolderAndListsIt(t *testing.T) {
 
 	got := listProjects(t, site)
 
-	want := []web.ProjectItem{{Name: "shop-api", Location: repo, State: "notAnalyzed"}}
+	want := []web.ProjectItem{{Name: "shop-api", Location: shownLocation(t, repo), State: "notAnalyzed"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("GET /api/projects = %+v, want %+v", got, want)
 	}
@@ -512,6 +512,23 @@ func postJSON(t *testing.T, target, body string) int {
 	defer res.Body.Close()
 
 	return res.StatusCode
+}
+
+// CI では一時フォルダがホームの下にあり、一覧はそれを ~ から書く
+func shownLocation(t *testing.T, dir string) string {
+	t.Helper()
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return dir
+	}
+
+	rel, err := filepath.Rel(home, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return dir
+	}
+
+	return "~" + string(filepath.Separator) + rel
 }
 
 func listProjects(t *testing.T, site string) []web.ProjectItem {
