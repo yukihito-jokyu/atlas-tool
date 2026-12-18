@@ -47,11 +47,23 @@ async function answerProjects(page: Page, body: ProjectsResponse) {
     stage: "readFiles",
     branch: "",
     started: "2026-12-07T14:31:00+09:00",
+    reason: "",
+    failed: "",
+    previous: "",
     files: 0,
     functions: 0,
     calls: 0,
   };
-  await page.route("/api/projects/*/analysis", (route) => route.fulfill({ json: analyzing }));
+  // NAV-04 で戻されないよう、一覧の状態と同じ様子を答える
+  const answers: Record<string, AnalysisResponse> = {
+    analyzed: { ...analyzing, state: "analyzed", stage: "", started: "" },
+    failed: { ...analyzing, state: "failed", stage: "", started: "", reason: "noGoMod" },
+  };
+  await page.route("/api/projects/*/analysis", async (route) => {
+    const name = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3] ?? "");
+    const state = body.projects?.find((project) => project.name === name)?.state ?? "";
+    await route.fulfill({ json: answers[state] ?? analyzing });
+  });
 }
 
 function rows(page: Page) {

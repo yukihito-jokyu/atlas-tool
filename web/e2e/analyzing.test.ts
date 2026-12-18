@@ -14,6 +14,9 @@ const analyzing: AnalysisResponse = {
   stage: "traceCalls",
   branch: "main",
   started: "2026-12-07T14:31:00+09:00",
+  reason: "",
+  failed: "",
+  previous: "",
   files: 27,
   functions: 58,
   calls: 0,
@@ -125,6 +128,9 @@ test("解析に失敗すると「解析できませんでした」へ移る", as
 
 test("解析している間も、ほかのプロジェクトを開ける", async ({ page }) => {
   await answerAnalysis(page, analyzing);
+  await page.route("/api/projects/market-api/analysis", (route) =>
+    route.fulfill({ json: { ...analyzing, state: "analyzed", stage: "", started: "" } }),
+  );
   await page.goto("/#/analyzing?project=shop-api");
   await expect(stage(page, "つながりを調べる")).toContainText("進めています");
 
