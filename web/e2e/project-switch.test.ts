@@ -143,6 +143,10 @@ test("メニューに、プロジェクトと最終解析、一覧、追加、�
   await expect(switchMenu(page).locator("[aria-current]")).toHaveCount(1);
   // NAV-07。地の色だけでなく、チェックの形でも示す
   await expect(items.first().locator("svg")).toBeVisible();
+  // 画面案のとおり、チェックは名前の右に並べる
+  const name = await items.first().getByText("shop-api").boundingBox();
+  const check = await items.first().locator("svg").boundingBox();
+  expect(check !== null && name !== null && check.x > name.x + name.width && check.y < name.y + name.height).toBe(true);
   await expect(items.nth(1).locator("svg")).toHaveCount(0);
 
   await page.getByRole("heading", { name: "atlas" }).click();

@@ -99,7 +99,7 @@
   border-bottom: 1px solid var(--hairline);
 }
 
-.switch-item {
+.project-menu-item.switch-item {
   flex-direction: row;
   align-items: center;
   gap: 10px;
