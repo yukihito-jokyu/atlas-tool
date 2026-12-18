@@ -87,12 +87,15 @@ type Watch =
   | { kind: "missing" }
   | { kind: "failed"; analysis: AnalysisResponse; fromURL: boolean };
 
-// 一覧は、URL から追加したプロジェクトの場所に、登録したときに直した GitHub の URL を返す。
+// 一覧は、URL から追加したプロジェクトの場所に、登録したときに直した GitHub の URL を返す。https か SSH の形のどちらかになる。
 // 読めなければ、これまでどおりフォルダとして案内する
 async function readFromURL(project: string) {
   try {
     const projects = await fetchProjects();
-    return projects.some(({ name, location }) => name === project && location.startsWith("https://github.com/"));
+    return projects.some(
+      ({ name, location }) =>
+        name === project && (location.startsWith("https://github.com/") || location.startsWith("git@github.com:")),
+    );
   } catch {
     return false;
   }

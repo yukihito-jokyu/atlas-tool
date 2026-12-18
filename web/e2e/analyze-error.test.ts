@@ -123,6 +123,23 @@ test("URL から追加したプロジェクトでブランチがなければ、�
   await expect(page.getByText(/ローカルにも origin にも/u)).toHaveCount(0);
 });
 
+test("SSH の URL から追加したプロジェクトでブランチがなければ、取得元から消えたと案内する", async ({ page }) => {
+  const project: ProjectItem = {
+    name: "shop-api",
+    location: "git@github.com:example/shop-api.git",
+    state: "failed",
+    goVersion: "",
+    files: 0,
+    finished: "",
+  };
+  await answerAnalysis(page, { ...failed, reason: "noBranch" });
+  await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));
+  await page.goto("/#/analyze-error?project=shop-api");
+
+  await expect(page.getByText(/取得元のリポジトリから main が消えています。/u)).toBeVisible();
+  await expect(page.getByText(/ローカルにも origin にも/u)).toHaveCount(0);
+});
+
 test("フォルダから追加したプロジェクトでブランチがなければ、ローカルにも origin にもないと案内する", async ({
   page,
 }) => {
