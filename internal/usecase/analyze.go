@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -99,7 +100,20 @@ func (u *AnalyzeUsecase) Start(id string) (AnalysisRun, error) {
 		return *run, nil
 	}
 
-	run := &AnalysisRun{State: domain.ProjectAnalyzing, Branch: project.Branch, Started: u.now()}
+	// 前に解析があるときだけ、待つと出す。ないときに出すと、Work が取り出すまでの一瞬、待つと出てしまう
+	stage := domain.StageReadFiles
+	if slices.ContainsFunc(slices.Collect(maps.Values(u.runs)), func(r *AnalysisRun) bool {
+		return r.State == domain.ProjectAnalyzing
+	}) {
+		stage = domain.StageWaiting
+	}
+
+	run := &AnalysisRun{
+		State:    domain.ProjectAnalyzing,
+		Branch:   project.Branch,
+		Started:  u.now(),
+		Progress: domain.Progress{Stage: stage},
+	}
 	u.runs[id] = run
 	u.waiting = append(u.waiting, project)
 

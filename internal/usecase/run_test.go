@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -24,7 +25,11 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 		stages := newSteppedLoad(r)
 		u := startWorking(t, r, stages.load, nil)
 
-		want := AnalysisRun{State: domain.ProjectAnalyzing, Branch: "main", Started: time.Now()}
+		// ほかに解析がなければ、待たずに読み始める
+		want := AnalysisRun{
+			State: domain.ProjectAnalyzing, Branch: "main", Started: time.Now(),
+			Progress: domain.Progress{Stage: domain.StageReadFiles},
+		}
 		run, err := u.Start("p1")
 
 		if err != nil || !reflect.DeepEqual(run, want) {
@@ -100,8 +105,8 @@ func TestStartAnotherProjectWaitsForTheRunningAnalysis(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if _, err := u.Start("p2"); err != nil {
-			t.Fatal(err)
+		if second, err := u.Start("p2"); err != nil || second.Progress.Stage != domain.StageWaiting {
+			t.Fatalf("Start() of the second project = %+v, %v, want waiting", second, err)
 		}
 
 		synctest.Wait()
@@ -111,19 +116,17 @@ func TestStartAnotherProjectWaitsForTheRunningAnalysis(t *testing.T) {
 			t.Errorf("Progress() of the second project = %+v, want waiting", got)
 		}
 
-		summaries, err := NewProjectsUsecase(r, findGoModAtTop, nil, "", u).List()
-		if err != nil || len(summaries) != 2 ||
-			summaries[0].State != domain.ProjectAnalyzing || summaries[1].State != domain.ProjectAnalyzing {
-			t.Errorf("List() while analyzing = %+v, %v, want both analyzing", summaries, err)
+		analyzing := []domain.ProjectState{domain.ProjectAnalyzing, domain.ProjectAnalyzing}
+		if got := listedStates(t, r, u); !slices.Equal(got, analyzing) {
+			t.Errorf("List() while analyzing = %v, want %v", got, analyzing)
 		}
 
 		stages.finish()
 		synctest.Wait()
 
-		for _, id := range []string{"p1", "p2"} {
-			if got := progressOf(t, u, id); got.State != domain.ProjectAnalyzed {
-				t.Errorf("Progress(%s) = %+v, want analyzed", id, got)
-			}
+		analyzed := []domain.ProjectState{domain.ProjectAnalyzed, domain.ProjectAnalyzed}
+		if got := listedStates(t, r, u); !slices.Equal(got, analyzed) {
+			t.Errorf("List() after the analyses = %v, want %v", got, analyzed)
 		}
 	})
 }
@@ -243,6 +246,22 @@ func TestUnknownProjectIsNotFound(t *testing.T) {
 	if _, err := u.Progress("p2"); !errors.Is(err, ErrProjectNotFound) {
 		t.Errorf("Progress() error = %v, want %v", err, ErrProjectNotFound)
 	}
+}
+
+func listedStates(t *testing.T, r *repository, u *AnalyzeUsecase) []domain.ProjectState {
+	t.Helper()
+
+	summaries, err := NewProjectsUsecase(r, findGoModAtTop, nil, "", u).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	states := make([]domain.ProjectState, 0, len(summaries))
+	for _, s := range summaries {
+		states = append(states, s.State)
+	}
+
+	return states
 }
 
 func progressOf(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
