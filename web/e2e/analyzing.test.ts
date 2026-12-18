@@ -9,6 +9,8 @@ const notFound = 404;
 const serverError = 500;
 const stageCount = 4;
 const halves = 2;
+// 画面は 1 秒ごとに読むので、2 回は読む長さ
+const pollTwice = 2500;
 
 const analyzing: AnalysisResponse = {
   state: "analyzing",
@@ -250,5 +252,112 @@ test("読み込めなければ、キーボードで「もう一度読み込む�
   await alert.getByRole("button", { name: "もう一度読み込む" }).focus();
   await page.keyboard.press("Enter");
 
+  await expect(stage(page, "つながりを調べる")).toContainText("進めています");
+});
+
+function notYet() {
+  return false;
+}
+
+// ANA-20。やめる API は、やめた後の様子を返す。release を呼ぶまで答えない
+async function answerCancel(page: Page, after: AnalysisResponse | number) {
+  const state = { cancels: 0, release: notYet };
+  const released = new Promise((resolve) => {
+    state.release = () => {
+      resolve(true);
+      return true;
+    };
+  });
+  await page.route("/api/projects/shop-api/analysis/cancel", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    state.cancels += 1;
+    await released;
+    await (typeof after === "number" ? route.fulfill({ status: after }) : route.fulfill({ json: after }));
+  });
+  return state;
+}
+
+const analyzed: AnalysisResponse = {
+  ...analyzing,
+  state: "analyzed",
+  stage: "",
+  branch: "",
+  started: "",
+  files: 0,
+  functions: 0,
+};
+const notAnalyzed: AnalysisResponse = { ...analyzed, state: "notAnalyzed" };
+
+test("「やめる」を押すと解析をやめ、前回の結果があれば「つながり」を開き、戻るで「解析しています」に戻らない", async ({
+  page,
+}) => {
+  const server = await answerAnalysis(page, { ...analyzing, previous: "2026-12-06T09:05:00+09:00" });
+  const cancel = await answerCancel(page, analyzed);
+  await page.goto("/#/projects");
+  await page.getByRole("link", { name: "様子を見る" }).click();
+  await expect(page.getByText("やめると、前回の結果が残ります。")).toBeVisible();
+
+  await page.getByRole("button", { name: "やめる" }).click();
+  server.answer = analyzed;
+  cancel.release();
+
+  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api");
+  expect(cancel.cancels).toBe(1);
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
+});
+
+test("前回の結果がなければ、やめると一覧へ移り、解析を始め直さない", async ({ page }) => {
+  const server = await answerAnalysis(page, analyzing);
+  const cancel = await answerCancel(page, notAnalyzed);
+  await page.goto("/#/analyzing?project=shop-api");
+  await expect(stage(page, "つながりを調べる")).toContainText("進めています");
+  await expect(page.getByText("やめると、前回の結果が残ります。")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "やめる" }).click();
+  // やめた後は未解析と答えるので、読み続けると解析を始め直してしまう
+  server.answer = notAnalyzed;
+  await page.waitForTimeout(pollTwice);
+  cancel.release();
+
+  await expect(page.getByRole("heading", { name: "プロジェクト", exact: true, level: 1 })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/projects");
+  expect(server.posts).toBe(0);
+});
+
+test("キーボードで「やめる」を押せ、続けて押しても 1 回だけやめる", async ({ page }) => {
+  const server = await answerAnalysis(page, analyzing);
+  const cancel = await answerCancel(page, analyzed);
+  await page.goto("/#/analyzing?project=shop-api");
+
+  const button = page.getByRole("button", { name: "やめる" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await button.dispatchEvent("click");
+
+  await expect(button).toBeDisabled();
+  expect(cancel.cancels).toBe(1);
+
+  server.answer = analyzed;
+  cancel.release();
+  await expect(page.getByRole("heading", { name: "atlas", level: 1 })).toBeVisible();
+});
+
+test("やめられなければ、理由を出し、もう一度押せる", async ({ page }) => {
+  await answerAnalysis(page, analyzing);
+  const cancel = await answerCancel(page, serverError);
+  cancel.release();
+  await page.goto("/#/analyzing?project=shop-api");
+
+  const button = page.getByRole("button", { name: "やめる" });
+  await button.click();
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "解析をやめられませんでした。atlas が動いているかを確かめて、もう一度押してください。",
+  );
+  await expect(button).toBeEnabled();
   await expect(stage(page, "つながりを調べる")).toContainText("進めています");
 });
