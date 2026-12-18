@@ -55,10 +55,22 @@ func TestLoadSample(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := Load(t.Context(), sample, domain.DefaultSkippedFolders())
+	var reported []domain.Progress
+
+	got, err := LoadWithProgress(t.Context(), sample, domain.DefaultSkippedFolders(), func(p domain.Progress) {
+		reported = append(reported, p)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// ANA-11。数は、終わった段階のものだけを出す
+	assertSame(t, "progress", reported, []domain.Progress{
+		{Stage: domain.StageReadFiles},
+		{Stage: domain.StageFindFunctions, Files: len(got.Files)},
+		{Stage: domain.StageTraceCalls, Files: len(got.Files), Functions: len(got.Functions)},
+		{Stage: domain.StageMatchTests, Files: len(got.Files), Functions: len(got.Functions), Calls: len(got.Calls)},
+	})
 
 	if got.GoVersion != "1.27.0" {
 		t.Errorf("GoVersion = %q, want 1.27.0", got.GoVersion)

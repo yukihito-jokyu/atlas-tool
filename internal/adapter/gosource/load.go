@@ -57,6 +57,16 @@ var (
 // 当たるフォルダの壊れたパッケージは、残したパッケージが直接 import しているものだけを Unreadable に入れる。
 // go は ./... に vendor、testdata、_ か . で始まるフォルダを含めないので、それらは skip になくても結果に入らない。
 func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, error) {
+	return LoadWithProgress(ctx, dir, skip, func(domain.Progress) {})
+}
+
+// LoadWithProgress は、Load と同じく解析し、段階に入るたびに、進み具合を report で知らせる。
+func LoadWithProgress(
+	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+) (*domain.Analysis, error) {
+	progress := domain.Progress{Stage: domain.StageReadFiles}
+	report(progress)
+
 	root, err := resolveFolder(dir)
 	if err != nil {
 		return nil, err
@@ -91,21 +101,44 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 	c.analysis.Unreadable = unreadable
 	c.analysis.Missing = missing
 
+	progress.Stage, progress.Files = domain.StageFindFunctions, countFiles(pkgs)
+	report(progress)
+
 	for _, pkg := range pkgs {
 		if err := c.addPackage(pkg); err != nil {
 			return nil, err
 		}
 	}
 
+	progress.Stage, progress.Functions = domain.StageTraceCalls, len(c.analysis.Functions)
+	report(progress)
+
 	found := findTargets(pkgs, c.files)
 	c.addCalls(found)
 	c.addEntries(found)
+
+	progress.Stage, progress.Calls = domain.StageMatchTests, len(c.analysis.Calls)
+	report(progress)
+
 	c.addRequests()
 
 	analysis := c.sorted()
 	analysis.GoVersion = newestGoVersion(analyzedModules(modules, pkgs, c.files))
 
 	return analysis, nil
+}
+
+// addPackage と同じく、テストなしとテスト込みの 2 つのパッケージにある同じファイルは、1 つと数える。
+func countFiles(pkgs []*packages.Package) int {
+	files := map[string]bool{}
+
+	for _, pkg := range pkgs {
+		for _, name := range pkg.GoFiles {
+			files[name] = true
+		}
+	}
+
+	return len(files)
 }
 
 func resolveFolder(dir string) (string, error) {
