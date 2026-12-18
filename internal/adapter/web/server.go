@@ -55,7 +55,6 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener) error {
 	return nil
 }
 
-// onlyHosts は、Host が hosts のどれでもない要求を断る。
 // 外のサイトが自分の名前を 127.0.0.1 に向け直すと（DNS rebinding）、そのページから API を読めてしまうため。
 func onlyHosts(next http.Handler, hosts ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

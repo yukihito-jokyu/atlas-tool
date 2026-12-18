@@ -698,7 +698,6 @@ func contents(t *testing.T, dir string) map[string]string {
 	return found
 }
 
-// watchTelemetry は、go の telemetry のフォルダを空のものに替え、go が送る役のプロセスを立てなかったかを確かめる関数を返す。
 func watchTelemetry(t *testing.T) func() {
 	t.Helper()
 

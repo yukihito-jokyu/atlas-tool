@@ -233,7 +233,6 @@ func listenLoopback(t *testing.T) net.Listener {
 	return ln
 }
 
-// otherHostAddresses は、この PC のループバック以外のアドレスを返す。同じネットワークの別の端末は、これらに向けて接続する。
 func otherHostAddresses(t *testing.T) []string {
 	t.Helper()
 

@@ -67,7 +67,6 @@ func TestServeRefusesOtherHosts(t *testing.T) {
 	}{
 		{"127.0.0.1:" + port, http.StatusOK},
 		{"localhost:" + port, http.StatusOK},
-		// 外のサイトの名前を 127.0.0.1 に向け直したページから届く要求
 		{"attacker.example:" + port, http.StatusForbidden},
 		{"0.0.0.0:" + port, http.StatusForbidden},
 		{"localhost:1", http.StatusForbidden},
