@@ -82,6 +82,8 @@
 .project-name {
   flex: 1;
   min-width: 0;
+  gap: var(--space-xs);
+  line-height: 1.5;
   font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;
