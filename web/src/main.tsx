@@ -1,3 +1,4 @@
+import "./seiten.css";
 import "./app.css";
 
 import { StrictMode } from "react";
