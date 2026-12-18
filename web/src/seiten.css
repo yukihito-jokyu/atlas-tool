@@ -1,0 +1,46 @@
+/* デザインシステム「晴天」の色と書体。色の値は、このファイルにだけ書く */
+
+@font-face {
+  font-family: "PlemolJP";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/PlemolJPHS-Medium.woff") format("woff");
+}
+
+@font-face {
+  font-family: "PlemolJP";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/PlemolJPHS-Bold.woff") format("woff");
+}
+
+/* light-dark() は、color-scheme に従って、左の明か右の暗の値を選ぶ。設定で明暗を決めるときは、color-scheme を上書きする */
+:root {
+  color-scheme: light dark;
+
+  --font-sans: "PlemolJP", "Hiragino Sans", "Yu Gothic", monospace;
+
+  --ground: light-dark(#f1f7ff, #08121a);
+  --surface: light-dark(#ffffff, #101c27);
+  --tint: light-dark(#e1edff, #0f2a3d);
+  --hairline: light-dark(#d6e4f5, #22364a);
+  --ink: light-dark(#0b1215, #eaf2fa);
+  --muted: light-dark(#56626f, #9aadbd);
+  --brand: light-dark(#0e96ff, #35b4ff);
+  --brand-edge: light-dark(#0a72cc, #0f7fc4);
+  --on-brand: light-dark(#ffffff, #07110f);
+  --link: light-dark(#0a6ade, #6cc8ff);
+  --scrim: light-dark(rgba(11, 18, 21, 0.45), rgba(0, 0, 0, 0.6));
+  --danger: light-dark(#c21e5a, #ff7ea6);
+  --danger-soft: light-dark(#fce9f0, #3a1424);
+  --on-danger: light-dark(#ffffff, #07110f);
+  --success: light-dark(#00786a, #35d6be);
+  --success-soft: light-dark(#dff5f1, #0b2d29);
+  --warning: light-dark(#8f5b00, #ffc94d);
+  --warning-soft: light-dark(#fff3d6, #33270a);
+  --toast-mark: light-dark(#35d6be, #00786a);
+
+  /* 暗では影を使わない。透明な影にして、none と同じに見せる */
+  --shadow-card: 0 6px 16px -8px light-dark(rgba(14, 150, 255, 0.28), transparent);
+  --shadow-press: 0 3px 0 light-dark(#0a72cc, #0f7fc4);
+}
