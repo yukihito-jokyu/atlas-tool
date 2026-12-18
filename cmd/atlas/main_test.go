@@ -135,7 +135,7 @@ func TestRunAddsFolderAndListsIt(t *testing.T) {
 
 	var git web.GitResponse
 
-	getJSON(t, site+"/api/projects/shop-api/git", &git)
+	readJSON(t, site+"/api/projects/shop-api/git", &git)
 
 	if git.Problem != "outsideGit" {
 		t.Errorf("GET /api/projects/shop-api/git = %+v, want outsideGit", git)
@@ -561,15 +561,15 @@ func listProjects(t *testing.T, site string) []web.ProjectItem {
 
 	var got web.ProjectsResponse
 
-	getJSON(t, site+"/api/projects", &got)
+	readJSON(t, site+"/api/projects", &got)
 
 	return got.Projects
 }
 
-func getJSON(t *testing.T, url string, body any) {
+func readJSON(t *testing.T, address string, body any) {
 	t.Helper()
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -103,7 +103,14 @@ func TestGitAPI(t *testing.T) {
 	} {
 		status, contentType, body := get(t, base+"/api/projects/"+id+"/git")
 		if status != http.StatusOK || contentType != "application/json" || body != want+"\n" {
-			t.Errorf("GET /api/projects/%s/git = %d %s %s, want 200 application/json %s", id, status, contentType, body, want)
+			t.Errorf(
+				"GET /api/projects/%s/git = %d %s %s, want 200 application/json %s",
+				id,
+				status,
+				contentType,
+				body,
+				want,
+			)
 		}
 	}
 

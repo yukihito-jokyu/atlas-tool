@@ -242,9 +242,8 @@ func TestListDoesNotRunGit(t *testing.T) {
 		return nil
 	}
 
-	if _, err := NewProjectsUsecase(
-		saved, findGoModAtTop, ProjectGit{CheckRepository: check}, home, fakeRuns(nil),
-	).List(); err != nil {
+	projects := NewProjectsUsecase(saved, findGoModAtTop, ProjectGit{CheckRepository: check}, home, fakeRuns(nil))
+	if _, err := projects.List(); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -6,9 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 	"os/exec"
 	"slices"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
