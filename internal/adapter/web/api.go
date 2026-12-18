@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,7 +14,7 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
-// 場所と、解析しないフォルダの数行には十分で、間違えて送った大きなものを読み切らない大きさ
+// 場所、ブランチと、解析しないフォルダの数行には十分で、間違えて送った大きなものを読み切らない大きさ
 const maxAddRequest = 64 << 10
 
 // VersionResponse は、GET /api/version の応答。
@@ -25,7 +26,7 @@ type VersionResponse struct {
 type Projects interface {
 	List() ([]usecase.ProjectSummary, error)
 	// Add は、登録したプロジェクトの名前を返す。
-	Add(location string, skip []string) (string, error)
+	Add(ctx context.Context, location, branch string, skip []string) (string, error)
 }
 
 // ProjectsResponse は、GET /api/projects の応答。
@@ -47,9 +48,11 @@ type ProjectItem struct {
 
 // AddProjectRequest は、POST /api/projects の要求。
 type AddProjectRequest struct {
-	// Location は、この端末のフォルダ。絶対パスか、~ から書く。
-	Location string   `json:"location"`
-	Skip     []string `json:"skip"`
+	// Location は、GitHub の URL か、この端末のフォルダ。フォルダは、絶対パスか、~ から書く。
+	Location string `json:"location"`
+	// Branch は、URL から取得して解析するブランチ。空なら既定のブランチにする。フォルダのときは使わない。
+	Branch string   `json:"branch"`
+	Skip   []string `json:"skip"`
 }
 
 // AddProjectResponse は、POST /api/projects で登録できたときの応答。
@@ -59,7 +62,7 @@ type AddProjectResponse struct {
 
 // AddProjectProblem は、POST /api/projects で登録できなかったときの、422 の応答。
 type AddProjectProblem struct {
-	// Problem は、notFound、noGoMod、registered、url のどれか。
+	// Problem は、addProblems の名前のどれか。
 	Problem string `json:"problem"`
 }
 
@@ -70,7 +73,16 @@ var addProblems = []struct {
 	{usecase.ErrFolderNotFound, "notFound"},
 	{domain.ErrNoGoMod, "noGoMod"},
 	{usecase.ErrRegistered, "registered"},
-	{usecase.ErrURLNotSupported, "url"},
+	{domain.ErrNotGitHubURL, "badUrl"},
+	{domain.ErrCredentialsInURL, "credentials"},
+	{usecase.ErrRepoRegistered, "repoRegistered"},
+	{usecase.ErrRepoNoGoMod, "repoNoGoMod"},
+	{domain.ErrRepoUnreachable, "unreachable"},
+	{domain.ErrBranchNotFound, "noBranch"},
+	{domain.ErrOffline, "offline"},
+	{domain.ErrNoGit, "noGit"},
+	{usecase.ErrFetchTimeout, "timeout"},
+	{domain.ErrFetchFailed, "fetchFailed"},
 }
 
 func handleVersion(logger *slog.Logger) http.HandlerFunc {
@@ -120,7 +132,8 @@ func handleAddProject(logger *slog.Logger, projects Projects) http.HandlerFunc {
 			return
 		}
 
-		name, err := projects.Add(req.Location, req.Skip)
+		// 画面を閉じたか「やめる」を押したら、取得も止める
+		name, err := projects.Add(r.Context(), req.Location, req.Branch, req.Skip)
 		for _, p := range addProblems {
 			if errors.Is(err, p.err) {
 				writeJSON(w, r, logger, http.StatusUnprocessableEntity, AddProjectProblem{Problem: p.problem})

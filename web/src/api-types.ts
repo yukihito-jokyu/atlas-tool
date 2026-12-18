@@ -19,6 +19,7 @@ export type ProjectsResponse = {
 
 export type AddProjectRequest = {
   location: string;
+  branch: string;
   skip: string[] | null;
 };
 

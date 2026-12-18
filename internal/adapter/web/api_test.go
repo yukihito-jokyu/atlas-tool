@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -120,7 +121,12 @@ func TestAddProjectAPI(t *testing.T) {
 	projects := &projectList{added: "app"}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 
-	status, contentType, body := post(t, base+"/api/projects", `{"location":"~/work/app","skip":["vendor/"]}`, nil)
+	status, contentType, body := post(
+		t,
+		base+"/api/projects",
+		`{"location":"github.com/o/app","branch":"dev","skip":["vendor/"]}`,
+		nil,
+	)
 	if status != http.StatusCreated || contentType != "application/json" {
 		t.Errorf("POST /api/projects = %d %s, want 201 application/json", status, contentType)
 	}
@@ -129,7 +135,7 @@ func TestAddProjectAPI(t *testing.T) {
 		t.Errorf("POST /api/projects body = %q, want %q", body, want)
 	}
 
-	if want := []string{"~/work/app", "vendor/"}; !slices.Equal(projects.adding, want) {
+	if want := []string{"github.com/o/app", "dev", "vendor/"}; !slices.Equal(projects.adding, want) {
 		t.Errorf("added %q, want %q", projects.adding, want)
 	}
 }
@@ -144,7 +150,16 @@ func TestAddProjectAPIReasons(t *testing.T) {
 		{fmt.Errorf("add /src/app: %w", usecase.ErrFolderNotFound), "notFound"},
 		{fmt.Errorf("add /src/app: %w", domain.ErrNoGoMod), "noGoMod"},
 		{fmt.Errorf("add /src/app: %w", usecase.ErrRegistered), "registered"},
-		{usecase.ErrURLNotSupported, "url"},
+		{fmt.Errorf("add repository: %w", domain.ErrNotGitHubURL), "badUrl"},
+		{fmt.Errorf("add repository: %w", domain.ErrCredentialsInURL), "credentials"},
+		{fmt.Errorf("add o/app: %w", usecase.ErrRepoRegistered), "repoRegistered"},
+		{fmt.Errorf("add o/app: %w", usecase.ErrRepoNoGoMod), "repoNoGoMod"},
+		{fmt.Errorf("add o/app: clone: %w", domain.ErrRepoUnreachable), "unreachable"},
+		{fmt.Errorf("add o/app: clone: %w", domain.ErrBranchNotFound), "noBranch"},
+		{fmt.Errorf("add o/app: clone: %w", domain.ErrOffline), "offline"},
+		{fmt.Errorf("add o/app: clone: %w", domain.ErrNoGit), "noGit"},
+		{fmt.Errorf("add o/app: %w", usecase.ErrFetchTimeout), "timeout"},
+		{fmt.Errorf("add o/app: clone: %w", domain.ErrFetchFailed), "fetchFailed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
@@ -287,8 +302,8 @@ func (p *projectList) List() ([]usecase.ProjectSummary, error) {
 	return p.summaries, p.err
 }
 
-func (p *projectList) Add(location string, skip []string) (string, error) {
-	p.adding = append([]string{location}, skip...)
+func (p *projectList) Add(_ context.Context, location, branch string, skip []string) (string, error) {
+	p.adding = append([]string{location, branch}, skip...)
 
 	return p.added, p.addErr
 }
