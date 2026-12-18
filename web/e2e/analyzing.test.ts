@@ -27,8 +27,10 @@ const analyzing: AnalysisResponse = {
   remaining: 0,
 };
 
+const shopApi = { name: "shop-api", location: "~/work/shop-api", state: "analyzing", goVersion: "", files: 0 };
+
 const projects: ProjectItem[] = [
-  { name: "shop-api", location: "~/work/shop-api", state: "analyzing", goVersion: "", files: 0, finished: "" },
+  { ...shopApi, finished: "", gitProblem: "" },
   {
     name: "market-api",
     location: "~/work/market-api",
@@ -36,6 +38,7 @@ const projects: ProjectItem[] = [
     goVersion: "1.26",
     files: 3180,
     finished: "2026-12-06T00:05:00Z",
+    gitProblem: "",
   },
 ];
 

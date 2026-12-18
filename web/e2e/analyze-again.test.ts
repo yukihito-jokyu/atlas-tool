@@ -38,6 +38,7 @@ const shopApi: ProjectItem = {
   goVersion: "1.23",
   files: 27,
   finished: "2026-12-07T14:32:00+09:00",
+  gitProblem: "",
 };
 
 // 本物の atlas には、解析を始めさせない。POST の後は解析中を返し、finish を呼ぶと、新しい時刻で解析済みを返す

@@ -12,6 +12,7 @@ const shopApi: ProjectItem = {
   goVersion: "1.23",
   files: 27,
   finished: "2026-12-07T14:32:00+09:00",
+  gitProblem: "",
 };
 
 const projects: ProjectItem[] = [
@@ -23,8 +24,17 @@ const projects: ProjectItem[] = [
     goVersion: "1.26",
     files: 3180,
     finished: "2026-12-06T00:05:00Z",
+    gitProblem: "",
   },
-  { name: "shop-batch", location: "~/work/shop-batch", state: "analyzing", goVersion: "", files: 0, finished: "" },
+  {
+    name: "shop-batch",
+    location: "~/work/shop-batch",
+    state: "analyzing",
+    goVersion: "",
+    files: 0,
+    finished: "",
+    gitProblem: "",
+  },
   {
     name: "mail-worker",
     location: "https://github.com/example/mail-worker",
@@ -32,8 +42,17 @@ const projects: ProjectItem[] = [
     goVersion: "1.25",
     files: 12,
     finished: "2026-12-08T00:12:00Z",
+    gitProblem: "",
   },
-  { name: "new-api", location: "~/work/new-api", state: "notAnalyzed", goVersion: "", files: 0, finished: "" },
+  {
+    name: "new-api",
+    location: "~/work/new-api",
+    state: "notAnalyzed",
+    goVersion: "",
+    files: 0,
+    finished: "",
+    gitProblem: "",
+  },
 ];
 
 // 押せるものの数より多ければ、どこかで行き止まりになっている

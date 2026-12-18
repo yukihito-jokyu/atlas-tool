@@ -4,8 +4,24 @@ import type { Locator, Page } from "@playwright/test";
 import type { ProjectItem, ProjectsResponse } from "../src/api-types";
 
 const projects: ProjectItem[] = [
-  { name: "shop-api", location: "~/work/shop-api", state: "notAnalyzed", goVersion: "", files: 0, finished: "" },
-  { name: "mail-worker", location: "~/work/mail-worker", state: "notAnalyzed", goVersion: "", files: 0, finished: "" },
+  {
+    name: "shop-api",
+    location: "~/work/shop-api",
+    state: "notAnalyzed",
+    goVersion: "",
+    files: 0,
+    finished: "",
+    gitProblem: "",
+  },
+  {
+    name: "mail-worker",
+    location: "~/work/mail-worker",
+    state: "notAnalyzed",
+    goVersion: "",
+    files: 0,
+    finished: "",
+    gitProblem: "",
+  },
 ];
 
 // 押せるものの数より多ければ、どこかで行き止まりになっている
