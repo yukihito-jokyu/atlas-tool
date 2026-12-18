@@ -68,7 +68,6 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, address string
 	return web.Serve(ctx, logger, ln)
 }
 
-// listen は address で待ち受け、ふさがっていれば OS が選んだ空きポートで待ち受ける。
 func listen(ctx context.Context, logger *slog.Logger, address string) (net.Listener, error) {
 	var lc net.ListenConfig
 

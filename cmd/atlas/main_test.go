@@ -97,7 +97,6 @@ func TestBrowserCommand(t *testing.T) {
 	})
 }
 
-// startRun は run を動かし、端末に出た URL と、開こうとした URL を返す。
 func startRun(t *testing.T, address string, openErr error) (string, string) {
 	t.Helper()
 
