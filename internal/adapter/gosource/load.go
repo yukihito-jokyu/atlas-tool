@@ -64,8 +64,7 @@ func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, err
 func LoadWithProgress(
 	ctx context.Context, dir string, skip []string, report func(domain.Progress),
 ) (*domain.Analysis, error) {
-	progress := domain.Progress{Stage: domain.StageReadFiles}
-	report(progress)
+	report(domain.Progress{Stage: domain.StageReadFiles})
 
 	root, err := resolveFolder(dir)
 	if err != nil {
@@ -89,11 +88,42 @@ func LoadWithProgress(
 
 	r.work = work
 	r.modules = append(r.modules, work.notAnalyzed...)
+
+	// ここから先は、ほかのプロセスを動かさず、ctx を見ない go/ssa と vta を使う。
+	// 大きなリポジトリでは数十秒かかるので、止めたら待たずに返る。残った処理は、atlas が終わるときに一緒に終わる
+	type result struct {
+		analysis *domain.Analysis
+		err      error
+	}
+
+	done := make(chan result, 1)
+
+	go func() {
+		analysis, err := r.analyze(pkgs, modules, skip, report)
+		done <- result{analysis, err}
+	}()
+
+	select {
+	case res := <-done:
+		if res.err != nil {
+			return nil, res.err
+		}
+
+		return res.analysis, nil
+
+	case <-ctx.Done():
+		return nil, fmt.Errorf("analyze packages: %w", ctx.Err())
+	}
+}
+
+func (r repository) analyze(
+	pkgs []*packages.Package, modules []module, skip []string, report func(domain.Progress),
+) (*domain.Analysis, error) {
 	missing := r.findMissing(pkgs, skip)
 	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
 	c := collector{
-		root:   root,
+		root:   r.root,
 		files:  map[string]string{},
 		uses:   map[reference]bool{},
 		values: map[token.Pos]code{token.NoPos: {}},
@@ -101,7 +131,7 @@ func LoadWithProgress(
 	c.analysis.Unreadable = unreadable
 	c.analysis.Missing = missing
 
-	progress.Stage, progress.Files = domain.StageFindFunctions, countFiles(pkgs)
+	progress := domain.Progress{Stage: domain.StageFindFunctions, Files: countFiles(pkgs)}
 	report(progress)
 
 	for _, pkg := range pkgs {
