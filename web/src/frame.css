@@ -84,8 +84,26 @@
   font-size: 14px;
 }
 
-.header .analyze {
+.header-actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.last-analyzed {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.header-actions [role="alert"] {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.header .analyze {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   height: var(--touch-min);
@@ -93,9 +111,12 @@
   border-radius: var(--radius-md);
   background: var(--brand);
   box-shadow: var(--shadow-press);
+  border: 0;
   color: var(--on-brand);
+  font: inherit;
   font-size: 19px;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .frame-body {

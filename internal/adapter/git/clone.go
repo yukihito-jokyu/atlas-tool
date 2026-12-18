@@ -26,7 +26,9 @@ var cloneProblems = []struct {
 	}},
 	{domain.ErrRepoUnreachable, []string{
 		"not found", "terminal prompts disabled", "could not read Username", "could not read Password",
-		"Authentication failed", "Permission denied", "does not appear to be a git repository",
+		// ssh の Permission denied には、この後に Could not read from remote repository が続く。
+		// Permission denied だけで見ると、手元のファイルに書けないときも当たるので、見ない
+		"Authentication failed", "does not appear to be a git repository",
 		"Could not read from remote repository", "Host key verification failed", "The requested URL returned error",
 	}},
 }
@@ -40,8 +42,16 @@ func Clone(ctx context.Context, url, branch, dir string) error {
 		args = append(args, "--branch="+branch)
 	}
 
-	//nolint:gosec // url の前に -- を置き、branch は --branch= に続けるので、どちらも git に引数と読まれない
-	cmd := exec.CommandContext(ctx, "git", append(args, "--", url, dir)...)
+	if err := runFetch(ctx, "clone", append(args, "--", url, dir)...); err != nil {
+		return err
+	}
+
+	return checkBranch(ctx, branch, dir)
+}
+
+// runFetch は、取得元とやりとりする git を、尋ねさせずに動かし、取得できなければ domain の理由を包んで返す。
+func runFetch(ctx context.Context, op string, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	// 環境変数は読まずに、git が受け継ぐものに、尋ねさせないための値を足すだけにする
 	cmd.Env = append(cmd.Environ(),
 		// 理由を git の出力から見分けるので、英語に固定する
@@ -63,22 +73,22 @@ func Clone(ctx context.Context, url, branch, dir string) error {
 	err := cmd.Run()
 	switch {
 	case err == nil:
-		return checkBranch(ctx, branch, dir)
+		return nil
 	case errors.Is(err, exec.ErrNotFound):
-		return fmt.Errorf("clone: %w", domain.ErrNoGit)
+		return fmt.Errorf("%s: %w", op, domain.ErrNoGit)
 	case ctx.Err() != nil:
-		return fmt.Errorf("clone: %w", ctx.Err())
+		return fmt.Errorf("%s: %w", op, ctx.Err())
 	}
 
 	for _, p := range cloneProblems {
 		for _, text := range p.texts {
 			if bytes.Contains(stderr.Bytes(), []byte(text)) {
-				return fmt.Errorf("clone: %w", p.err)
+				return fmt.Errorf("%s: %w", op, p.err)
 			}
 		}
 	}
 
-	return fmt.Errorf("clone: %w", domain.ErrFetchFailed)
+	return fmt.Errorf("%s: %w", op, domain.ErrFetchFailed)
 }
 
 // git clone --branch は同じ名前のタグも受け付けるので、取得したものがブランチかを確かめる
