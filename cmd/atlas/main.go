@@ -32,6 +32,8 @@ const (
 	// 記録したポートを、応答しないプログラムがふさいでいても、起動を待たせない長さ
 	probeTimeout = 2 * time.Second
 	openWait     = 2 * time.Second
+	// atlas が解析のために、自分を子のプロセスとして起動するときのコマンド。利用者が使うものではない
+	analyzeCommand = "analyze-apart"
 )
 
 // 画面は開けるので、足りなくても起動は止めない。git の外のフォルダも解析できるので、git がなくても解析はできる
@@ -50,6 +52,15 @@ var errUnknownOS = errors.New("no command to open a browser on this OS")
 
 func main() {
 	logger := slog.Default()
+
+	if len(os.Args) > 1 && os.Args[1] == analyzeCommand {
+		if err := gosource.ServeApart(context.Background(), os.Stdin, os.Stdout); err != nil {
+			logger.Error("analysis process failed", "error", err)
+			os.Exit(1)
+		}
+
+		return
+	}
 
 	noOpen := flag.Bool("no-open", false, "ブラウザを開かない")
 	dir := flag.String("dir", "", "保存先のフォルダ（省略すると利用者の設定のフォルダの下）")
@@ -79,9 +90,16 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 
-	saved, err := store.Open(*dir)
+	// やめた解析の計算とメモリを残さないように、解析は自分を子のプロセスとして起動して動かす
+	self, err := os.Executable()
+
+	var saved *store.Store
 	if err == nil {
-		err = run(ctx, logger, os.Stdout, place{loopbackAddress, saved, gosource.LoadWithProgress}, open)
+		saved, err = store.Open(*dir)
+	}
+
+	if err == nil {
+		err = run(ctx, logger, os.Stdout, place{loopbackAddress, saved, gosource.LoadApart(self, analyzeCommand)}, open)
 	}
 
 	stop()
