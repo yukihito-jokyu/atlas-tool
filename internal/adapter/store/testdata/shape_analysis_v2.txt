@@ -1,4 +1,9 @@
 Analysis {
+  Commit string
+  Condition Condition {
+    Skip []string
+    Analyzer string
+  }
   Packages []Package {
     Path string
     Dir string

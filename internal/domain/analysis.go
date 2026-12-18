@@ -1,7 +1,10 @@
 // Package domain は、解析結果の形を決める。
 package domain
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // ErrNoGoMod は、解析するフォルダと、その下の解析するフォルダのどこにも go.mod がないことを表す。
 var ErrNoGoMod = errors.New("go.mod not found")
@@ -14,6 +17,9 @@ func DefaultSkippedFolders() []string {
 // Analysis は、1 つのリポジトリの解析結果。
 // ファイルのパスとフォルダは、解析したフォルダからの相対パスで、区切りは / にする。
 type Analysis struct {
+	// Commit は、解析したコミット。未コミットの変更があったときと、git で管理していないフォルダでは、空にする。
+	Commit    string
+	Condition Condition
 	Packages  []Package
 	Files     []File
 	Functions []Function
@@ -28,6 +34,26 @@ type Analysis struct {
 	Unreadable []Unreadable
 	// Missing は、取得できなかった依存のパッケージ。1 つのパッケージは 1 件だけにする。
 	Missing []Missing
+}
+
+// Condition は、同じコミットでも解析結果を変える条件。
+type Condition struct {
+	// Skip は、解析しなかったフォルダ。書き方は Project の Skip と同じ。
+	Skip []string
+	// Analyzer は、解析したプログラムを見分ける値。わからなければ空にする。
+	Analyzer string
+}
+
+// Reusable は、commit と condition で解析し直す代わりに、a を使えるかを返す。
+// コミットか解析したプログラムがわからなければ、中身が同じとは言えないので、使えないとする。
+// 取得できなかった依存か、構文の誤り以外で読めなかったパッケージがあれば、端末の様子しだいで結果が変わるので、使えないとする。
+func (a *Analysis) Reusable(commit string, condition Condition) bool {
+	return commit != "" && condition.Analyzer != "" &&
+		a.Commit == commit &&
+		a.Condition.Analyzer == condition.Analyzer &&
+		slices.Equal(a.Condition.Skip, condition.Skip) &&
+		len(a.Missing) == 0 &&
+		!slices.ContainsFunc(a.Unreadable, func(u Unreadable) bool { return u.Reason != ReasonSyntax })
 }
 
 // Package は、Go のパッケージ。外部テストパッケージ（auth_test など）は、確かめる相手のパッケージに含める。

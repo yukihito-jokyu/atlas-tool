@@ -1,0 +1,206 @@
+package git
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCommitOfACleanRepositoryIsHead(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	want := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+
+	if got := Commit(t.Context(), dir); got != want {
+		t.Errorf("Commit() = %q, want %q", got, want)
+	}
+
+	if got := Commit(t.Context(), filepath.Join(dir, "sub")); got != want {
+		t.Errorf("Commit() of a subfolder = %q, want %q", got, want)
+	}
+}
+
+func TestCommitIsUnknownWhenTheContentMayDifferFromTheCommit(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]func(t *testing.T, dir string){
+		"changed file": func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+		},
+		"new file": func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, filepath.Join(dir, "sub", "new.go"), "package sub\n")
+		},
+		"new file while untracked files are hidden": func(t *testing.T, dir string) {
+			t.Helper()
+			gitOutput(t, dir, "config", "status.showUntrackedFiles", "no")
+			writeFile(t, filepath.Join(dir, "new.go"), "package main\n")
+		},
+		"staged file": func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+			gitOutput(t, dir, "add", "main.go")
+		},
+		"file marked as unchanged": func(t *testing.T, dir string) {
+			t.Helper()
+			gitOutput(t, dir, "update-index", "--assume-unchanged", "main.go")
+			writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+		},
+		"file skipped from the work tree": func(t *testing.T, dir string) {
+			t.Helper()
+			gitOutput(t, dir, "update-index", "--skip-worktree", "main.go")
+			writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+		},
+		"sparse checkout": func(t *testing.T, dir string) {
+			t.Helper()
+			gitOutput(t, dir, "sparse-checkout", "set", "--no-cone", "/main.go", "/.gitignore")
+		},
+		"submodule": func(t *testing.T, dir string) {
+			t.Helper()
+
+			sub := newRepository(t)
+			gitOutput(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib")
+			gitOutput(t, dir, "commit", "-q", "-m", "lib")
+		},
+		"changed submodule whose changes are hidden": func(t *testing.T, dir string) {
+			t.Helper()
+
+			sub := newRepository(t)
+			gitOutput(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib")
+			gitOutput(t, dir, "config", "-f", ".gitmodules", "submodule.lib.ignore", "dirty")
+			gitOutput(t, dir, "add", ".")
+			gitOutput(t, dir, "commit", "-q", "-m", "lib")
+			writeFile(t, filepath.Join(dir, "lib", "main.go"), "package main\n\nfunc main() {}\n")
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := newRepository(t)
+			change(t, dir)
+
+			if got := Commit(t.Context(), dir); got != "" {
+				t.Errorf("Commit() = %q, want empty", got)
+			}
+		})
+	}
+}
+
+func TestCommitOfASubfolderSeesHiddenChangesInTheWholeRepository(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	gitOutput(t, dir, "update-index", "--assume-unchanged", "main.go")
+	writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+
+	if got := Commit(t.Context(), filepath.Join(dir, "sub")); got != "" {
+		t.Errorf("Commit() of a subfolder = %q, want empty", got)
+	}
+}
+
+func TestCommitIsUnknownOutsideACommittedRepository(t *testing.T) {
+	t.Parallel()
+
+	notRepository := t.TempDir()
+	writeFile(t, filepath.Join(notRepository, "main.go"), "package main\n")
+
+	noCommit := t.TempDir()
+	gitOutput(t, noCommit, "init", "-q")
+
+	for name, dir := range map[string]string{
+		"not a repository": notRepository,
+		"no commit":        noCommit,
+		"missing folder":   filepath.Join(notRepository, "missing"),
+	} {
+		if got := Commit(t.Context(), dir); got != "" {
+			t.Errorf("%s: Commit() = %q, want empty", name, got)
+		}
+	}
+}
+
+// ANA-15: 解析は、利用者のリポジトリを変えない。git status は、ふつうは索引を書き直す。
+func TestCommitDoesNotRewriteTheIndex(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	later := time.Now().Add(time.Hour)
+
+	if err := os.Chtimes(filepath.Join(dir, "main.go"), later, later); err != nil {
+		t.Fatal(err)
+	}
+
+	index := filepath.Join(dir, ".git", "index")
+
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := Commit(t.Context(), dir); got == "" {
+		t.Fatal("Commit() = empty, want the commit of an unchanged file")
+	}
+
+	after, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Equal(before, after) {
+		t.Error("Commit() rewrote .git/index")
+	}
+}
+
+func newRepository(t *testing.T) string {
+	t.Helper()
+
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "main.go"), "package main\n")
+	writeFile(t, filepath.Join(dir, "sub", "sub.go"), "package sub\n")
+	writeFile(t, filepath.Join(dir, ".gitignore"), "*.log\n")
+	gitOutput(t, dir, "init", "-q")
+	gitOutput(t, dir, "add", ".")
+	gitOutput(t, dir, "commit", "-q", "-m", "first")
+	writeFile(t, filepath.Join(dir, "debug.log"), "ignored\n")
+
+	return dir
+}
+
+func gitOutput(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+
+	cmd.Env = append(os.Environ(),
+		"GIT_CONFIG_GLOBAL="+os.DevNull,
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=atlas", "GIT_AUTHOR_EMAIL=atlas@example.com",
+		"GIT_COMMITTER_NAME=atlas", "GIT_COMMITTER_EMAIL=atlas@example.com",
+	)
+	cmd.Dir = dir
+
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+
+	return string(out)
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
