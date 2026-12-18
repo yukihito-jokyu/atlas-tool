@@ -36,14 +36,30 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 
 		// main は今いるブランチなので、作業中のフォルダを解析する
 		want.Branch = ""
+		want.began = time.Now()
+		tracing := want.began.Add(2 * time.Second)
 
-		for _, progress := range steps {
+		// ANA-19。段階は 1 秒ずつ進め、関数が 5 つなら、つながりを調べ始めてから 2.000500125 秒で終わると見込む
+		estimates := []struct {
+			tracing  time.Time
+			estimate domain.Estimate
+		}{
+			{},
+			{},
+			{tracing, domain.Estimate{Percent: 49, Remaining: 2000500125 * time.Nanosecond}},
+			{tracing, domain.Estimate{Percent: 74, Remaining: 1000500125 * time.Nanosecond}},
+		}
+
+		for i, progress := range steps {
 			synctest.Wait()
 
-			want.Progress = progress
-			if got := progressOf(t, u, "p1"); got != want {
-				t.Errorf("Progress() = %+v, want %+v", got, want)
+			want.Progress, want.tracing, want.Estimate = progress, estimates[i].tracing, estimates[i].estimate
+			// 解析中にもう一度始めても、同じ見込みを返す
+			if got, again := progressOf(t, u, "p1"), startedAgain(t, u, "p1"); got != want || again != want {
+				t.Errorf("Progress() = %+v, Start() again = %+v, want %+v", got, again, want)
 			}
+
+			time.Sleep(time.Second)
 
 			stages.next <- struct{}{}
 		}
@@ -563,6 +579,17 @@ func progressOf(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
 	t.Helper()
 
 	run, err := u.Progress(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return run
+}
+
+func startedAgain(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
+	t.Helper()
+
+	run, err := u.Start(id)
 	if err != nil {
 		t.Fatal(err)
 	}

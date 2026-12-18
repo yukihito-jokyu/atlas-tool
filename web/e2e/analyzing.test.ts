@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import type { AnalysisResponse, ProjectItem } from "../src/api-types";
 
@@ -8,6 +8,7 @@ test.use({ timezoneId: "Asia/Tokyo" });
 const notFound = 404;
 const serverError = 500;
 const stageCount = 4;
+const halves = 2;
 
 const analyzing: AnalysisResponse = {
   state: "analyzing",
@@ -20,6 +21,8 @@ const analyzing: AnalysisResponse = {
   files: 27,
   functions: 58,
   calls: 0,
+  percent: 0,
+  remaining: 0,
 };
 
 const projects: ProjectItem[] = [
@@ -40,7 +43,7 @@ async function answerAnalysis(page: Page, first: AnalysisResponse | number) {
   await page.route("/api/projects/shop-api/analysis", async (route) => {
     if (route.request().method() === "POST") {
       state.posts += 1;
-      state.answer = { ...analyzing, stage: "readFiles", files: 0, functions: 0 };
+      state.answer = { ...analyzing, stage: "readFiles", files: 0, functions: 0, percent: 0, remaining: 0 };
     }
     const { answer } = state;
     await (typeof answer === "number" ? route.fulfill({ status: answer }) : route.fulfill({ json: answer }));
@@ -69,6 +72,87 @@ test("4 段階の進み具合を、終わった段階の数とともに出す", 
   await expect(page.getByText("終わると「つながり」を開きます。この画面を離れても解析は続きます。")).toBeVisible();
   expect(server.posts).toBe(0);
 });
+
+// 残り時間が変わるたびには読み上げないので、段階の 1 行は変わらない
+async function expectEstimate(page: Page, percent: string, text: string) {
+  await expect(page.getByRole("heading", { name: `${percent}%`, level: 2 })).toBeVisible();
+  await expect(page.getByText(text, { exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "解析の進み具合" })).toHaveJSProperty("value", Number(percent));
+  await expect(page.getByRole("status")).toHaveText("つながりを調べるを進めています");
+}
+
+// ANA-19
+test("見積もれたら、終わった割合と残り時間を出し、残り時間は進むにつれて減る", async ({ page }) => {
+  const server = await answerAnalysis(page, { ...analyzing, percent: 20, remaining: 130 });
+  await page.goto("/#/analyzing?project=shop-api");
+  await expectEstimate(page, "20", "あと3分ほど");
+
+  server.answer = { ...analyzing, percent: 64, remaining: 30 };
+  await expectEstimate(page, "64", "あと30秒ほど");
+
+  server.answer = { ...analyzing, percent: 90, remaining: 8 };
+  await expectEstimate(page, "90", "あと10秒ほど");
+
+  server.answer = { ...analyzing, percent: 97, remaining: 3 };
+  await expectEstimate(page, "97", "もうすぐ");
+
+  server.answer = { ...analyzing, percent: 99, remaining: 0 };
+  await expectEstimate(page, "99", "もうすぐ");
+});
+
+test("見積もれないうちは、割合も残り時間も出さない", async ({ page }) => {
+  await answerAnalysis(page, { ...analyzing, stage: "readFiles", files: 0, functions: 0 });
+  await page.goto("/#/analyzing?project=shop-api");
+
+  await expect(stage(page, "ファイルを読む")).toContainText("進めています");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(page.getByText(/^(あと|もうすぐ)/u)).toHaveCount(0);
+  await expect(page.getByText(/%$/u)).toHaveCount(0);
+});
+
+// 棒の色は疑似要素で描くので、計算した値ではなく、描いた画像の両端を読む
+async function readBarEnds(bar: Locator) {
+  const image = await bar.screenshot();
+  return await bar.evaluate(
+    async (_, { png, parts }) => {
+      const picture = new Image();
+      picture.src = `data:image/png;base64,${png}`;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = picture.width;
+      canvas.height = picture.height;
+      const context = canvas.getContext("2d");
+      context?.drawImage(picture, 0, 0);
+      const middle = Math.floor(picture.height / parts);
+      const edge = Math.floor(picture.height);
+      return [edge, picture.width - edge].map((x) => {
+        const [red, green, blue] = context?.getImageData(x, middle, 1, 1).data ?? [];
+        return `rgb(${red}, ${green}, ${blue})`;
+      });
+    },
+    { png: image.toString("base64"), parts: halves },
+  );
+}
+
+// 期待する値は、晴天の tokens.json の ink、muted、tint
+for (const look of [
+  { colorScheme: "light", ink: "rgb(11, 18, 21)", muted: "rgb(86, 98, 111)", tint: "rgb(225, 237, 255)" },
+  { colorScheme: "dark", ink: "rgb(234, 242, 250)", muted: "rgb(154, 173, 189)", tint: "rgb(15, 42, 61)" },
+] as const) {
+  test.describe(`${look.colorScheme} の OS 設定`, () => {
+    test.use({ colorScheme: look.colorScheme });
+
+    test("割合と残り時間を、晴天の色で出す", async ({ page }) => {
+      await answerAnalysis(page, { ...analyzing, percent: 64, remaining: 30 });
+      await page.goto("/#/analyzing?project=shop-api");
+
+      const bar = page.getByRole("progressbar", { name: "解析の進み具合" });
+      await expect(page.getByRole("heading", { name: "64%", level: 2 })).toHaveCSS("color", look.ink);
+      await expect(page.getByText("あと30秒ほど")).toHaveCSS("color", look.muted);
+      expect(await readBarEnds(bar)).toStrictEqual([look.ink, look.tint]);
+    });
+  });
+}
 
 test("まだ解析していなければ、解析を始めて、最初の段階から出す", async ({ page }) => {
   const server = await answerAnalysis(page, { ...analyzing, state: "notAnalyzed", stage: "", started: "" });

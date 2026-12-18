@@ -85,6 +85,39 @@ function formatStarted({ started }: AnalysisResponse) {
   return new Date(started).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 }
 
+const soonSeconds = 5;
+const secondStep = 10;
+const lastSecondsShown = 50;
+const minute = 60;
+const wholePercent = 100;
+
+// 1 秒ごとに読んでも、出す文がちらつかないように丸める。切り上げなので、残りの秒数が減れば、出す時間も増えない
+function formatRemaining(seconds: number) {
+  if (seconds <= soonSeconds) {
+    return "もうすぐ";
+  }
+  if (seconds <= lastSecondsShown) {
+    return `あと${Math.ceil(seconds / secondStep) * secondStep}秒ほど`;
+  }
+  return `あと${Math.ceil(seconds / minute)}分ほど`;
+}
+
+// 見積もれないうちは、割合も残り時間も出さない
+function Estimate({ analysis: { percent, remaining } }: { analysis: AnalysisResponse }) {
+  if (percent === 0) {
+    return null;
+  }
+  return (
+    <div className="analyzing-estimate">
+      <div className="analyzing-estimate-text">
+        <h2>{percent}%</h2>
+        <span className="analyzing-remaining">{formatRemaining(remaining)}</span>
+      </div>
+      <progress className="analyzing-bar" value={percent} max={wholePercent} aria-label="解析の進み具合" />
+    </div>
+  );
+}
+
 type StageState = "waiting" | "running" | "done";
 
 function stageState(index: number, current: number): StageState {
@@ -153,6 +186,7 @@ function Progress({ project, analysis, current }: { project: string; analysis: A
     <>
       <Head place={place.join(" · ")} />
       <div className="analyzing-card">
+        <Estimate analysis={analysis} />
         <ol className="analyzing-stages" aria-label="解析の段階">
           {stages.map((stage, index) => (
             <Stage key={stage.id} stage={stage} state={stageState(index, current)} analysis={analysis} />

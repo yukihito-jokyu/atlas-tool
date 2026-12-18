@@ -17,6 +17,8 @@ const analyzed: AnalysisResponse = {
   files: 0,
   functions: 0,
   calls: 0,
+  percent: 0,
+  remaining: 0,
 };
 
 const analyzing: AnalysisResponse = {

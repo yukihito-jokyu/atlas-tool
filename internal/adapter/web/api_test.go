@@ -265,7 +265,7 @@ func TestAPIFailure(t *testing.T) {
 	}
 }
 
-// ANA-11。解析を始めると、終わるのを待たずに、今の段階と、終わった段階の数を返す。
+// ANA-11、ANA-19。解析を始めると、終わるのを待たずに、今の段階と、終わった段階の数と、終わるまでの見込みを返す。
 func TestStartAnalysisAPI(t *testing.T) {
 	t.Parallel()
 
@@ -277,11 +277,13 @@ func TestStartAnalysisAPI(t *testing.T) {
 			Started:  time.Date(2026, time.December, 7, 14, 31, 0, 0, tokyo),
 			Previous: time.Date(2026, time.December, 6, 9, 5, 0, 0, tokyo),
 			Progress: domain.Progress{Stage: domain.StageTraceCalls, Files: 27, Functions: 58},
+			Estimate: domain.Estimate{Percent: 64, Remaining: 25500 * time.Millisecond},
 		},
 	}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 	want := `{"state":"analyzing","stage":"traceCalls","branch":"main","started":"2026-12-07T14:31:00+09:00",` +
-		`"reason":"","failed":"","previous":"2026-12-06T09:05:00+09:00","files":27,"functions":58,"calls":0}` + "\n"
+		`"reason":"","failed":"","previous":"2026-12-06T09:05:00+09:00","files":27,"functions":58,"calls":0,` +
+		`"percent":64,"remaining":26}` + "\n"
 
 	status, contentType, body := post(t, base+"/api/projects/shop-api/analysis", "", nil)
 	if status != http.StatusAccepted || contentType != "application/json" || body != want {
@@ -313,7 +315,8 @@ func TestAnalysisAPIOutsideAnalysis(t *testing.T) {
 
 	for id, state := range map[string]string{"done": "analyzed", "new": "notAnalyzed"} {
 		want := `{"state":"` + state + `","stage":"","branch":"","started":"","reason":"","failed":"","previous":"",` +
-			`"files":0,"functions":0,"calls":0}` + "\n"
+			`"files":0,"functions":0,"calls":0,` +
+			`"percent":0,"remaining":0}` + "\n"
 		if status, _, body := get(t, base+"/api/projects/"+id+"/analysis"); status != http.StatusOK || body != want {
 			t.Errorf("GET %s = %d %s, want 200 %s", id, status, body, want)
 		}
@@ -359,14 +362,16 @@ func TestFailedAnalysisAPI(t *testing.T) {
 	for name := range reasons {
 		want := `{"state":"failed","stage":"","branch":"main","started":"","reason":"` + name + `",` +
 			`"failed":"2026-12-08T09:12:00+09:00","previous":"2026-12-07T14:32:00+09:00",` +
-			`"files":0,"functions":0,"calls":0}` + "\n"
+			`"files":0,"functions":0,"calls":0,` +
+			`"percent":0,"remaining":0}` + "\n"
 		if status, _, body := get(t, base+"/api/projects/"+name+"/analysis"); status != http.StatusOK || body != want {
 			t.Errorf("GET %s = %d %s, want 200 %s", name, status, body, want)
 		}
 	}
 
 	want := `{"state":"failed","stage":"","branch":"","started":"","reason":"stopped","failed":"","previous":"",` +
-		`"files":0,"functions":0,"calls":0}` + "\n"
+		`"files":0,"functions":0,"calls":0,` +
+		`"percent":0,"remaining":0}` + "\n"
 	if status, _, body := get(t, base+"/api/projects/restarted/analysis"); status != http.StatusOK || body != want {
 		t.Errorf("GET restarted = %d %s, want 200 %s", status, body, want)
 	}

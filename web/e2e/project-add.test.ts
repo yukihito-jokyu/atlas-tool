@@ -40,6 +40,8 @@ async function answerAdd(page: Page, answer: Answer, answered?: Promise<unknown>
     files: 0,
     functions: 0,
     calls: 0,
+    percent: 0,
+    remaining: 0,
   };
   await page.route("/api/projects/*/analysis", (route) => route.fulfill({ json: analyzing }));
   return posts;

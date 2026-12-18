@@ -53,6 +53,8 @@ async function answerProjects(page: Page, body: ProjectsResponse) {
     files: 0,
     functions: 0,
     calls: 0,
+    percent: 0,
+    remaining: 0,
   };
   // NAV-04 で戻されないよう、一覧の状態と同じ様子を答える
   const answers: Record<string, AnalysisResponse> = {
