@@ -61,6 +61,13 @@ func TestCommitIsUnknownWhenTheContentMayDifferFromTheCommit(t *testing.T) {
 			t.Helper()
 			gitOutput(t, dir, "sparse-checkout", "set", "--no-cone", "/main.go", "/.gitignore")
 		},
+		"submodule": func(t *testing.T, dir string) {
+			t.Helper()
+
+			sub := newRepository(t)
+			gitOutput(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib")
+			gitOutput(t, dir, "commit", "-q", "-m", "lib")
+		},
 		"changed submodule whose changes are hidden": func(t *testing.T, dir string) {
 			t.Helper()
 

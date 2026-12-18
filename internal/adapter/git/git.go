@@ -23,7 +23,8 @@ func Commit(ctx context.Context, dir string) string {
 	}
 
 	// --assume-unchanged、--skip-worktree、sparse checkout のファイルは、変わっても status に出ない。
-	files, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "ls-files", "-v", "-z"))
+	// サブモジュールの中も、初期化したか、中の設定と索引しだいで、変わっても status に出ないことがある。
+	files, err := output(dir, exec.CommandContext(ctx, "git", "--no-optional-locks", "ls-files", "-v", "--stage", "-z"))
 	if err != nil || slices.ContainsFunc(bytes.Split(files, []byte{0}), isHidden) {
 		return ""
 	}
@@ -42,7 +43,7 @@ func output(dir string, cmd *exec.Cmd) ([]byte, error) {
 	return cmd.Output() //nolint:wrapcheck // 呼び出し元は、失敗したかだけを見る
 }
 
-// ls-files -v は、索引のとおりに見ているファイルに H を付ける。
+// ls-files -v は、索引のとおりに見ているファイルに H を付ける。--stage の 160000 は、サブモジュール。
 func isHidden(line []byte) bool {
-	return len(line) > 0 && !bytes.HasPrefix(line, []byte("H "))
+	return len(line) > 0 && (!bytes.HasPrefix(line, []byte("H ")) || bytes.HasPrefix(line, []byte("H 160000 ")))
 }
