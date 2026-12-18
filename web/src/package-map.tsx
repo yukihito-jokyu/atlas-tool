@@ -106,6 +106,8 @@ function Legend({ tests }: { tests: boolean }) {
 
 type Kind = "plain" | "impact" | "test";
 
+const paintOrder: Record<Kind, number> = { test: 0, plain: 1, impact: 2 };
+
 function Lines({ layout, kindOf }: { layout: Layout; kindOf: (from: string, to: string) => Kind }) {
   const arrow = useId();
 
@@ -133,10 +135,10 @@ function Lines({ layout, kindOf }: { layout: Layout; kindOf: (from: string, to: 
           </marker>
         ))}
       </defs>
-      {/* 線は出口や幹を分け合うので、影響の線を後に描いて、通常の線に隠させない */}
+      {/* 線は出口や幹、入口を分け合うので、テスト、通常、影響の順に描いて、上の線ほど隠させない */}
       {layout.lines
         .map((line) => ({ line, kind: kindOf(line.from, line.to) }))
-        .toSorted((x, y) => Number(x.kind === "impact") - Number(y.kind === "impact"))
+        .toSorted((x, y) => paintOrder[x.kind] - paintOrder[y.kind])
         .map(({ line, kind }) => (
           <path
             key={`${line.from} ${line.to}`}
