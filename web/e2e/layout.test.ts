@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
+import goStdCmd from "./go-std-cmd.json" with { type: "json" };
 import { layoutLayers } from "../src/layout";
 import type { Edge, Layout } from "../src/layout";
 import { measure } from "./layout-metrics";
@@ -13,6 +14,8 @@ const edgeChance = 0.12;
 const seeds = 200;
 const manyLines = 12;
 const nameDigits = 2;
+// NFR-01。画面は描くときに配置を待つ。手元で 0.3〜0.5 秒なので、遅い CI を見込んで上限を 1 秒にする
+const largeLimitMs = 1000;
 // 線形合同法の係数。決まった種から、毎回同じ図を作る
 const multiplier = 1_103_515_245;
 const increment = 12_345;
@@ -125,4 +128,23 @@ test("いろいろな形の図で、箱の重なりと、線が箱を横切る�
 
     expect(measure(layoutLayers(names, edges, spacing)), `seed ${seed}`).toStrictEqual(clean);
   }
+});
+
+// go-std-cmd.json は、Go 1.27.3 の `go list -f '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}' std cmd` から、
+// 名前と、その中の import を names の番号にしたもの
+test("NFR-01。Go の std と cmd の import でも、すぐに配置を終える", () => {
+  const { names } = goStdCmd;
+  const edges = goStdCmd.imports.flatMap((imports, from) =>
+    imports.map((to) => ({ from: names[from] ?? "", to: names[to] ?? "" })),
+  );
+
+  const start = performance.now();
+  const layout = layoutLayers(names, edges, spacing);
+  const elapsed = performance.now() - start;
+
+  expect(layout.boxes).toHaveLength(names.length);
+  expect(layout.lines).toHaveLength(edges.length);
+  expect(elapsed).toBeLessThan(largeLimitMs);
+  // 往復の回数を減らしても、同じ入力からは同じ配置になる（MAP-13）
+  expect(layoutLayers(names.toReversed(), edges.toReversed(), spacing)).toStrictEqual(layout);
 });

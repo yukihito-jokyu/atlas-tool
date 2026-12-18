@@ -1,5 +1,5 @@
 // 層に分ける配置（#67）の後半。縦の位置を決め、層の間の溝に縦の線の道を割り当て、直角の折れ線にする
-import { Layers, listAt, valueAt } from "./layout-order";
+import { Layers, largest, listAt, timesWithin, valueAt } from "./layout-order";
 import type { Edge } from "./layout-order";
 
 export type { Edge } from "./layout-order";
@@ -15,6 +15,7 @@ type Trunk = { source: number; exit: number; enters: number[]; low: number; high
 const relayHeight = 16;
 const trackGap = 6;
 const positionSweeps = 8;
+const searchedTrunks = 200;
 const same = 0.5;
 const half = 2;
 // 入口を箱の中心からずらす幅。中継点の高さの半分にして、層の中の隣の箱に届かないようにする
@@ -37,33 +38,67 @@ function apart(x: Trunk, y: Trunk) {
   return x.high < y.low - 1 || y.high < x.low - 1;
 }
 
-// 交差が最も少ない位置へ、上から 1 つずつ差し込む
-function trackOrder(trunks: Trunk[]) {
+// 交差が最も少ない位置へ、上から 1 つずつ差し込む。差し込む位置を 1 つ右へ動かすと、
+// 越えた幹との左右だけが入れ替わるので、交差の数は差分で数える
+function trackOrder(sorted: Trunk[]) {
   const order: Trunk[] = [];
-  for (const trunk of trunks.toSorted((x, y) => x.low - y.low || x.high - y.high)) {
-    const costs = Array.from({ length: order.length + 1 }, (_, at) => {
-      let cost = 0;
-      for (const [i, other] of order.entries()) {
-        if (!apart(other, trunk)) {
-          cost += i < at ? trackCost(other, trunk) : trackCost(trunk, other);
-        }
+  for (const trunk of sorted) {
+    const touching = order.map((other) => !apart(other, trunk));
+    let cost = 0;
+    for (const [i, other] of order.entries()) {
+      cost += touching[i] ? trackCost(trunk, other) : 0;
+    }
+    let best = 0;
+    let fewest = cost;
+    for (const [i, other] of order.entries()) {
+      cost += touching[i] ? trackCost(other, trunk) - trackCost(trunk, other) : 0;
+      if (cost < fewest) {
+        fewest = cost;
+        best = i + 1;
       }
-      return cost;
-    });
-    order.splice(costs.indexOf(Math.min(...costs)), 0, trunk);
+    }
+    order.splice(best, 0, trunk);
   }
   return order;
 }
 
 // 縦の範囲が重ならない幹どうしは、同じ道に置く
 function assignTracks(trunks: Trunk[]) {
-  const order = trackOrder(trunks);
+  const sorted = trunks.toSorted((x, y) => x.low - y.low || x.high - y.high);
+  // 幹が多いときは、差し込む位置を探す手間（幹の数の 2 乗）を省き、上から順に並べる
+  const searched = sorted.length <= searchedTrunks;
+  const order = searched ? trackOrder(sorted) : sorted;
   const tracks = new Map<number, number>();
-  for (const [i, trunk] of order.entries()) {
-    const before = order.slice(0, i).filter((other) => !apart(other, trunk));
-    tracks.set(trunk.source, Math.max(0, ...before.map((other) => (tracks.get(other.source) ?? 0) + 1)));
+  let placed: Trunk[] = [];
+  for (const trunk of order) {
+    // 上から順に並べたときは、上で終わった幹は、後の幹と重ならない
+    if (!searched) {
+      placed = placed.filter((other) => other.high >= trunk.low - 1);
+    }
+    let track = 0;
+    for (const other of placed) {
+      if (!apart(other, trunk)) {
+        track = Math.max(track, (tracks.get(other.source) ?? 0) + 1);
+      }
+    }
+    tracks.set(trunk.source, track);
+    placed.push(trunk);
   }
   return tracks;
+}
+
+// 小さい順の values で、value 以上の最初の位置
+function firstAtLeast(values: number[], value: number) {
+  let [low, high] = [0, values.length];
+  while (low < high) {
+    const mid = Math.floor((low + high) / half);
+    if (valueAt(values, mid) < value) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
 }
 
 // 並びを保ったまま、values とのずれの二乗和が最も小さくなる、小さい順の値（PAV）
@@ -86,8 +121,10 @@ class Placement {
   private readonly y: number[] = [];
   private readonly lineY = new Map<number, number>();
   private readonly segments: Segment[][];
+  private readonly segmentOf = new Map<number, Segment>();
   private readonly xs: number[] = [0];
   private readonly tracks: Array<Map<number, number>>;
+  private readonly trackCounts: number[];
 
   constructor(layers: Layers, spacing: Spacing) {
     this.layers = layers;
@@ -96,8 +133,9 @@ class Placement {
     this.placeVertically();
     this.routeSegments();
     this.tracks = this.segments.map((gap) => assignTracks(this.trunks(gap)));
-    for (const gap of this.tracks) {
-      const lanes = Math.max(spacing.gapX, (this.trackCount(gap) + 1) * trackGap);
+    this.trackCounts = this.tracks.map((gap) => largest([...gap.values()].map((track) => track + 1)));
+    for (const count of this.trackCounts) {
+      const lanes = Math.max(spacing.gapX, (count + 1) * trackGap);
       this.xs.push((this.xs.at(-1) ?? 0) + spacing.width + lanes);
     }
   }
@@ -122,8 +160,12 @@ class Placement {
       lines,
       width: last < 0 ? 0 : this.left(last) + width,
       // 層を飛ばす線は、いちばん下の箱より下の中継点を通ることがある
-      height: Math.max(0, ...this.layers.layerOf.map((_, node) => this.at(node) + this.height(node) / half)),
+      height: largest(this.layers.layerOf.map((_, node) => this.at(node) + this.height(node) / half)),
     };
+  }
+
+  private key(from: number, to: number) {
+    return from * this.layers.layerOf.length + to;
   }
 
   private at(node: number) {
@@ -142,14 +184,10 @@ class Placement {
     return this.lineY.get(node) ?? this.at(node);
   }
 
-  private trackCount(gap: Map<number, number>) {
-    return Math.max(-1, ...gap.values()) + 1;
-  }
-
   private trackX(layer: number, source: number) {
     const start = this.left(layer) + this.spacing.width;
     const gap = this.tracks[layer] ?? new Map<number, number>();
-    const step = (this.left(layer + 1) - start) / (this.trackCount(gap) + 1);
+    const step = (this.left(layer + 1) - start) / (valueAt(this.trackCounts, layer) + 1);
     return start + ((gap.get(source) ?? 0) + 1) * step;
   }
 
@@ -189,7 +227,8 @@ class Placement {
       );
     }
     let downward = true;
-    for (let sweep = 0; sweep < positionSweeps; sweep++, downward = !downward) {
+    const times = timesWithin(this.layers.layerOf.length, positionSweeps);
+    for (let sweep = 0; sweep < times; sweep++, downward = !downward) {
       const [first, second] = downward ? [up, down] : [down, up];
       for (const row of downward ? rows : rows.toReversed()) {
         this.place(
@@ -198,16 +237,19 @@ class Placement {
         );
       }
     }
-    const top = Math.min(0, ...this.layers.layerOf.map((_, node) => this.at(node) - this.height(node) / half));
+    const top = -largest(this.layers.layerOf.map((_, node) => this.height(node) / half - this.at(node)));
     for (const node of this.layers.layerOf.keys()) {
       this.y[node] = this.at(node) - top;
     }
   }
 
-  // 別の箱の出口と同じ高さに入ると、2 本の線が同じ線分に乗るので、入口を少しずらす
+  // 別の箱の出口と同じ高さに入ると、2 本の線が同じ線分に乗るので、入口を少しずらす。exits は小さい順
   private enterAt(from: number, to: number, exits: number[]) {
     const center = this.at(to);
-    const free = (value: number) => !exits.some((exit) => near(exit, value));
+    const free = (value: number) => {
+      const i = firstAtLeast(exits, value - same);
+      return i === exits.length || !near(valueAt(exits, i), value);
+    };
     if (near(this.exit(from), center) || free(center)) {
       return center;
     }
@@ -228,13 +270,17 @@ class Placement {
   // 中継点の高さは、そこへ入る線で決まり、次の溝の出口になるので、左の溝から決める
   private routeSegments() {
     for (const [layer, pairs] of this.gapsOfChains().entries()) {
-      const exits = listAt(this.layers.rows, layer).map((node) => this.exit(node));
+      const exits = listAt(this.layers.rows, layer)
+        .map((node) => this.exit(node))
+        .toSorted((a, b) => a - b);
       for (const [from, to] of pairs) {
         const enter = this.enterAt(from, to, exits);
         if (this.layers.isRelay(to)) {
           this.lineY.set(to, enter);
         }
-        this.segments[layer]?.push({ from, to, enter });
+        const segment = { from, to, enter };
+        this.segments[layer]?.push(segment);
+        this.segmentOf.set(this.key(from, to), segment);
       }
     }
   }
@@ -273,7 +319,7 @@ class Placement {
     const points = path.slice(1).flatMap((to, i) => {
       const from = valueAt(path, i);
       const layer = valueAt(this.layers.layerOf, from);
-      const segment = this.segments[layer]?.find((s) => s.from === from && s.to === to);
+      const segment = this.segmentOf.get(this.key(from, to));
       return segment ? this.segmentPoints(layer, segment) : [];
     });
     return points.filter((point, i) => point[0] !== points[i - 1]?.[0] || point[1] !== points[i - 1]?.[1]);

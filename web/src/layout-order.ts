@@ -4,8 +4,25 @@ export type Edge = { from: string; to: string };
 // path は、線が通る箱と中継点の番号を、from から to の順に並べたもの
 export type Chain = Edge & { path: number[] };
 
+const half = 2;
 const sweeps = 24;
 const swapPasses = 8;
+// 往復で箱と中継点を見る回数の上限。画面は描くときに配置を待つので、大きい図（Go の std と cmd で中継点が約 9 万）では往復を減らす
+const work = 100_000;
+
+// 節が nodes あるときに往復してよい回数。most を超えず、少なくとも 1 回
+export function timesWithin(nodes: number, most: number) {
+  return Math.min(most, Math.max(1, Math.floor(work / nodes)));
+}
+
+// 中継点は 10 万を超えることがあり、Math.max に広げて渡すと引数が多すぎて失敗する
+export function largest(values: number[]) {
+  let most = 0;
+  for (const value of values) {
+    most = Math.max(most, value);
+  }
+  return most;
+}
 
 export function valueAt(values: number[], i: number) {
   return values[i] ?? 0;
@@ -20,6 +37,30 @@ function byName(x: string, y: string) {
     return 0;
   }
   return x < y ? -1 : 1;
+}
+
+// i < j で values[i] > values[j] の組の数を、下から組み上げるマージソートで数える
+function inversions(values: number[]) {
+  let count = 0;
+  let from = [...values];
+  let to: number[] = [];
+  for (let width = 1; width < values.length; width *= half) {
+    for (let low = 0; low < values.length; low += width * half) {
+      const mid = Math.min(low + width, values.length);
+      const high = Math.min(low + width * half, values.length);
+      let [i, j] = [low, mid];
+      for (let k = low; k < high; k++) {
+        if (j >= high || (i < mid && valueAt(from, i) <= valueAt(from, j))) {
+          to[k] = valueAt(from, i++);
+        } else {
+          to[k] = valueAt(from, j++);
+          count += mid - i;
+        }
+      }
+    }
+    [from, to] = [to, from];
+  }
+  return count;
 }
 
 // 同じ結果からいつも同じ配置にするため、名前の順に並べ直す（MAP-13）。同じ組と、自分への線は除く
@@ -94,7 +135,7 @@ export class Layers {
     for (const [from, to] of pairs) {
       this.addChain(from, to);
     }
-    this.rows = Array.from({ length: Math.max(0, ...this.layerOf) + 1 }, () => []);
+    this.rows = Array.from({ length: largest(this.layerOf) + 1 }, () => []);
     for (const [node, layer] of this.layerOf.entries()) {
       this.position.push(listAt(this.rows, layer).push(node) - 1);
     }
@@ -124,23 +165,33 @@ export class Layers {
     return valueAt(this.position, node);
   }
 
+  // 線を出る位置の順に並べると、行き先の位置が逆に並んだ組が交わる。その組をマージソートで数える
   private crossings() {
     let total = 0;
     for (const row of this.rows) {
-      const lines = row.flatMap((x) => listAt(this.down, x).map((y) => [this.at(x), this.at(y)] as const));
-      for (const [i, [a0, a1]] of lines.entries()) {
-        total += lines.slice(i + 1).filter(([b0, b1]) => (a0 - b0) * (a1 - b1) < 0).length;
-      }
+      const targets = row
+        .flatMap((x) => listAt(this.down, x).map((y) => [this.at(x), this.at(y)] as const))
+        .toSorted(([a0, a1], [b0, b1]) => a0 - b0 || a1 - b1)
+        .map(([, to]) => to);
+      total += inversions(targets);
     }
     return total;
   }
 
   // a を b のすぐ上に置いたときに、a と b の線どうしが交わる数
   private pairCrossings(a: number, b: number) {
+    return this.sideCrossings(this.up, a, b) + this.sideCrossings(this.down, a, b);
+  }
+
+  private sideCrossings(sides: number[][], a: number, b: number) {
     let count = 0;
-    for (const sides of [this.up, this.down]) {
-      for (const x of listAt(sides, a)) {
-        count += listAt(sides, b).filter((y) => this.at(x) > this.at(y)).length;
+    const others = listAt(sides, b);
+    for (const x of listAt(sides, a)) {
+      const at = this.at(x);
+      for (const y of others) {
+        if (at > this.at(y)) {
+          count++;
+        }
       }
     }
     return count;
@@ -176,19 +227,23 @@ export class Layers {
 
   private swapInRow(layer: number) {
     let swapped = false;
-    for (let i = 0; i + 1 < listAt(this.rows, layer).length; i++) {
-      const row = listAt(this.rows, layer);
-      const [a, b] = [valueAt(row, i), valueAt(row, i + 1)];
+    const row = listAt(this.rows, layer);
+    for (let i = 0; i + 1 < row.length; i++) {
+      const a = valueAt(row, i);
+      const b = valueAt(row, i + 1);
       if (this.pairCrossings(a, b) > this.pairCrossings(b, a)) {
-        this.setRow(layer, row.with(i, b).with(i + 1, a));
+        row[i] = b;
+        row[i + 1] = a;
+        this.position[a] = i + 1;
+        this.position[b] = i;
         swapped = true;
       }
     }
     return swapped;
   }
 
-  private swapNeighbors() {
-    for (let pass = 0, swapped = true; swapped && pass < swapPasses; pass++) {
+  private swapNeighbors(passes: number) {
+    for (let pass = 0, swapped = true; swapped && pass < passes; pass++) {
       swapped = false;
       for (const layer of this.rows.keys()) {
         swapped = this.swapInRow(layer) || swapped;
@@ -202,12 +257,13 @@ export class Layers {
     let fewest = this.crossings();
     const layers = [...this.rows.keys()];
     let downward = true;
-    for (let sweep = 0; sweep < sweeps && fewest > 0; sweep++, downward = !downward) {
+    const times = timesWithin(this.layerOf.length, sweeps);
+    for (let sweep = 0; sweep < times && fewest > 0; sweep++, downward = !downward) {
       const order = downward ? layers.slice(1) : layers.toReversed().slice(1);
       for (const layer of order) {
         this.sortByNeighbors(layer, downward ? this.up : this.down);
       }
-      this.swapNeighbors();
+      this.swapNeighbors(timesWithin(this.layerOf.length, swapPasses));
       const count = this.crossings();
       if (count < fewest) {
         fewest = count;
