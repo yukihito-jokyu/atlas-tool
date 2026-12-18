@@ -77,3 +77,17 @@ test("今のプロジェクトを Enter で選ぶと、閉じてボタンへ戻�
   await expect(switchMenu(page)).toHaveCount(0);
   await expect(button).toBeFocused();
 });
+
+test("今の画面と同じ所を Enter で選ぶと、閉じてボタンへ戻る", async ({ page }) => {
+  await answer(page);
+  await page.goto("/#/project-settings?project=shop-api");
+  const button = switchButton(page);
+
+  await button.focus();
+  await page.keyboard.press("ArrowUp");
+  expect(await focusedText(page)).toBe("プロジェクトの設定");
+  await page.keyboard.press("Enter");
+
+  await expect(switchMenu(page)).toHaveCount(0);
+  await expect(button).toBeFocused();
+});

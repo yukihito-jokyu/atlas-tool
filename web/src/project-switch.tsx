@@ -46,10 +46,8 @@ export function ProjectSwitch({ project, projects }: { project: string; projects
                       // 今のプロジェクトへ移り直すと、画面の条件が消える。修飾キー付きは新しいタブで開くので止めない
                       if (current && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
                         event.preventDefault();
-                        menu.close();
-                      } else {
-                        menu.dismiss();
                       }
+                      menu.onItemClick(event);
                     }}
                   >
                     <span className="switch-name">
@@ -62,10 +60,10 @@ export function ProjectSwitch({ project, projects }: { project: string; projects
               })}
             </div>
           )}
-          <a role="menuitem" className="project-menu-item" href={screenHref("projects")} onClick={menu.dismiss}>
+          <a role="menuitem" className="project-menu-item" href={screenHref("projects")} onClick={menu.onItemClick}>
             {screenTitles.projects}
           </a>
-          <a role="menuitem" className="project-menu-item" href={screenHref("project-add")} onClick={menu.dismiss}>
+          <a role="menuitem" className="project-menu-item" href={screenHref("project-add")} onClick={menu.onItemClick}>
             プロジェクトを追加する
           </a>
           {project !== "" && (
@@ -73,7 +71,7 @@ export function ProjectSwitch({ project, projects }: { project: string; projects
               role="menuitem"
               className="project-menu-item"
               href={screenHref("project-settings", { project })}
-              onClick={menu.dismiss}
+              onClick={menu.onItemClick}
             >
               {screenTitles["project-settings"]}
             </a>

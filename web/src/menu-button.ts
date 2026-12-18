@@ -58,10 +58,19 @@ export function useMenuButton() {
     }
   }
 
+  // 今の URL と同じリンクは移動も hashchange も起こさないので、ボタンへ戻さないとフォーカスを失う
+  function onItemClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.currentTarget.href === globalThis.location.href) {
+      close();
+    } else {
+      setOpen("closed");
+    }
+  }
+
   return {
     isOpen: open !== "closed",
     dismiss: () => setOpen("closed"),
-    close,
+    onItemClick,
     buttonProps: {
       ref: buttonRef,
       "aria-haspopup": "menu" as const,
