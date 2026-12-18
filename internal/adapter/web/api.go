@@ -42,6 +42,8 @@ type Analyses interface {
 	// Start は、解析を始めて、終わるのを待たずに返る。解析が動いていれば、新しく始めずに、その様子を返す。
 	Start(id string) (usecase.AnalysisRun, error)
 	Progress(id string) (usecase.AnalysisRun, error)
+	// Cancel は、解析をやめ、やめた後の様子を返す。解析していなければ、何もせずに今の様子を返す。
+	Cancel(id string) (usecase.AnalysisRun, error)
 }
 
 // ProjectsResponse は、GET /api/projects の応答。
@@ -81,7 +83,7 @@ type AddProjectProblem struct {
 	Problem string `json:"problem"`
 }
 
-// AnalysisResponse は、POST と GET の /api/projects/{id}/analysis の応答。
+// AnalysisResponse は、POST と GET の /api/projects/{id}/analysis と、POST /api/projects/{id}/analysis/cancel の応答。
 type AnalysisResponse struct {
 	// State は、domain.ProjectState の値。
 	State string `json:"state"`

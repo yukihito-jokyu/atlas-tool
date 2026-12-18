@@ -305,6 +305,32 @@ func TestStartAnalysisAPI(t *testing.T) {
 	}
 }
 
+// ANA-20。やめると、やめた後の様子を返す。
+func TestCancelAnalysisAPI(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{runs: map[string]usecase.AnalysisRun{
+		"shop-api": {State: domain.ProjectAnalyzing, Progress: domain.Progress{Stage: domain.StageTraceCalls}},
+	}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+	want := `{"state":"analyzed","stage":"","branch":"","started":"","reason":"","failed":"","previous":"",` +
+		`"files":0,"functions":0,"calls":0,"percent":0,"remaining":0}` + "\n"
+
+	status, contentType, body := post(t, base+"/api/projects/shop-api/analysis/cancel", "", nil)
+	if status != http.StatusOK || contentType != "application/json" || body != want {
+		t.Errorf("POST /api/projects/shop-api/analysis/cancel = %d %s %s, want 200 application/json %s",
+			status, contentType, body, want)
+	}
+
+	if !slices.Equal(projects.canceled, []string{"shop-api"}) {
+		t.Errorf("canceled %q, want shop-api", projects.canceled)
+	}
+
+	if status, _, _ := post(t, base+"/api/projects/missing/analysis/cancel", "", nil); status != http.StatusNotFound {
+		t.Errorf("POST cancel of an unknown project = %d, want 404", status)
+	}
+}
+
 func TestAnalysisAPIOutsideAnalysis(t *testing.T) {
 	t.Parallel()
 
@@ -451,6 +477,7 @@ type projectList struct {
 	runs        map[string]usecase.AnalysisRun
 	analysisErr error
 	started     []string
+	canceled    []string
 }
 
 func (p *projectList) List() ([]usecase.ProjectSummary, error) {
@@ -465,6 +492,16 @@ func (p *projectList) Add(_ context.Context, location, branch string, skip []str
 
 func (p *projectList) Start(id string) (usecase.AnalysisRun, error) {
 	p.started = append(p.started, id)
+
+	return p.Progress(id)
+}
+
+func (p *projectList) Cancel(id string) (usecase.AnalysisRun, error) {
+	p.canceled = append(p.canceled, id)
+
+	if run, ok := p.runs[id]; ok && run.State == domain.ProjectAnalyzing {
+		p.runs[id] = usecase.AnalysisRun{State: domain.ProjectAnalyzed}
+	}
 
 	return p.Progress(id)
 }
