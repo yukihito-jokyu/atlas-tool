@@ -76,7 +76,7 @@ func TestStartAnalyzesInTheBackgroundAndReportsEachStage(t *testing.T) {
 			ProjectGit{CheckRepository: inRepository},
 			"",
 			u,
-		).List(t.Context())
+		).List()
 		if err != nil || len(summaries) != 1 || summaries[0].State != domain.ProjectAnalyzed {
 			t.Errorf("List() after the analysis = %+v, %v, want analyzed", summaries, err)
 		}
@@ -185,7 +185,7 @@ func TestFailedAnalysisIsShownAsFailed(t *testing.T) {
 			ProjectGit{CheckRepository: inRepository},
 			"",
 			u,
-		).List(t.Context())
+		).List()
 		if err != nil || len(summaries) != 1 || summaries[0].State != domain.ProjectFailed {
 			t.Errorf("List() = %+v, %v, want failed", summaries, err)
 		}
@@ -580,7 +580,7 @@ func listedStates(t *testing.T, r *repository, u *AnalyzeUsecase) []domain.Proje
 		ProjectGit{CheckRepository: inRepository},
 		"",
 		u,
-	).List(t.Context())
+	).List()
 	if err != nil {
 		t.Fatal(err)
 	}

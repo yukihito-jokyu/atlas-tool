@@ -116,7 +116,6 @@ test("URL から追加したプロジェクトでブランチがなければ、�
     goVersion: "",
     files: 0,
     finished: "",
-    gitProblem: "",
   };
   await answerAnalysis(page, { ...failed, reason: "noBranch" });
   await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));
@@ -134,7 +133,6 @@ test("SSH の URL から追加したプロジェクトでブランチがなけ�
     goVersion: "",
     files: 0,
     finished: "",
-    gitProblem: "",
   };
   await answerAnalysis(page, { ...failed, reason: "noBranch" });
   await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));

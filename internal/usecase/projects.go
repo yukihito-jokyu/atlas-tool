@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,7 +48,6 @@ type ProjectSummary struct {
 	GoVersion string
 	Files     int
 	Finished  time.Time
-	Git       GitProblem
 }
 
 // GitProblem は、変更の確認と注意するファイルで git を使えない理由。
@@ -101,8 +101,7 @@ func NewProjectsUsecase(
 type CheckRepositoryFunc func(ctx context.Context, dir string) error
 
 // List は、登録したプロジェクトを、解析の様子とともに、登録した順に返す。
-// git を使えるかは、保存せずに、読むたびに確かめる。git init した後や、git を入れて起動し直した後に、古い理由を出さないためである。
-func (u *ProjectsUsecase) List(ctx context.Context) ([]ProjectSummary, error) {
+func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 	projects, err := u.saved.Projects()
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
@@ -115,7 +114,6 @@ func (u *ProjectsUsecase) List(ctx context.Context) ([]ProjectSummary, error) {
 			Name:     p.ID,
 			Location: cmp.Or(p.URL, u.shorten(p.Dir)),
 			State:    domain.ProjectNotAnalyzed,
-			Git:      u.gitProblem(ctx, p.Dir),
 		}
 
 		// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
@@ -140,17 +138,29 @@ func (u *ProjectsUsecase) List(ctx context.Context) ([]ProjectSummary, error) {
 	return summaries, nil
 }
 
-func (u *ProjectsUsecase) gitProblem(ctx context.Context, dir string) GitProblem {
-	err := u.git.CheckRepository(ctx, dir)
+// Git は、id のプロジェクトで git を使えない理由を返す。登録していなければ ErrProjectNotFound を返す。
+// 保存せずに、読むたびに確かめる。git init した後や、git を入れて起動し直した後に、古い理由を出さないためである。
+func (u *ProjectsUsecase) Git(ctx context.Context, id string) (GitProblem, error) {
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return GitUsable, fmt.Errorf("check git of %s: %w", id, err)
+	}
+
+	i := slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
+	if i < 0 {
+		return GitUsable, fmt.Errorf("check git of %s: %w", id, ErrProjectNotFound)
+	}
+
+	err = u.git.CheckRepository(ctx, projects[i].Dir)
 
 	switch {
 	case errors.Is(err, domain.ErrNoGit):
-		return GitMissing
+		return GitMissing, nil
 	case errors.Is(err, domain.ErrNotRepository):
-		return GitOutside
+		return GitOutside, nil
 	}
 
-	return GitUsable
+	return GitUsable, nil
 }
 
 func (u *ProjectsUsecase) shorten(dir string) string {

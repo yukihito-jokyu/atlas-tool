@@ -11,11 +11,14 @@ export type ProjectItem = {
   goVersion: string;
   files: number;
   finished: string;
-  gitProblem: string;
 };
 
 export type ProjectsResponse = {
   projects: ProjectItem[] | null;
+};
+
+export type GitResponse = {
+  problem: string;
 };
 
 export type AddProjectRequest = {

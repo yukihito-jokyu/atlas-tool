@@ -27,9 +27,11 @@ type VersionResponse struct {
 
 // Projects は、一覧に出すプロジェクトを返し、プロジェクトを登録する。
 type Projects interface {
-	List(ctx context.Context) ([]usecase.ProjectSummary, error)
+	List() ([]usecase.ProjectSummary, error)
 	// Add は、登録したプロジェクトの名前を返す。
 	Add(ctx context.Context, location, branch string, skip []string) (string, error)
+	// Git は、変更の確認と注意するファイルで git を使えない理由を返す。登録していなければ usecase.ErrProjectNotFound を返す。
+	Git(ctx context.Context, id string) (usecase.GitProblem, error)
 }
 
 // API は、画面の API が使うもの。
@@ -64,8 +66,12 @@ type ProjectItem struct {
 	Files     int    `json:"files"`
 	// Finished は、最後に解析が終わった時刻を RFC 3339 で書いたもの。解析結果がなければ空にする。
 	Finished string `json:"finished"`
-	// GitProblem は、変更の確認と注意するファイルで git を使えない理由で、noGit か outsideGit。使えるときと、わからないときは空にする。
-	GitProblem string `json:"gitProblem"`
+}
+
+// GitResponse は、GET /api/projects/{id}/git の応答。
+type GitResponse struct {
+	// Problem は、変更の確認と注意するファイルで git を使えない理由で、noGit か outsideGit。使えるときと、わからないときは空にする。
+	Problem string `json:"problem"`
 }
 
 // AddProjectRequest は、POST /api/projects の要求。
@@ -162,7 +168,7 @@ func handleVersion(logger *slog.Logger) http.HandlerFunc {
 
 func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		summaries, err := projects.List(r.Context())
+		summaries, err := projects.List()
 		if err != nil {
 			fail(w, r, logger, err)
 
@@ -174,7 +180,6 @@ func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		for _, s := range summaries {
 			item := ProjectItem{
 				Name: s.Name, Location: s.Location, State: string(s.State), GoVersion: s.GoVersion, Files: s.Files,
-				GitProblem: gitProblem(s.Git),
 			}
 			if !s.Finished.IsZero() {
 				item.Finished = s.Finished.Format(time.RFC3339)
@@ -184,6 +189,25 @@ func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		}
 
 		writeJSON(w, r, logger, http.StatusOK, ProjectsResponse{Projects: items})
+	}
+}
+
+func handleGit(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		problem, err := projects.Git(r.Context(), r.PathValue("id"))
+		if errors.Is(err, usecase.ErrProjectNotFound) {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		if err != nil {
+			fail(w, r, logger, err)
+
+			return
+		}
+
+		writeJSON(w, r, logger, http.StatusOK, GitResponse{Problem: gitProblem(problem)})
 	}
 }
 

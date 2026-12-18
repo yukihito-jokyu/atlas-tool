@@ -70,14 +70,6 @@ func TestProjectsAPI(t *testing.T) {
 			GoVersion: "1.23.0", Files: 27, Finished: time.Date(2026, time.December, 7, 14, 32, 5, 0, tokyo),
 		},
 		{Name: "market-api", Location: "~/work/market-api", State: domain.ProjectNotAnalyzed},
-		{
-			Name: "draft", Location: "~/work/draft", State: domain.ProjectNotAnalyzed,
-			Git: usecase.GitOutside,
-		},
-		{
-			Name: "draft-2", Location: "~/work/draft-2", State: domain.ProjectNotAnalyzed,
-			Git: usecase.GitMissing,
-		},
 	}})
 
 	status, contentType, body := get(t, base+"/api/projects")
@@ -87,16 +79,36 @@ func TestProjectsAPI(t *testing.T) {
 
 	want := `{"projects":[` +
 		`{"name":"shop-api","location":"https://github.com/example/shop-api","state":"analyzed",` +
-		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00","gitProblem":""},` +
+		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00"},` +
 		`{"name":"market-api","location":"~/work/market-api","state":"notAnalyzed",` +
-		`"goVersion":"","files":0,"finished":"","gitProblem":""},` +
-		`{"name":"draft","location":"~/work/draft","state":"notAnalyzed",` +
-		`"goVersion":"","files":0,"finished":"","gitProblem":"outsideGit"},` +
-		`{"name":"draft-2","location":"~/work/draft-2","state":"notAnalyzed",` +
-		`"goVersion":"","files":0,"finished":"","gitProblem":"noGit"}` +
+		`"goVersion":"","files":0,"finished":""}` +
 		`]}` + "\n"
 	if body != want {
 		t.Errorf("GET /api/projects body = %s, want %s", body, want)
+	}
+}
+
+// ANA-24。git を使えない理由は、プロジェクトごとに返す。使えるときと、わからないときは空にする。
+func TestGitAPI(t *testing.T) {
+	t.Parallel()
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{git: map[string]usecase.GitProblem{
+		"app": usecase.GitUsable, "draft": usecase.GitOutside, "draft-2": usecase.GitMissing,
+	}})
+
+	for id, want := range map[string]string{
+		"app":     `{"problem":""}`,
+		"draft":   `{"problem":"outsideGit"}`,
+		"draft-2": `{"problem":"noGit"}`,
+	} {
+		status, contentType, body := get(t, base+"/api/projects/"+id+"/git")
+		if status != http.StatusOK || contentType != "application/json" || body != want+"\n" {
+			t.Errorf("GET /api/projects/%s/git = %d %s %s, want 200 application/json %s", id, status, contentType, body, want)
+		}
+	}
+
+	if status, _, _ := get(t, base+"/api/projects/unknown/git"); status != http.StatusNotFound {
+		t.Errorf("GET /api/projects/unknown/git = %d, want 404", status)
 	}
 }
 
@@ -490,9 +502,19 @@ type projectList struct {
 	analysisErr error
 	started     []string
 	canceled    []string
+	git         map[string]usecase.GitProblem
 }
 
-func (p *projectList) List(context.Context) ([]usecase.ProjectSummary, error) {
+func (p *projectList) Git(_ context.Context, id string) (usecase.GitProblem, error) {
+	problem, ok := p.git[id]
+	if !ok {
+		return usecase.GitUsable, fmt.Errorf("find project %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return problem, nil
+}
+
+func (p *projectList) List() ([]usecase.ProjectSummary, error) {
 	return p.summaries, p.err
 }
 

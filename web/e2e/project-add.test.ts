@@ -5,15 +5,7 @@ import type { AddProjectProblem, AddProjectRequest, AnalysisResponse, ProjectsRe
 
 const added: ProjectsResponse = {
   projects: [
-    {
-      name: "shop-api",
-      location: "~/work/shop-api",
-      state: "notAnalyzed",
-      goVersion: "",
-      files: 0,
-      finished: "",
-      gitProblem: "",
-    },
+    { name: "shop-api", location: "~/work/shop-api", state: "notAnalyzed", goVersion: "", files: 0, finished: "" },
   ],
 };
 

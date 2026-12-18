@@ -128,11 +128,17 @@ func TestRunAddsFolderAndListsIt(t *testing.T) {
 
 	got := listProjects(t, site)
 
-	want := []web.ProjectItem{
-		{Name: "shop-api", Location: shownLocation(t, repo), State: "notAnalyzed", GitProblem: "outsideGit"},
-	}
+	want := []web.ProjectItem{{Name: "shop-api", Location: shownLocation(t, repo), State: "notAnalyzed"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("GET /api/projects = %+v, want %+v", got, want)
+	}
+
+	var git web.GitResponse
+
+	getJSON(t, site+"/api/projects/shop-api/git", &git)
+
+	if git.Problem != "outsideGit" {
+		t.Errorf("GET /api/projects/shop-api/git = %+v, want outsideGit", git)
 	}
 }
 
@@ -553,7 +559,17 @@ func shownLocation(t *testing.T, dir string) string {
 func listProjects(t *testing.T, site string) []web.ProjectItem {
 	t.Helper()
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site+"/api/projects", http.NoBody)
+	var got web.ProjectsResponse
+
+	getJSON(t, site+"/api/projects", &got)
+
+	return got.Projects
+}
+
+func getJSON(t *testing.T, url string, body any) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,12 +580,9 @@ func listProjects(t *testing.T, site string) []web.ProjectItem {
 	}
 	defer res.Body.Close()
 
-	var got web.ProjectsResponse
-	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+	if err := json.NewDecoder(res.Body).Decode(body); err != nil {
 		t.Fatal(err)
 	}
-
-	return got.Projects
 }
 
 func openStore(t *testing.T, dir string) *store.Store {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { AnalyzeError } from "./analyze-error";
 import { Analyzing } from "./analyzing";
-import { fetchProjects, fetchVersion, readAnalysis } from "./api";
+import { fetchGitProblem, fetchVersion, readAnalysis } from "./api";
 import { NoProjectFrame, ProjectFrame } from "./frame";
 import { screenHref, screenTitles, useScreen, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
@@ -102,7 +102,7 @@ const gitProblems: Record<string, { cause: string; fix: string }> = {
   },
 };
 
-// 一覧を読めないときは、git の外と言わずに、まだない画面として出す。読み込みは、晴天の決まりで 0.3 秒までは何も出さない
+// 理由を読めないときは、git の外と言わずに、まだない画面として出す。読み込みは、晴天の決まりで 0.3 秒までは何も出さない
 function useGitProblem(project: string) {
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -112,8 +112,7 @@ function useGitProblem(project: string) {
     async function check() {
       let found = "";
       try {
-        const projects = await fetchProjects();
-        found = projects.find(({ name }) => name === project)?.gitProblem ?? "";
+        found = await fetchGitProblem(project);
       } catch {
         found = "";
       }

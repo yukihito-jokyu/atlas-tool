@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import type { AnalysisResponse, ProjectItem } from "../src/api-types";
+import type { AnalysisResponse, GitResponse, ProjectItem } from "../src/api-types";
 
 const serverError = 500;
 
@@ -27,14 +27,16 @@ const project: ProjectItem = {
   goVersion: "1.27.0",
   files: 21,
   finished: "2026-12-19T02:21:16+09:00",
-  gitProblem: "outsideGit",
 };
 
-// 本物の atlas には解析させず、解析済みと答える
-async function answer(page: Page, listed: ProjectItem | number) {
+const outside: GitResponse = { problem: "outsideGit" };
+
+// 本物の atlas には解析させず、解析済みと答える。理由は、一覧ではなく、プロジェクトの git の API から読む
+async function answer(page: Page, git: GitResponse | number) {
   await page.route("/api/projects/shop-api/analysis", (route) => route.fulfill({ json: analyzed }));
-  await page.route("/api/projects", (route) =>
-    typeof listed === "number" ? route.fulfill({ status: listed }) : route.fulfill({ json: { projects: [listed] } }),
+  await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));
+  await page.route("/api/projects/shop-api/git", (route) =>
+    typeof git === "number" ? route.fulfill({ status: git }) : route.fulfill({ json: git }),
   );
 }
 
@@ -44,7 +46,7 @@ for (const { screen, heading } of [
   { screen: "entry", heading: "入口から見る" },
 ]) {
   test(`git の外のフォルダでも、「${heading}」を開く`, async ({ page }) => {
-    await answer(page, project);
+    await answer(page, outside);
     await page.goto(`/#/${screen}?project=shop-api`);
 
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
@@ -64,7 +66,7 @@ const reasons = [
 
 for (const { screen, heading, title } of reasons) {
   test(`git の外のフォルダでは、「${heading}」に使えない理由と直し方を出す`, async ({ page }) => {
-    await answer(page, project);
+    await answer(page, outside);
     await page.goto(`/#/${screen}?project=shop-api`);
 
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
@@ -76,7 +78,7 @@ for (const { screen, heading, title } of reasons) {
 
 // git がないときに git init を案内すると、入れても直らない
 test("git がないときは、「変更の確認」に git を入れるよう出し、git init を案内しない", async ({ page }) => {
-  await answer(page, { ...project, gitProblem: "noGit" });
+  await answer(page, { problem: "noGit" });
   await page.goto("/#/diff?project=shop-api");
 
   await expect(
@@ -87,12 +89,12 @@ test("git がないときは、「変更の確認」に git を入れるよう�
 });
 
 // git を使えるか、わからないときは、git の外と言わない
-for (const { name, listed } of [
-  { name: "git を使える", listed: { ...project, gitProblem: "" } },
-  { name: "一覧を読めない", listed: serverError },
+for (const { name, git } of [
+  { name: "git を使える", git: { problem: "" } },
+  { name: "理由を読めない", git: serverError },
 ]) {
   test(`${name}ときは、「注意するファイル」に使えない理由を出さない`, async ({ page }) => {
-    await answer(page, listed);
+    await answer(page, git);
     await page.goto("/#/hotspot?project=shop-api");
 
     await expect(page.getByText("この画面はまだありません")).toBeVisible();
@@ -109,7 +111,7 @@ for (const look of [
     test.use({ colorScheme: look.colorScheme });
 
     test("使えない理由を、晴天の色で出す", async ({ page }) => {
-      await answer(page, project);
+      await answer(page, outside);
       await page.goto("/#/diff?project=shop-api");
 
       await expect(page.getByRole("heading", { name: reasons[0]?.title ?? "", level: 2 })).toHaveCSS("color", look.ink);

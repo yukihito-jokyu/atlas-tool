@@ -88,7 +88,6 @@ test("左上の atlas-tool から、プロジェクトの一覧へ移る", async
     goVersion: "",
     files: 0,
     finished: "",
-    gitProblem: "",
   };
   await page.route("/api/projects", (route) => route.fulfill({ json: { projects: [project] } }));
   await page.goto("/#/graph");
