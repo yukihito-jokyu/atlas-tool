@@ -36,7 +36,11 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener) error {
 	}
 
 	srv := &http.Server{
-		Handler:           onlyHosts(mux, ln.Addr().String(), net.JoinHostPort("localhost", port)),
+		Handler: onlyHosts(
+			http.NewCrossOriginProtection().Handler(mux),
+			ln.Addr().String(),
+			net.JoinHostPort("localhost", port),
+		),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 

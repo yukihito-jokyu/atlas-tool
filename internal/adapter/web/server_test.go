@@ -98,6 +98,60 @@ func TestServeRefusesOtherHosts(t *testing.T) {
 	}
 }
 
+func TestServeRefusesOtherSites(t *testing.T) {
+	t.Parallel()
+
+	base := startServer(t)
+	port := strings.TrimPrefix(base, "http://127.0.0.1:")
+
+	tests := []struct {
+		name    string
+		method  string
+		headers http.Header
+		refused bool
+	}{
+		{"cross-site fetch", http.MethodPost, http.Header{"Sec-Fetch-Site": {"cross-site"}}, true},
+		{"same-site fetch", http.MethodPost, http.Header{"Sec-Fetch-Site": {"same-site"}}, true},
+		{"other origin", http.MethodPost, http.Header{"Origin": {"https://attacker.example"}}, true},
+		{"other port", http.MethodPost, http.Header{"Origin": {"http://127.0.0.1:1"}}, true},
+		{"same origin fetch", http.MethodPost, http.Header{"Sec-Fetch-Site": {"same-origin"}}, false},
+		{"same origin", http.MethodPost, http.Header{"Origin": {"http://127.0.0.1:" + port}}, false},
+		{"no browser", http.MethodPost, nil, false},
+		{
+			"cross-site read",
+			http.MethodGet,
+			http.Header{"Sec-Fetch-Site": {"cross-site"}, "Origin": {"https://attacker.example"}},
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			req, err := http.NewRequestWithContext(t.Context(), tt.method, base+"/api/version", http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			req.Header = tt.headers.Clone()
+
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+
+			if got := res.StatusCode == http.StatusForbidden; got != tt.refused {
+				t.Errorf("%s with %v = %d, refused %v, want %v", tt.method, tt.headers, res.StatusCode, got, tt.refused)
+			}
+
+			if v := res.Header.Get("Access-Control-Allow-Origin"); v != "" {
+				t.Errorf("Access-Control-Allow-Origin = %q, want none", v)
+			}
+		})
+	}
+}
+
 func TestServeRecordsStartAndStop(t *testing.T) {
 	t.Parallel()
 
