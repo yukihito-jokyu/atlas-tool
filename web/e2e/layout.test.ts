@@ -14,8 +14,11 @@ const edgeChance = 0.12;
 const seeds = 200;
 const manyLines = 12;
 const nameDigits = 2;
-// NFR-01。画面は描くときに配置を待つ。手元で 0.3〜0.5 秒なので、遅い CI を見込んで上限を 1 秒にする
-const largeLimitMs = 1000;
+// NFR-01。防ぎたいのは桁違いの遅さで、直す前は 4 分でも終わらなかった。単独なら 0.3〜0.5 秒だが、
+// ほかのテストと並んで動くと数倍になるので、上限は 5 秒にする
+const largeLimitMs = 5000;
+// 1 つの溝で、交差の少ない位置を探す縦の線の数（layout.ts の searchedTrunks）を超える数
+const manyTrunks = 210;
 // 線形合同法の係数。決まった種から、毎回同じ図を作る
 const multiplier = 1_103_515_245;
 const increment = 12_345;
@@ -128,6 +131,17 @@ test("いろいろな形の図で、箱の重なりと、線が箱を横切る�
 
     expect(measure(layoutLayers(names, edges, spacing)), `seed ${seed}`).toStrictEqual(clean);
   }
+});
+
+test("1 つの溝に縦の線が多く、交差の少ない位置を探さないときも、重ならない", () => {
+  const sources = numbered("s", manyTrunks);
+  const targets = numbered("t", manyTrunks);
+  const edges = sources.flatMap((from, i) => [
+    { from, to: targets[i] ?? "" },
+    { from, to: targets[(i + 1) % manyTrunks] ?? "" },
+  ]);
+
+  expect(measure(layoutLayers([...sources, ...targets], edges, spacing))).toStrictEqual(clean);
 });
 
 // go-std-cmd.json は、Go 1.27.3 の `go list -f '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}' std cmd` から、
