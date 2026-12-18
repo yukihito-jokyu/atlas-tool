@@ -130,7 +130,9 @@ func readModules(ctx context.Context, root string, dirs []string) ([]module, err
 
 func analyzedModules(modules []module, pkgs []*packages.Package) []module {
 	return slices.DeleteFunc(slices.Clone(modules), func(m module) bool {
-		return !slices.ContainsFunc(pkgs, func(p *packages.Package) bool { return p.Module != nil && p.Module.Path == m.path })
+		return !slices.ContainsFunc(pkgs, func(p *packages.Package) bool {
+			return p.Module != nil && p.Module.Path == m.path
+		})
 	})
 }
 
