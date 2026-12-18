@@ -189,18 +189,9 @@ func (u *AnalyzeUsecase) Progress(id string) (AnalysisRun, error) {
 // Cancel は、id のプロジェクトの解析をやめ、やめた後の様子を返す。動いている解析は止め、待っているだけの解析は始めない。
 // やめた解析は、失敗にも、止められた解析にもせず、保存した結果から、解析済みか未解析に戻す。解析していなければ、何もせずに今の様子を返す。
 func (u *AnalyzeUsecase) Cancel(id string) (AnalysisRun, error) {
-	u.mu.Lock()
-
-	if run, ok := u.runs[id]; ok && run.State == domain.ProjectAnalyzing {
-		if run == u.current {
-			u.cancelCurrent()
-		}
-
-		u.waiting = slices.DeleteFunc(u.waiting, func(p domain.Project) bool { return p.ID == id })
-		delete(u.runs, id)
+	if err := u.drop(id); err != nil {
+		return AnalysisRun{}, err
 	}
-
-	u.mu.Unlock()
 
 	return u.state(id)
 }
@@ -235,6 +226,34 @@ func (u *AnalyzeUsecase) Open(
 	ctx context.Context, project domain.Project, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	return u.openAnalysis(ctx, project, report)
+}
+
+// 動いている解析の印は、Work が止まった後で消す。待っている解析は、前の起動で止められた印が残っていれば、ここで消す。
+// ロックの中で消すのは、やめた直後に始め直した解析が置いた印を、消さないためである。
+func (u *AnalyzeUsecase) drop(id string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	run, ok := u.runs[id]
+	if !ok || run.State != domain.ProjectAnalyzing {
+		return nil
+	}
+
+	delete(u.runs, id)
+
+	if run == u.current {
+		u.cancelCurrent()
+
+		return nil
+	}
+
+	u.waiting = slices.DeleteFunc(u.waiting, func(p domain.Project) bool { return p.ID == id })
+
+	if err := u.store.ClearUnfinished(id); err != nil {
+		return fmt.Errorf("cancel analysis of %s: %w", id, err)
+	}
+
+	return nil
 }
 
 func (u *AnalyzeUsecase) state(id string) (AnalysisRun, error) {

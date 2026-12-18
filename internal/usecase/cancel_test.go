@@ -183,6 +183,38 @@ func TestCancelWithoutAnAnalysisReturnsTheState(t *testing.T) {
 	}
 }
 
+// ANA-20、PRJ-16。前の起動で止められた解析をもう一度頼み、待っている間にやめても、止められた印を残さない。
+func TestCancelAWaitingAnalysisClearsTheStoppedMark(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		r := newRepository(commitA)
+		r.projects = []domain.Project{{ID: "p1", Dir: "/src/one"}, {ID: "p2", Dir: "/src/two"}}
+		r.unfinished["p2"] = true
+
+		u := restart(t, r)
+		stages := newSteppedLoad(r)
+		u.load = stages.load
+		work(t, u, nil)
+
+		startedAgain(t, u, "p1")
+		startedAgain(t, u, "p2")
+		synctest.Wait()
+
+		if got := canceledOf(t, u, "p2"); got != (AnalysisRun{State: domain.ProjectNotAnalyzed}) {
+			t.Errorf("Cancel() of the waiting analysis = %+v, want not analyzed", got)
+		}
+
+		stages.finish()
+		synctest.Wait()
+
+		want := []domain.ProjectState{domain.ProjectAnalyzed, domain.ProjectNotAnalyzed}
+		if got := listedStates(t, r, restart(t, r)); !slices.Equal(got, want) {
+			t.Errorf("List() on the next start = %v, want %v", got, want)
+		}
+	})
+}
+
 func canceledOf(t *testing.T, u *AnalyzeUsecase, id string) AnalysisRun {
 	t.Helper()
 
