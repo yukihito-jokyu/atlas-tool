@@ -69,6 +69,11 @@ tasks:
     cmds:
       - pnpm exec oxlint --deny-warnings --report-unused-disable-directives-severity=error
       - pnpm exec tsc
+      - |
+        if grep -rnE '#[0-9A-Fa-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(' src --exclude=seiten.css; then
+          echo "色は src/seiten.css の名前（var(--ink) など）で使う" >&2
+          exit 1
+        fi
 
   web:types:
     desc: 画面の型 web/src/api-types.ts を Go の型から作り直す（API の応答の型を変えたら流してコミットする）
