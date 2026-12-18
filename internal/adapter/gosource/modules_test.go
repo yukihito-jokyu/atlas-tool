@@ -611,6 +611,20 @@ func TestLoadKeepsGoWorkSum(t *testing.T) {
 	}
 }
 
+func TestGoDoesNotStartTelemetry(t *testing.T) {
+	telemetry := t.TempDir()
+	t.Setenv("TEST_TELEMETRY_DIR", telemetry)
+
+	if _, _, err := readEnv(t.Context(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	// go は、送る役のプロセスを立てる前に、この札を作る。
+	if _, err := os.Stat(filepath.Join(telemetry, "local", "upload.token")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("go started the telemetry uploader: stat upload.token = %v, want not exist", err)
+	}
+}
+
 func writeProxy(t *testing.T) string {
 	t.Helper()
 
