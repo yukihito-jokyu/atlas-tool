@@ -116,16 +116,18 @@ func (m FunctionMap) LinksTo(entry Entry) []int {
 	var numbers []int
 
 	for number, link := range m.Links {
-		from, to := m.Functions[link.From], m.Functions[link.To]
+		from, to := &m.Functions[link.From], &m.Functions[link.To]
 		if to.Depth == CalleeDepth {
 			continue
 		}
 
-		isNamed := (entry.Handler == to.FullName || slices.Contains(entry.Middleware, to.FullName)) &&
-			!slices.ContainsFunc(entry.Literals, func(l Literal) bool { return l.Function == to.FullName })
 		isRegistered := from.File == entry.File && from.StartLine <= entry.Line && entry.Line <= from.EndLine
+		isNamed := func() bool {
+			return (entry.Handler == to.FullName || slices.Contains(entry.Middleware, to.FullName)) &&
+				!slices.ContainsFunc(entry.Literals, func(l Literal) bool { return l.Function == to.FullName })
+		}
 
-		if isNamed && isRegistered || slices.ContainsFunc(link.Lines, func(line int) bool {
+		if isRegistered && isNamed() || len(entry.Literals) > 0 && slices.ContainsFunc(link.Lines, func(line int) bool {
 			return entry.isInLiterals(Call{File: from.File, Line: line})
 		}) {
 			numbers = append(numbers, number)
