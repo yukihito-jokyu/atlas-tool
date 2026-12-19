@@ -40,8 +40,12 @@ type Analysis struct {
 	Types     []Type
 	Imports   []Import
 	Uses      []Use
-	Calls     []Call
-	Entries   []Entry
+	// Refs は、ファイルごとの、リポジトリの中で定義した関数、メソッド、型の名前を書いた場所。1 つのファイルは 1 件だけにする。
+	Refs []FileRefs
+	// Definitions は、Refs が指す定義。同じ定義は 1 件だけにする。
+	Definitions []Definition
+	Calls       []Call
+	Entries     []Entry
 	// Requests は、テストが送るリクエスト。ほかのテストの関数から呼ばれる補助の関数が送るものは、呼ぶ側のテストの関数ごとに入れる。
 	Requests []Request
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
@@ -118,6 +122,33 @@ type Import struct {
 type Use struct {
 	File     string
 	UsedFile string
+}
+
+// FileRefs は、File に書いた Ref を、行と列の順に並べたもの（MAP-11）。
+// 参照の数は呼び出しより多いので、保存が大きくならないよう、ファイルと定義を Ref ごとに持たない。
+type FileRefs struct {
+	File string
+	Refs []Ref
+}
+
+// Ref は、名前を書いた場所と、その名前の定義。
+// 標準ライブラリと外の部品の名前、変数、定数、フィールド、パッケージの名前は入れない。
+type Ref struct {
+	Line int
+	// Column は、go/token と同じく、行の初めから数えたバイトの位置で、1 から始まる。
+	Column int
+	// Definition は、Analysis の Definitions の番号。
+	Definition int
+}
+
+// Definition は、関数、メソッド、パッケージの直下の型の定義。
+type Definition struct {
+	Name string
+	File string
+	// Line は、関数とメソッドでは Function の StartLine、型と interface のメソッドでは名前の行。
+	Line int
+	// Function は、関数とメソッドの FullName。型と interface のメソッドでは空にする。
+	Function string
 }
 
 // Call は、関数の呼び出し。解析したリポジトリの関数どうしの呼び出しだけを入れる。

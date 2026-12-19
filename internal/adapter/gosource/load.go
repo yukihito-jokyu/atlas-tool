@@ -124,10 +124,11 @@ func (r repository) analyze(
 	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
 	c := collector{
-		root:   r.root,
-		files:  map[string]string{},
-		uses:   map[reference]bool{},
-		values: map[token.Pos]code{token.NoPos: {}},
+		root:      r.root,
+		files:     map[string]string{},
+		uses:      map[reference]bool{},
+		values:    map[token.Pos]code{token.NoPos: {}},
+		functions: map[token.Position]domain.Function{},
 	}
 	c.analysis.Unreadable = unreadable
 	c.analysis.Missing = missing
@@ -304,7 +305,10 @@ type collector struct {
 	bodies   []body
 	initials []body
 	values   map[token.Pos]code
-	analysis domain.Analysis
+	refs     []pendingRef
+	// functions は、関数とメソッドの名前を書いた場所ごとの Function。
+	functions map[token.Position]domain.Function
+	analysis  domain.Analysis
 }
 
 type reference struct {
@@ -372,8 +376,16 @@ func (c *collector) addSyntax(pkg *packages.Package, syntax *ast.File, files map
 			continue
 		}
 
-		if used := pkg.Fset.File(pkg.TypesInfo.Uses[ident].Pos()); used != nil {
-			c.uses[reference{file: src.file, used: used}] = true
+		used := pkg.Fset.File(pkg.TypesInfo.Uses[ident].Pos())
+		if used == nil {
+			continue
+		}
+
+		c.uses[reference{file: src.file, used: used}] = true
+
+		// cgo の写しの構文木は、行と列が元のファイルとずれる
+		if src.syntax == syntax {
+			c.addRef(src, ident, pkg.TypesInfo.Uses[ident], used)
 		}
 	}
 
@@ -413,7 +425,9 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 				return fmt.Errorf("%w: %s:%d", errNoDefinition, src.file, src.line(decl.Pos()))
 			}
 
-			c.analysis.Functions = append(c.analysis.Functions, newFunction(src, decl, fn))
+			function := newFunction(src, decl, fn)
+			c.analysis.Functions = append(c.analysis.Functions, function)
+			c.functions[src.fset.PositionFor(fn.Pos(), false)] = function
 
 			if typed[0].Body != nil {
 				in := code{root: typed[0].Body, info: info}
@@ -453,6 +467,7 @@ func (c *collector) addValues(src source, decl *ast.GenDecl, info *types.Info) {
 
 func (c *collector) sorted() *domain.Analysis {
 	a := &c.analysis
+	c.addRefs()
 
 	for ref := range c.uses {
 		if used, _ := locate(ref.used, c.files); used != "" && used != ref.file {

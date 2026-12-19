@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"go/scanner"
 	"go/token"
+	"slices"
 )
 
 // TokenKind は、コードの色分けの種類（MAP-11）。画面案が色を付けるのは、コメントと文字列だけ。
@@ -22,6 +23,8 @@ const (
 type Token struct {
 	Text string
 	Kind TokenKind
+	// Definition は、Text が Analysis の Refs の名前のときの、その定義（MAP-11）。ほかの部分では nil にする。
+	Definition *Definition
 }
 
 // Code は、1 つのファイルのコードと、そこに書いた関数と型（MAP-11、MAP-12）。
@@ -33,8 +36,9 @@ type Code struct {
 }
 
 // CodeOf は、a の path のファイルの中身が src のときの Code を返す。関数の数え方は FileSizesOf と同じ。
-func CodeOf(a *Analysis, path string, src []byte) Code {
-	code := Code{Lines: CodeLinesOf(src)}
+// 定義は、そのファイルを canOpen が開けるとするものだけを付ける。canOpen は、1 つのファイルに 1 回だけ呼ぶ。
+func CodeOf(a *Analysis, path string, src []byte, canOpen func(file string) bool) Code {
+	code := Code{Lines: codeLines(src, refsOf(a, path, canOpen))}
 
 	for _, fn := range a.Functions {
 		if fn.File == path {
@@ -54,12 +58,17 @@ func CodeOf(a *Analysis, path string, src []byte) Code {
 type span struct {
 	start, end int
 	kind       TokenKind
+	definition *Definition
 }
 
 // CodeLinesOf は、Go のコード src を行に分け、コメントと文字列に印を付ける。
 // 改行で終わるファイルの、最後の改行の後ろは行に数えない。
 func CodeLinesOf(src []byte) [][]Token {
-	spans := spansOf(src)
+	return codeLines(src, nil)
+}
+
+func codeLines(src []byte, refs map[token.Position]*Definition) [][]Token {
+	spans := spansOf(src, refs)
 
 	var lines [][]Token
 
@@ -98,7 +107,7 @@ func lineTokens(src []byte, start, end int, spans []span, next *int) []Token {
 		}
 
 		if e := min(s.end, stop); e > pos {
-			tokens = append(tokens, Token{Text: string(src[pos:e]), Kind: s.kind})
+			tokens = append(tokens, Token{Text: string(src[pos:e]), Kind: s.kind, Definition: s.definition})
 			pos = e
 		}
 
@@ -115,9 +124,10 @@ func lineTokens(src []byte, start, end int, spans []span, next *int) []Token {
 	return tokens
 }
 
-// spansOf は、src のコメントと文字列の場所を、前から順に返す。
+// spansOf は、src のコメントと文字列と、refs の場所にある定義の名前の場所を、前から順に返す。
+// 解析の後に書き換えたファイルでは、refs の場所がずれるので、定義の名前と丸ごと同じ識別子だけを名前とみなす。
 // 誤りの文にはコードの文字が入るので、受け取らずに読み進める。
-func spansOf(src []byte) []span {
+func spansOf(src []byte, refs map[token.Position]*Definition) []span {
 	fset := token.NewFileSet()
 	file := fset.AddFile("", fset.Base(), len(src))
 
@@ -132,19 +142,30 @@ func spansOf(src []byte) []span {
 			return spans
 		}
 
-		var kind TokenKind
+		var (
+			kind TokenKind
+			def  *Definition
+		)
 
 		switch tok {
 		case token.COMMENT:
 			kind = TokenComment
 		case token.STRING, token.CHAR:
 			kind = TokenString
+		case token.IDENT:
+			at := file.PositionFor(pos, false)
+
+			def = refs[token.Position{Line: at.Line, Column: at.Column}]
+			if def == nil || def.Name != lit {
+				continue
+			}
+
 		default:
 			continue
 		}
 
 		start := file.Offset(pos)
-		spans = append(spans, span{start: start, end: literalEnd(src, start, lit), kind: kind})
+		spans = append(spans, span{start: start, end: literalEnd(src, start, lit), kind: kind, definition: def})
 	}
 }
 
@@ -174,4 +195,35 @@ func literalEnd(src []byte, start int, lit string) int {
 	}
 
 	return len(src)
+}
+
+// refsOf は、a の path の Refs の定義のうち、ファイルを開けるものを、行と列だけの場所で引けるようにする。
+func refsOf(a *Analysis, path string, canOpen func(file string) bool) map[token.Position]*Definition {
+	i := slices.IndexFunc(a.Refs, func(f FileRefs) bool { return f.File == path })
+	if i < 0 {
+		return nil
+	}
+
+	refs := make(map[token.Position]*Definition, len(a.Refs[i].Refs))
+	opens := map[string]bool{}
+
+	for _, ref := range a.Refs[i].Refs {
+		if ref.Definition < 0 || ref.Definition >= len(a.Definitions) {
+			continue
+		}
+
+		def := &a.Definitions[ref.Definition]
+
+		ok, asked := opens[def.File]
+		if !asked {
+			ok = canOpen(def.File)
+			opens[def.File] = ok
+		}
+
+		if ok {
+			refs[token.Position{Line: ref.Line, Column: ref.Column}] = def
+		}
+	}
+
+	return refs
 }

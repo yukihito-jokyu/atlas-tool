@@ -37,7 +37,7 @@ func TestCodeLinesOf(t *testing.T) {
 		{{Text: "q`", Kind: TokenString}},
 	}
 	if got := CodeLinesOf([]byte(src)); !reflect.DeepEqual(got, want) {
-		t.Errorf("CodeLinesOf() =\n%q\nwant\n%q", got, want)
+		t.Errorf("CodeLinesOf() =\n%+v\nwant\n%+v", got, want)
 	}
 }
 
@@ -54,7 +54,7 @@ func TestCodeLinesOfCRLF(t *testing.T) {
 		{{Text: "e */", Kind: TokenComment}, {Text: " x"}},
 	}
 	if got := CodeLinesOf([]byte(src)); !reflect.DeepEqual(got, want) {
-		t.Errorf("CodeLinesOf() =\n%q\nwant\n%q", got, want)
+		t.Errorf("CodeLinesOf() =\n%+v\nwant\n%+v", got, want)
 	}
 }
 
@@ -72,7 +72,7 @@ func TestCodeLinesOfUnterminated(t *testing.T) {
 	}
 	for src, want := range tests {
 		if got := CodeLinesOf([]byte(src)); !reflect.DeepEqual(got, want) {
-			t.Errorf("CodeLinesOf(%q) = %q, want %q", src, got, want)
+			t.Errorf("CodeLinesOf(%q) = %+v, want %+v", src, got, want)
 		}
 	}
 }
@@ -92,14 +92,14 @@ func TestCodeLinesOfSample(t *testing.T) {
 	}
 
 	if want := []Token{{Text: "// Service は注文の受付をまとめる。", Kind: TokenComment}}; !reflect.DeepEqual(lines[10], want) {
-		t.Errorf("line 11 = %q, want %q", lines[10], want)
+		t.Errorf("line 11 = %+v, want %+v", lines[10], want)
 	}
 
 	want := []Token{
 		{Text: "\t\treturn nil, fmt.Errorf("}, {Text: `"validate: %w"`, Kind: TokenString}, {Text: ", err)"},
 	}
 	if !reflect.DeepEqual(lines[19], want) {
-		t.Errorf("line 20 = %q, want %q", lines[19], want)
+		t.Errorf("line 20 = %+v, want %+v", lines[19], want)
 	}
 }
 
@@ -115,7 +115,7 @@ func TestCodeOf(t *testing.T) {
 		Types: []Type{{Name: "T", File: "a/a.go", Line: 1}, {Name: "U", File: "b/b.go", Line: 4}},
 	}
 
-	got := CodeOf(a, "a/a.go", []byte("package a\n"))
+	got := CodeOf(a, "a/a.go", []byte("package a\n"), openAll)
 
 	want := Code{
 		Lines: [][]Token{{{Text: "package a"}}},
@@ -129,3 +129,82 @@ func TestCodeOf(t *testing.T) {
 		t.Errorf("CodeOf() = %+v, want %+v", got, want)
 	}
 }
+
+// MAP-11。定義を指す名前を、字句に分けて返す。解析の後に書き換えて、その場所に定義の名前がなくなったものは出さない。
+func TestCodeOfRefs(t *testing.T) {
+	t.Parallel()
+
+	src := "package a\n" +
+		"\n" +
+		"// 注文 B\n" +
+		"var x = \"B\" + b.B(T{}) // B\n" +
+		"/* 注 */ var y T\n"
+
+	a := &Analysis{
+		Refs: []FileRefs{
+			{File: "b/b.go", Refs: []Ref{{Line: 4, Column: 17, Definition: 0}}},
+			{File: "a/a.go", Refs: []Ref{
+				{Line: 3, Column: 11, Definition: 0},
+				{Line: 4, Column: 1, Definition: 2},
+				{Line: 4, Column: 10, Definition: 0},
+				{Line: 4, Column: 15, Definition: 0},
+				{Line: 4, Column: 17, Definition: 0},
+				{Line: 4, Column: 19, Definition: 1},
+				{Line: 5, Column: 17, Definition: 1},
+				{Line: 5, Column: 30, Definition: 1},
+				{Line: 9, Column: 1, Definition: 1},
+			}},
+		},
+		Definitions: []Definition{
+			{Name: "B", File: "b/b.go", Line: 1, Function: "m/b.B"},
+			{Name: "T", File: "a/a.go", Line: 1},
+			{Name: "va", File: "a/a.go", Line: 2},
+		},
+	}
+
+	got := CodeOf(a, "a/a.go", []byte(src), openAll).Lines
+
+	b, typ := &a.Definitions[0], &a.Definitions[1]
+
+	want := [][]Token{
+		{{Text: "package a"}},
+		{},
+		{{Text: "// 注文 B", Kind: TokenComment}},
+		{
+			{Text: "var x = "},
+			{Text: `"B"`, Kind: TokenString},
+			{Text: " + b."},
+			{Text: "B", Definition: b},
+			{Text: "("},
+			{Text: "T", Definition: typ},
+			{Text: "{}) "},
+			{Text: "// B", Kind: TokenComment},
+		},
+		{{Text: "/* 注 */", Kind: TokenComment}, {Text: " var y "}, {Text: "T", Definition: typ}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CodeOf().Lines =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+// 解析の後に書き換えて、定義の名前が、数値やほかの名前の一部か、別の行の名前になった場所には、定義を付けない。
+func TestCodeOfRefsInsideOtherTokens(t *testing.T) {
+	t.Parallel()
+
+	for _, src := range []string{"100.e3\n", "0x1.e3\n", "1234e3\n", "1 + e3x\n", "x + ae3\n", "1 +\ne3\n"} {
+		a := &Analysis{
+			Refs:        []FileRefs{{File: "a/a.go", Refs: []Ref{{Line: 1, Column: 5, Definition: 0}}}},
+			Definitions: []Definition{{Name: "e3", File: "a/a.go", Line: 1, Function: "m/a.e3"}},
+		}
+
+		for _, line := range CodeOf(a, "a/a.go", []byte(src), openAll).Lines {
+			for _, token := range line {
+				if token.Definition != nil {
+					t.Errorf("CodeOf(%q) puts a definition on %q", src, token.Text)
+				}
+			}
+		}
+	}
+}
+
+func openAll(string) bool { return true }

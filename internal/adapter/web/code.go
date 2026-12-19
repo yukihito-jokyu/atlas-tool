@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
@@ -18,6 +19,8 @@ type CodeResponse struct {
 	Types int `json:"types"`
 	// Changed は、ファイルを解析の後に書き換えたこと。行が、Functions の行とずれていることがある。
 	Changed bool `json:"changed"`
+	// Definitions は、Lines の名前が指す定義。同じ定義は 1 件だけにする。
+	Definitions []CodeDefinition `json:"definitions"`
 }
 
 // CodeToken は、1 行の中の、同じ種類が続く部分。
@@ -25,6 +28,18 @@ type CodeToken struct {
 	Text string `json:"text"`
 	// Kind は、comment か string。色を付けない部分は空にする。
 	Kind string `json:"kind"`
+	// Definition は、Text がリポジトリの中で定義した関数、メソッド、型の名前のときの、Definitions の番号（MAP-11）。
+	// 同じ定義を指す名前は多いので、応答が大きくならないよう、定義を字句ごとに書かない。
+	Definition *int `json:"definition,omitempty"`
+}
+
+// CodeDefinition は、名前の定義の場所。
+type CodeDefinition struct {
+	File string `json:"file"`
+	// Line は、関数とメソッドでは始まる行、型と interface のメソッドでは名前の行。
+	Line int `json:"line"`
+	// Function は、関数とメソッドの FullName。型と interface のメソッドでは空にする。
+	Function string `json:"function"`
 }
 
 // CodeFunction は、ファイルに書いた関数と、その行の範囲。
@@ -82,16 +97,33 @@ func codeProblem(err error) string {
 
 func newCodeResponse(code usecase.Code) CodeResponse {
 	res := CodeResponse{
-		Lines:     make([][]CodeToken, 0, len(code.Lines)),
-		Functions: make([]CodeFunction, 0, len(code.Functions)),
-		Types:     len(code.Types),
-		Changed:   code.Changed,
+		Lines:       make([][]CodeToken, 0, len(code.Lines)),
+		Functions:   make([]CodeFunction, 0, len(code.Functions)),
+		Types:       len(code.Types),
+		Changed:     code.Changed,
+		Definitions: []CodeDefinition{},
 	}
+	numbers := map[*domain.Definition]int{}
 
 	for _, line := range code.Lines {
 		tokens := make([]CodeToken, 0, len(line))
 		for _, t := range line {
-			tokens = append(tokens, CodeToken{Text: t.Text, Kind: string(t.Kind)})
+			token := CodeToken{Text: t.Text, Kind: string(t.Kind)}
+			if d := t.Definition; d != nil {
+				n, ok := numbers[d]
+				if !ok {
+					n = len(res.Definitions)
+					numbers[d] = n
+					res.Definitions = append(
+						res.Definitions,
+						CodeDefinition{File: d.File, Line: d.Line, Function: d.Function},
+					)
+				}
+
+				token.Definition = &n
+			}
+
+			tokens = append(tokens, token)
 		}
 
 		res.Lines = append(res.Lines, tokens)

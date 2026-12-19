@@ -21,7 +21,7 @@ import (
 
 // 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
 const (
-	AnalysisVersion uint32 = 3
+	AnalysisVersion uint32 = 4
 	ProjectsVersion uint32 = 3
 )
 

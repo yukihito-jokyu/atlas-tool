@@ -19,8 +19,9 @@ const overscan = 8;
 const indent = 24;
 const rowStart = 8;
 
+// 前のファイルで選んでいた関数と行は、別のファイルに使わない
 function openFile(path: string) {
-  setScreenParams({ unit: "file", file: path });
+  setScreenParams({ unit: "file", file: path, function: "", line: "" });
 }
 
 function sizeOf(row: Row) {

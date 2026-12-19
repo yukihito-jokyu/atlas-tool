@@ -42,7 +42,8 @@ function FileBox({ node, box, colored }: BoxProps & { node: FileNode }) {
       aria-pressed={mark === "selected"}
       aria-label={[shown, name, dir].filter(Boolean).join(" ")}
       style={placeOf(box)}
-      onClick={() => setScreenParams({ file: node.path })}
+      // 前のファイルで選んでいた関数と行は、別のファイルに使わない
+      onClick={() => setScreenParams({ file: node.path, function: "", line: "" })}
     >
       {shown !== undefined && (
         <span className="map-mark">

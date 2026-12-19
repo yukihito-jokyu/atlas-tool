@@ -48,36 +48,29 @@ func (u *ProjectsUsecase) Code(id, path string) (Code, error) {
 		return Code{}, ErrCodeNotAnalyzed
 	}
 
-	src, modified, err := readCode(project.Dir, path)
+	root, err := os.OpenRoot(project.Dir)
+	if err != nil {
+		return Code{}, fmt.Errorf("read code of %s in %s: %w: %w", path, id, ErrCodeUnreadable, err)
+	}
+	defer root.Close()
+
+	src, modified, err := readCode(root, path)
 	if err != nil {
 		return Code{}, fmt.Errorf("read code of %s in %s: %w", path, id, err)
 	}
 
-	return Code{Code: domain.CodeOf(analysis, path, src), Changed: modified.After(analysis.Finished)}, nil
+	code := domain.CodeOf(analysis, path, src, func(file string) bool { return canOpenCode(root, file) })
+
+	return Code{Code: code, Changed: modified.After(analysis.Finished)}, nil
 }
 
-// readCode は、dir を根にして path を読む。リンクは、dir の中を指すものだけをたどる。
-func readCode(dir, path string) ([]byte, time.Time, error) {
-	root, err := os.OpenRoot(dir)
+// readCode は、root の path を読む。
+func readCode(root *os.Root, path string) ([]byte, time.Time, error) {
+	file, info, err := openCode(root, path)
 	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("%w: %w", ErrCodeUnreadable, err)
-	}
-	defer root.Close()
-
-	file, err := root.Open(filepath.FromSlash(path))
-	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("%w: %w", ErrCodeUnreadable, err)
+		return nil, time.Time{}, err
 	}
 	defer file.Close()
-
-	info, err := file.Stat()
-	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("%w: %w", ErrCodeUnreadable, err)
-	}
-
-	if !info.Mode().IsRegular() {
-		return nil, time.Time{}, ErrCodeUnreadable
-	}
 
 	// 開いた後に伸びたときも、上限より先は読まない
 	src, err := io.ReadAll(io.LimitReader(file, maxCodeSize+1))
@@ -90,4 +83,43 @@ func readCode(dir, path string) ([]byte, time.Time, error) {
 	}
 
 	return src, info.ModTime(), nil
+}
+
+// canOpenCode は、readCode が root の path を開けるかを返す。
+func canOpenCode(root *os.Root, path string) bool {
+	file, _, err := openCode(root, path)
+	if err != nil {
+		return false
+	}
+
+	_ = file.Close()
+
+	return true
+}
+
+// openCode は、root の path を開く。リンクは、root の中を指すものだけをたどる。
+func openCode(root *os.Root, path string) (*os.File, os.FileInfo, error) {
+	file, err := root.Open(filepath.FromSlash(path))
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrCodeUnreadable, err)
+	}
+
+	info, err := file.Stat()
+
+	switch {
+	case err != nil:
+		err = fmt.Errorf("%w: %w", ErrCodeUnreadable, err)
+	case !info.Mode().IsRegular():
+		err = ErrCodeUnreadable
+	case info.Size() > maxCodeSize:
+		err = ErrCodeTooLarge
+	}
+
+	if err != nil {
+		_ = file.Close()
+
+		return nil, nil, err
+	}
+
+	return file, info, nil
 }

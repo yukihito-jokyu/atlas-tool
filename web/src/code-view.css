@@ -109,6 +109,20 @@
   color: var(--success);
 }
 
+.code-ref {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.code-hint {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .code-skeleton {
   display: block;
   width: 100%;

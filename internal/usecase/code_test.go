@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -23,11 +24,18 @@ func TestCodeReadsAnAnalyzedFile(t *testing.T) {
 	}
 
 	if len(got.Lines) != 4 || got.Lines[2][0].Kind != domain.TokenComment {
-		t.Errorf("lines = %q, want 4 lines with a comment on line 3", got.Lines)
+		t.Errorf("lines = %+v, want 4 lines with a comment on line 3", got.Lines)
 	}
 
 	if len(got.Functions) != 1 || len(got.Types) != 0 || got.Changed {
 		t.Errorf("Code() = %+v, want 1 function, no type, not changed", got)
+	}
+
+	// MAP-11。保存した Refs の名前に、定義を付ける
+	def := &domain.Definition{Name: "A", File: "order/order.go", Line: 4, Function: "m/order.A"}
+	if want := (domain.Token{Text: "A", Definition: def}); len(got.Lines[3]) != 3 ||
+		!reflect.DeepEqual(got.Lines[3][1], want) {
+		t.Errorf("line 4 = %+v, want A with its definition", got.Lines[3])
 	}
 }
 
@@ -76,6 +84,40 @@ func TestCodeDoesNotFollowALinkOutOfTheRepository(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "package") {
 			t.Errorf("Code(%q) error = %v, must not contain the code", path, err)
 		}
+	}
+}
+
+// 定義のファイルをコードの API で開けないときは、名前に定義を付けない（MAP-11）
+func TestCodeLeavesOutDefinitionsItCannotOpen(t *testing.T) {
+	t.Parallel()
+
+	saved, dir := codeSaved(t, time.Now())
+	writeFile(t, filepath.Join(dir, "use.go"), "A B C D\n")
+	writeFile(t, filepath.Join(dir, "large.go"), strings.Repeat("/", maxCodeSize+1))
+
+	a := saved.analyses["shop-api"]
+	a.Files = append(a.Files, domain.File{Path: "use.go"}, domain.File{Path: "large.go"})
+	a.Definitions = []domain.Definition{
+		{Name: "A", File: "order/order.go"},
+		{Name: "B", File: "link.go"},
+		{Name: "C", File: "gone.go"},
+		{Name: "D", File: "large.go"},
+	}
+	a.Refs = []domain.FileRefs{{File: "use.go", Refs: []domain.Ref{
+		{Line: 1, Column: 1, Definition: 0},
+		{Line: 1, Column: 3, Definition: 1},
+		{Line: 1, Column: 5, Definition: 2},
+		{Line: 1, Column: 7, Definition: 3},
+	}}}
+
+	got, err := newProjects(saved, home).Code("shop-api", "use.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := [][]domain.Token{{{Text: "A", Definition: &a.Definitions[0]}, {Text: " B C D"}}}
+	if !reflect.DeepEqual(got.Lines, want) {
+		t.Errorf("lines = %+v, want %+v", got.Lines, want)
 	}
 }
 
@@ -128,6 +170,10 @@ func codeSaved(t *testing.T, finished time.Time) (*savedProjects, string) {
 					{FullName: "m/order.A", File: "order/order.go", StartLine: 4, EndLine: 4},
 				},
 				Types: []domain.Type{{Name: "T", File: "link.go", Line: 1}},
+				Refs: []domain.FileRefs{
+					{File: "order/order.go", Refs: []domain.Ref{{Line: 4, Column: 6, Definition: 0}}},
+				},
+				Definitions: []domain.Definition{{Name: "A", File: "order/order.go", Line: 4, Function: "m/order.A"}},
 			},
 		},
 	}, dir
