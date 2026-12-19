@@ -10,6 +10,8 @@ import (
 type FunctionChanges struct {
 	// Functions は、変更した関数。テストの関数も入れる。並びは、ファイル、行の順で、削除した関数は前のファイルと行で並べる。
 	Functions []FunctionChange
+	// Impacts は、Functions を除いた、影響する関数。テストの関数も入れる。並びは ImpactOfFunctions と同じ。
+	Impacts []ChangeImpact
 	// Unread は、前か後の Analysis にないので、変更した関数を見落としているかもしれない Go のファイル。
 	// Changes の Path で、並びも同じ。コンパイルできないもの、ビルドから外れるもの、解析しないフォルダの中、解析するフォルダの外がある。
 	Unread []string
@@ -36,16 +38,19 @@ type functionPairs struct {
 // init と _ は、同じものがいくつもあることがある。
 type functionKey [3]string
 
-// FunctionChangesOf は、changes の変更した関数を返す。
+// FunctionChangesOf は、changes の変更した関数と、limit の段までの影響を返す。limit の意味は ImpactOfFunctions と同じ。
 // before と after は、changes の From と To のコミットを、同じフォルダで解析したもの。
 //
 // 変更した関数は、func から閉じ括弧までの行に、足した行か消した行がある関数。中身は読まないので、空白やコメントだけの変更も数える。
-func FunctionChangesOf(changes Changes, before, after *Analysis) FunctionChanges {
+func FunctionChangesOf(changes Changes, before, after *Analysis, limit int) FunctionChanges {
 	olds, news := sidesOf(changes, before, after)
 	pairs := pairFunctions(changes, olds, news)
 
+	functions := changedFunctions(olds, news, pairs)
+
 	return FunctionChanges{
-		Functions: changedFunctions(olds, news, pairs),
+		Functions: functions,
+		Impacts:   impactsOfChanges(before, after, functions, pairs, limit),
 		Unread:    unreadFiles(changes, olds, news),
 	}
 }

@@ -281,7 +281,7 @@ func runFunctionChanges(t *testing.T, cases map[string]functionChangesCase) {
 
 			before, after := analysisOf(c.before, c.beforeOnly), analysisOf(c.after, c.afterOnly)
 
-			got := FunctionChangesOf(Changes{Files: c.files}, before, after)
+			got := FunctionChangesOf(Changes{Files: c.files}, before, after, 0)
 			if found := describeChanges(got.Functions); !reflect.DeepEqual(found, c.want) {
 				t.Errorf("functions = %q, want %q", found, c.want)
 			}
