@@ -228,9 +228,10 @@ test("長すぎる言葉は、コードの中では探さずに、そう出す",
   await searchBox(page).fill("a".repeat(longest + 1));
   await expect(status(page)).toContainText("コードの中は、200 文字までの言葉で探せます。");
 
-  await searchBox(page).fill("a".repeat(longest));
+  // JavaScript の length は、𠮷 を 2 と数える
+  await searchBox(page).fill("𠮷".repeat(longest));
   await expect(status(page)).toContainText("コードの行もありません");
-  expect(asked).toStrictEqual([["a".repeat(longest)]]);
+  expect(asked).toStrictEqual([["𠮷".repeat(longest)]]);
 });
 
 test("濁点を 1 つの文字で打っても、別の文字で持つ書き方も探す", async ({ page }) => {

@@ -114,26 +114,12 @@ func (q CodeQuery) excerpt(line []byte) string {
 }
 
 // indexFrom は、text が folded の from から後ろで初めに現れる場所を返す。なければ len(folded) を返す。
-// 「か」の後ろに濁点の文字が続く所のように、1 つの文字の途中で終わる所は除く。
 func indexFrom(folded, text []byte, from int) int {
-	for {
-		i := bytes.Index(folded[from:], text)
-		if i < 0 {
-			return len(folded)
-		}
-
-		from += i
-		if r, _ := utf8.DecodeRune(folded[from+len(text):]); !joinsPrevious(r) {
-			return from
-		}
-
-		from++
+	if i := bytes.Index(folded[from:], text); i >= 0 {
+		return from + i
 	}
-}
 
-// joinsPrevious は、r が、正規化すると前の文字と 1 つになる、アクセント、濁点、ハングルの部品かを返す。
-func joinsPrevious(r rune) bool {
-	return r >= 0x0300 && r <= 0x036F || r == 0x3099 || r == 0x309A || r >= 0x1160 && r <= 0x11FF
+	return len(folded)
 }
 
 func lineEnd(src []byte, start int) int {

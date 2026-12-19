@@ -49,7 +49,7 @@ function codeSearchOf({ hits, count, unread }: SearchResponse): CodeSearch {
 // text が空なら探さない。text が変わると、前の探しをやめる
 export function useCodeSearch(project: string, text: string): CodeSearch {
   const [found, setFound] = useState<Found | null>(null);
-  const isLong = text.length > maxLength;
+  const isLong = [...text].length > maxLength;
 
   useEffect(() => {
     if (text === "" || isLong) {
