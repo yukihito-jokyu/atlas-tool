@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
+import { answerCode, serviceCode } from "./code-server";
 import { answerPackages, sampleFiles } from "./packages-server";
 import { answer } from "./switch-server";
 
@@ -70,6 +71,7 @@ test("DIR-02。フォルダとファイルの木を出し、フォルダには�
 test("DIR-02。ファイルを押すと、URL でそのファイルを示して、ファイルの単位に切り替え、「戻る」で木に戻る", async ({
   page,
 }) => {
+  await answerCode(page, () => ({ status: 200, json: serviceCode() }));
   await open(page, "#/graph?project=shop-api&package=shop-api%2Finternal%2Forder");
   await item(page, "order").click();
 
@@ -84,7 +86,9 @@ test("DIR-02。ファイルを押すと、URL でそのファイルを示して�
   await expect(
     page.getByRole("group", { name: "表示の単位" }).getByRole("button", { name: "ファイル" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("この単位はまだありません")).toBeVisible();
+  await expect(page.getByRole("region", { name: "コード" }).getByRole("heading")).toHaveText(
+    "internal / order / service.go",
+  );
 
   await page.goBack();
 

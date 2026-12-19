@@ -41,6 +41,9 @@ type Projects interface {
 	Files(id string) ([]domain.FileSize, error)
 	// Overview は、保存した解析結果から、全体の数と、直すと影響が広いパッケージを返す。返すエラーは Packages と同じ。
 	Overview(id string) (usecase.Overview, error)
+	// Code は、保存した解析結果にある path のファイルのコードを返す。返すエラーは Packages と同じほか、
+	// usecase.ErrCodeNotAnalyzed、usecase.ErrCodeUnreadable、usecase.ErrCodeTooLarge を返す。
+	Code(id, path string) (usecase.Code, error)
 }
 
 // API は、画面の API が使うもの。

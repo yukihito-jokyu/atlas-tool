@@ -1,0 +1,107 @@
+package web
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
+)
+
+// CodeResponse は、GET /api/projects/{id}/code?file=<path> の応答（MAP-11、MAP-12）。
+type CodeResponse struct {
+	// Lines は、行ごとに、同じ種類が続く部分を並べたもの。
+	Lines [][]CodeToken `json:"lines"`
+	// Functions は、ファイルに書いた、本体のある関数とメソッド。
+	Functions []CodeFunction `json:"functions"`
+	// Types は、ファイルに書いた、パッケージの直下の型の数。
+	Types int `json:"types"`
+	// Changed は、ファイルを解析の後に書き換えたこと。行が、Functions の行とずれていることがある。
+	Changed bool `json:"changed"`
+}
+
+// CodeToken は、1 行の中の、同じ種類が続く部分。
+type CodeToken struct {
+	Text string `json:"text"`
+	// Kind は、comment か string。色を付けない部分は空にする。
+	Kind string `json:"kind"`
+}
+
+// CodeFunction は、ファイルに書いた関数と、その行の範囲。
+type CodeFunction struct {
+	FullName  string `json:"fullName"`
+	StartLine int    `json:"startLine"`
+	EndLine   int    `json:"endLine"`
+}
+
+// CodeProblem は、GET /api/projects/{id}/code で、ファイルを読めないときの、422 の応答。
+type CodeProblem struct {
+	// Problem は、notInAnalysis、unreadable、tooLarge のどれか。
+	Problem string `json:"problem"`
+}
+
+var codeProblems = []struct {
+	err     error
+	problem string
+}{
+	{usecase.ErrCodeNotAnalyzed, "notInAnalysis"},
+	{usecase.ErrCodeUnreadable, "unreadable"},
+	{usecase.ErrCodeTooLarge, "tooLarge"},
+}
+
+func handleCode(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		code, err := projects.Code(r.PathValue("id"), r.URL.Query().Get("file"))
+		if problem := codeProblem(err); problem != "" {
+			// 消えたのか、リポジトリの外を指すリンクなのかを調べられるよう、記録に出す
+			logger.WarnContext(r.Context(), "code not shown", "path", r.URL.Path, "error", err)
+			writeJSON(w, r, logger, http.StatusUnprocessableEntity, CodeProblem{Problem: problem})
+
+			return
+		}
+
+		if err != nil {
+			failSaved(w, r, logger, err)
+
+			return
+		}
+
+		writeJSON(w, r, logger, http.StatusOK, newCodeResponse(code))
+	}
+}
+
+func codeProblem(err error) string {
+	for _, p := range codeProblems {
+		if errors.Is(err, p.err) {
+			return p.problem
+		}
+	}
+
+	return ""
+}
+
+func newCodeResponse(code usecase.Code) CodeResponse {
+	res := CodeResponse{
+		Lines:     make([][]CodeToken, 0, len(code.Lines)),
+		Functions: make([]CodeFunction, 0, len(code.Functions)),
+		Types:     len(code.Types),
+		Changed:   code.Changed,
+	}
+
+	for _, line := range code.Lines {
+		tokens := make([]CodeToken, 0, len(line))
+		for _, t := range line {
+			tokens = append(tokens, CodeToken{Text: t.Text, Kind: string(t.Kind)})
+		}
+
+		res.Lines = append(res.Lines, tokens)
+	}
+
+	for _, fn := range code.Functions {
+		res.Functions = append(res.Functions, CodeFunction{
+			FullName: fn.FullName, StartLine: fn.StartLine, EndLine: fn.EndLine,
+		})
+	}
+
+	return res
+}

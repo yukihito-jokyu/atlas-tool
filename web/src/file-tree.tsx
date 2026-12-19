@@ -10,6 +10,7 @@ import { useLoaded } from "./loaded";
 import { setScreenParams, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
+import { useWindow } from "./virtual-rows";
 
 // 行の高さを決めておき、見えている行と前後の数行だけを描く（NFR-01）
 const rowHeight = 40;
@@ -57,30 +58,6 @@ function TreeRow({ row, index, id, active }: { row: Row; index: number; id: stri
       <span className="tree-size">{size.shown}</span>
     </div>
   );
-}
-
-// 見えている行の範囲。キーボードで選んでいる行は、範囲の外でも描き、aria-activedescendant の先を残す
-function useWindow(count: number) {
-  const [element, setElement] = useState<HTMLDivElement | null>(null);
-  const [view, setView] = useState({ top: 0, height: 0 });
-
-  useEffect(() => {
-    if (element === null) {
-      return;
-    }
-    const observer = new ResizeObserver(() => setView({ top: element.scrollTop, height: element.clientHeight }));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-
-  const first = Math.max(0, Math.floor(view.top / rowHeight) - overscan);
-  const last = Math.min(count, Math.ceil((view.top + view.height) / rowHeight) + overscan);
-  const onScroll = () => {
-    if (element !== null) {
-      setView({ top: element.scrollTop, height: element.clientHeight });
-    }
-  };
-  return { element, setElement, first, last, onScroll };
 }
 
 function parentIndex(rows: Row[], index: number) {
@@ -135,7 +112,7 @@ function Tree({ root, query }: { root: FolderNode; query: string }) {
   const [open, setOpen] = useState(() => initiallyOpen(root));
   const [activePath, setActivePath] = useState("");
   const rows = useMemo(() => visibleRows(root, open, query), [root, open, query]);
-  const { element, setElement, first, last, onScroll } = useWindow(rows.length);
+  const { element, setElement, first, last, onScroll } = useWindow(rows.length, rowHeight, overscan);
   const idPrefix = useId();
   const found = rows.findIndex((row) => row.node.path === activePath);
   const active = Math.max(found, 0);
@@ -195,6 +172,7 @@ function Tree({ root, query }: { root: FolderNode; query: string }) {
   for (let i = first; i < last; i += 1) {
     shown.push(i);
   }
+  // キーボードで選んでいる行は、範囲の外でも描き、aria-activedescendant の先を残す
   if (active < first || active >= last) {
     shown.push(active);
   }

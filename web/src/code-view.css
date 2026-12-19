@@ -1,0 +1,116 @@
+/* MAP-11、MAP-12。画面案 Fin-Main のコードの欄 */
+.code-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.code-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+  font-size: 14px;
+}
+
+.code-head h2 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.code-folders {
+  color: var(--muted);
+}
+
+.code-size {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.code-changed {
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 13px;
+}
+
+/* 置く画面が高さを決めないときは、画面の高さに収める */
+.code-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 70vh;
+  overflow: auto;
+}
+
+/* 行番号の欄は、画面案の 44px を最小にし、桁が増えたら広げる。右に 16px 空けて、コードを置く */
+.code-sizer {
+  --code-number: max(44px, calc(var(--code-digits) + 22px));
+  --code-gutter: calc(var(--code-number) + 16px);
+
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+  margin: var(--space-md) 0;
+}
+
+.code-ruler {
+  height: 0;
+  padding-left: var(--code-gutter);
+  overflow: hidden;
+  visibility: hidden;
+  font-size: 13px;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.code-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 22px;
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.code-line[data-selected] {
+  background: var(--tint);
+}
+
+.code-number {
+  flex: 0 0 var(--code-number);
+  box-sizing: border-box;
+  padding-right: 14px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+
+.code-comment {
+  color: var(--muted);
+}
+
+.code-string {
+  color: var(--success);
+}
+
+.code-skeleton {
+  display: block;
+  width: 100%;
+  height: 320px;
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { fetchPackages, fetchVersion } from "./api";
 import type { PackagesResponse } from "./api-types";
+import { FileCode } from "./file-code";
 import { FileTree } from "./file-tree";
 import { useLoaded } from "./loaded";
 import type { Loaded } from "./loaded";
@@ -11,7 +12,7 @@ import { useScreenParam } from "./screens";
 import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
-// MAP-01。ファイル（#72）と関数（#6）の単位は、まだない
+// MAP-01。ファイル（#72）と関数（#6）の単位は、まだない。ファイルの単位では、URL の file のコードだけを出す
 const units = [
   { value: "directory", label: "ディレクトリ" },
   { value: "file", label: "ファイル" },
@@ -196,8 +197,26 @@ function DepthPlaceholder() {
   );
 }
 
+function UnitView({ unit, file }: { unit: string; file: string }) {
+  if (unit === "directory") {
+    return (
+      <>
+        <Reloadable view={Packages} />
+        <Reloadable view={Overview} />
+      </>
+    );
+  }
+  if (unit === "file" && file !== "") {
+    return <Reloadable view={FileCode} />;
+  }
+  return (
+    <StateView kind="empty" title="この単位はまだありません" description="今は、ディレクトリの単位だけを使えます。" />
+  );
+}
+
 function Units() {
   const [unit, setUnit] = useScreenParam("unit", "directory", (param) => units.some(({ value }) => value === param));
+  const [file] = useScreenParam("file", "", () => true);
 
   return (
     <section className="connections" data-unit={unit} aria-labelledby="connections-title">
@@ -219,18 +238,7 @@ function Units() {
         {unit === "directory" && <HideTests />}
       </div>
       <div className="connections-view">
-        {unit === "directory" ? (
-          <>
-            <Reloadable view={Packages} />
-            <Reloadable view={Overview} />
-          </>
-        ) : (
-          <StateView
-            kind="empty"
-            title="この単位はまだありません"
-            description="今は、ディレクトリの単位だけを使えます。"
-          />
-        )}
+        <UnitView unit={unit} file={file} />
       </div>
     </section>
   );
