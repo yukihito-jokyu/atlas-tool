@@ -53,7 +53,7 @@ export function Units() {
               </button>
             ))}
           </fieldset>
-          <MapSwitches tests={unit === "directory"} />
+          <MapSwitches unit={unit} />
         </div>
         <div className="connections-view">
           <UnitView unit={unit} />

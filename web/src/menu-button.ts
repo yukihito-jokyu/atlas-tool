@@ -70,6 +70,7 @@ export function useMenuButton() {
   return {
     isOpen: open !== "closed",
     dismiss: () => setOpen("closed"),
+    close,
     onItemClick,
     buttonProps: {
       ref: buttonRef,

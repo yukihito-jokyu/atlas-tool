@@ -47,6 +47,21 @@ export function entries(page: Page) {
   return page.getByRole("region", { name: "届く入口" });
 }
 
+export function depthButton(page: Page) {
+  return page.getByRole("button", { name: /^たどる深さ /u });
+}
+
+export function depthMenu(page: Page) {
+  return page.getByRole("menu", { name: "たどる深さ" });
+}
+
+export async function chooseDepth(page: Page, label: string) {
+  await depthButton(page).click();
+  await depthMenu(page)
+    .getByRole("menuitem", { name: new RegExp(`^${label}`, "u") })
+    .click();
+}
+
 export function unitButton(page: Page, name: string) {
   return page.getByRole("group", { name: "表示の単位" }).getByRole("button", { name, exact: true });
 }
