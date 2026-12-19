@@ -126,20 +126,35 @@ func TestFolderCyclesOfTangledFeatures(t *testing.T) {
 	}
 }
 
-// 循環が多くても、全体の数をすぐに返せること（NFR-01）。手間を減らす前は 3〜4 秒、減らした後は -race でも 0.6 秒だった。
-// ほかのテストと並んで動いても落ちないよう、上限は 2 秒にする。
+// 循環が多くても、全体の数をすぐに返せること（NFR-01）。
+// 比べる仕事の何倍かかるかは、手間を減らす前は 57 倍以上、減らした後は高い負荷の下でも 25 倍以下だった。
 func TestFolderCyclesOfTangledFeaturesIsFast(t *testing.T) {
 	t.Parallel()
 
-	a := tangledFeatures(800)
+	// 壁時計の時間は、機械の負荷と -race で 10 倍以上変わるので、同じ負荷の下で、フォルダと import の数に比例する仕事と比べる。
+	// それでも負荷の波で 2 倍ほどぶれるので、3 回のうち 1 回でも上限に収まればよい。
+	var tries []string
 
-	start := time.Now()
+	for range 3 {
+		start := time.Now()
+		a := tangledFeatures(800)
+		newFolderGraph(a).components()
 
-	FolderCycles(a)
+		linear := time.Since(start)
 
-	if took := time.Since(start); took > 2*time.Second {
-		t.Errorf("FolderCycles() took %v, want at most 2s", took)
+		start = time.Now()
+
+		FolderCycles(a)
+
+		took := time.Since(start)
+		if took <= 30*linear {
+			return
+		}
+
+		tries = append(tries, fmt.Sprintf("%v (%.0f times %v)", took, float64(took)/float64(linear), linear))
 	}
+
+	t.Errorf("FolderCycles() took %v, want at most 30 times making the repository", tries)
 }
 
 func importing(lines []string) *Analysis {
