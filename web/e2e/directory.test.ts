@@ -259,6 +259,8 @@ test("MAP-09。図の箱を押すと選び直し、「戻る」で前に選ん�
 
 test("配置は選んでも変わらない", async ({ page }) => {
   await open(page);
+  // 見出しは図より先に出るので、図を描き終えてから位置を読む
+  await expect(page.locator(".map-box")).toHaveCount(expected.packages.length);
   const where = () => page.locator(".map-box").evaluateAll((boxes) => boxes.map((b) => b.getAttribute("style")));
   const before = await where();
 
