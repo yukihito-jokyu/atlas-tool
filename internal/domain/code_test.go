@@ -115,7 +115,7 @@ func TestCodeOf(t *testing.T) {
 		Types: []Type{{Name: "T", File: "a/a.go", Line: 1}, {Name: "U", File: "b/b.go", Line: 4}},
 	}
 
-	got := CodeOf(a, "a/a.go", []byte("package a\n"))
+	got := CodeOf(a, "a/a.go", []byte("package a\n"), openAll)
 
 	want := Code{
 		Lines: [][]Token{{{Text: "package a"}}},
@@ -162,7 +162,7 @@ func TestCodeOfRefs(t *testing.T) {
 		},
 	}
 
-	got := CodeOf(a, "a/a.go", []byte(src)).Lines
+	got := CodeOf(a, "a/a.go", []byte(src), openAll).Lines
 
 	b, typ := &a.Definitions[0], &a.Definitions[1]
 
@@ -197,7 +197,7 @@ func TestCodeOfRefsInsideOtherTokens(t *testing.T) {
 			Definitions: []Definition{{Name: "e3", File: "a/a.go", Line: 1, Function: "m/a.e3"}},
 		}
 
-		for _, line := range CodeOf(a, "a/a.go", []byte(src)).Lines {
+		for _, line := range CodeOf(a, "a/a.go", []byte(src), openAll).Lines {
 			for _, token := range line {
 				if token.Definition != nil {
 					t.Errorf("CodeOf(%q) puts a definition on %q", src, token.Text)
@@ -206,3 +206,5 @@ func TestCodeOfRefsInsideOtherTokens(t *testing.T) {
 		}
 	}
 }
+
+func openAll(string) bool { return true }

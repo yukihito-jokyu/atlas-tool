@@ -36,8 +36,9 @@ type Code struct {
 }
 
 // CodeOf は、a の path のファイルの中身が src のときの Code を返す。関数の数え方は FileSizesOf と同じ。
-func CodeOf(a *Analysis, path string, src []byte) Code {
-	code := Code{Lines: codeLines(src, refsOf(a, path))}
+// 定義は、そのファイルを canOpen が開けるとするものだけを付ける。canOpen は、1 つのファイルに 1 回だけ呼ぶ。
+func CodeOf(a *Analysis, path string, src []byte, canOpen func(file string) bool) Code {
+	code := Code{Lines: codeLines(src, refsOf(a, path, canOpen))}
 
 	for _, fn := range a.Functions {
 		if fn.File == path {
@@ -196,18 +197,31 @@ func literalEnd(src []byte, start int, lit string) int {
 	return len(src)
 }
 
-// refsOf は、a の path の Refs の定義を、行と列だけの場所で引けるようにする。
-func refsOf(a *Analysis, path string) map[token.Position]*Definition {
+// refsOf は、a の path の Refs の定義のうち、ファイルを開けるものを、行と列だけの場所で引けるようにする。
+func refsOf(a *Analysis, path string, canOpen func(file string) bool) map[token.Position]*Definition {
 	i := slices.IndexFunc(a.Refs, func(f FileRefs) bool { return f.File == path })
 	if i < 0 {
 		return nil
 	}
 
 	refs := make(map[token.Position]*Definition, len(a.Refs[i].Refs))
+	opens := map[string]bool{}
 
 	for _, ref := range a.Refs[i].Refs {
-		if ref.Definition >= 0 && ref.Definition < len(a.Definitions) {
-			refs[token.Position{Line: ref.Line, Column: ref.Column}] = &a.Definitions[ref.Definition]
+		if ref.Definition < 0 || ref.Definition >= len(a.Definitions) {
+			continue
+		}
+
+		def := &a.Definitions[ref.Definition]
+
+		ok, asked := opens[def.File]
+		if !asked {
+			ok = canOpen(def.File)
+			opens[def.File] = ok
+		}
+
+		if ok {
+			refs[token.Position{Line: ref.Line, Column: ref.Column}] = def
 		}
 	}
 

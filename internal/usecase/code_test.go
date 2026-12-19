@@ -87,6 +87,40 @@ func TestCodeDoesNotFollowALinkOutOfTheRepository(t *testing.T) {
 	}
 }
 
+// 定義のファイルをコードの API で開けないときは、名前に定義を付けない（MAP-11）
+func TestCodeLeavesOutDefinitionsItCannotOpen(t *testing.T) {
+	t.Parallel()
+
+	saved, dir := codeSaved(t, time.Now())
+	writeFile(t, filepath.Join(dir, "use.go"), "A B C D\n")
+	writeFile(t, filepath.Join(dir, "large.go"), strings.Repeat("/", maxCodeSize+1))
+
+	a := saved.analyses["shop-api"]
+	a.Files = append(a.Files, domain.File{Path: "use.go"}, domain.File{Path: "large.go"})
+	a.Definitions = []domain.Definition{
+		{Name: "A", File: "order/order.go"},
+		{Name: "B", File: "link.go"},
+		{Name: "C", File: "gone.go"},
+		{Name: "D", File: "large.go"},
+	}
+	a.Refs = []domain.FileRefs{{File: "use.go", Refs: []domain.Ref{
+		{Line: 1, Column: 1, Definition: 0},
+		{Line: 1, Column: 3, Definition: 1},
+		{Line: 1, Column: 5, Definition: 2},
+		{Line: 1, Column: 7, Definition: 3},
+	}}}
+
+	got, err := newProjects(saved, home).Code("shop-api", "use.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := [][]domain.Token{{{Text: "A", Definition: &a.Definitions[0]}, {Text: " B C D"}}}
+	if !reflect.DeepEqual(got.Lines, want) {
+		t.Errorf("lines = %+v, want %+v", got.Lines, want)
+	}
+}
+
 func TestCodeRefusesALargeFile(t *testing.T) {
 	t.Parallel()
 
