@@ -82,6 +82,11 @@
 
 /* MAP-09。マウスを乗せるか、キーボードでフォーカスした箱の名前の全部を、箱の下に出す。
    図の欄は横に送れて外が切れるので、画面に対して置き、画面の端では上や左へ返す */
+/* フォーカスした箱とマウスを乗せた箱が別でも、名前はそれぞれの箱のそばに出す */
+.map-box {
+  anchor-scope: --map-pointed;
+}
+
 .map-box:is(:hover, :focus-visible) {
   anchor-name: --map-pointed;
 }

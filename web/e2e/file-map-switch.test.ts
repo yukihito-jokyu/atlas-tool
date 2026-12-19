@@ -52,7 +52,7 @@ test("MAP-08。影響の色を消すと、直接と間接の色と文字と、�
   await expectBoxes(page, servicePath);
 });
 
-test("MAP-08。ディレクトリの図でも、影響の色を消せる", async ({ page }) => {
+test("MAP-08、MAP-09。ディレクトリの図でも、影響の色を消せ、指すと名前の全部を出す", async ({ page }) => {
   await answer(page);
   await answerPackages(page);
   await page.goto("/#/graph?project=shop-api&package=shop-api%2Finternal%2Fmodel&impact=hide");
@@ -61,6 +61,10 @@ test("MAP-08。ディレクトリの図でも、影響の色を消せる", async
   await expect(page.locator(".map-box[aria-pressed=true]")).toHaveAccessibleName(/^選択中 internal\/model /u);
   await expect(page.locator(".map-box[data-mark=direct], .map-box[data-mark=indirect]")).toHaveCount(0);
   await expect(page.locator(".map-line-impact")).toHaveCount(0);
+
+  const model = page.locator(".map-box[aria-pressed=true]");
+  await model.hover();
+  await expect(model.locator(".map-full")).toHaveText("shop-api/internal/model");
 
   await impactSwitch(page).click();
 
@@ -80,6 +84,10 @@ test("MAP-06。1 つの列に多いときは、名前の順に初めの箱だけ
   const more = page.locator(".map-more");
   await expect(more).toHaveText(`ほか ${folded.length}ファイル${folded[0]?.split("/").at(-1)} など`);
   await expect(page.locator(`.map-line[data-from="${serviceTest}"]`)).toHaveCount(slots);
+  const [moreRect, ...keptRects] = await Promise.all(
+    [more, ...shown.map((path) => fileBox(page, path))].map(async (locator) => await rectOf(locator)),
+  );
+  expect(keptRects.every((rect) => rect.y < Number(moreRect?.y))).toBe(true);
 });
 
 const longFolder = "internal/adapter/web/handlers/projects/analysis/progress";

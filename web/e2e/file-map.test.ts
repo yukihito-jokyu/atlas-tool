@@ -113,6 +113,9 @@ test("MAP-09。箱を押すと選び直し、コードと一覧も移る。「�
   expect(hashParams(page).file).toBe(servicePath);
 });
 
+// 名前の全部は、箱のすぐ下に出す
+const near = 12;
+
 test("MAP-09。キーボードで箱に移って Enter で選び直し、フォーカスした箱は名前の全部を出す", async ({ page }) => {
   await openFile(page, servicePath);
   await expectBoxes(page, servicePath);
@@ -122,6 +125,15 @@ test("MAP-09。キーボードで箱に移って Enter で選び直し、フォ�
   await fileBox(page, handlerOrder).focus();
   await expect(full).toBeVisible();
   await expect(full).toHaveText(handlerOrder);
+  // フォーカスしたまま別の箱を指しても、名前はそれぞれの箱の下に出る
+  await fileBox(page, mainPath).hover();
+  const [own, tip, other, otherTip] = await Promise.all(
+    [fileBox(page, handlerOrder), full, fileBox(page, mainPath), fileBox(page, mainPath).locator(".map-full")].map(
+      async (locator) => await rectOf(locator),
+    ),
+  );
+  expect(Math.abs(Number(tip?.y) - (Number(own?.y) + Number(own?.height)))).toBeLessThan(near);
+  expect(Math.abs(Number(otherTip?.y) - (Number(other?.y) + Number(other?.height)))).toBeLessThan(near);
   await page.keyboard.press("Enter");
 
   expect(hashParams(page).file).toBe(handlerOrder);
