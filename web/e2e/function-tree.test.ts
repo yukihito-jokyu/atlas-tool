@@ -168,7 +168,7 @@ test("FUN-02。呼ばれる側に切り替えると、選んだ関数がじか�
     "internal/order/price.go:16",
   ]);
   await expect(counts(page)).toContainText("CalcTotal が呼ぶ関数 2");
-  await expect(page.locator(".function-map > .map-hint")).toHaveText(
+  await expect(page.locator(".map-stack > .map-hint")).toHaveText(
     "呼ばれる側は、CalcTotal がじかに呼ぶ関数だけを出しています。たどる深さで変わるのは、呼んでいる側だけです。",
   );
   await expect(page.getByRole("button", { name: "すべて閉じる" })).toHaveCount(0);

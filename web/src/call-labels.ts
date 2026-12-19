@@ -7,12 +7,16 @@ export function nameOfEntry({ method, path, file, line }: ReachedEntry) {
   return [method, path === "" ? `${file}:${line}` : path].filter(Boolean).join(" ");
 }
 
+export function stepText(depth: number) {
+  return depth === 1 ? "直接" : `${depth} 段先`;
+}
+
 // 段は、図の列と同じ fn.depth から決める。行の深さは、道筋によって段より深くなる
 function stepOf({ fn }: CallRow, side: Side) {
   if (fn.depth === 0) {
     return { kind: "selected", text: "選択中" };
   }
-  const text = fn.depth === 1 ? "直接" : `${fn.depth} 段先`;
+  const text = stepText(fn.depth);
   if (side === "callees") {
     return fn.depth > 0 && { kind: "indirect", text: `呼んでいる側 ${text}` };
   }

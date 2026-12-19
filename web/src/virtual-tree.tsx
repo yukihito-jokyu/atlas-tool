@@ -13,7 +13,7 @@ type Keys<T> = {
   rows: T[];
   index: number;
   move: (to: number) => void;
-  toggle: (row: T) => void;
+  toggle?: (row: T) => void;
   enter: (row: T) => void;
   next?: (row: T) => void;
 };
@@ -41,14 +41,14 @@ function handleKey<T extends TreeItem>(key: string, { rows, index, move, toggle,
     End: () => move(rows.length - 1),
     ArrowRight: () => {
       if (row.expanded === false) {
-        toggle(row);
+        toggle?.(row);
       } else if (row.expanded === true && (rows[index + 1]?.level ?? 0) > row.level) {
         move(index + 1);
       } else if (row.expanded === undefined) {
         next?.(row);
       }
     },
-    ArrowLeft: () => (row.expanded === true ? toggle(row) : move(parentIndex(rows, index))),
+    ArrowLeft: () => (row.expanded === true ? toggle?.(row) : move(parentIndex(rows, index))),
     Enter: () => enter(row),
   };
   const action = actions[key];
@@ -100,7 +100,8 @@ export function VirtualTree<T extends TreeItem>({
   rowHeight: number;
   found: number;
   onMove: (row: T) => void;
-  onToggle: (row: T) => void;
+  // 開閉する行がなければ、渡さない
+  onToggle?: (row: T) => void;
   onEnter: (row: T) => void;
   onPress: (row: T, target: Element) => void;
   // 開閉できない行で、→ を押したとき
