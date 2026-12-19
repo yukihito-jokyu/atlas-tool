@@ -1,0 +1,76 @@
+import { useCallback } from "react";
+
+import { fetchCode } from "./api";
+import type { CodeProblemName } from "./api";
+import { CodeView } from "./code-view";
+import { useLoaded } from "./loaded";
+import { useScreenParam } from "./screens";
+import { StateView } from "./state-view";
+import type { Retry } from "./state-view";
+
+const problems: Record<CodeProblemName, { title: string; description: string }> = {
+  missing: {
+    title: "プロジェクトが見つかりません",
+    description: "一覧から外したか、名前が違います。プロジェクトの一覧から開いてください。",
+  },
+  notAnalyzed: {
+    title: "使える解析の結果がありません",
+    description: "保存した結果を読めませんでした。ヘッダーの「解析する」で解析し直してください。",
+  },
+  notInAnalysis: {
+    title: "このファイルは解析の結果にありません",
+    description: "名前が違うか、解析しないフォルダにあります。ディレクトリの単位の木から開いてください。",
+  },
+  unreadable: {
+    title: "ファイルを読めませんでした",
+    description:
+      "解析の後に消えたか、リポジトリの外を指すリンクです。理由は atlas を起動した端末の記録にあります。解析し直すと、今のファイルで見られます。",
+  },
+  tooLarge: {
+    title: "ファイルが大きすぎて出せません",
+    description: "4MB より大きいファイルは出しません。エディターで開いてください。",
+  },
+};
+
+// URL の file のコードを出し、function の関数の行に色を付ける。ファイルの単位の画面（#72）ができるまでの置き場所
+export function FileCode({ onRetry, focusRetry }: Retry) {
+  const [project] = useScreenParam("project", "", () => true);
+  const [file] = useScreenParam("file", "", () => true);
+  const [fn] = useScreenParam("function", "", () => true);
+  const load = useCallback(async () => await fetchCode(project, file), [project, file]);
+  const state = useLoaded(load);
+
+  if (state.kind === "loading") {
+    return (
+      <StateView kind="loading" label="コードを読み込んでいます">
+        <span className="code-skeleton" />
+      </StateView>
+    );
+  }
+  if (state.kind === "error") {
+    return (
+      <StateView
+        kind="error"
+        title="コードを読み込めませんでした"
+        description="atlas が動いているかを確かめて、もう一度読み込んでください。"
+        onRetry={onRetry}
+        focusRetry={focusRetry}
+      />
+    );
+  }
+  if (typeof state.value === "string") {
+    return <StateView kind="empty" {...problems[state.value]} />;
+  }
+  const functions = state.value.functions ?? [];
+  const selected = functions.find(({ fullName }) => fullName === fn);
+  return (
+    <CodeView
+      path={file}
+      lines={state.value.lines ?? []}
+      functions={functions.length}
+      types={state.value.types}
+      selected={selected === undefined ? null : { start: selected.startLine, end: selected.endLine }}
+      changed={state.value.changed}
+    />
+  );
+}

@@ -3,6 +3,8 @@ import type {
   AddProjectRequest,
   AddProjectResponse,
   AnalysisResponse,
+  CodeProblem,
+  CodeResponse,
   FileItem,
   FilesResponse,
   GitResponse,
@@ -95,6 +97,29 @@ export async function fetchOverview(project: string): Promise<OverviewResponse |
   const response = await fetch(path);
   if (response.status === notFound || response.status === conflict) {
     return null;
+  }
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
+}
+
+export type CodeProblemName = "missing" | "notAnalyzed" | "notInAnalysis" | "unreadable" | "tooLarge";
+
+const codeProblems = new Set<string>(["notInAnalysis", "unreadable", "tooLarge"]);
+
+// MAP-11。file は、解析したフォルダからの相対パス。読めない理由は、投げずに名前で返す。ほかの失敗は投げる
+export async function fetchCode(project: string, file: string): Promise<CodeResponse | CodeProblemName> {
+  const path = `/api/projects/${encodeURIComponent(project)}/code?${new URLSearchParams({ file }).toString()}`;
+  const response = await fetch(path);
+  if (response.status === notFound) {
+    return "missing";
+  }
+  if (response.status === conflict || response.status === unprocessable) {
+    const body: CodeProblem = await response.json();
+    if (body.problem === "notAnalyzed" || codeProblems.has(body.problem)) {
+      return body.problem as CodeProblemName;
+    }
   }
   if (!response.ok) {
     throw new Error(`GET ${path}: ${response.status}`);

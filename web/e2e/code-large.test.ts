@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+
+import { answerCode, tokensOf } from "./code-server";
+import { answerPackages } from "./packages-server";
+import { answer } from "./switch-server";
+
+// NFR-01。1 万行のファイル。字句の多い行と、横に長い行を混ぜる
+const lineCount = 10_000;
+const scrollFrames = 150;
+// 描く行は、見えている行と前後の数行だけにする
+const maxRendered = 80;
+// 60Hz の 1 フレームは約 17ms。並んで動くほかのテストに押されても落ちないよう、6 フレーム分まで許す
+const maxFrameGap = 100;
+const maxTask = 100;
+const longLineEvery = 97;
+const longLineRepeat = 40;
+
+const block = [
+  "// PlaceOrder は注文を検証し、保存して決済する。",
+  "func (s *Service) PlaceOrder(ctx context.Context, in Input) (*model.Order, error) {",
+  '\tif err := Validate(in); err != nil { return nil, fmt.Errorf("validate: %w", err) }',
+  '\tlog.Printf("order %s total %d", o.ID, o.Total) // 記録',
+  "\treturn o, nil",
+  "}",
+];
+
+function largeCode() {
+  const lines = Array.from({ length: lineCount }, (_, i) => {
+    if (i % longLineEvery === 0) {
+      return tokensOf(`\tx := "${"長い行".repeat(longLineRepeat)}" + y // ${"横".repeat(longLineRepeat)}`);
+    }
+    return tokensOf(block[i % block.length] ?? "");
+  });
+  return { lines, functions: [{ fullName: "m.F", startLine: 2, endLine: lineCount }], types: 0, changed: false };
+}
+
+test("NFR-01。1 万行のコードを端までスクロールしても、行は見える分だけを描き、フレームが止まらない", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    const tasks: Array<[number, number]> = [];
+    Object.assign(globalThis, { longTasks: tasks });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        tasks.push([entry.startTime, entry.duration]);
+      }
+    }).observe({ type: "longtask" });
+  });
+  await answer(page);
+  await answerPackages(page);
+  const body = largeCode();
+  await answerCode(page, () => ({ status: 200, json: body }));
+  await page.goto("/#/graph?project=shop-api&unit=file&file=big.go&function=m.F");
+  const code = page.getByRole("region", { name: "コード" });
+  const scroller = code.locator(".code-body");
+  await expect(code.locator('[data-line="1"]')).toBeVisible();
+
+  const measured = await scroller.evaluate(async (element, frames) => {
+    const longTasks: number[] = [];
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        longTasks.push(entry.duration);
+      }
+    });
+    observer.observe({ type: "longtask" });
+    element.scrollTo({ top: 0 });
+    const step = (element.scrollHeight - element.clientHeight) / frames;
+    const gaps: number[] = [];
+    let rendered = 0;
+    let previous = await new Promise<number>((resolve) => {
+      requestAnimationFrame(resolve);
+    });
+    for (let i = 0; i < frames; i += 1) {
+      element.scrollBy({ top: step });
+      // oxlint-disable-next-line no-await-in-loop -- フレームを 1 つずつ待って測る
+      const now = await new Promise<number>((resolve) => {
+        requestAnimationFrame(resolve);
+      });
+      gaps.push(now - previous);
+      previous = now;
+      rendered = Math.max(rendered, element.querySelectorAll("[data-line]").length);
+    }
+    observer.disconnect();
+    // scrollBy の端数は切り捨てられ、送った量が少し足りなくなるので、最後は端へ送る
+    element.scrollTo({ top: element.scrollHeight });
+    return {
+      maxGap: Math.max(...gaps),
+      meanGap: gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length,
+      longTasks,
+      rendered,
+      height: element.scrollHeight,
+    };
+  }, scrollFrames);
+  const openTasks = await page.evaluate(() =>
+    (globalThis as unknown as { longTasks: Array<[number, number]> }).longTasks.map(([, duration]) => duration),
+  );
+  testInfo.annotations.push({ type: "scroll", description: JSON.stringify({ openTasks, ...measured }) });
+
+  expect(measured.rendered).toBeLessThanOrEqual(maxRendered);
+  expect(measured.longTasks.filter((duration) => duration >= maxTask)).toStrictEqual([]);
+  expect(measured.maxGap).toBeLessThan(maxFrameGap);
+  await expect(code.locator(`[data-line="${lineCount}"]`)).toBeInViewport();
+});
+
+test("横に長い行でも、選んだ関数の行の色は、横に送った先まで付く", async ({ page }) => {
+  await answer(page);
+  await answerPackages(page);
+  const body = largeCode();
+  await answerCode(page, () => ({ status: 200, json: body }));
+  await page.goto("/#/graph?project=shop-api&unit=file&file=big.go&function=m.F");
+  const code = page.getByRole("region", { name: "コード" });
+  const scroller = code.locator(".code-body");
+  await expect(code.locator('[data-line="2"]')).toBeVisible();
+
+  const widths = await scroller.evaluate((element) => {
+    const row = element.querySelector<HTMLElement>('[data-line="2"]');
+    return { scroll: element.scrollWidth, client: element.clientWidth, row: row?.offsetWidth ?? 0 };
+  });
+
+  expect(widths.scroll).toBeGreaterThan(widths.client);
+  expect(widths.row).toBe(widths.scroll);
+});
