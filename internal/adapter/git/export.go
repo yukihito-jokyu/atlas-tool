@@ -52,6 +52,46 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
 	}
 
+	return findBranch(ctx, dir, branch)
+}
+
+// Export は、dir があるリポジトリの commit のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
+// コミットのオブジェクトをそのまま書くので、.gitattributes のフィルター、改行の変換、export-ignore は使わない。
+// サブモジュールは、初期化していないときと同じく、空のフォルダにする。
+// 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
+func Export(ctx context.Context, dir, commit, into string) (string, error) {
+	prefix, err := output(dir, readCommand(ctx, "rev-parse", "--show-prefix"))
+	if err != nil {
+		return "", gitError(ctx, "export", err)
+	}
+
+	tree, err := output(dir, readCommand(ctx,
+		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
+	if err != nil {
+		// commit は BranchCommit が返したものなので、部分 clone で読めないのは、手元にないツリーのため
+		if isPartialClone(ctx, dir) {
+			return "", fmt.Errorf("ls-tree %s: %w", commit, domain.ErrPartialClone)
+		}
+
+		return "", gitError(ctx, "export", err)
+	}
+
+	// リポジトリのファイルの名前とリンクが、into の外を指していても、外には書かない
+	root, err := os.OpenRoot(into)
+	if err != nil {
+		return "", fmt.Errorf("export: %w", err)
+	}
+	defer root.Close()
+
+	if err := writeTree(ctx, dir, root, tree); err != nil {
+		return "", gitError(ctx, "export", err)
+	}
+
+	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
+}
+
+// findBranch は、ローカル、origin の順に探した branch のコミットを返す。
+func findBranch(ctx context.Context, dir, branch string) (string, error) {
 	// show-ref は名前をそのまま比べるので、branch が - で始まっても、tree~1 のような書き方でも、別のものに当たらない
 	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
 		commit, err := output(dir, command(ctx, "--no-optional-locks",
@@ -66,41 +106,6 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 	}
 
 	return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
-}
-
-// Export は、dir があるリポジトリの commit のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
-// コミットのオブジェクトをそのまま書くので、.gitattributes のフィルター、改行の変換、export-ignore は使わない。
-// サブモジュールは、初期化していないときと同じく、空のフォルダにする。
-// 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
-func Export(ctx context.Context, dir, commit, into string) (string, error) {
-	prefix, err := output(dir, readCommand(ctx, "rev-parse", "--show-prefix"))
-	if err != nil {
-		return "", exportError(ctx, err)
-	}
-
-	tree, err := output(dir, readCommand(ctx,
-		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
-	if err != nil {
-		// commit は BranchCommit が返したものなので、部分 clone で読めないのは、手元にないツリーのため
-		if isPartialClone(ctx, dir) {
-			return "", fmt.Errorf("ls-tree %s: %w", commit, domain.ErrPartialClone)
-		}
-
-		return "", exportError(ctx, err)
-	}
-
-	// リポジトリのファイルの名前とリンクが、into の外を指していても、外には書かない
-	root, err := os.OpenRoot(into)
-	if err != nil {
-		return "", fmt.Errorf("export: %w", err)
-	}
-	defer root.Close()
-
-	if err := writeTree(ctx, dir, root, tree); err != nil {
-		return "", exportError(ctx, err)
-	}
-
-	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
 }
 
 // isPartialClone は、git の版によって extensions.partialclone か remote.<名前>.promisor のどちらかにある、部分 clone の目印を探す。
@@ -167,7 +172,7 @@ func writeEntry(root *os.Root, objects objectReader, mode, object, path string) 
 	}
 
 	// サブモジュールの中身は、このリポジトリのオブジェクトにはない
-	if mode == "160000" {
+	if mode == submoduleMode {
 		if err := root.Mkdir(path, folderMode); err != nil {
 			return fmt.Errorf("write %s: %w", path, err)
 		}
@@ -274,13 +279,13 @@ func command(ctx context.Context, args ...string) *exec.Cmd {
 	return cmd
 }
 
-func exportError(ctx context.Context, err error) error {
+func gitError(ctx context.Context, op string, err error) error {
 	switch {
 	case ctx.Err() != nil:
-		return fmt.Errorf("export: %w", ctx.Err())
+		return fmt.Errorf("%s: %w", op, ctx.Err())
 	case errors.Is(err, exec.ErrNotFound):
-		return fmt.Errorf("export: %w", domain.ErrNoGit)
+		return fmt.Errorf("%s: %w", op, domain.ErrNoGit)
 	}
 
-	return fmt.Errorf("export: %w", err)
+	return fmt.Errorf("%s: %w", op, err)
 }
