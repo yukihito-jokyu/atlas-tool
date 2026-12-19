@@ -5,8 +5,6 @@ import (
 	"go/scanner"
 	"go/token"
 	"slices"
-	"unicode"
-	"unicode/utf8"
 )
 
 // TokenKind は、コードの色分けの種類（MAP-11）。画面案が色を付けるのは、コメントと文字列だけ。
@@ -39,7 +37,7 @@ type Code struct {
 
 // CodeOf は、a の path のファイルの中身が src のときの Code を返す。関数の数え方は FileSizesOf と同じ。
 func CodeOf(a *Analysis, path string, src []byte) Code {
-	code := Code{Lines: codeLines(src, refSpans(a, path, src))}
+	code := Code{Lines: codeLines(src, refsOf(a, path))}
 
 	for _, fn := range a.Functions {
 		if fn.File == path {
@@ -68,8 +66,8 @@ func CodeLinesOf(src []byte) [][]Token {
 	return codeLines(src, nil)
 }
 
-func codeLines(src []byte, refs []span) [][]Token {
-	spans := withRefs(spansOf(src), refs)
+func codeLines(src []byte, refs map[token.Position]*Definition) [][]Token {
+	spans := spansOf(src, refs)
 
 	var lines [][]Token
 
@@ -125,9 +123,10 @@ func lineTokens(src []byte, start, end int, spans []span, next *int) []Token {
 	return tokens
 }
 
-// spansOf は、src のコメントと文字列の場所を、前から順に返す。
+// spansOf は、src のコメントと文字列と、refs の場所にある定義の名前の場所を、前から順に返す。
+// 解析の後に書き換えたファイルでは、refs の場所がずれるので、定義の名前と丸ごと同じ識別子だけを名前とみなす。
 // 誤りの文にはコードの文字が入るので、受け取らずに読み進める。
-func spansOf(src []byte) []span {
+func spansOf(src []byte, refs map[token.Position]*Definition) []span {
 	fset := token.NewFileSet()
 	file := fset.AddFile("", fset.Base(), len(src))
 
@@ -142,19 +141,30 @@ func spansOf(src []byte) []span {
 			return spans
 		}
 
-		var kind TokenKind
+		var (
+			kind TokenKind
+			def  *Definition
+		)
 
 		switch tok {
 		case token.COMMENT:
 			kind = TokenComment
 		case token.STRING, token.CHAR:
 			kind = TokenString
+		case token.IDENT:
+			at := file.PositionFor(pos, false)
+
+			def = refs[token.Position{Line: at.Line, Column: at.Column}]
+			if def == nil || def.Name != lit {
+				continue
+			}
+
 		default:
 			continue
 		}
 
 		start := file.Offset(pos)
-		spans = append(spans, span{start: start, end: literalEnd(src, start, lit), kind: kind})
+		spans = append(spans, span{start: start, end: literalEnd(src, start, lit), kind: kind, definition: def})
 	}
 }
 
@@ -186,82 +196,20 @@ func literalEnd(src []byte, start int, lit string) int {
 	return len(src)
 }
 
-// refSpans は、a の path の Refs のうち、src のその場所に定義の名前があるものの場所を、前から順に返す。
-// 解析の後に書き換えたファイルでは、場所がずれて、別の名前やコメントの中を指すことがあるからである。
-func refSpans(a *Analysis, path string, src []byte) []span {
+// refsOf は、a の path の Refs の定義を、行と列だけの場所で引けるようにする。
+func refsOf(a *Analysis, path string) map[token.Position]*Definition {
 	i := slices.IndexFunc(a.Refs, func(f FileRefs) bool { return f.File == path })
 	if i < 0 {
 		return nil
 	}
 
-	// ends は、行ごとの、改行を除いた終わり
-	starts, ends := []int{0}, []int{}
-
-	for i, b := range src {
-		if b == '\n' {
-			ends = append(ends, i)
-			starts = append(starts, i+1)
-		}
-	}
-
-	ends = append(ends, len(src))
-
-	var spans []span
+	refs := make(map[token.Position]*Definition, len(a.Refs[i].Refs))
 
 	for _, ref := range a.Refs[i].Refs {
-		if ref.Line < 1 || ref.Line > len(starts) || ref.Column < 1 ||
-			ref.Definition < 0 || ref.Definition >= len(a.Definitions) {
-			continue
-		}
-
-		def := &a.Definitions[ref.Definition]
-		start := starts[ref.Line-1] + ref.Column - 1
-
-		if end := start + len(def.Name); isNameAt(src[:ends[ref.Line-1]], start, def.Name) {
-			spans = append(spans, span{start: start, end: end, definition: def})
+		if ref.Definition >= 0 && ref.Definition < len(a.Definitions) {
+			refs[token.Position{Line: ref.Line, Column: ref.Column}] = &a.Definitions[ref.Definition]
 		}
 	}
 
-	return spans
-}
-
-// isNameAt は、line の start から、ほかの名前の一部でない name があるかを返す。
-func isNameAt(line []byte, start int, name string) bool {
-	end := start + len(name)
-
-	return start < len(line) && end <= len(line) && string(line[start:end]) == name &&
-		(start == 0 || !isNameByte(line[start-1])) && (end == len(line) || !isNameByte(line[end]))
-}
-
-// isNameByte は、b が名前の一部になりうるかを返す。0x80 からは、文字か数字の UTF-8 の一部とみなす。
-func isNameByte(b byte) bool {
-	return b == '_' || b >= utf8.RuneSelf || unicode.IsLetter(rune(b)) || unicode.IsDigit(rune(b))
-}
-
-// withRefs は、コメントと文字列の spans に refs を前から順に混ぜる。コメントと文字列の中にある refs は除く。
-func withRefs(spans, refs []span) []span {
-	if len(refs) == 0 {
-		return spans
-	}
-
-	merged := make([]span, 0, len(spans)+len(refs))
-	end := 0
-
-	for len(spans) > 0 || len(refs) > 0 {
-		var s span
-
-		if len(refs) == 0 || (len(spans) > 0 && spans[0].start <= refs[0].start) {
-			s, spans = spans[0], spans[1:]
-		} else {
-			s, refs = refs[0], refs[1:]
-			if s.start < end {
-				continue
-			}
-		}
-
-		merged = append(merged, s)
-		end = s.end
-	}
-
-	return merged
+	return refs
 }

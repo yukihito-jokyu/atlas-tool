@@ -186,3 +186,23 @@ func TestCodeOfRefs(t *testing.T) {
 		t.Errorf("CodeOf().Lines =\n%+v\nwant\n%+v", got, want)
 	}
 }
+
+// 解析の後に書き換えて、定義の名前が、数値やほかの名前の一部か、別の行の名前になった場所には、定義を付けない。
+func TestCodeOfRefsInsideOtherTokens(t *testing.T) {
+	t.Parallel()
+
+	for _, src := range []string{"100.e3\n", "0x1.e3\n", "1234e3\n", "1 + e3x\n", "x + ae3\n", "1 +\ne3\n"} {
+		a := &Analysis{
+			Refs:        []FileRefs{{File: "a/a.go", Refs: []Ref{{Line: 1, Column: 5, Definition: 0}}}},
+			Definitions: []Definition{{Name: "e3", File: "a/a.go", Line: 1, Function: "m/a.e3"}},
+		}
+
+		for _, line := range CodeOf(a, "a/a.go", []byte(src)).Lines {
+			for _, token := range line {
+				if token.Definition != nil {
+					t.Errorf("CodeOf(%q) puts a definition on %q", src, token.Text)
+				}
+			}
+		}
+	}
+}
