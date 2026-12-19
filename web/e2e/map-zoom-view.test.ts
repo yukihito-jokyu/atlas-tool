@@ -181,7 +181,8 @@ test("MAP-15。選び直した箱が、画面の下に留めた倍率の部品�
   const viewport = { width: 1440, height: 900 };
   await openCoreFile(page);
   await fileBox(page, path).click();
-  await expect(fileBox(page, path)).toBeFocused();
+  // 押しただけで前の図の箱にフォーカスが付くので、選んだ図が描かれるまで待つ
+  await expect(fileBox(page, path)).toHaveAttribute("aria-pressed", "true");
   const { bottom } = boxIn(await measure(page), path);
 
   await page.goBack();
