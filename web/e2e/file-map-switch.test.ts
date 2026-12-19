@@ -187,3 +187,12 @@ test("MAP-07。テストを「ほか N」にまとめても、凡例にテスト
     "テスト",
   ]);
 });
+
+for (const impact of ["show", "hide"]) {
+  test(`MAP-07。テストのファイルを選んでも、選択中の箱にテストと出す（impact=${impact}）`, async ({ page }) => {
+    await openFile(page, serviceTest, { impact });
+
+    await expect(fileBox(page, serviceTest)).toHaveAccessibleName("選択中 テスト service_test.go internal/order");
+    await expect(fileBox(page, serviceTest).locator(".map-mark")).toHaveText("選択中 テスト");
+  });
+}

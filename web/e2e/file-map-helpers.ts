@@ -55,7 +55,7 @@ export function expectedBoxes(file: string, colored = true) {
     return depth === 1 ? "要確認" : "間接に影響";
   };
   return new Map([
-    [file, `選択中 ${nameOf(file)}`],
+    [file, `選択中 ${data.selectedTest ? "テスト " : ""}${nameOf(file)}`],
     ...(data.users ?? []).map(({ path, depth, test }): [string, string] => [
       path,
       `${markOf(depth, test)} ${nameOf(path)}`.trim(),

@@ -17,13 +17,13 @@ function splitPath(path: string) {
 
 type BoxProps = { box: Box; colored: boolean };
 
-// MAP-07。テストは段に依らず、テストの色と「テスト」の文字で示す。選んでいることは、テストでも枠と文字で示す。
+// MAP-07。テストは段に依らず、テストの色と「テスト」の文字で示す。選んだテストは、「選択中」に「テスト」の文字を足す。
 // 使われる側は、段を持たない
 function markOfNode(node: FileNode, colored: boolean) {
   const depth = node.depth < 0 || (node.test && node.depth > 0) ? undefined : node.depth;
   const mark = markOf(depth, colored);
   if (mark !== undefined) {
-    return { mark, shown: marks[mark].label };
+    return { mark, shown: node.test ? `${marks[mark].label} テスト` : marks[mark].label };
   }
   return { mark, shown: node.test ? "テスト" : undefined };
 }
