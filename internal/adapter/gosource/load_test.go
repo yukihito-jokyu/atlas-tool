@@ -107,6 +107,7 @@ func TestLoadSample(t *testing.T) {
 	assertImpacts(t, want.PackageImpacts, func(from []string, limit int) []impactItem {
 		return packageImpactsOf(got, from, limit)
 	})
+	assertFileMaps(t, got, want.Files, want.Uses)
 
 	for _, fn := range got.Functions {
 		if !fn.IsTest() {

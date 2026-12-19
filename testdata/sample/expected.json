@@ -22,7 +22,7 @@
     "functionImpacts、fileImpacts、packageImpacts には、from を直すと影響を受けるものを、並びのとおりにすべて書く。limit はたどる段の上限で、0 ならすべて。depth は段、test はテストかどうか。",
     "totals は、全体の数。files はテストのファイルも含み、functions はテスト以外の関数とメソッドの数。cycles は、フォルダを上の階層でまとめたときに循環する import の経路。",
     "widePackages には、直すとほかのパッケージに届くパッケージのすべてを、届く数（direct と indirect の数の和）の多い順に、同じなら name の順に書く。direct は name を import しているパッケージ、indirect はその先で届くパッケージで、packageImpacts と同じく、テストのファイルの import はたどらず、段、name の順に書く。",
-    "functionImpacts と packageImpacts の links は、1 つ手前の段を呼ぶ行と import する行。fileImpacts の functions は、そのファイルで影響を受ける関数。",
+    "functionImpacts と packageImpacts の links は、1 つ手前の段を呼ぶ行と import する行。fileImpacts の functions は、そのファイルで影響を受ける関数で、links は、functions が 1 つ手前の段で呼ぶ関数のあるファイル（自分のファイルを除く）。",
     "画面案の CalcTotal の一覧は、3 段先の RegisterRoutes を入口として分け、テストを TestCalcTotal の 1 件にしている。functionImpacts には、RegisterRoutes も、PlaceOrder を通して届く TestPlaceOrder も書く。",
     "entries の middleware は、外側から順に書く。",
     "reachedEntries には、テスト以外の関数のすべてと、そこから届く入口（要件定義書の 3 章）を、登録の行の順に書く。"
@@ -379,9 +379,18 @@
   ],
   "fileImpacts": [
     {"from": ["internal/order/service.go"], "limit": 0, "impacts": [
-      {"name": "internal/handler/order.go", "depth": 1, "test": false, "functions": ["(*shop-api/internal/handler.OrderHandler).Create"]},
-      {"name": "internal/order/service_test.go", "depth": 1, "test": true, "functions": ["shop-api/internal/order.TestPlaceOrder"]},
-      {"name": "cmd/api/main.go", "depth": 2, "test": false, "functions": ["shop-api/cmd/api.RegisterRoutes", "shop-api/cmd/api.main"]}
+      {"name": "internal/handler/order.go", "depth": 1, "test": false, "functions": ["(*shop-api/internal/handler.OrderHandler).Create"], "links": ["internal/order/service.go"]},
+      {"name": "internal/order/service_test.go", "depth": 1, "test": true, "functions": ["shop-api/internal/order.TestPlaceOrder"], "links": ["internal/order/service.go"]},
+      {"name": "cmd/api/main.go", "depth": 2, "test": false, "functions": ["shop-api/cmd/api.RegisterRoutes", "shop-api/cmd/api.main"], "links": ["internal/handler/order.go"]}
+    ]},
+    {"from": ["internal/order/price.go"], "limit": 0, "impacts": [
+      {"name": "internal/order/price_test.go", "depth": 1, "test": true, "functions": ["shop-api/internal/order.TestCalcTotal"], "links": ["internal/order/price.go"]},
+      {"name": "internal/order/quote.go", "depth": 1, "test": false, "functions": ["shop-api/internal/order.Quote"], "links": ["internal/order/price.go"]},
+      {"name": "internal/order/service.go", "depth": 1, "test": false, "functions": ["(*shop-api/internal/order.Service).PlaceOrder"], "links": ["internal/order/price.go"]},
+      {"name": "internal/handler/order.go", "depth": 2, "test": false, "functions": ["(*shop-api/internal/handler.OrderHandler).Create"], "links": ["internal/order/service.go"]},
+      {"name": "internal/handler/quote.go", "depth": 2, "test": false, "functions": ["(*shop-api/internal/handler.QuoteHandler).Get"], "links": ["internal/order/quote.go"]},
+      {"name": "internal/order/service_test.go", "depth": 2, "test": true, "functions": ["shop-api/internal/order.TestPlaceOrder"], "links": ["internal/order/service.go"]},
+      {"name": "cmd/api/main.go", "depth": 3, "test": false, "functions": ["shop-api/cmd/api.RegisterRoutes", "shop-api/cmd/api.main"], "links": ["internal/handler/order.go", "internal/handler/quote.go"]}
     ]}
   ],
   "packageImpacts": [
