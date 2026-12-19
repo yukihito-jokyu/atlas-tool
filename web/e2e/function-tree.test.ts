@@ -126,6 +126,29 @@ for (const { name, functions, calls, rows } of [
   });
 }
 
+test("FUN-02。呼ぶ行がいくつもあれば初めの行と残りの数を、登録する入口がいくつもあれば初めの入口と残りの数を出す", async ({
+  page,
+}) => {
+  const routes = ["/a", "/b", ""].map((path, i) => ({ method: "GET", path, file: "m/m.go", line: i + 1, calls: [0] }));
+  const data = functionMapOf(
+    [
+      { name: "Auth", depth: 0 },
+      { name: "Routes", depth: 1 },
+    ],
+    ["Routes > Auth"],
+    routes,
+  );
+  await openTree(page, { ...data, calls: [{ from: 1, to: 0, lines: routes.map(({ line }) => line) }] });
+
+  expect((await rowsOf(page)).at(-1)).toMatchObject({
+    text: "Routes 入口 GET /a ほか 2 直接",
+    place: "m/m.go:1 ほか 2 行",
+  });
+  await expect(callRow(page, "Routes")).toHaveAccessibleName(
+    "Routes 入口 GET /a、GET /b、GET m/m.go:3 直接 m/m.go:1 ほか 2 行",
+  );
+});
+
 test("FUN-02。呼ばれる側に切り替えると、選んだ関数がじかに呼ぶ関数だけを出し、深さが効かないことを文で出す", async ({
   page,
 }) => {
