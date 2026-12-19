@@ -103,7 +103,10 @@ test("残りがなければ、残りの件数を出さない", async ({ page }) 
 test("大文字と小文字と前後の空白を区別せず、記号をそのまま探す", async ({ page }) => {
   const files = ["a/(x).go", "が/注文.go"];
   // 濁点を別の文字で持つ、macOS のファイルの名前
-  await answerNames(page, madeNames(["a/a.go:1 注文の合計", "a/a.go:2 List.Len"], [...files, "a/か\u3099く.go"]));
+  await answerNames(
+    page,
+    madeNames(["a/a.go:1 注文の合計", "a/a.go:2 List.Len", "a/a.go:3 Πίεση"], [...files, "a/か\u3099く.go"]),
+  );
   await page.goto(graph);
   const found = async (query: string) => {
     await searchBox(page).fill(query);
@@ -111,6 +114,8 @@ test("大文字と小文字と前後の空白を区別せず、記号をその�
   };
 
   await (await found("  list.LEN　")).toHaveText(["List.Lena/a.go:2"]);
+  // 小文字の Σ は、語の終わりでだけ形が変わる
+  await (await found("ΠΊΕΣ")).toHaveText(["Πίεσηa/a.go:3"]);
   await (await found("の合")).toHaveText(["注文の合計a/a.go:1"]);
   await (await found("(x)")).toHaveText(["(x).goa/(x).go"]);
   await (await found("がく")).toHaveText([/^か\u3099く\.go/u]);

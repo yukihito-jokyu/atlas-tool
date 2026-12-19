@@ -85,10 +85,10 @@ export function screenParamsHref(next: Record<string, string>) {
   return `#/${readScreen()}?${params.toString()}`;
 }
 
-// 選んだものを「つながり」で開く URL の # から後ろ。「つながり」にいれば、深さのようなほかの条件を保つ
+// 選んだものを「つながり」で開く URL の # から後ろ。「つながり」にいれば、開いた列（open）のほかの、深さのような条件を保つ
 export function graphHref(next: Record<string, string>) {
   if (readScreen() === "graph") {
-    return screenParamsHref(next);
+    return screenParamsHref({ ...next, open: "" });
   }
   const project = splitHash().params.get("project") ?? "";
   return screenHref(

@@ -20,9 +20,10 @@ type Kind = { label: string; targets: Target[] };
 export type Kinds = Kind[];
 export type Group = { label: string; count: number; candidates: Candidate[] };
 
-// normalize は、濁点を別の文字で持つ macOS のファイルの名前を、打った文字とそろえる
+// normalize は、濁点を別の文字で持つ macOS のファイルの名前を、打った文字とそろえる。
+// 小文字では、Σ が語の終わりだけ別の形になって当たらないので、大文字で比べる
 function fold(text: string) {
-  return text.normalize().toLowerCase();
+  return text.normalize().toUpperCase();
 }
 
 function compare<T extends number | string>(a: T, b: T) {

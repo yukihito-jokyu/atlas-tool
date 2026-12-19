@@ -46,6 +46,19 @@ test("「つながり」では、深さとテストを隠す条件を残し、�
   await expect(page.locator('.map-box[aria-pressed="true"]')).toContainText("price.go");
 });
 
+test("今開いている関数を選び直しても、開いた列を閉じ、深さは残す", async ({ page }) => {
+  await answerNames(page);
+  await page.goto(functionHash({ depth: "1", ...chosen(calcTotal), open: "left1-20" }));
+
+  await searchBox(page).fill("calctotal");
+  await expect(activeOption(page)).toContainText("CalcTotal");
+  await page.keyboard.press("Enter");
+
+  await expect
+    .poll(() => placeOf(page))
+    .toStrictEqual({ screen: "#/graph", project: "shop-api", unit: "function", depth: "1", ...chosen(calcTotal) });
+});
+
 test("同じファイルのいくつもの init を、行で見分けて開ける", async ({ page }) => {
   await answerNames(page, madeNames(["b/b.go:3 init", "a/a.go:12 init", "a/a.go:3 init"]));
   await page.goto(graph);
