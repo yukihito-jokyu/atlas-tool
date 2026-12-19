@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { CSSProperties } from "react";
 
 import type { CodeDefinition, CodeToken } from "./api-types";
 import { rememberedPlace, rememberPlace } from "./code-place";
 import { screenParamsHref, setScreenParams } from "./screens";
-import { useWindow } from "./virtual-rows";
+import { usePlacement, useWindow } from "./virtual-rows";
 
 // 画面案の行の高さ。高さを決めておき、見えている行と前後の数行だけを描く（NFR-01）
 const lineHeight = 22;
@@ -141,7 +141,7 @@ export function CodeView({
   definitions,
   paramsOf,
 }: CodeViewProps) {
-  const { element, setElement, first, last, onScroll } = useWindow(lines.length, lineHeight, overscan);
+  const { element, setElement, first, last, onScroll, visible } = useWindow(lines.length, lineHeight, overscan);
   // 見えている行だけを描くと横の幅が行ごとに変わるので、長そうな行を見えない所に並べ、最も長い行に幅を合わせる。
   // すべての行を並べると、上限に近いファイルで開くときに画面が止まる
   const ruler = useMemo(
@@ -168,7 +168,7 @@ export function CodeView({
     }
   }, [element, start]);
 
-  useEffect(() => {
+  const showPlace = useCallback(() => {
     const place = rememberedPlace();
     if (element !== null && place !== null) {
       element.scrollTo({ top: place });
@@ -176,6 +176,7 @@ export function CodeView({
       showStart();
     }
   }, [element, showStart]);
+  usePlacement(element, visible, showPlace);
 
   // 今見せている定義を押すと、URL が変わっても start は変わらず、上の effect が動かない
   function follow(definition: number) {

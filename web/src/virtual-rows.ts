@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // 高さの決まった行のうち、見えている行と前後の overscan 行の範囲を返す（NFR-01）。first から last の手前までを描く
 export function useWindow(count: number, rowHeight: number, overscan: number) {
@@ -21,5 +21,19 @@ export function useWindow(count: number, rowHeight: number, overscan: number) {
       setView({ top: element.scrollTop, height: element.clientHeight });
     }
   };
-  return { element, setElement, first, last, onScroll };
+  return { element, setElement, first, last, onScroll, visible: view.height > 0 };
+}
+
+// place が変わるたびに 1 度、欄を送る。閉じて隠した欄は送れないので、開いて visible になったときに送る
+export function usePlacement(element: HTMLElement | null, visible: boolean, place: () => void) {
+  const placed = useRef<() => void>(null);
+
+  useEffect(() => {
+    if (element !== null && element.clientHeight > 0 && placed.current !== place) {
+      placed.current = place;
+      place();
+    }
+    // visible は使わないが、閉じた欄を開いたときに確かめ直すために入れる
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [element, visible, place]);
 }

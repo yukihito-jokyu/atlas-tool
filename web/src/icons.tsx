@@ -127,6 +127,23 @@ export function ChevronIcon() {
   );
 }
 
+// 欄を閉じる印と開く印
+export function CloseLeftIcon() {
+  return (
+    <Icon size={checkIconSize}>
+      <path d="M15 6l-6 6 6 6" />
+    </Icon>
+  );
+}
+
+export function OpenRightIcon() {
+  return (
+    <Icon size={smallIconSize}>
+      <path d="M9 6l6 6-6 6" />
+    </Icon>
+  );
+}
+
 export function CheckIcon() {
   return (
     <Icon size={checkIconSize}>

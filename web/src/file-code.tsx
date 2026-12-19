@@ -4,6 +4,7 @@ import { fetchCode } from "./api";
 import type { CodeProblemName } from "./api";
 import { CodeView } from "./code-view";
 import { useLoaded } from "./loaded";
+import { usePaneClosed } from "./panes";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -31,6 +32,12 @@ const problems: Record<CodeProblemName, { title: string; description: string }> 
     description: "4MB より大きいファイルは出しません。エディターで開いてください。",
   },
 };
+
+// 図を出せない理由。コードの欄が開いていれば、同じ結果を読むコードの欄が出すので、重ねて出さない
+export function MapProblem({ problem }: { problem: CodeProblemName }) {
+  const codeClosed = usePaneClosed("code");
+  return codeClosed ? <StateView kind="empty" {...problems[problem]} /> : null;
+}
 
 // URL の file のコードを出し、function の関数の行に色を付ける。function が無ければ line の行を見せる
 export function FileCode({ onRetry, focusRetry }: Retry) {
