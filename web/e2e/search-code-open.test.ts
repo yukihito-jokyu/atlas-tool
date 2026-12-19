@@ -183,6 +183,22 @@ for (const isSame of [false, true]) {
   });
 }
 
+test("コードの欄を閉じたまま開いた画面から行を選んで戻ると、URL の指す行を見せる", async ({ page }) => {
+  await answerLong(page);
+  await answerHit(page, farLine);
+  await page.goto(fileHash(servicePath, { line: String(middleLine) }));
+  await page.getByRole("button", { name: "コードを閉じる" }).click();
+  await page.reload();
+  // 閉じた欄は役割で探せない
+  await expect(page.locator('[data-line="1"]')).toBeAttached();
+
+  await pick(page);
+  await expectPointed(page, farLine);
+
+  await page.goBack();
+  await expectPointed(page, middleLine);
+});
+
 test("名前の候補を選んだときは、閉じたコードの欄を開かない", async ({ page }) => {
   await answerLong(page);
   await page.goto(fileHash(servicePath));

@@ -156,6 +156,26 @@ test("名前の候補はすぐ出し、後から届いた行で、選んでい�
   await expect(activeOption(page)).toHaveText("type Itema.go:1");
 });
 
+test("候補を閉じて開き直すと、初めの候補を選び、後から届いた行で変えない", async ({ page }) => {
+  await answerNames(page, madeNames(["a.go:1 Item"]));
+  await answerSearch(page, (route) => route.fulfill({ json: madeHits(["a.go:3 item"]) }));
+  await page.goto(graph);
+  await searchBox(page).fill("item");
+  await expect(options(page)).toHaveCount(1 + 1);
+  await page.keyboard.press("ArrowDown");
+  await expect(activeOption(page)).toContainText("a.go:3");
+
+  const { held } = await holdSearch(page);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowDown");
+  await expect(activeOption(page)).toContainText("a.go:1");
+  await expect.poll(() => held.length).toBe(1);
+  await held[0]?.fulfill({ json: madeHits(["a.go:3 item"]) });
+
+  await expect(options(page)).toHaveCount(1 + 1);
+  await expect(activeOption(page)).toContainText("a.go:1");
+});
+
 test("名前を読み終わるまで、コードの行を先に出さない", async ({ page }) => {
   await answerNames(page);
   const names: Route[] = [];

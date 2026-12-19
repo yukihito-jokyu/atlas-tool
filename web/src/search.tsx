@@ -38,6 +38,12 @@ export function Search({ project }: { project: string }) {
     retry();
   }
 
+  // 選んだ所を残すと、開き直した後、その行が届いたときに、選んでいる候補が変わる
+  function close() {
+    setIsOpen(false);
+    setMoved("");
+  }
+
   // 残すと、移った先と関係のない文字が残る
   function finish({ isCode, params }: Candidate) {
     if (isCode) {
@@ -46,7 +52,7 @@ export function Search({ project }: { project: string }) {
     }
     leavePlace(graphHref(params), params.file ?? "", Number(params.line));
     setQuery("");
-    setIsOpen(false);
+    close();
   }
 
   function move(step: number) {
@@ -71,7 +77,7 @@ export function Search({ project }: { project: string }) {
       ArrowDown: () => move(1),
       ArrowUp: () => move(-1),
       Enter: openActive,
-      Escape: () => (shown ? setIsOpen(false) : setQuery("")),
+      Escape: () => (shown ? close() : setQuery("")),
     };
     const action = actions[event.key];
     if (action !== undefined && !isComposing && keyCode !== composingKeyCode) {
@@ -97,7 +103,7 @@ export function Search({ project }: { project: string }) {
           spellCheck={false}
           value={query}
           onFocus={read}
-          onBlur={() => setIsOpen(false)}
+          onBlur={close}
           onClick={() => setIsOpen(true)}
           onChange={(event) => change(event.target.value)}
           onKeyDown={onKeyDown}

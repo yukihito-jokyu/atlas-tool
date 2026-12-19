@@ -186,14 +186,14 @@ export function CodeView({
       showStart();
     }
   }, [element, showStart]);
-  usePlacement(element, visible, showPlace);
+  const isPlaced = usePlacement(element, visible, showPlace);
 
   // 今見せている行を選び直すと、URL が変わっても start は変わらず、上の effect が動かない
   const leave = useCallback(
     (href: string, file: string, to: number) => {
       const remember = () => {
-        // 閉じて隠した欄の送りは読めない
-        if (element !== null && element.clientHeight > 0) {
+        // 閉じて隠した欄の送りは読めない。開いた直後で、まだ行へ送っていない欄の送りは、読んでいた所ではない
+        if (element !== null && element.clientHeight > 0 && isPlaced()) {
           rememberPlace(element.scrollTop);
         }
       };
@@ -206,7 +206,7 @@ export function CodeView({
         }
       }
     },
-    [element, path, start, showStart],
+    [element, path, start, showStart, isPlaced],
   );
   useEffect(() => onLeavePlace(leave), [leave]);
 
