@@ -212,6 +212,7 @@ test("パッケージを押すと選び、影響する範囲の色と文字が�
   await expect(line(page, "shop-api/internal/handler", "shop-api/internal/auth")).toHaveClass(/map-line-plain/u);
   await expect(page.getByRole("list", { name: "凡例" }).getByRole("listitem")).toHaveText([
     "import している",
+    "影響が伝わる",
     "選択中",
     "直接に影響",
     "間接に影響",
@@ -277,7 +278,7 @@ test("NAV-03。URL のパッケージが解析結果にないときは、選ば�
   await expect(page.locator(".map-box[aria-pressed=true]")).toHaveCount(0);
 });
 
-test("MAP-09。長い名前は親のフォルダの側から省き、最後のフォルダの名前と、指したときの全部の名前を出す", async ({
+test("MAP-09。長い名前は親のフォルダの側から省き、最後のフォルダの名前と、指したときに出す全部の名前を置く", async ({
   page,
 }) => {
   await answer(page);
@@ -297,7 +298,8 @@ test("MAP-09。長い名前は親のフォルダの側から省き、最後の�
   await Promise.all(
     packages.map(async ({ path, dir }) => {
       const named = box(page, dir);
-      await expect(named).toHaveAttribute("title", path);
+      await expect(named.locator(".map-full")).toBeHidden();
+      await expect(named.locator(".map-full")).toHaveText(path);
       const last = named.locator(".map-last");
       await expect(last).toHaveText(dir.split("/").at(-1) ?? "");
       expect(await last.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -307,13 +309,13 @@ test("MAP-09。長い名前は親のフォルダの側から省き、最後の�
   );
 });
 
-test("ファイルと関数の単位は、まだないことを出す", async ({ page }) => {
+test("関数の単位は、まだないことを出す", async ({ page }) => {
   await open(page);
 
-  await page.getByRole("group", { name: "表示の単位" }).getByRole("button", { name: "ファイル" }).click();
+  await page.getByRole("group", { name: "表示の単位" }).getByRole("button", { name: "関数" }).click();
 
   await expect(page.getByRole("heading", { name: "この単位はまだありません", level: 2 })).toBeVisible();
-  expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api&unit=file");
+  expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api&unit=function");
 });
 
 // NAV-04 の振り分けの後に、解析の結果が使えなくなったときと、プロジェクトが外れたとき

@@ -1,0 +1,122 @@
+/* MAP-02。画面案 Fin-Main のとおり、左から、ファイルの一覧、コード、図を並べる */
+.connections[data-unit="file"] {
+  display: grid;
+  grid-template-columns: 220px 360px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "tree code head"
+    "tree code view";
+  align-items: start;
+  column-gap: var(--space-md);
+}
+
+/* ファイルを選んでいないときは、コードの欄がないので、図を広げる */
+.connections[data-unit="file"]:not(:has(.connections-code)) {
+  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-areas:
+    "tree head"
+    "tree view";
+}
+
+.connections-code {
+  grid-area: code;
+  min-width: 0;
+}
+
+.tree-row[aria-current="true"] {
+  background: var(--tint);
+  font-weight: 700;
+}
+
+/* MAP-07。線は、色のほかに、影響が伝わる線を太く、テストの線を点線にして分ける */
+.map-line-impact {
+  stroke-width: 3;
+}
+
+.map-line-test {
+  stroke-dasharray: 6 4;
+}
+
+.legend-line[data-kind="impact"] {
+  height: 3px;
+  background: var(--warning);
+}
+
+.legend-line[data-kind="test"] {
+  width: 20px;
+  height: 0;
+  border-top: 2px dashed var(--success);
+  background: none;
+}
+
+.map-file {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-file-box .map-size {
+  max-width: 100%;
+}
+
+.map-file-box[data-test]:not([data-mark]) .map-mark {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.map-more {
+  position: absolute;
+  box-sizing: border-box;
+  padding: var(--space-xs);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* MAP-09。マウスを乗せるか、キーボードでフォーカスした箱の名前の全部を、箱の下に出す。
+   図の欄は横に送れて外が切れるので、画面に対して置き、画面の端では上や左へ返す */
+.map-box:is(:hover, :focus-visible) {
+  anchor-name: --map-pointed;
+}
+
+.map-full {
+  display: none;
+  position: fixed;
+  position-anchor: --map-pointed;
+  position-area: bottom span-right;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  z-index: 2;
+  max-width: 480px;
+  margin-top: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--ink);
+  color: var(--surface);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.map-box:is(:hover, :focus-visible) .map-full {
+  display: block;
+}
+
+/* ファイルの単位の一覧は、画面案のとおり名前だけを出し、狭い幅でも名前を読めるようにする */
+.connections[data-unit="file"] .tree-size,
+.connections[data-unit="file"] .tree-head span {
+  display: none;
+}

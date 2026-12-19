@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { FilesResponse, OverviewResponse, PackagesResponse } from "../src/api-types";
+import type { FileMapResponse, FilesResponse, OverviewResponse, PackagesResponse } from "../src/api-types";
 
 // testdata/sample を解析した答え。影響は expected.json の packageImpacts にある、1 つのパッケージから段の上限なくたどったものを使う
 export function samplePackages(selected: string): PackagesResponse {
@@ -55,7 +55,27 @@ export function sampleOverview(): OverviewResponse {
   };
 }
 
-// 本物の atlas には、解析結果を読ませない。どのプロジェクトにも、サンプルの図とファイルを返す
+function isTest(path: string) {
+  return path.endsWith("_test.go");
+}
+
+// testdata/sample を解析した答え。使っている側は expected.json の fileImpacts にあるファイルだけで、ほかのファイルでは空にする。
+// 使われる側は uses から、自分と使っている側を除いたもの
+export function sampleFileMap(file: string): FileMapResponse {
+  if (!expected.files.includes(file)) {
+    return { selected: "", selectedTest: false, users: [], used: [] };
+  }
+  const users = (expected.fileImpacts.find((c) => c.limit === 0 && c.from[0] === file)?.impacts ?? []).map(
+    ({ name, test, depth, links }) => ({ path: name, test, depth, links }),
+  );
+  const drawn = new Set([file, ...users.map((user) => user.path)]);
+  const used = expected.uses
+    .filter((use) => use.file === file && !drawn.has(use.usedFile))
+    .map(({ usedFile }) => ({ path: usedFile, test: isTest(usedFile) }));
+  return { selected: file, selectedTest: isTest(file), users, used };
+}
+
+// 本物の atlas には、解析結果を読ませない。どのプロジェクトにも、サンプルの図とファイルと、ファイルの前後を返す
 export async function answerPackages(page: Page) {
   const asked: string[] = [];
   await page.route("/api/projects/*/packages*", async (route) => {
@@ -65,5 +85,8 @@ export async function answerPackages(page: Page) {
   });
   await page.route("/api/projects/*/files", (route) => route.fulfill({ json: sampleFiles() }));
   await page.route("/api/projects/*/overview", (route) => route.fulfill({ json: sampleOverview() }));
+  await page.route("/api/projects/*/file-map*", (route) =>
+    route.fulfill({ json: sampleFileMap(new URL(route.request().url()).searchParams.get("file") ?? "") }),
+  );
   return asked;
 }

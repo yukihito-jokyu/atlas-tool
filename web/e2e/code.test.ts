@@ -149,10 +149,11 @@ for (const problem of problems) {
   });
 }
 
-test("file を選ばずにファイルの単位を開いたときは、まだ無いことを出す", async ({ page }) => {
+test("file を選ばずにファイルの単位を開いたときは、コードを出さず、ファイルを選ぶよう出す", async ({ page }) => {
   await answer(page);
   await answerPackages(page);
   await page.goto("/#/graph?project=shop-api&unit=file");
 
-  await expect(page.getByRole("heading", { name: "この単位はまだありません", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ファイルを選んでいません", level: 2 })).toBeVisible();
+  await expect(code(page)).toHaveCount(0);
 });
