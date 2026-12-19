@@ -44,6 +44,8 @@ type Projects interface {
 	// Code は、保存した解析結果にある path のファイルのコードを返す。返すエラーは Packages と同じほか、
 	// usecase.ErrCodeNotAnalyzed、usecase.ErrCodeUnreadable、usecase.ErrCodeTooLarge を返す。
 	Code(id, path string) (usecase.Code, error)
+	// FileMap は、保存した解析結果から、path のファイルの前後を返す。返すエラーは Packages と同じ。
+	FileMap(id, path string) (usecase.FileView, error)
 }
 
 // API は、画面の API が使うもの。
@@ -144,7 +146,7 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages、files、overview で、使える解析結果がないときの、409 の応答。
+// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map で、使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。
 	Problem string `json:"problem"`
@@ -342,15 +344,22 @@ func handleRemoveProject(logger *slog.Logger, projects Projects) http.HandlerFun
 }
 
 func handlePackages(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return handleSaved(logger, "package", projects.Packages, newPackagesResponse)
+}
+
+// handleSaved は、プロジェクトの ID と、クエリーの name の値で、保存した解析結果から読み、応答の形にして返す。
+func handleSaved[T, R any](
+	logger *slog.Logger, name string, read func(id, value string) (T, error), respond func(T) R,
+) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		view, err := projects.Packages(r.PathValue("id"), r.URL.Query().Get("package"))
+		view, err := read(r.PathValue("id"), r.URL.Query().Get(name))
 		if err != nil {
 			failSaved(w, r, logger, err)
 
 			return
 		}
 
-		writeJSON(w, r, logger, http.StatusOK, newPackagesResponse(view))
+		writeJSON(w, r, logger, http.StatusOK, respond(view))
 	}
 }
 
