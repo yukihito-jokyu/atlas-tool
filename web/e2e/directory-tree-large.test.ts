@@ -106,3 +106,24 @@ test("NFR-01。6000 ファイルの木を端までスクロールしても、行
   expect(measured.maxGap).toBeLessThan(maxFrameGap);
   await expect(tree.getByRole("treeitem", { name: /^p0099 /u })).toBeVisible();
 });
+
+test("NAV-07。ホイールで離れても、もう一度 End を押すと、末尾の行へスクロールする", async ({ page }) => {
+  await answer(page);
+  await answerPackages(page);
+  const files = largeFiles();
+  await page.route("/api/projects/*/files", (route) => route.fulfill({ json: { files } }));
+  await page.goto("/#/graph?project=shop-api");
+  const tree = page.getByRole("tree", { name: "フォルダとファイル" });
+  await tree.getByRole("treeitem", { name: /^internal\/big /u }).click();
+  await tree.focus();
+  const last = tree.getByRole("treeitem", { name: /^p0099 /u });
+
+  await page.keyboard.press("End");
+  await expect(last).toBeInViewport();
+  await tree.evaluate((element) => {
+    element.scrollTo({ top: 0 });
+  });
+  await expect(last).not.toBeInViewport();
+  await page.keyboard.press("End");
+  await expect(last).toBeInViewport();
+});

@@ -122,6 +122,15 @@ function handleKey(key: string, { rows, index, move, toggle }: Keys) {
   return action !== undefined;
 }
 
+function reveal(element: HTMLElement, index: number) {
+  const top = index * rowHeight;
+  if (top < element.scrollTop) {
+    element.scrollTo({ top });
+  } else if (top + rowHeight > element.scrollTop + element.clientHeight) {
+    element.scrollTo({ top: top + rowHeight - element.clientHeight });
+  }
+}
+
 function Tree({ root, query }: { root: FolderNode; query: string }) {
   const [open, setOpen] = useState(() => initiallyOpen(root));
   const [activePath, setActivePath] = useState("");
@@ -143,14 +152,8 @@ function Tree({ root, query }: { root: FolderNode; query: string }) {
   }, []);
 
   useEffect(() => {
-    if (element === null || found < 0) {
-      return;
-    }
-    const top = found * rowHeight;
-    if (top < element.scrollTop) {
-      element.scrollTo({ top });
-    } else if (top + rowHeight > element.scrollTop + element.clientHeight) {
-      element.scrollTo({ top: top + rowHeight - element.clientHeight });
+    if (element !== null && found >= 0) {
+      reveal(element, found);
     }
   }, [found, element]);
 
@@ -165,9 +168,17 @@ function Tree({ root, query }: { root: FolderNode; query: string }) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    const move = (to: number) => setActivePath(rows[to]?.node.path ?? "");
+    let target = active;
+    const move = (to: number) => {
+      target = to;
+      setActivePath(rows[to]?.node.path ?? "");
+    };
     if (handleKey(event.key, { rows, index: active, move, toggle })) {
       event.preventDefault();
+      // 選んだ行が変わらないキーでも、ホイールで離れた行へ戻す
+      if (element !== null) {
+        reveal(element, target);
+      }
     }
   }
 
