@@ -37,6 +37,7 @@ export function FileCode({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
   const [file] = useScreenParam("file", "", () => true);
   const [fn] = useScreenParam("function", "", () => true);
+  const [line] = useScreenParam("line", "", () => true);
   const load = useCallback(async () => await fetchCode(project, file), [project, file]);
   const state = useLoaded(load);
 
@@ -62,7 +63,9 @@ export function FileCode({ onRetry, focusRetry }: Retry) {
     return <StateView kind="empty" {...problems[state.value]} />;
   }
   const functions = state.value.functions ?? [];
-  const selected = functions.find(({ fullName }) => fullName === fn);
+  const selected = functions.find(
+    ({ fullName, startLine }) => fullName === fn && (line === "" || String(startLine) === line),
+  );
   return (
     <CodeView
       path={file}

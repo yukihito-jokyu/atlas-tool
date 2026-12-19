@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import { answerCode, serviceCode, servicePath } from "./code-server";
+import { answerCode, serviceCode, servicePath, tokensOf } from "./code-server";
 import { answerPackages } from "./packages-server";
 import { answer } from "./switch-server";
 
@@ -14,6 +14,7 @@ const stringLine = 20;
 const notFound = 404;
 const conflict = 409;
 const unprocessable = 422;
+const secondInit = 5;
 
 function fileHash(file: string, fn = "") {
   const params = new URLSearchParams({ project: "shop-api", unit: "file", file });
@@ -105,6 +106,22 @@ test("MAP-11。関数を選んでいないときと、ファイルにない関�
   await open(page, "shop-api/internal/order.Missing");
 
   await expect(code(page).locator("[data-selected]")).toHaveCount(0);
+});
+
+test("MAP-11。同じ名前の関数が複数あるときは、URL の line で始まる行の関数に色を付ける", async ({ page }) => {
+  await answer(page);
+  await answerPackages(page);
+  const lines = ["package order", "", "func init() {}", "", "func init() {}"].map((text) => tokensOf(text));
+  const init = "shop-api/internal/order.init";
+  const functions = [
+    { fullName: init, startLine: 3, endLine: 3 },
+    { fullName: init, startLine: secondInit, endLine: secondInit },
+  ];
+  await answerCode(page, () => ({ status: ok, json: { lines, functions, types: 0, changed: false } }));
+  await page.goto(`${fileHash(servicePath, init)}&line=${secondInit}`);
+
+  await expect(line(page, secondInit)).toHaveAttribute("data-selected");
+  await expect(code(page).locator("[data-selected]")).toHaveCount(1);
 });
 
 test("解析の後に書き換えたファイルは、行がずれうることを知らせる", async ({ page }) => {
