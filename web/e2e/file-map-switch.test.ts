@@ -96,7 +96,15 @@ const longFile = `${longFolder}/estimate_remaining_time_for_large_repositories.g
 const longBody: FileMapResponse = {
   selected: longFile,
   selectedTest: false,
-  users: [{ path: `${longFolder}/user_of_the_estimate_with_a_long_name.go`, test: false, depth: 1, links: [longFile] }],
+  users: [
+    {
+      path: `${longFolder}/user_of_the_estimate_with_a_long_name.go`,
+      test: false,
+      depth: 1,
+      links: [longFile],
+      functions: [],
+    },
+  ],
   used: [{ path: `${longFolder}/clock_used_by_the_estimate_with_a_long_name.go`, test: false }],
 };
 
@@ -135,15 +143,16 @@ const reorderedBody: FileMapResponse = {
   selected: "t.go",
   selectedTest: false,
   users: [
-    { path: "a.go", test: false, depth: 1, links: ["t.go"] },
-    { path: "b.go", test: false, depth: 1, links: ["t.go"] },
+    { path: "a.go", test: false, depth: 1, links: ["t.go"], functions: [] },
+    { path: "b.go", test: false, depth: 1, links: ["t.go"], functions: [] },
     ...["use1.go", "use2.go", "use3.go", "use5.go", "use6.go"].map((path) => ({
       path,
       test: false,
       depth: 2,
       links: ["a.go"],
+      functions: [],
     })),
-    { path: "use4.go", test: false, depth: 2, links: ["b.go"] },
+    { path: "use4.go", test: false, depth: 2, links: ["b.go"], functions: [] },
   ],
   used: [],
 };
@@ -168,6 +177,7 @@ const foldedTestsBody: FileMapResponse = {
     test: path.endsWith("_test.go"),
     depth: 1,
     links: ["t.go"],
+    functions: [],
   })),
   used: [],
 };

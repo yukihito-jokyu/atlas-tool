@@ -5,7 +5,9 @@ const touch = 0.5;
 // 箱の中の文字が、枠に触れずに読める余白
 const inset = 3;
 const boxSelector = ":is(.map-box, .map-test, .map-fold)";
-const inBoxSelector = ":is(.map-parent, .map-last, .map-file, .map-fold b, .map-size:not(:has(.map-name)))";
+// 一覧の行（MAP-10）も同じ部品で名前を省くので除く
+const inBoxSelector =
+  ":is(.map-parent, .map-last, .map-file, .map-fold b, .map-size:not(:has(.map-name))):not(.place-list *)";
 const aroundSelector = ":is(.map-mark, .map-hint, .map-back)";
 
 type Rect = { name: string; owner: number; left: number; right: number; top: number; bottom: number };

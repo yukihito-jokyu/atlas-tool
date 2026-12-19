@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import { answerFunctionMap, sampleFunctionMap } from "./function-server";
+import { answerFunctionMap, functionOf, sampleFunctionMap } from "./function-server";
 import type { FileMapResponse, FilesResponse, OverviewResponse, PackagesResponse } from "../src/api-types";
 
 // testdata/sample を解析した答え。影響は expected.json の packageImpacts にある、1 つのパッケージから段の上限なくたどったものを使う
@@ -68,7 +68,13 @@ export function sampleFileMap(file: string): FileMapResponse {
     return { selected: "", selectedTest: false, users: [], used: [] };
   }
   const users = (expected.fileImpacts.find((c) => c.limit === 0 && c.from[0] === file)?.impacts ?? []).map(
-    ({ name, test, depth, links }) => ({ path: name, test, depth, links }),
+    ({ name, test, depth, links, functions }) => ({
+      path: name,
+      test,
+      depth,
+      links,
+      functions: functions.map((fullName) => functionOf(fullName).name),
+    }),
   );
   const drawn = new Set([file, ...users.map((user) => user.path)]);
   const used = expected.uses

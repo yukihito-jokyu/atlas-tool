@@ -107,7 +107,7 @@
   text-overflow: ellipsis;
 }
 
-.call-tree[data-colored] .call-badge:is([data-kind="entry"], [data-kind="direct"]) {
+[data-colored] .call-badge:is([data-kind="entry"], [data-kind="direct"]) {
   background: var(--warning-soft);
   color: var(--warning);
 }

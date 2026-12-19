@@ -1,5 +1,5 @@
 /* FUN-04、FUN-06。画面案 Fin-Function の、図の下の帯と、コードの下の数 */
-.function-map {
+.map-stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);

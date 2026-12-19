@@ -85,7 +85,7 @@ export function largeFileMap(users: number, file: string): FileMapResponse {
   if (file !== coreFile) {
     return { selected: file, selectedTest: false, users: [], used: [{ path: coreFile, test: false }] };
   }
-  const direct = (path: string, test: boolean) => ({ path, test, depth: 1, links: [coreFile] });
+  const direct = (path: string, test: boolean) => ({ path, test, depth: 1, links: [coreFile], functions: ["Use"] });
   return {
     selected: coreFile,
     selectedTest: false,

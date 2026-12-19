@@ -74,7 +74,7 @@ for (const { depth, label, hint } of [
     await expect.poll(async () => (await drawnLines(page)).length).toBe(data.calls?.length);
     expect(asked.at(-1)?.depth).toBe(depth);
     expect(hashParams(page)).toStrictEqual({ ...inFunctions, ...chosen(calcTotal), depth });
-    await expect(page.locator(".function-map > .map-hint")).toHaveText(hint === "" ? [] : new RegExp(`^${hint}`, "u"));
+    await expect(page.locator(".map-stack > .map-hint")).toHaveText(hint === "" ? [] : new RegExp(`^${hint}`, "u"));
     await expect(counts(page)).toContainText("CalcTotal を呼んでいる関数 2 · テスト 1");
     await expect(counts(page)).toContainText("CalcTotal が呼ぶ関数 2");
     await expect(entries(page).getByRole("heading")).toHaveText("届く入口 2");

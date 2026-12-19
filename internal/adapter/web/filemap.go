@@ -25,6 +25,8 @@ type FileUser struct {
 	Depth int    `json:"depth"`
 	// Links は、このファイルの関数が 1 つ手前の段で呼ぶ関数のあるファイルの path。段が同じか大きいファイルも入ることがある。
 	Links []string `json:"links"`
+	// Functions は、このファイルで影響を受ける関数の、箱と同じ短い名前。段の順に並べる（MAP-10）。
+	Functions []string `json:"functions"`
 }
 
 // FileUsed は、選んだファイルが名前を使っているファイル。
@@ -46,9 +48,14 @@ func newFileMapResponse(view usecase.FileView) FileMapResponse {
 	}
 
 	for _, impact := range view.Map.Users {
+		names := make([]string, 0, len(impact.Functions))
+		for _, fn := range impact.Functions {
+			names = append(names, fn.Target.ShortName())
+		}
+
 		res.Users = append(res.Users, FileUser{
 			Path: impact.File.Path, Test: impact.File.IsTest(), Depth: impact.Depth,
-			Links: append([]string{}, impact.Links...),
+			Links: append([]string{}, impact.Links...), Functions: names,
 		})
 	}
 

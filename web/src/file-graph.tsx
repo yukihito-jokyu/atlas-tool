@@ -6,10 +6,8 @@ import { fileGraph } from "./file-map-model";
 import { FoldedMap } from "./folded-map";
 import { useImpactView, useOpenColumns } from "./map-views";
 import { useCodeWidth, usePaneClosed } from "./panes";
-import { setScreenParams } from "./screens";
 
-// follow は、図の箱で選び直すことを知らせる
-export function FileGraph({ data, follow }: { data: FileMapResponse; follow: () => void }) {
+export function FileGraph({ data, onSelect }: { data: FileMapResponse; onSelect: (file: string) => void }) {
   const graph = useMemo(() => fileGraph(data), [data]);
   const [impact] = useImpactView();
   const [open] = useOpenColumns();
@@ -17,14 +15,6 @@ export function FileGraph({ data, follow }: { data: FileMapResponse; follow: () 
   const codeClosed = usePaneClosed("code");
   const codeWidth = useCodeWidth();
   const colored = impact === "show";
-
-  function select(file: string) {
-    if (file !== data.selected) {
-      follow();
-    }
-    // 前のファイルで選んでいた関数と行は、別のファイルに使わない
-    setScreenParams({ file, function: "", line: "" });
-  }
 
   return (
     <FoldedMap
@@ -34,7 +24,7 @@ export function FileGraph({ data, follow }: { data: FileMapResponse; follow: () 
       line="使っている"
       open={open}
       width={`${treeClosed} ${codeClosed} ${codeWidth}`}
-      renderBox={(node, box) => <FileBox key={box.id} node={node} box={box} colored={colored} onSelect={select} />}
+      renderBox={(node, box) => <FileBox key={box.id} node={node} box={box} colored={colored} onSelect={onSelect} />}
     />
   );
 }

@@ -2,7 +2,8 @@
 import { useMemo } from "react";
 import type { CSSProperties } from "react";
 
-import type { FunctionMapResponse, ReachedEntry } from "./api-types";
+import type { FunctionMapResponse, MapFunction, ReachedEntry } from "./api-types";
+import { Badge } from "./call-badge";
 import type { Branches } from "./call-branches";
 import { labelsOf } from "./call-labels";
 import { ancestorsOf, branchesOf, callRows, visibleRows } from "./call-tree-model";
@@ -10,7 +11,6 @@ import type { CallRow, Side } from "./call-tree-model";
 import { ChevronIcon } from "./icons";
 import { Name } from "./map-parts";
 import { useCallSide, useImpactView } from "./map-views";
-import { setScreenParams } from "./screens";
 import { VirtualTree } from "./virtual-tree";
 
 const rowHeight = 44;
@@ -21,14 +21,6 @@ const sides: Array<{ value: Side; label: string }> = [
   { value: "callers", label: "呼んでいる側" },
   { value: "callees", label: "呼ばれる側" },
 ];
-
-function Badge({ kind, text }: { kind: string; text: string }) {
-  return (
-    <span className="call-badge" data-kind={kind}>
-      {text}
-    </span>
-  );
-}
 
 type RowProps = {
   row: CallRow;
@@ -79,19 +71,18 @@ function NoCalls({ name, side }: { name: string; side: Side }) {
   );
 }
 
-// follow は、木の行で選び直すことを知らせる
 export function CallTree({
   data,
   name,
   branches: { closed, active },
   setBranches,
-  follow,
+  onSelect,
 }: {
   data: FunctionMapResponse;
   name: string;
   branches: Branches;
   setBranches: (next: Branches) => void;
-  follow: () => void;
+  onSelect: (fn: MapFunction) => void;
 }) {
   const [side, setSide] = useCallSide();
   const [impact] = useImpactView();
@@ -108,12 +99,7 @@ export function CallTree({
     setBranches({ closed: next, active: key });
   }
 
-  function select({ id, fn }: CallRow) {
-    if (id !== all[0]?.id) {
-      follow();
-    }
-    setScreenParams({ file: fn.file, function: fn.fullName, line: String(fn.line) });
-  }
+  const select = ({ fn }: CallRow) => onSelect(fn);
 
   // 子を出している行へ移る
   function jump(row: CallRow) {

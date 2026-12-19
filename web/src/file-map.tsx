@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 
 import { fetchFileMap } from "./api";
 import { MapProblem } from "./file-code";
-import { FileGraph } from "./file-graph";
+import { FileView } from "./file-view";
 import { FirstFile } from "./first-file";
 import { useFollowSelected } from "./follow-selected";
 import { useLoaded } from "./loaded";
@@ -54,7 +54,7 @@ function FileMapState({
           />
         );
       }
-      return <FileGraph data={state.value} follow={follow} />;
+      return <FileView data={state.value} follow={follow} />;
     }
   }
 }
