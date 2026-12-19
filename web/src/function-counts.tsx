@@ -22,10 +22,11 @@ export function FunctionCounts() {
   return (
     <section className="function-counts" aria-label="つながる関数の数">
       <p>
-        {selected.name} を呼んでいる関数 <b>{callers}</b> <span>· テスト {tests}</span>
+        {selected.name} を呼んでいる関数 <b>{callers.toLocaleString()}</b>{" "}
+        <span>· テスト {tests.toLocaleString()}</span>
       </p>
       <p>
-        {selected.name} が呼ぶ関数 <b>{callees}</b>
+        {selected.name} が呼ぶ関数 <b>{callees.toLocaleString()}</b>
       </p>
       {params && (
         <a

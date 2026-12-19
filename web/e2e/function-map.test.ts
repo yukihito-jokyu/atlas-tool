@@ -2,10 +2,11 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { FunctionMapResponse, MapFunction } from "../src/api-types";
-import { button, drawnLines, fileBox, hashParams, rectOf } from "./file-map-helpers";
+import { button, drawnLines, fileBox, hashParams } from "./file-map-helpers";
 import { answerAll, chosen, counts, entries, functionBox, functionHash, idOf, openMade } from "./function-map-helpers";
 import { calcTotal, functionMapOf, placeOrder, sampleFunctionMap } from "./function-server";
 import { overlapsIn } from "./overlaps";
+import { measure } from "./zoom-helpers";
 
 const servicePath = "internal/order/service.go";
 const more = 30;
@@ -55,8 +56,9 @@ async function countsInMap(page: Page, selected: string) {
 
 // 箱が、選んだ箱より左なら -1、右なら 1
 async function sidesOf(page: Page, functions: MapFunction[]) {
-  const rects = await Promise.all(functions.map(async (fn) => await rectOf(functionBox(page, fn))));
-  return rects.map(({ x }) => Math.sign(x - (rects[0]?.x ?? 0)));
+  const { boxes } = await measure(page);
+  const lefts = functions.map((fn) => boxes[idOf(fn)]?.left ?? Number.NaN);
+  return lefts.map((left) => Math.sign(left - (lefts[0] ?? 0)));
 }
 
 for (const fullName of [calcTotal, placeOrder]) {
