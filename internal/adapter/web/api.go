@@ -39,6 +39,8 @@ type Projects interface {
 	Packages(id, selected string) (usecase.PackageView, error)
 	// Files は、保存した解析結果から、フォルダとファイルの木に出すファイルを返す。返すエラーは Packages と同じ。
 	Files(id string) ([]domain.FileSize, error)
+	// Overview は、保存した解析結果から、全体の数と、直すと影響が広いパッケージを返す。返すエラーは Packages と同じ。
+	Overview(id string) (usecase.Overview, error)
 }
 
 // API は、画面の API が使うもの。
@@ -139,7 +141,7 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages と files で、使える解析結果がないときの、409 の応答。
+// PackagesProblem は、GET /api/projects/{id}/packages、files、overview で、使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。
 	Problem string `json:"problem"`

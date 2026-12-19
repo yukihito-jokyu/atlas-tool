@@ -89,3 +89,18 @@ export type FileItem = {
 export type FilesResponse = {
   files: FileItem[] | null;
 };
+
+export type WidePackageItem = {
+  path: string;
+  dir: string;
+  direct: string[] | null;
+  indirect: string[] | null;
+};
+
+export type OverviewResponse = {
+  packages: number;
+  files: number;
+  functions: number;
+  cycles: Array<string[] | null> | null;
+  widePackages: WidePackageItem[] | null;
+};
