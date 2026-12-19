@@ -29,7 +29,7 @@ function useKinds(project: string): { kinds: Kinds | keyof typeof problems; read
       return null;
     }
     const names = await fetchNames(project);
-    return { project, kinds: names === null ? ("notAnalyzed" as const) : kindsOf(names) };
+    return names === null ? "notAnalyzed" : kindsOf(names);
   }, [reads, project]);
   const state = useKeptLoaded(load);
   const read = useCallback(() => setReads((count) => count + 1), []);
@@ -40,8 +40,7 @@ function useKinds(project: string): { kinds: Kinds | keyof typeof problems; read
   if (state.kind === "error") {
     return { kinds: "error", read };
   }
-  // 前のプロジェクトの名前は、読み直す間も使わない
-  return { kinds: state.kind === "done" && state.value?.project === project ? state.value.kinds : "loading", read };
+  return { kinds: (state.kind === "done" && state.value) || "loading", read };
 }
 
 function Option({
@@ -124,12 +123,6 @@ export function Search({ project }: { project: string }) {
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [moved, setMoved] = useState(0);
-  const [shownProject, setShownProject] = useState(project);
-  if (shownProject !== project) {
-    setShownProject(project);
-    setQuery("");
-    setIsOpen(false);
-  }
   const { kinds, read } = useKinds(project);
   const groups = useMemo(() => (typeof kinds === "string" ? [] : search(kinds, query)), [kinds, query]);
   const all = groups.flatMap(({ candidates }) => candidates);

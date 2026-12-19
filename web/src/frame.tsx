@@ -129,7 +129,8 @@ function ProjectHeader() {
         <Logo />
       </a>
       <ProjectSwitch project={project} projects={projects} />
-      <Search project={project} />
+      {/* 前のプロジェクトの文字、候補、読み込みの結果を引き継がない */}
+      <Search key={project} project={project} />
       <div className="header-actions">
         {finished !== "" && <span className="last-analyzed">最終解析 {formatTime(finished)}</span>}
         {project === "" ? (

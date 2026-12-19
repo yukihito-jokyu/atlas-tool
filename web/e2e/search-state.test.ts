@@ -130,6 +130,36 @@ test("次のプロジェクトの名前を読んでいる間に、前のプロ�
   await expect(options(page)).toHaveText(["MarketSavem.go:1"]);
 });
 
+test("前のプロジェクトの名前を読めなくても、次に引き継がず、検索欄に入ってから 1 度だけ読む", async ({ page }) => {
+  await answerAll(page);
+  await page.route("/api/projects/shop-api/names", (route) => route.fulfill({ status: serverError }));
+  const held: Route[] = [];
+  await page.route("/api/projects/market-api/names", (route) => {
+    held.push(route);
+  });
+  await page.goto(graph);
+  await searchBox(page).fill("save");
+  await expect(message(page)).toContainText("読み込めませんでした");
+
+  await switchButton(page).click();
+  await switchMenu(page)
+    .getByRole("menuitem", { name: /market-api/u })
+    .click();
+  await expect(switchButton(page)).toContainText("market-api");
+  await expect(searchBox(page)).toHaveValue("");
+  // 切り替えただけで読むなら、描き直した後に届く
+  await page.evaluate(async () => {
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+  });
+  expect(held).toHaveLength(0);
+
+  await searchBox(page).pressSequentially("save");
+  await expect(message(page)).toHaveText("探す名前を読み込んでいます。");
+  expect(held).toHaveLength(1);
+});
+
 test("解析し直した後に検索欄へ戻ると、新しい名前から探す", async ({ page }) => {
   await answerNames(page, madeNames(["a.go:1 OldName"]));
   await page.goto(graph);
