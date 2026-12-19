@@ -20,6 +20,10 @@ type PackageSize struct {
 	Files int
 	// Functions は、テスト以外の関数とメソッドの数。
 	Functions int
+	// TestFiles は、Files のうちのテストのファイルの数。
+	TestFiles int
+	// TestImports は、テストのファイルが import する、解析したリポジトリのほかのパッケージ。Path の順に並べる。
+	TestImports []string
 }
 
 // PackageImport は、From のパッケージが To のパッケージを import していること。
@@ -29,7 +33,8 @@ type PackageImport struct {
 }
 
 // PackageMapOf は、a のパッケージの図を返す。
-// import は、ImpactOfPackages がたどるものと同じく、解析したリポジトリのパッケージへの、テスト以外のファイルの import だけにする。
+// Imports は、ImpactOfPackages がたどるものと同じく、解析したリポジトリのパッケージへの、テスト以外のファイルの import だけにする。
+// テストのファイルの import は、パッケージごとの TestImports に分ける。
 func PackageMapOf(a *Analysis) PackageMap {
 	byPath := map[string]*PackageSize{}
 
@@ -43,8 +48,15 @@ func PackageMapOf(a *Analysis) PackageMap {
 
 	for _, file := range a.Files {
 		packageOf[file.Path] = file.Package
-		if size := byPath[file.Package]; size != nil {
-			size.Files++
+
+		size := byPath[file.Package]
+		if size == nil {
+			continue
+		}
+
+		size.Files++
+		if isTestFile(file.Path) {
+			size.TestFiles++
 		}
 	}
 
@@ -54,20 +66,41 @@ func PackageMapOf(a *Analysis) PackageMap {
 		}
 	}
 
+	imports := splitImports(a, byPath, packageOf)
+
+	slices.SortFunc(sizes, func(x, y PackageSize) int { return cmp.Compare(x.Package.Path, y.Package.Path) })
+
+	return PackageMap{Packages: sizes, Imports: imports}
+}
+
+// splitImports は、テスト以外のファイルの import を返し、テストのファイルの import を byPath の TestImports に入れる。
+// 自分のパッケージと、解析したリポジトリの外のパッケージへの import は除く。
+func splitImports(a *Analysis, byPath map[string]*PackageSize, packageOf map[string]string) []PackageImport {
 	var imports []PackageImport
 
 	for _, imp := range a.Imports {
 		from := packageOf[imp.File]
-		if _, ok := byPath[imp.Package]; ok && !isTestFile(imp.File) && from != imp.Package {
+		if _, ok := byPath[imp.Package]; !ok || from == imp.Package {
+			continue
+		}
+
+		if !isTestFile(imp.File) {
 			imports = append(imports, PackageImport{From: from, To: imp.Package})
+		} else if size := byPath[from]; size != nil {
+			size.TestImports = append(size.TestImports, imp.Package)
 		}
 	}
 
-	slices.SortFunc(sizes, func(x, y PackageSize) int { return cmp.Compare(x.Package.Path, y.Package.Path) })
+	for _, size := range byPath {
+		slices.Sort(size.TestImports)
+
+		size.TestImports = slices.Compact(size.TestImports)
+	}
+
 	slices.SortFunc(
 		imports,
 		func(x, y PackageImport) int { return cmp.Or(cmp.Compare(x.From, y.From), cmp.Compare(x.To, y.To)) },
 	)
 
-	return PackageMap{Packages: sizes, Imports: slices.Compact(imports)}
+	return slices.Compact(imports)
 }

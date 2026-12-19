@@ -151,6 +151,10 @@ type PackageItem struct {
 	// Files は、テストのファイルも含めた数。Functions は、テスト以外の関数とメソッドの数。
 	Files     int `json:"files"`
 	Functions int `json:"functions"`
+	// TestFiles は、Files のうちのテストのファイルの数。TestImports は、テストのファイルが import する、
+	// リポジトリの中のほかのパッケージ。path の順に並べる。
+	TestFiles   int      `json:"testFiles"`
+	TestImports []string `json:"testImports"`
 }
 
 // PackageImport は、from のパッケージが to のパッケージを import していること。
@@ -351,6 +355,7 @@ func newPackagesResponse(view usecase.PackageView) PackagesResponse {
 	for _, p := range view.Map.Packages {
 		res.Packages = append(res.Packages, PackageItem{
 			Path: p.Package.Path, Dir: p.Package.Dir, Files: p.Files, Functions: p.Functions,
+			TestFiles: p.TestFiles, TestImports: append([]string{}, p.TestImports...),
 		})
 	}
 

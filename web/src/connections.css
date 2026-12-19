@@ -56,6 +56,44 @@
   color: var(--ink);
 }
 
+.hide-tests {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--touch-min);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* 画面案の 44×26 のつまみ。押した印は、つまみの位置と地の色の両方で示す */
+.hide-tests input {
+  appearance: none;
+  margin: 0;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 13px;
+  background: var(--muted);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.hide-tests input::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.hide-tests input:checked {
+  justify-content: flex-end;
+  background: var(--link);
+}
+
 .map-hint {
   margin: 0;
   font-size: 14px;
@@ -99,11 +137,20 @@
   fill: var(--edge);
 }
 
+.map-line-test {
+  stroke: var(--success);
+}
+
+.map-arrow-test path {
+  fill: var(--success);
+}
+
 .map-arrow-impact path {
   fill: var(--warning);
 }
 
-.map-box {
+.map-box,
+.map-test {
   position: absolute;
   box-sizing: border-box;
   padding: var(--space-xs);
@@ -121,6 +168,13 @@
   cursor: pointer;
 }
 
+/* 選んでいることと影響の色は、テストの色より後に書いて勝たせる */
+.map-test,
+.map-box[data-test] {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+
 /* 選んでいることは、枠と「選択中」の文字で示すので、下線は引かない */
 .map-box[aria-pressed="true"] {
   text-decoration: none;
@@ -135,6 +189,10 @@
 
 .map-box[data-mark="indirect"] {
   border: 1px dashed var(--warning);
+}
+
+.map-test {
+  cursor: default;
 }
 
 .map-name {
@@ -212,6 +270,11 @@
   height: 12px;
   border: 1px solid var(--hairline);
   border-radius: 4px;
+}
+
+.legend-box[data-test] {
+  background: var(--success-soft);
+  border-color: var(--success);
 }
 
 .legend-box[data-mark="selected"] {

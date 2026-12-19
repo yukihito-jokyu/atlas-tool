@@ -127,7 +127,10 @@ func TestPackagesAPI(t *testing.T) {
 		Map: domain.PackageMap{
 			Packages: []domain.PackageSize{
 				{Package: domain.Package{Path: "m/api", Dir: "api"}, Files: 1, Functions: 2},
-				{Package: domain.Package{Path: "m/model", Dir: "model"}, Files: 2, Functions: 3},
+				{
+					Package: domain.Package{Path: "m/model", Dir: "model"}, Files: 2, Functions: 3,
+					TestFiles: 1, TestImports: []string{"m/api"},
+				},
 			},
 			Imports: []domain.PackageImport{{From: "m/api", To: "m/model"}},
 		},
@@ -141,8 +144,8 @@ func TestPackagesAPI(t *testing.T) {
 
 	status, contentType, body := get(t, base+"/api/projects/app/packages?package=m%2Fmodel")
 	want := `{"packages":[` +
-		`{"path":"m/api","dir":"api","files":1,"functions":2},` +
-		`{"path":"m/model","dir":"model","files":2,"functions":3}],` +
+		`{"path":"m/api","dir":"api","files":1,"functions":2,"testFiles":0,"testImports":[]},` +
+		`{"path":"m/model","dir":"model","files":2,"functions":3,"testFiles":1,"testImports":["m/api"]}],` +
 		`"imports":[{"from":"m/api","to":"m/model"}],` +
 		`"selected":"m/model",` +
 		`"impacts":[{"path":"m/api","depth":1}]}` + "\n"

@@ -3,6 +3,7 @@ package gosource
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -32,6 +33,7 @@ func TestLoadSample(t *testing.T) {
 		Path        string
 		Dir         string
 		Files       int
+		TestFiles   int
 		Functions   int
 		Imports     []string
 		Stdlib      []string
@@ -132,6 +134,7 @@ func TestLoadSample(t *testing.T) {
 	for _, pkg := range want.Packages {
 		wantSizes = append(wantSizes, domain.PackageSize{
 			Package: domain.Package{Path: pkg.Path, Dir: pkg.Dir}, Files: pkg.Files, Functions: pkg.Functions,
+			TestFiles: pkg.TestFiles, TestImports: othersOf(pkg.Path, pkg.TestImports),
 		})
 		for _, to := range pkg.Imports {
 			wantImports = append(wantImports, domain.PackageImport{From: pkg.Path, To: to})
@@ -139,7 +142,7 @@ func TestLoadSample(t *testing.T) {
 	}
 
 	packageMap := domain.PackageMapOf(got)
-	assertSame(t, "package sizes", packageMap.Packages, wantSizes)
+	assertSame(t, "package sizes", describe(packageMap.Packages), describe(wantSizes))
 	assertSame(t, "package imports", packageMap.Imports, wantImports)
 
 	for i, pkg := range got.Packages {
@@ -1323,6 +1326,29 @@ func writeModule(t *testing.T, files map[string]string) string {
 	}
 
 	return dir
+}
+
+// othersOf は、imports から path を除く。外部テストパッケージは、確かめる相手を import するので、testImports に自分が入る。
+func othersOf(path string, imports []string) []string {
+	var others []string
+
+	for _, imp := range imports {
+		if imp != path {
+			others = append(others, imp)
+		}
+	}
+
+	return others
+}
+
+// describe は、比べられない値を、比べられる文字にする。
+func describe[T any](values []T) []string {
+	described := make([]string, len(values))
+	for i, v := range values {
+		described[i] = fmt.Sprintf("%+v", v)
+	}
+
+	return described
 }
 
 func assertSame[T comparable](t *testing.T, name string, got, want []T) {

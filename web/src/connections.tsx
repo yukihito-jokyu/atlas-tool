@@ -45,9 +45,34 @@ function usePackages(project: string, selected: string) {
   return state;
 }
 
+const testViews = new Set(["show", "hide"]);
+
+function useTestView() {
+  return useScreenParam("tests", "show", (param) => testViews.has(param));
+}
+
+// DIR-06。画面案のとおり、単位の切り替えの右端に置く
+function HideTests() {
+  const [tests, setTests] = useTestView();
+
+  return (
+    <label className="hide-tests">
+      テストを隠す
+      <input
+        type="checkbox"
+        role="switch"
+        checked={tests === "hide"}
+        aria-checked={tests === "hide"}
+        onChange={(event) => setTests(event.target.checked ? "hide" : "show")}
+      />
+    </label>
+  );
+}
+
 function Packages({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
   const [selected, select] = useScreenParam("package", "", () => true);
+  const [tests] = useTestView();
   const state = usePackages(project, selected);
 
   switch (state.kind) {
@@ -103,7 +128,7 @@ function Packages({ onRetry, focusRetry }: Retry) {
           {state.value.selected === "" && (
             <p className="map-hint">パッケージを押すと、直したときに影響するパッケージに色が付きます。</p>
           )}
-          <PackageMap data={state.value} onSelect={select} />
+          <PackageMap data={state.value} hideTests={tests === "hide"} onSelect={select} />
         </>
       );
     }
@@ -184,6 +209,7 @@ function Units() {
             </button>
           ))}
         </fieldset>
+        {unit === "directory" && <HideTests />}
       </div>
       {unit === "directory" ? (
         <Reloadable view={Packages} />
