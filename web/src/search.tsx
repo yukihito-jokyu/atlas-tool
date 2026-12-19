@@ -44,7 +44,7 @@ export function Search({ project }: { project: string }) {
       // 閉じた欄は送れないので、行を見せる前に開く
       flushSync(() => setPaneClosed("code", false));
     }
-    leavePlace(params.file ?? "", Number(params.line));
+    leavePlace(graphHref(params), params.file ?? "", Number(params.line));
     setQuery("");
     setIsOpen(false);
   }

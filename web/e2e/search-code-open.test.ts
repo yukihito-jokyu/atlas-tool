@@ -15,6 +15,7 @@ const lineHeight = 22;
 const longLines = 400;
 const farLine = 300;
 const middleLine = 150;
+const nearLine = 10;
 
 function code(page: Page) {
   return page.getByRole("region", { name: "コード" });
@@ -130,6 +131,23 @@ test("同じ行を選び直すと、ほかの所を読んでいても、その�
   await expect(code(page).getByRole("heading")).toContainText("price.go");
   await page.goBack();
   await expectPointed(page, farLine);
+});
+
+test("選んでいる関数の始まる行を選んでも、戻ると、読んでいた所に戻る", async ({ page }) => {
+  await answerNames(page);
+  const fn = { fullName: "shop-api/internal/order.Long", startLine: nearLine, endLine: longLines };
+  await answerCode(page, () => ({ status: ok, json: { ...longCode(), functions: [fn] } }));
+  await answerHit(page, nearLine);
+  await page.goto(fileHash(servicePath, { function: fn.fullName, line: String(nearLine) }));
+  await expect(line(page, nearLine)).toBeInViewport();
+  await scrollTo(page, middleLine);
+
+  await pick(page);
+  await expectPointed(page, nearLine);
+
+  await page.goBack();
+  await expect(line(page, middleLine)).toBeInViewport();
+  await expect(line(page, nearLine)).toHaveCount(0);
 });
 
 test("同じファイルの別の行へ移って戻ると、読んでいた所に戻る", async ({ page }) => {

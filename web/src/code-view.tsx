@@ -168,12 +168,15 @@ export function CodeView({
     return found === undefined ? null : paramsOf(found);
   }
   const start = selected?.start ?? line;
+  const isFunction = selected !== null;
+  // 関数と、その始まる行の 1 行だけとを選び替えたときも、見せ直す
+  const target = useMemo(() => ({ start, isFunction }), [start, isFunction]);
 
   const showStart = useCallback(() => {
-    if (element !== null && start > 0) {
-      element.scrollTo({ top: Math.max(0, start - 1 - contextLines) * lineHeight });
+    if (element !== null && target.start > 0) {
+      element.scrollTo({ top: Math.max(0, target.start - 1 - contextLines) * lineHeight });
     }
-  }, [element, start]);
+  }, [element, target]);
 
   const showPlace = useCallback(() => {
     const place = rememberedPlace();
@@ -187,14 +190,20 @@ export function CodeView({
 
   // 今見せている行を選び直すと、URL が変わっても start は変わらず、上の effect が動かない
   const leave = useCallback(
-    (file: string, to: number) => {
-      // 同じ URL を選び直したときに、前に読んでいた所でなく、送った先を覚えるよう、先に送る
+    (href: string, file: string, to: number) => {
+      const remember = () => {
+        // 閉じて隠した欄の送りは読めない
+        if (element !== null && element.clientHeight > 0) {
+          rememberPlace(element.scrollTop);
+        }
+      };
+      remember();
       if (file === path && to === start) {
         showStart();
-      }
-      // 閉じて隠した欄の送りは読めない
-      if (element !== null && element.clientHeight > 0) {
-        rememberPlace(element.scrollTop);
+        // 履歴が増えないときに前の所を覚えたままにすると、後で「戻る」を押したとき、この行を見せない
+        if (href === globalThis.location.hash) {
+          remember();
+        }
       }
     },
     [element, path, start, showStart],
@@ -204,7 +213,7 @@ export function CodeView({
   function follow(definition: number) {
     const found = definitions[definition];
     if (found !== undefined) {
-      leave(found.file, found.line);
+      leave(screenParamsHref(paramsOf(found)), found.file, found.line);
     }
   }
 
