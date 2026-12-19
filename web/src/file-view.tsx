@@ -26,7 +26,7 @@ export function FileView({ data, follow }: { data: FileMapResponse; follow: () =
       <PlaceList
         name={name}
         places={places}
-        none={`見る場所は見つかりませんでした。${name} の関数を呼んでいるファイルが、このリポジトリの中に見つからないためです。型や定数だけを使うファイルは、ここには出ません。`}
+        none={`${name} の関数を呼んでいるほかのファイルは、このリポジトリの中に見つかりませんでした。型や定数だけを使うファイルは、ここには出ません。`}
         onSelect={select}
       />
     </div>

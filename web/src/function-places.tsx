@@ -22,7 +22,7 @@ export function FunctionPlaces({
       name={name}
       places={places}
       cut={cut}
-      none={`見る場所は見つかりませんでした。${name} を呼んでいる関数が、このリポジトリの中に見つからないためです。`}
+      none={`${name} を呼んでいるほかの関数は、このリポジトリの中に見つかりませんでした。`}
       onSelect={onSelect}
     />
   );

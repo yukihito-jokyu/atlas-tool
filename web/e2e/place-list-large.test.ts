@@ -10,6 +10,8 @@ import { openCoreFile } from "./zoom-helpers";
 const users = 300;
 const tests = 2;
 const callers = 4000;
+// 引数に広げて渡せない数
+const manyLines = 140_000;
 // 描く行は、見えている行と前後の数行だけにする
 const maxRendered = 60;
 const longName = "PaymentConfirmationHandler.HandleConfirmationFromTheExternalProvider";
@@ -85,3 +87,17 @@ for (const { width } of [{ width: 1440 }, { width: 1100 }]) {
     expect(await placeRows(page).count()).toBeLessThan(maxRendered);
   });
 }
+
+test("NFR-01。1 つの関数から、とても多くの行で呼んでいても、一覧を出す", async ({ page }) => {
+  const data = functionMapOf(
+    [
+      { name: "Root", depth: 0 },
+      { name: "Generated", depth: 1 },
+    ],
+    ["Generated > Root"],
+  );
+  const lines = Array.from({ length: manyLines }, (_, i) => i + 1);
+  await openMade(page, { ...data, calls: [{ from: 1, to: 0, lines }] });
+
+  await expect(placeRows(page)).toContainText(`ほか ${manyLines - 1} 行`);
+});

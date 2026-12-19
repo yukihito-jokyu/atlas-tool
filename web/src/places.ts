@@ -26,9 +26,7 @@ function linesTowardSelected({ functions, calls }: FunctionMapResponse) {
   const found = new Map<number, number[]>();
   for (const { from, to, lines } of calls ?? []) {
     if (depths[to] === Number(depths[from]) - 1) {
-      const own = found.get(from) ?? [];
-      own.push(...(lines ?? []));
-      found.set(from, own);
+      found.set(from, (found.get(from) ?? []).concat(lines ?? []));
     }
   }
   return found;

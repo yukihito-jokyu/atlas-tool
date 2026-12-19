@@ -195,14 +195,18 @@ test("MAP-10。互いに呼び合う関数は入れ、選んだ関数と、呼�
 });
 
 test("NAV-06。見る場所がなければ、0 件であることと理由を文で出す", async ({ page }) => {
-  await openMade(page, functionMapOf([{ name: "Alone", depth: 0 }], []));
+  await openMade(page, functionMapOf([{ name: "Alone", depth: 0 }], ["Alone > Alone"]));
   await expect(placeCount(page)).toHaveText("0 件 · テスト 0 件");
-  await expect(placeList(page)).toContainText("Alone を呼んでいる関数が、このリポジトリの中に見つからない");
+  await expect(placeList(page)).toContainText(
+    "Alone を呼んでいるほかの関数は、このリポジトリの中に見つかりませんでした。",
+  );
   await expect(placeList(page).getByRole("tree")).toHaveCount(0);
 
   await openFile(page, "cmd/api/main.go");
   await expect(placeCount(page)).toHaveText("0 件 · テスト 0 件");
-  await expect(placeList(page)).toContainText("main.go の関数を呼んでいるファイルが、このリポジトリの中に見つからない");
+  await expect(placeList(page)).toContainText(
+    "main.go の関数を呼んでいるほかのファイルは、このリポジトリの中に見つかりませんでした。",
+  );
 });
 
 test("図と木を切り替えても、一覧で移った行を保つ", async ({ page }) => {
