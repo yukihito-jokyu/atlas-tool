@@ -184,10 +184,11 @@ test("Esc で閉じ、もう一度で文字を消す。下のキーで開き直�
   await expect(searchBox(page)).toHaveAttribute("aria-expanded", "false");
   await expect(searchBox(page)).toHaveValue("calc");
   await page.keyboard.press("Enter");
-  expect(placeOf(page)).toStrictEqual({ screen: "#/graph", project: "shop-api" });
 
   await page.keyboard.press("ArrowDown");
   await expect(activeOption(page)).toContainText("CalcTotal");
+  // 閉じている間の Enter で、移っていない
+  expect(await page.evaluate(() => globalThis.location.hash)).toBe("#/graph?project=shop-api");
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
@@ -199,7 +200,6 @@ test("日本語を変換している間は、Enter、上下、Esc を変換に�
   await page.goto(graph);
   await searchBox(page).fill("注文");
   await expect(activeOption(page)).toHaveText("注文a.go:1");
-  const before = page.url();
 
   // keyCode の 229 だけが付くのは、変換を確定した Enter を、変換が終わった後に届ける Safari
   const prevented = await searchBox(page).evaluate((input) => {
@@ -214,5 +214,5 @@ test("日本語を変換している間は、Enter、上下、Esc を変換に�
 
   expect(prevented).not.toContain(true);
   await expect(activeOption(page)).toHaveText("注文a.go:1");
-  expect(page.url()).toBe(before);
+  expect(await page.evaluate(() => globalThis.location.hash)).toBe("#/graph?project=shop-api");
 });

@@ -102,7 +102,7 @@ test("修飾キーを付けて押すと、今の画面を残して、別のタ�
     .click({ modifiers: ["ControlOrMeta"] });
 
   const other = await opened;
-  expect(placeOf(other)).toMatchObject({ screen: "#/graph", unit: "function", ...chosen(calcTotal) });
+  await expect.poll(() => placeOf(other)).toMatchObject({ screen: "#/graph", unit: "function", ...chosen(calcTotal) });
   expect(placeOf(page)).toStrictEqual({ screen: "#/graph", project: "shop-api" });
 });
 
