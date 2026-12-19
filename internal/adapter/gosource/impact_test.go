@@ -106,6 +106,56 @@ func assertFileMaps(t *testing.T, a *domain.Analysis, files []string, uses []dom
 	}
 }
 
+type functionMapCase struct {
+	From                    string
+	Callers, Tests, Callees int
+	Functions               []mapFunction
+	Links                   []string
+}
+
+type mapFunction struct {
+	Name  string
+	Depth int
+}
+
+// FUN-01、FUN-06、MAP-14。選んだ関数の前後と、コードの下に出す数と、初めに選ぶ関数。
+func assertFunctionMaps(t *testing.T, a *domain.Analysis, want []functionMapCase, first string) {
+	t.Helper()
+
+	if len(want) == 0 {
+		t.Error("function maps: nothing to check")
+	}
+
+	for _, tc := range want {
+		i := slices.IndexFunc(a.Functions, func(fn domain.Function) bool { return fn.FullName == tc.From })
+		if i < 0 {
+			t.Fatalf("function maps: no function %s", tc.From)
+		}
+
+		drawn := domain.FunctionMapOf(a, a.Functions[i], 3)
+		counts := drawn.Counts()
+		got := functionMapCase{From: tc.From, Callers: counts.Callers, Tests: counts.Tests, Callees: counts.Callees}
+
+		for _, fn := range drawn.Functions {
+			got.Functions = append(got.Functions, mapFunction{fn.FullName, fn.Depth})
+		}
+
+		for _, link := range drawn.Links {
+			got.Links = append(got.Links, drawn.Functions[link.From].FullName+" > "+drawn.Functions[link.To].FullName)
+		}
+
+		slices.Sort(got.Links)
+
+		if !reflect.DeepEqual(got, tc) {
+			t.Errorf("FunctionMapOf(%s) = %+v, want %+v", tc.From, got, tc)
+		}
+	}
+
+	if fn, _ := domain.MostCalledFunction(a, ""); fn.FullName != first {
+		t.Errorf("MostCalledFunction() = %s, want %s", fn.FullName, first)
+	}
+}
+
 func packageImpactsOf(a *domain.Analysis, paths []string, limit int) []impactItem {
 	var found []impactItem
 
