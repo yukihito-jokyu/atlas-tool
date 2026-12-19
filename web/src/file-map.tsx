@@ -5,11 +5,16 @@ import { MapProblem } from "./file-code";
 import { FileGraph } from "./file-graph";
 import { FirstFile } from "./first-file";
 import { useLoaded } from "./loaded";
+import type { Loaded } from "./loaded";
 import { useImpactView } from "./map-views";
 import { rememberFile } from "./remembered-file";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
+
+function isUnreadable(state: Loaded<unknown>) {
+  return state.kind === "done" && typeof state.value === "string";
+}
 
 // MAP-06、MAP-07。選んだファイルを真ん中に、使っている側を段の数だけ左に、使われる側を右に描く
 export function FileMapView({ onRetry, focusRetry }: Retry) {
@@ -26,7 +31,7 @@ export function FileMapView({ onRetry, focusRetry }: Retry) {
     }
   }, [project, shown]);
 
-  if (file === "") {
+  if (file === "" && !isUnreadable(state)) {
     return <FirstFile project={project} onRetry={onRetry} focusRetry={focusRetry} />;
   }
   switch (state.kind) {

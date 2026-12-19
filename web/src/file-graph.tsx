@@ -8,7 +8,7 @@ import { layoutLayers } from "./layout";
 import type { Box } from "./layout";
 import { markOf, marks, padding, placeOf, spacing } from "./map-model";
 import { FullName, Legend, Lines, Name } from "./map-parts";
-import { usePaneClosed } from "./panes";
+import { useCodeWidth, usePaneClosed } from "./panes";
 import { setScreenParams } from "./screens";
 
 function splitPath(path: string) {
@@ -95,10 +95,11 @@ export function FileGraph({ data, colored }: { data: FileMapResponse; colored: b
   const scroll = useRef<HTMLDivElement>(null);
 
   // 使っている側の段が多いと、選んだ箱が欄の外に出る。描き直すたびに合わせると、利用者が送った位置を戻してしまうので、
-  // 選び直したときと、欄を閉じるか開いて図の幅が変わったときだけ合わせる
+  // 選び直したときと、欄を閉じるか開くか、境目を動かし終えて、図の幅が変わったときだけ合わせる
   const { selected } = data;
   const treeClosed = usePaneClosed("tree");
   const codeClosed = usePaneClosed("code");
+  const codeWidth = useCodeWidth();
   useLayoutEffect(() => {
     const area = scroll.current;
     const box = area?.querySelector(`[data-path="${CSS.escape(selected)}"]`);
@@ -114,7 +115,7 @@ export function FileGraph({ data, colored }: { data: FileMapResponse; colored: b
       area.scrollLeft -= view.left - rect.left;
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [selected, treeClosed, codeClosed]);
+  }, [selected, treeClosed, codeClosed, codeWidth]);
 
   return (
     <div className="map-card">

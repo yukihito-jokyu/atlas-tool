@@ -2,7 +2,7 @@
 .connections[data-unit="file"] {
   display: grid;
   /* 幅と右の余白は欄に付け、閉じた欄や、まだない欄の分だけ図を広げる */
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(360px, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     "tree code head"
@@ -21,8 +21,42 @@
 .connections-code {
   grid-area: code;
   position: relative;
-  width: 360px;
-  margin-right: var(--space-md);
+  align-self: stretch;
+  /* 境目の分 */
+  padding-right: 16px;
+}
+
+.connections-code > .pane-close {
+  right: 22px;
+}
+
+.splitter {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+/* 枠を、隣のコードと見出しに重ねない */
+.splitter:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+/* 図が画面より長くても、つまみを画面の中に見せる */
+.splitter::before {
+  content: "";
+  position: sticky;
+  top: var(--space-3xl);
+  bottom: var(--space-3xl);
+  width: 4px;
+  height: 56px;
+  border-radius: 2px;
+  background: var(--edge);
 }
 
 .pane-close {

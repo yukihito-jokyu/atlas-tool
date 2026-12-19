@@ -97,3 +97,25 @@ export async function rectOf(locator: Locator) {
   }
   return rect;
 }
+
+export function code(page: Page) {
+  return page.getByRole("region", { name: "コード" });
+}
+
+export function tree(page: Page) {
+  return page.getByRole("region", { name: "ファイルの一覧" });
+}
+
+export function button(page: Page, name: string) {
+  return page.getByRole("button", { name, exact: true });
+}
+
+export async function expectSelectedInView(page: Page, path: string) {
+  await expect
+    .poll(async () => {
+      const area = await rectOf(page.locator(".map-scroll"));
+      const box = await rectOf(fileBox(page, path));
+      return box.x >= area.x && box.x + box.width <= area.x + area.width;
+    })
+    .toBe(true);
+}

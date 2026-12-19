@@ -5,7 +5,10 @@ import expected from "../../testdata/sample/expected.json" with { type: "json" }
 import type { CodeResponse } from "../src/api-types";
 import { answerCode } from "./code-server";
 import {
+  button,
+  code,
   expectBoxes,
+  expectSelectedInView,
   fileBox,
   fileHash,
   hashParams,
@@ -13,6 +16,7 @@ import {
   pricePath,
   rectOf,
   servicePath,
+  tree,
 } from "./file-map-helpers";
 import { answerPackages } from "./packages-server";
 import { answer } from "./switch-server";
@@ -26,18 +30,6 @@ const functionLine = 250;
 const lineHeight = 22;
 
 test.use({ viewport: { width: 1440, height: 900 } });
-
-function code(page: Page) {
-  return page.getByRole("region", { name: "コード" });
-}
-
-function tree(page: Page) {
-  return page.getByRole("region", { name: "ファイルの一覧" });
-}
-
-function button(page: Page, name: string) {
-  return page.getByRole("button", { name, exact: true });
-}
 
 function longCode(): CodeResponse {
   return {
@@ -59,16 +51,6 @@ async function openLong(page: Page, file = servicePath) {
 
 async function widthOf(page: Page) {
   return (await rectOf(page.locator(".map-card"))).width;
-}
-
-async function expectSelectedInView(page: Page, path: string) {
-  await expect
-    .poll(async () => {
-      const area = await rectOf(page.locator(".map-scroll"));
-      const box = await rectOf(fileBox(page, path));
-      return box.x >= area.x && box.x + box.width <= area.x + area.width;
-    })
-    .toBe(true);
 }
 
 for (const pane of [

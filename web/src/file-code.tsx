@@ -33,10 +33,11 @@ const problems: Record<CodeProblemName, { title: string; description: string }> 
   },
 };
 
-// 図を出せない理由。コードの欄が開いていれば、同じ結果を読むコードの欄が出すので、重ねて出さない
+// 図を出せない理由。コードの欄が出ていれば、同じ結果を読むコードの欄が出すので、重ねて出さない
 export function MapProblem({ problem }: { problem: CodeProblemName }) {
   const codeClosed = usePaneClosed("code");
-  return codeClosed ? <StateView kind="empty" {...problems[problem]} /> : null;
+  const [file] = useScreenParam("file", "", () => true);
+  return codeClosed || file === "" ? <StateView kind="empty" {...problems[problem]} /> : null;
 }
 
 // URL の file のコードを出し、function の関数の行に色を付ける。function が無ければ line の行を見せる
