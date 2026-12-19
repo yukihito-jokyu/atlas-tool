@@ -8,6 +8,7 @@ import "./analyzing.css";
 import "./analyze-error.css";
 import "./connections.css";
 import "./file-tree.css";
+import "./overview.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

@@ -5,6 +5,7 @@ import type { PackagesResponse } from "./api-types";
 import { FileTree } from "./file-tree";
 import { useLoaded } from "./loaded";
 import type { Loaded } from "./loaded";
+import { Overview } from "./overview";
 import { PackageMap } from "./package-map";
 import { useScreenParam } from "./screens";
 import { Reloadable, StateView } from "./state-view";
@@ -219,7 +220,10 @@ function Units() {
       </div>
       <div className="connections-view">
         {unit === "directory" ? (
-          <Reloadable view={Packages} />
+          <>
+            <Reloadable view={Packages} />
+            <Reloadable view={Overview} />
+          </>
         ) : (
           <StateView
             kind="empty"

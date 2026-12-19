@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { FilesResponse, PackagesResponse } from "../src/api-types";
+import type { FilesResponse, OverviewResponse, PackagesResponse } from "../src/api-types";
 
 // testdata/sample を解析した答え。影響は expected.json の packageImpacts にある、1 つのパッケージから段の上限なくたどったものを使う
 export function samplePackages(selected: string): PackagesResponse {
@@ -34,6 +34,27 @@ export function sampleFiles(): FilesResponse {
   };
 }
 
+const dirOf = new Map(expected.packages.map((pkg) => [pkg.path, pkg.dir]));
+// API が返す、影響が広いパッケージの数
+export const widePackages = 5;
+
+// testdata/sample を解析した答え。影響が広いパッケージは、expected.json の widePackages の初めの 5 件
+export function sampleOverview(): OverviewResponse {
+  const { packages, files, functions, cycles } = expected.totals;
+  return {
+    packages,
+    files,
+    functions,
+    cycles,
+    widePackages: expected.widePackages.slice(0, widePackages).map(({ name, direct, indirect }) => ({
+      path: name,
+      dir: dirOf.get(name) ?? "",
+      direct: direct.map((path) => dirOf.get(path) ?? ""),
+      indirect: indirect.map((path) => dirOf.get(path) ?? ""),
+    })),
+  };
+}
+
 // 本物の atlas には、解析結果を読ませない。どのプロジェクトにも、サンプルの図とファイルを返す
 export async function answerPackages(page: Page) {
   const asked: string[] = [];
@@ -43,5 +64,6 @@ export async function answerPackages(page: Page) {
     await route.fulfill({ json: samplePackages(selected) });
   });
   await page.route("/api/projects/*/files", (route) => route.fulfill({ json: sampleFiles() }));
+  await page.route("/api/projects/*/overview", (route) => route.fulfill({ json: sampleOverview() }));
   return asked;
 }

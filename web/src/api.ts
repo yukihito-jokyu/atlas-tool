@@ -6,6 +6,7 @@ import type {
   FileItem,
   FilesResponse,
   GitResponse,
+  OverviewResponse,
   PackagesProblem,
   PackagesResponse,
   ProjectItem,
@@ -86,6 +87,19 @@ export async function fetchFiles(project: string): Promise<FileItem[] | null> {
   }
   const body: FilesResponse = await response.json();
   return body.files ?? [];
+}
+
+// DIR-03、DIR-04。登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
+export async function fetchOverview(project: string): Promise<OverviewResponse | null> {
+  const path = `/api/projects/${encodeURIComponent(project)}/overview`;
+  const response = await fetch(path);
+  if (response.status === notFound || response.status === conflict) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
 }
 
 async function requestAnalysis(project: string, method: "GET" | "POST", action = ""): Promise<AnalysisResponse | null> {
