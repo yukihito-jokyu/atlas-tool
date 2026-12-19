@@ -2,6 +2,8 @@ import { useRef } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
 const keyStep = 20;
+// PointerEvent の buttons で、左のボタンか、触れている指を表すビット
+const primaryButton = 1;
 
 type SplitterProps = {
   label: string;
@@ -46,7 +48,14 @@ export function Splitter({ label, controls, min, max, value, onDrag, onChange, o
   }
 
   function onPointerMove(event: PointerEvent) {
-    if (drag.current !== null && event.isPrimary) {
+    if (drag.current === null || !event.isPrimary) {
+      return;
+    }
+    // ほかのボタンを押したまま離すと、pointerup は来ず、動きとして届く
+    // oxlint-disable-next-line no-bitwise
+    if ((event.buttons & primaryButton) === 0) {
+      finish(true);
+    } else {
       const width = Math.min(Math.max(Math.round(event.clientX + drag.current.offset), min), max);
       drag.current.width = width;
       onDrag(width);
@@ -90,8 +99,9 @@ export function Splitter({ label, controls, min, max, value, onDrag, onChange, o
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerCancel={() => finish(false)}
-      // 離したときも、ほかの理由で受け取れなくなったときも、必ず来る
-      onLostPointerCapture={() => finish(true)}
+      onPointerUp={() => finish(true)}
+      // 離した後にも来るが、そのときはもう終わっている
+      onLostPointerCapture={() => finish(false)}
       onKeyDown={onKeyDown}
     />
   );

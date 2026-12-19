@@ -114,6 +114,33 @@ test("MAP-03。動かしている途中で取り消されたら、元の幅に�
   expect(await codeWidth(page)).toBe(initial);
 });
 
+test("MAP-03。左のボタンを離したら、右のボタンを押していても、そこで終わる", async ({ page }) => {
+  await open(page);
+  const from = await grab(page, wider);
+
+  await page.mouse.down({ button: "right" });
+  await page.mouse.up({ button: "left" });
+  await page.mouse.move(from.x - wider, from.y);
+  expect(await codeWidth(page)).toBe(widened);
+  await page.mouse.up({ button: "right" });
+
+  await page.reload();
+  await expectBoxes(page, servicePath);
+  expect(await codeWidth(page)).toBe(widened);
+});
+
+test("MAP-03。押したまま動きを受け取れなくなったら、元の幅に戻す", async ({ page }) => {
+  await open(page);
+  const from = await grab(page, wider);
+
+  await splitter(page).evaluate((element) => element.releasePointerCapture(1));
+  await page.mouse.move(from.x + wider + step, from.y);
+
+  expect(await codeWidth(page)).toBe(initial);
+  await page.mouse.up();
+  expect(await codeWidth(page)).toBe(initial);
+});
+
 test("MAP-03。右のボタンでは動かさない", async ({ page }) => {
   await open(page);
   const { x, y, width } = await rectOf(splitter(page));
