@@ -56,6 +56,8 @@ type API struct {
 	Projects Projects
 	// Analyses は、/api/projects/{id}/analysis で、解析を始め、その様子を返す。
 	Analyses Analyses
+	// Names は、/api/projects/{id}/names で、検索欄で探すものを返す。
+	Names Names
 }
 
 // Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
@@ -65,6 +67,12 @@ type Analyses interface {
 	Progress(id string) (usecase.AnalysisRun, error)
 	// Cancel は、解析をやめ、やめた後の様子を返す。解析していなければ、何もせずに今の様子を返す。
 	Cancel(id string) (usecase.AnalysisRun, error)
+}
+
+// Names は、保存した解析結果から、検索欄で探すファイルと関数を返す（SCH-01）。登録していなければ usecase.ErrProjectNotFound を、
+// 使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
+type Names interface {
+	Names(id string) (usecase.Names, error)
 }
 
 // ProjectsResponse は、GET /api/projects の応答。
