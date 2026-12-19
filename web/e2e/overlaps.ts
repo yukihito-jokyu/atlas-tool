@@ -25,24 +25,27 @@ function sticksOut(text: Rect, box: Rect) {
   );
 }
 
-async function rectsOf(page: Page, selector: string) {
-  return await page.locator(`.connections-view ${selector}`).evaluateAll((elements, box): Rect[] => {
+// 分けて測ると、間に字が届いて画面がずれたときに、ずれた分が重なりに見えるので、字を待ち、1 度に測る
+async function rectsOf(page: Page, selectors: string[]) {
+  return await page.evaluate(async ([box = "", ...rest]) => {
+    await document.fonts.ready;
     const boxes = [...document.querySelectorAll(`.connections-view ${box}`)];
-    return elements
-      .filter((element) => element.getClientRects().length > 0)
-      .map((element) => {
-        const { left, right, top, bottom } = element.getBoundingClientRect();
-        const owner = boxes.findIndex((other) => other.contains(element));
-        return { name: `${element.className} ${element.textContent}`, owner, left, right, top, bottom };
-      });
-  }, boxSelector);
+    return [box, ...rest].map((selector) =>
+      [...document.querySelectorAll(`.connections-view ${selector}`)]
+        .filter((element) => element.getClientRects().length > 0)
+        .map((element): Rect => {
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          const inBox = element.closest(box);
+          const owner = inBox === null ? -1 : boxes.indexOf(inBox);
+          return { name: `${element.className} ${element.textContent}`, owner, left, right, top, bottom };
+        }),
+    );
+  }, selectors);
 }
 
 // 図の箱と文字の矩形を、すべての組で比べて、重なった組と、箱からはみ出した文字を返す
 export async function overlapsIn(page: Page) {
-  const boxes = await rectsOf(page, boxSelector);
-  const texts = await rectsOf(page, inBoxSelector);
-  const around = await rectsOf(page, aroundSelector);
+  const [boxes = [], texts = [], around = []] = await rectsOf(page, [boxSelector, inBoxSelector, aroundSelector]);
   const all = [...boxes, ...texts, ...around];
   const problems = texts.filter((text) => sticksOut(text, boxes[text.owner] ?? text)).map((text) => text.name);
   for (const [i, a] of all.entries()) {
