@@ -17,13 +17,21 @@ type folderGraph map[string]map[string]bool
 //
 // 循環に入る import ごとに、それを通る最も短い経路を選び、同じ循環は 1 回だけ返す。
 // 経路は、パスが文字の順で最初のものから始まり、そこに戻るまでを並べる。
+//
+// 経路を探すのは、強連結成分の中の import だけにする。循環のないフォルダでは探さずに済み、時間がフォルダと import の数に比例する。
 func FolderCycles(a *Analysis) [][]string {
 	var cycles [][]string
 
 	graph := newFolderGraph(a)
+	component := graph.components()
+
 	for from, next := range graph {
 		for to := range next {
-			if way := graph.shortest(to, from); way != nil {
+			if component[from] != component[to] {
+				continue
+			}
+
+			if way := graph.shortest(to, from, component); way != nil {
 				cycles = append(cycles, closed(way))
 			}
 		}
@@ -85,7 +93,7 @@ func folder(names []string, depth int) string {
 	return path.Clean(path.Join(names[:min(depth, len(names))]...))
 }
 
-func (g folderGraph) shortest(from, to string) []string {
+func (g folderGraph) shortest(from, to string, component map[string]int) []string {
 	previous := map[string]string{from: ""}
 
 	for queue := []string{from}; len(queue) > 0; queue = queue[1:] {
@@ -101,7 +109,7 @@ func (g folderGraph) shortest(from, to string) []string {
 		}
 
 		for _, next := range slices.Sorted(maps.Keys(g[queue[0]])) {
-			if _, ok := previous[next]; !ok {
+			if _, ok := previous[next]; !ok && component[next] == component[from] {
 				previous[next] = queue[0]
 				queue = append(queue, next)
 			}
@@ -109,6 +117,66 @@ func (g folderGraph) shortest(from, to string) []string {
 	}
 
 	return nil
+}
+
+// components は、Tarjan の方法で、フォルダごとに強連結成分の番号を返す。
+func (g folderGraph) components() map[string]int {
+	t := tarjan{
+		graph:     g,
+		order:     map[string]int{},
+		low:       map[string]int{},
+		stacked:   map[string]bool{},
+		component: map[string]int{},
+	}
+
+	for at := range g {
+		if _, ok := t.order[at]; !ok {
+			t.visit(at)
+		}
+	}
+
+	return t.component
+}
+
+type tarjan struct {
+	graph     folderGraph
+	order     map[string]int
+	low       map[string]int
+	stacked   map[string]bool
+	stack     []string
+	component map[string]int
+}
+
+func (t *tarjan) visit(at string) {
+	t.order[at] = len(t.order)
+	t.low[at] = t.order[at]
+	t.stack = append(t.stack, at)
+	t.stacked[at] = true
+
+	for next := range t.graph[at] {
+		if _, ok := t.order[next]; !ok {
+			t.visit(next)
+		}
+
+		if t.stacked[next] {
+			t.low[at] = min(t.low[at], t.low[next])
+		}
+	}
+
+	if t.low[at] != t.order[at] {
+		return
+	}
+
+	for {
+		top := t.stack[len(t.stack)-1]
+		t.stack = t.stack[:len(t.stack)-1]
+		t.stacked[top] = false
+		t.component[top] = t.order[at]
+
+		if top == at {
+			return
+		}
+	}
 }
 
 func closed(way []string) []string {
