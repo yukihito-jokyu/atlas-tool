@@ -32,7 +32,7 @@ const problems: Record<CodeProblemName, { title: string; description: string }> 
   },
 };
 
-// URL の file のコードを出し、function の関数の行に色を付ける。ファイルの単位の画面（#72）ができるまでの置き場所
+// URL の file のコードを出し、function の関数の行に色を付ける。function が無ければ line の行を見せる
 export function FileCode({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
   const [file] = useScreenParam("file", "", () => true);
@@ -73,7 +73,14 @@ export function FileCode({ onRetry, focusRetry }: Retry) {
       functions={functions.length}
       types={state.value.types}
       selected={selected === undefined ? null : { start: selected.startLine, end: selected.endLine }}
+      line={fn === "" && /^[1-9]\d*$/u.test(line) ? Number(line) : 0}
       changed={state.value.changed}
+      definitions={state.value.definitions ?? []}
+      paramsOf={({ file: defined, function: definedFunction, line: definedLine }) => ({
+        file: defined,
+        function: definedFunction,
+        line: String(definedLine),
+      })}
     />
   );
 }

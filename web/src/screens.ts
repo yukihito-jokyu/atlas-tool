@@ -65,23 +65,24 @@ export function useScreen() {
   return useSyncExternalStore(subscribe, readScreen);
 }
 
-// 今の画面の条件のうち、next の名前のものだけを変えて、1 つの履歴に積む
-export function setScreenParams(next: Record<string, string>) {
+// 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ
+export function screenParamsHref(next: Record<string, string>) {
   const { params } = splitHash();
   for (const [name, value] of Object.entries(next)) {
     params.set(name, value);
   }
+  return `#/${readScreen()}?${params.toString()}`;
+}
+
+// 今の画面の条件のうち、next の名前のものだけを変えて、1 つの履歴に積む
+export function setScreenParams(next: Record<string, string>) {
   // pushState と違い、hash への代入は hashchange を出すので、購読している画面が描き直される
-  globalThis.location.hash = `/${readScreen()}?${params.toString()}`;
+  globalThis.location.hash = screenParamsHref(next).slice(1);
 }
 
 // 開いたときに画面が決めた条件は、履歴に積まずに今の履歴を置き換える。積むと、「戻る」で決める前に戻り、また決め直されて戻れない
 export function replaceScreenParams(next: Record<string, string>) {
-  const { params } = splitHash();
-  for (const [name, value] of Object.entries(next)) {
-    params.set(name, value);
-  }
-  globalThis.location.replace(`#/${readScreen()}?${params.toString()}`);
+  globalThis.location.replace(screenParamsHref(next));
 }
 
 // 値が壊れていれば initial を返す。今と同じ値への書き換えは、履歴に積まないように無視する

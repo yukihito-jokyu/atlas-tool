@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { CodeResponse, CodeToken } from "../src/api-types";
+import type { CodeDefinition, CodeResponse, CodeToken } from "../src/api-types";
 
 export const servicePath = "internal/order/service.go";
 
@@ -51,15 +51,63 @@ export function tokensOf(line: string): CodeToken[] {
     .map((text) => ({ text, kind: text.startsWith('"') ? "string" : "" }));
 }
 
+// expected.json の refs の名前を、字句から分ける。refs の列はバイトの位置だが、名前のある行は ASCII だけなので、文字の位置と同じ
+function withRefs(file: string, n: number, tokens: CodeToken[], definitions: CodeDefinition[]): CodeToken[] {
+  const refs = expected.refs.filter((ref) => ref.file === file && ref.line === n);
+  let at = 1;
+  return tokens.flatMap((token) => {
+    const start = at;
+    at += token.text.length;
+    const inside = refs.filter((ref) => token.kind === "" && ref.column >= start && ref.column < at);
+    if (inside.length === 0) {
+      return [token];
+    }
+    const parts: CodeToken[] = [];
+    let cut = 0;
+    for (const ref of inside) {
+      const from = ref.column - start;
+      definitions.push({ file: ref.definedIn, line: ref.definedLine, function: ref.function });
+      parts.push(
+        { text: token.text.slice(cut, from), kind: "" },
+        { text: ref.name, kind: "", definition: definitions.length - 1 },
+      );
+      cut = from + ref.name.length;
+    }
+    parts.push({ text: token.text.slice(cut), kind: "" });
+    return parts.filter(({ text }) => text !== "");
+  });
+}
+
 // 関数と型は、expected.json の service.go のもの
 export function serviceCode(): CodeResponse {
+  const definitions: CodeDefinition[] = [];
   return {
-    lines: serviceLines.map((line) => tokensOf(line)),
+    lines: serviceLines.map((line, i) => withRefs(servicePath, i + 1, tokensOf(line), definitions)),
     functions: expected.functions
       .filter((fn) => fn.file === servicePath)
       .map(({ fullName, startLine, endLine }) => ({ fullName, startLine, endLine })),
     types: expected.types.filter((type) => type.file === servicePath).length,
     changed: false,
+    definitions,
+  };
+}
+
+// service.go のほかは、expected.json の関数の終わりまでの空の行と、その関数を返す
+export function sampleCode(file: string): CodeResponse {
+  if (file === servicePath) {
+    return serviceCode();
+  }
+  const functions = expected.functions
+    .filter((fn) => fn.file === file)
+    .map(({ fullName, startLine, endLine }) => ({ fullName, startLine, endLine }));
+  const types = expected.types.filter((type) => type.file === file);
+  const lines = Math.max(1, ...functions.map(({ endLine }) => endLine), ...types.map(({ line }) => line));
+  return {
+    lines: Array.from({ length: lines }, () => []),
+    functions,
+    types: types.length,
+    changed: false,
+    definitions: [],
   };
 }
 

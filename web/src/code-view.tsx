@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from "react";
 import type { CSSProperties } from "react";
 
-import type { CodeToken } from "./api-types";
+import type { CodeDefinition, CodeToken } from "./api-types";
+import { screenParamsHref, setScreenParams } from "./screens";
 import { useWindow } from "./virtual-rows";
 
 // 画面案の行の高さ。高さを決めておき、見えている行と前後の数行だけを描く（NFR-01）
@@ -40,10 +41,43 @@ export type CodeViewProps = {
   types: number;
   // selected は、色を付ける行の範囲。行は 1 から数える
   selected: LineRange | null;
+  // line は、selected が無いときに見せる行。0 なら送らない
+  line: number;
   changed: boolean;
+  // definitions は、字句の definition の番号が指す定義
+  definitions: CodeDefinition[];
+  // paramsOf は、下線の名前を押したときに変える、URL の条件
+  paramsOf: (definition: CodeDefinition) => Record<string, string>;
 };
 
-function Line({ n, tokens, selected }: { n: number; tokens: CodeToken[] | null; selected: boolean }) {
+type LineProps = {
+  n: number;
+  tokens: CodeToken[] | null;
+  selected: boolean;
+  paramsOf: (definition: number) => Record<string, string> | null;
+};
+
+// MAP-11。下線の名前は、図で定義先を選ぶリンクにする。新しいタブで開けるよう、href も持たせる
+function Ref({ text, params }: { text: string; params: Record<string, string> }) {
+  return (
+    <a
+      className="code-ref"
+      href={screenParamsHref(params)}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        // href は描いたときの URL から作るので、押したときの URL の条件を残すよう、ここで変える
+        event.preventDefault();
+        setScreenParams(params);
+      }}
+    >
+      {text}
+    </a>
+  );
+}
+
+function Line({ n, tokens, selected, paramsOf }: LineProps) {
   return (
     <div
       className="code-line"
@@ -55,17 +89,22 @@ function Line({ n, tokens, selected }: { n: number; tokens: CodeToken[] | null; 
         {n}
       </span>
       <span className="code-text">
-        {(tokens ?? []).map(({ text, kind }, i) =>
-          kind === "" ? (
+        {(tokens ?? []).map(({ text, kind, definition }, i) => {
+          const params = definition === undefined ? null : paramsOf(definition);
+          if (params !== null) {
+            // 行の中の部分は並び替わらないので、順番で見分ける
+            // oxlint-disable-next-line react/no-array-index-key
+            return <Ref key={i} text={text} params={params} />;
+          }
+          return kind === "" ? (
             text
           ) : (
-            // 行の中の部分は並び替わらないので、順番で見分ける
             // oxlint-disable-next-line react/no-array-index-key
             <span key={i} className={`code-${kind}`}>
               {text}
             </span>
-          ),
-        )}
+          );
+        })}
       </span>
     </div>
   );
@@ -88,7 +127,17 @@ function Head({ path, lines, functions, types }: { path: string; lines: number; 
 }
 
 // MAP-11、MAP-12。どの画面でも同じ見え方でコードを出す
-export function CodeView({ path, lines, functions, types, selected, changed }: CodeViewProps) {
+export function CodeView({
+  path,
+  lines,
+  functions,
+  types,
+  selected,
+  line,
+  changed,
+  definitions,
+  paramsOf,
+}: CodeViewProps) {
   const { element, setElement, first, last, onScroll } = useWindow(lines.length, lineHeight, overscan);
   // 見えている行だけを描くと横の幅が行ごとに変わるので、長そうな行を見えない所に並べ、最も長い行に幅を合わせる。
   // すべての行を並べると、上限に近いファイルで開くときに画面が止まる
@@ -103,7 +152,12 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
         .join("\n"),
     [lines],
   );
-  const start = selected?.start ?? 0;
+  const hasRefs = definitions.length > 0;
+  function lineParams(definition: number) {
+    const found = definitions[definition];
+    return found === undefined ? null : paramsOf(found);
+  }
+  const start = selected?.start ?? line;
 
   useEffect(() => {
     if (element !== null && start > 0) {
@@ -119,7 +173,7 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
   for (let i = first; i < last; i += 1) {
     const n = i + 1;
     const isSelected = selected !== null && n >= selected.start && n <= selected.end;
-    shown.push(<Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} />);
+    shown.push(<Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} paramsOf={lineParams} />);
   }
 
   return (
@@ -130,8 +184,9 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
           解析の後に書き換えられています。色を付けた行と関数の数が、今のコードとずれていることがあります。解析し直すと合います。
         </p>
       )}
-      {/* 子にフォーカスを受ける要素が無いので、ブラウザがスクロールの欄にフォーカスを渡し、キーでも送れる */}
-      <div ref={setElement} className="code-body" onScroll={onScroll}>
+      {/* 描いた行に下線の名前のリンクがあると、ブラウザはスクロールの欄を Tab の順に入れないので、入れる */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <div ref={setElement} className="code-body" tabIndex={0} onScroll={onScroll}>
         <div className="code-sizer" style={sizerStyle}>
           <div className="code-ruler" aria-hidden="true">
             {ruler}
@@ -139,6 +194,7 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
           {shown}
         </div>
       </div>
+      {hasRefs && <p className="code-hint">下線の名前を押すと、右の図で定義先のファイルを選びます。</p>}
     </section>
   );
 }
