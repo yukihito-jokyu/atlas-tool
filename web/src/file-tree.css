@@ -10,6 +10,15 @@
   column-gap: var(--space-2xl);
 }
 
+/* 登録していないときと、使える解析結果がないときは、理由を図の側に出すので、空の一覧と列を出さない */
+.connections[data-unit="directory"]:has(.file-tree .reload-holder:empty) {
+  display: flex;
+}
+
+.file-tree:has(.reload-holder:empty) {
+  display: none;
+}
+
 .file-tree {
   grid-area: tree;
   background: var(--surface);
