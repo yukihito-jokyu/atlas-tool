@@ -42,6 +42,20 @@ Analysis {
     File string
     UsedFile string
   }
+  Refs []FileRefs {
+    File string
+    Refs []Ref {
+      Line int
+      Column int
+      Definition int
+    }
+  }
+  Definitions []Definition {
+    Name string
+    File string
+    Line int
+    Function string
+  }
   Calls []Call {
     Caller string
     Callee string

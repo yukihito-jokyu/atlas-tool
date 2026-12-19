@@ -48,6 +48,7 @@ func TestLoadSample(t *testing.T) {
 		Types           []domain.Type
 		Imports         []domain.Import
 		Uses            []domain.Use
+		Refs            []sampleRef
 		Calls           []domain.Call
 		Entries         []domain.Entry
 		Tests           map[string][]string
@@ -90,6 +91,7 @@ func TestLoadSample(t *testing.T) {
 	assertSame(t, "types", got.Types, want.Types)
 	assertSame(t, "imports", got.Imports, want.Imports)
 	assertSame(t, "uses", got.Uses, want.Uses)
+	assertSame(t, "refs", refLines(got), sampleRefLines(want.Refs))
 	assertSame(t, "calls", got.Calls, want.Calls)
 	assertSame(t, "entries", entryLines(got.Entries), entryLines(want.Entries))
 	assertSame(t, "tested files", testedFilesOf(got), want.TestedFiles)
@@ -595,6 +597,8 @@ func Two() int { return app.One() + int(C.two()) }
 		{File: "outside_test.go", UsedFile: "user/c.go"},
 		{File: "user/c.go", UsedFile: "c.go"},
 	})
+	// MAP-11。cgo のファイルは、型を調べた構文木が写しで行と列がずれるので、名前も定義も Refs に入れない
+	assertSame(t, "refs", refLines(got), nil)
 }
 
 func TestLoadMissing(t *testing.T) {
