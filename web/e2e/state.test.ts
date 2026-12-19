@@ -115,7 +115,7 @@ test("読み直しを待つ間にほかへ移ったら、また失敗しても�
   await page.keyboard.press("Enter");
   await expect.poll(() => held.length).toBe(requests.length);
 
-  const elsewhere = page.getByRole("button", { name: "3 段まで" });
+  const elsewhere = page.getByRole("button", { name: "プロジェクトを選ぶ" });
   await elsewhere.focus();
   await held.at(-1)?.fulfill({ status: 500 });
 
