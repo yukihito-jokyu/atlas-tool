@@ -17,6 +17,7 @@ const wheelUnit = 100;
 const half = 2;
 // 全体を表示したときの、欄の上下のすき間
 const margin = 16;
+const keyStep = 60;
 
 export type ZoomAction = "in" | "out" | "fit";
 type Size = { width: number; height: number };
@@ -120,14 +121,25 @@ const actions = new Map<string, ZoomAction>([
   ["0", "fit"],
 ]);
 
-export function pressKey(event: KeyboardEvent, act: (action: ZoomAction) => void) {
+const moves = new Map<string, Point>([
+  ["ArrowLeft", { x: -keyStep, y: 0 }],
+  ["ArrowRight", { x: keyStep, y: 0 }],
+  ["ArrowUp", { x: 0, y: -keyStep }],
+  ["ArrowDown", { x: 0, y: keyStep }],
+]);
+
+export function pressKey(event: KeyboardEvent, area: HTMLElement | null, act: (action: ZoomAction) => void) {
   // Ctrl や Cmd と + など、ブラウザの操作に残す
   if (event.altKey || event.ctrlKey || event.metaKey) {
     return;
   }
   const action = actions.get(event.key);
+  const move = moves.get(event.key);
   if (action !== undefined) {
     event.preventDefault();
     act(action);
+  } else if (move !== undefined && area !== null) {
+    event.preventDefault();
+    moveMap(area, move);
   }
 }

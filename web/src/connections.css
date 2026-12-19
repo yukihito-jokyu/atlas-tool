@@ -116,6 +116,13 @@
 
 .map-scroll {
   overflow: auto;
+  cursor: grab;
+  user-select: none;
+}
+
+/* 動かしている間は、欄がポインターを捕まえ、下の箱の形にならない */
+.map-scroll:active {
+  cursor: grabbing;
 }
 
 .map-canvas {

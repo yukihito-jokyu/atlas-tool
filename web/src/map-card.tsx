@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import { MinusIcon, PlusIcon } from "./icons";
 import type { Layout } from "./layout";
 import { padding } from "./map-model";
+import { usePan } from "./pan";
 import { pressKey, useZoom, zoomRange } from "./zoom";
 import type { ZoomAction } from "./zoom";
 
@@ -70,14 +71,15 @@ export function MapCard({
     height: layout.height + padding.top + padding.bottom,
   };
   const { zoom, frame, act } = useZoom({ card, area, canvas }, size, picture);
+  const pan = usePan(area);
   const style: CSSProperties & { "--zoom": number } = { ...size, zoom, "--zoom": zoom };
 
   return (
     // 図と倍率の部品のどちらにいても、同じキーで動かす
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div className="map-card" ref={card} onKeyDown={(event) => pressKey(event, act)}>
+    <div className="map-card" ref={card} onKeyDown={(event) => pressKey(event, area.current, act)}>
       {status !== undefined && <output className="map-status">{status}</output>}
-      <div className="map-scroll" ref={area} style={frame}>
+      <div className="map-scroll" ref={area} style={frame} {...pan}>
         <div className="map-canvas" ref={canvas} style={style}>
           {children}
         </div>
