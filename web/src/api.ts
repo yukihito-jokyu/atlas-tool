@@ -85,7 +85,7 @@ export async function fetchFileMap(project: string, file: string) {
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
-export async function fetchFiles(project: string): Promise<FileItem[] | null> {
+export async function fetchFiles(project: string): Promise<{ files: FileItem[]; mostUsed: string } | null> {
   const path = `/api/projects/${encodeURIComponent(project)}/files`;
   const response = await fetch(path);
   if (response.status === notFound || response.status === conflict) {
@@ -95,7 +95,7 @@ export async function fetchFiles(project: string): Promise<FileItem[] | null> {
     throw new Error(`GET ${path}: ${response.status}`);
   }
   const body: FilesResponse = await response.json();
-  return body.files ?? [];
+  return { files: body.files ?? [], mostUsed: body.mostUsed };
 }
 
 // DIR-03、DIR-04。登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す

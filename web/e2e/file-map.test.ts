@@ -140,16 +140,13 @@ test("MAP-09。キーボードで箱に移って Enter で選び直し、フォ�
   await expect(fileBox(page, handlerOrder)).toHaveAttribute("aria-pressed", "true");
 });
 
-test("ファイルを選ばずに開いたときと、解析の結果にないファイルのときは、一覧から選ぶよう文で出す", async ({ page }) => {
-  await openFile(page, "");
-  await expect(page.getByRole("heading", { name: "ファイルを選んでいません", level: 2 })).toBeVisible();
-  await expect(page.getByRole("tree", { name: "フォルダとファイル" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "コード" })).toHaveCount(0);
-
+test("解析の結果にないファイルのときは、一覧から選ぶよう文で出す", async ({ page }) => {
+  await openFile(page, servicePath);
   await answerCode(page, () => ({ status: unprocessable, json: { problem: "notInAnalysis" } }));
   await page.goto(fileHash("internal/order/missing.go"));
   await expect(page.getByRole("heading", { name: "図に出せるファイルがありません", level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "このファイルは解析の結果にありません", level: 2 })).toBeVisible();
+  expect(hashParams(page).file).toBe("internal/order/missing.go");
 });
 
 test("MAP-09。選び直して答えを待つ間は、前のファイルの図を選択中として出さず、前のコードも出さない", async ({
