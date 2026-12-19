@@ -18,6 +18,10 @@ import { switchButton, switchMenu } from "./switch-server";
 
 const graph = "/#/graph?project=shop-api";
 const longest = 200;
+// 打ち終わりを待つ長さと、それより短い長さ
+const waited = 200;
+const beforeWait = 190;
+const aSecond = 1000;
 
 // testdata/sample で Calc を含む行。API がこの行を返すことは、Go のテストで確かめる
 const calcLines = [
@@ -64,20 +68,24 @@ test("SCH-01。言葉を含む行を、ファイルと行番号を付けて、�
   expect(asked).toStrictEqual([["Calc"]]);
 });
 
-test("続けて打つ間は探さず、打ち終わってから 1 度だけ探す", async ({ page }) => {
+test("続けて打つ間は探さず、打ち終わって 200ms たってから 1 度だけ探す", async ({ page }) => {
+  await page.clock.install();
   await answerNames(page);
   const asked = await answerSearch(page, (route, text) => route.fulfill({ json: madeHits([`a.go:1 ${text}`]) }));
   await page.goto(graph);
   await searchBox(page).fill("o");
   await expect(options(page).last()).toHaveText("oa.go:1");
 
-  // 1 つの処理の中で打てば、ほかのテストに押されても、打つ間が空かない
-  await searchBox(page).evaluate((input: HTMLInputElement) => {
-    for (const text of ["or", "ord", "orde", "order"]) {
-      input.setRangeText(text, 0, input.value.length, "end");
-      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    }
-  });
+  // 時計を止めて進めるので、ほかのテストに押されても、打つ間の長さは変わらない
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + aSecond);
+  for (const text of ["or", "ord", "order"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await searchBox(page).fill(text);
+    // oxlint-disable-next-line no-await-in-loop
+    await page.clock.runFor(beforeWait);
+  }
+  expect(asked).toStrictEqual([["o"]]);
+  await page.clock.runFor(waited - beforeWait);
 
   await expect(options(page).last()).toHaveText("ordera.go:1");
   expect(asked).toStrictEqual([["o"], ["order"]]);
@@ -131,6 +139,10 @@ test("名前の候補はすぐ出し、後から届いた行で、選んでい�
   // 端から反対の端へ移る。行が足されても、番号でなく、この候補を選んだままにする
   await page.keyboard.press("ArrowUp");
   await expect(activeOption(page)).toHaveText("item.goitem.go");
+  // フォントが届くと、行の高さが変わる
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   const before = await options(page).last().boundingBox();
 
   await expect.poll(() => held.length).toBe(1);

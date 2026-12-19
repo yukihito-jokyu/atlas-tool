@@ -104,13 +104,25 @@ func TestSearchCodeCountsFilesItCannotRead(t *testing.T) {
 func TestSearchCodeStopsWhenCanceled(t *testing.T) {
 	t.Parallel()
 
-	saved, _ := codeSaved(t, time.Now())
+	saved, dir := codeSaved(t, time.Now())
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	_, err := newProjects(saved, home).SearchCode(ctx, "shop-api", []string{"a"})
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("SearchCode() error = %v, want %v", err, context.Canceled)
+	}
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	// 残りのファイルを読まない
+	files := []domain.File{{Path: "order/order.go"}}
+	if got := searchFiles(ctx, root, files, domain.NewCodeQuery([]string{"a"})); got[0].count != 0 {
+		t.Errorf("searchFiles() = %+v, want nothing", got)
 	}
 }
 
