@@ -167,7 +167,7 @@ func writeEntry(root *os.Root, objects objectReader, mode, object, path string) 
 	}
 
 	// サブモジュールの中身は、このリポジトリのオブジェクトにはない
-	if mode == "160000" {
+	if mode == submoduleMode {
 		if err := root.Mkdir(path, folderMode); err != nil {
 			return fmt.Errorf("write %s: %w", path, err)
 		}

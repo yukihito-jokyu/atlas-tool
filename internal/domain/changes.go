@@ -1,0 +1,68 @@
+package domain
+
+import "errors"
+
+// ブランチ同士を比べられない理由。ブランチがないことは ErrBranchNotFound、中身が手元にないことは ErrPartialClone で表す。
+var (
+	// ErrNoMergeBase は、2 つのコミットに共通の祖先がなく、分かれた時点が決まらないことを表す。
+	ErrNoMergeBase = errors.New("no common ancestor")
+	// ErrShallowClone は、履歴を途中までしか取得していない（浅い clone）ので、分かれた時点が手元にないことを表す。
+	ErrShallowClone = errors.New("common ancestor not in the repository (shallow clone)")
+)
+
+// Changes は、From から To までに変わったファイル（DIF-03）。
+type Changes struct {
+	// From は、変える前のコミット。ブランチ同士では、比べる先の今のコミットでなく、2 つが分かれた時点のコミット。
+	From string
+	// To は、変えた後のコミット。
+	To    string
+	Files []ChangedFile
+}
+
+// ChangedFile は、変わったファイル。
+// 中身を変えずに実行できるかだけを変えたファイルは、Status が ChangeModified で、Binary が false、Added と Deleted が 0 になる。
+type ChangedFile struct {
+	// Path は、変えた後のパス。削除したファイルでは、前のパス。
+	// Analysis と同じく、解析するフォルダからの相対パスで、その外のファイルは ../ で始まる。UTF-8 でないことがある。
+	Path string
+	// OldPath は、名前を変えたときの、前のパス。ほかでは空にする。
+	OldPath string
+	Status  ChangeStatus
+	// Submodule は、前か後がサブモジュールであること。Added と Deleted は、指すコミットを 1 行と数えたもの。
+	Submodule bool
+	// Binary は、文字でない中身を変えたので、行を数えられないこと。Added と Deleted は 0 にする。
+	// 中身を変えずに名前などだけを変えたときは、文字のファイルと同じく、0 行変えたものとして false にする。
+	Binary  bool
+	Added   int
+	Deleted int
+	// Lines は、変えた行。上から順に並べる。前か後が Go のファイルのときだけ入れ、ほかでは空にする（DIF-13）。
+	Lines []LineChange
+}
+
+// LineChange は、続けて変えた行。Old の行が New の行に変わったことを表す。
+type LineChange struct {
+	Old LineRange
+	New LineRange
+}
+
+// LineRange は、Start 行目から Count 行。Count が 0 なら、Start 行目のすぐ後ろの位置を指し、ファイルの初めでは Start も 0 になる。
+type LineRange struct {
+	Start int
+	Count int
+}
+
+// ChangeStatus は、ファイルの変わり方。
+type ChangeStatus string
+
+const (
+	// ChangeAdded は、ファイルを足したこと。
+	ChangeAdded ChangeStatus = "added"
+	// ChangeDeleted は、ファイルを削除したこと。
+	ChangeDeleted ChangeStatus = "deleted"
+	// ChangeModified は、中身か、実行できるかを変えたこと。
+	ChangeModified ChangeStatus = "modified"
+	// ChangeRenamed は、名前か置き場所を変えたこと。中身も変えていることがある。
+	ChangeRenamed ChangeStatus = "renamed"
+	// ChangeType は、ファイル、シンボリックリンク、サブモジュールの間で種類を変えたこと。
+	ChangeType ChangeStatus = "type"
+)
