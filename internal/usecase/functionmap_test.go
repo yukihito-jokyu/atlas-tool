@@ -27,7 +27,7 @@ func TestFunctionMapSelectsAFunction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := newProjects(fileMapSaved(), home).FunctionMap("shop-api", tc.choice)
+			got, err := newProjects(fileMapSaved(), home).FunctionMap("shop-api", tc.choice, 3)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -44,8 +44,8 @@ func TestFunctionMapSelectsAFunction(t *testing.T) {
 	}
 }
 
-// FUN-04。段を 3 つまでにしても、届く入口は、その先もたどって探す
-func TestFunctionMapDepthAndEntries(t *testing.T) {
+// FUN-03、FUN-04。limit の段までを図に入れ、届く入口は、limit に関わらず最後までたどって探す
+func TestFunctionMapLimitAndEntries(t *testing.T) {
 	t.Parallel()
 
 	saved := fileMapSaved()
@@ -62,22 +62,24 @@ func TestFunctionMapDepthAndEntries(t *testing.T) {
 
 	a.Entries = []domain.Entry{{Path: "/far", Handler: "m/api.D"}, {Path: "/other", Handler: "m/api.X"}}
 
-	got, err := newProjects(saved, home).FunctionMap("shop-api", FunctionChoice{File: "order/order.go"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	for limit, want := range map[int][]int{1: {0, 1}, 3: {0, 1, 2, 3}, 0: {0, 1, 2, 3, 4}} {
+		got, err := newProjects(saved, home).FunctionMap("shop-api", FunctionChoice{File: "order/order.go"}, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	var depths []int
-	for _, fn := range got.Map.Functions {
-		depths = append(depths, fn.Depth)
-	}
+		var depths []int
+		for _, fn := range got.Map.Functions {
+			depths = append(depths, fn.Depth)
+		}
 
-	if !slices.Equal(depths, []int{0, 1, 2, 3}) || got.Depth != 3 {
-		t.Errorf("depths = %v within %d, want [0 1 2 3] within 3", depths, got.Depth)
-	}
+		if !slices.Equal(depths, want) {
+			t.Errorf("depths within %d = %v, want %v", limit, depths, want)
+		}
 
-	if len(got.Entries) != 1 || got.Entries[0].Path != "/far" {
-		t.Errorf("Entries = %+v, want /far", got.Entries)
+		if len(got.Entries) != 1 || got.Entries[0].Path != "/far" {
+			t.Errorf("Entries within %d = %+v, want /far", limit, got.Entries)
+		}
 	}
 }
 
@@ -85,7 +87,7 @@ func TestFunctionMapWithoutAProjectOrAnalysis(t *testing.T) {
 	t.Parallel()
 
 	for id, want := range map[string]error{"nope": ErrProjectNotFound, "old-api": ErrNotAnalyzed} {
-		if _, err := newProjects(fileMapSaved(), home).FunctionMap(id, FunctionChoice{}); !errors.Is(err, want) {
+		if _, err := newProjects(fileMapSaved(), home).FunctionMap(id, FunctionChoice{}, 0); !errors.Is(err, want) {
 			t.Errorf("FunctionMap(%s) error = %v, want %v", id, err, want)
 		}
 	}

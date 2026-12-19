@@ -108,6 +108,7 @@ func assertFileMaps(t *testing.T, a *domain.Analysis, files []string, uses []dom
 
 type functionMapCase struct {
 	From                    string
+	Limit                   int
 	Callers, Tests, Callees int
 	Functions               []mapFunction
 	Links                   []string
@@ -132,9 +133,12 @@ func assertFunctionMaps(t *testing.T, a *domain.Analysis, want []functionMapCase
 			t.Fatalf("function maps: no function %s", tc.From)
 		}
 
-		drawn := domain.FunctionMapOf(a, a.Functions[i], 3)
+		drawn := domain.FunctionMapOf(a, a.Functions[i], tc.Limit)
 		counts := drawn.Counts()
-		got := functionMapCase{From: tc.From, Callers: counts.Callers, Tests: counts.Tests, Callees: counts.Callees}
+		got := functionMapCase{
+			From: tc.From, Limit: tc.Limit,
+			Callers: counts.Callers, Tests: counts.Tests, Callees: counts.Callees,
+		}
 
 		for _, fn := range drawn.Functions {
 			got.Functions = append(got.Functions, mapFunction{fn.FullName, fn.Depth})
@@ -147,7 +151,7 @@ func assertFunctionMaps(t *testing.T, a *domain.Analysis, want []functionMapCase
 		slices.Sort(got.Links)
 
 		if !reflect.DeepEqual(got, tc) {
-			t.Errorf("FunctionMapOf(%s) = %+v, want %+v", tc.From, got, tc)
+			t.Errorf("FunctionMapOf(%s, %d) = %+v, want %+v", tc.From, tc.Limit, got, tc)
 		}
 	}
 

@@ -28,7 +28,7 @@
     "entries の middleware は、外側から順に書く。",
     "reachedEntries には、テスト以外の関数のすべてと、そこから届く入口（要件定義書の 3 章）を、登録の行の順に書く。",
     "firstFile は、ファイルを選ばずにファイルの単位を開いたときに選ぶファイル（MAP-14）。uses で、テスト以外の別のファイルから使われている数が最も多いもので、同じ数ならパスの順で先のもの。",
-    "functionMaps には、from を選んだ関数の図に、呼んでいる側を 3 段まで描くものを書く。functions は、段、name の順で、呼ばれる側だけの関数は depth を -1 にして最後に置く。links は、描く線を文字の順に並べたもの。callers、tests、callees は、from を呼ぶ関数、呼ぶテストの関数、from が呼ぶ関数の数（FUN-06）。",
+    "functionMaps には、from を選んだ関数の図に、呼んでいる側を limit の段まで描くものを書く。limit は、functionImpacts と同じく、0 ならすべて。functions は、段、name の順で、呼ばれる側だけの関数は depth を -1 にして最後に置く。links は、描く線を文字の順に並べたもの。callers、tests、callees は、from を呼ぶ関数、呼ぶテストの関数、from が呼ぶ関数の数（FUN-06）。",
     "firstFunction は、関数を選ばずに関数の単位を開いたときに選ぶ関数（MAP-14）。テスト以外のほかの関数から呼ばれている数が最も多いもの。"
   ],
   "packages": [
@@ -449,7 +449,7 @@
   "firstFile": "internal/model/item.go",
   "firstFunction": "shop-api/internal/order.CalcTotal",
   "functionMaps": [
-    {"from": "shop-api/internal/order.CalcTotal", "callers": 2, "tests": 1, "callees": 2, "functions": [
+    {"from": "shop-api/internal/order.CalcTotal", "limit": 3, "callers": 2, "tests": 1, "callees": 2, "functions": [
       {"name": "shop-api/internal/order.CalcTotal", "depth": 0},
       {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 1},
       {"name": "shop-api/internal/order.Quote", "depth": 1},
@@ -472,7 +472,46 @@
       "shop-api/internal/order.TestCalcTotal > shop-api/internal/order.CalcTotal",
       "shop-api/internal/order.TestPlaceOrder > (*shop-api/internal/order.Service).PlaceOrder"
     ]},
-    {"from": "(*shop-api/internal/order.Service).PlaceOrder", "callers": 1, "tests": 1, "callees": 5, "functions": [
+    {"from": "shop-api/internal/order.CalcTotal", "limit": 1, "callers": 2, "tests": 1, "callees": 2, "functions": [
+      {"name": "shop-api/internal/order.CalcTotal", "depth": 0},
+      {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 1},
+      {"name": "shop-api/internal/order.Quote", "depth": 1},
+      {"name": "shop-api/internal/order.TestCalcTotal", "depth": 1},
+      {"name": "(shop-api/internal/model.Item).Subtotal", "depth": -1},
+      {"name": "shop-api/internal/order.applyDiscount", "depth": -1}
+    ], "links": [
+      "(*shop-api/internal/order.Service).PlaceOrder > shop-api/internal/order.CalcTotal",
+      "shop-api/internal/order.CalcTotal > (shop-api/internal/model.Item).Subtotal",
+      "shop-api/internal/order.CalcTotal > shop-api/internal/order.applyDiscount",
+      "shop-api/internal/order.Quote > shop-api/internal/order.CalcTotal",
+      "shop-api/internal/order.TestCalcTotal > shop-api/internal/order.CalcTotal"
+    ]},
+    {"from": "shop-api/internal/order.CalcTotal", "limit": 0, "callers": 2, "tests": 1, "callees": 2, "functions": [
+      {"name": "shop-api/internal/order.CalcTotal", "depth": 0},
+      {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 1},
+      {"name": "shop-api/internal/order.Quote", "depth": 1},
+      {"name": "shop-api/internal/order.TestCalcTotal", "depth": 1},
+      {"name": "(*shop-api/internal/handler.OrderHandler).Create", "depth": 2},
+      {"name": "(*shop-api/internal/handler.QuoteHandler).Get", "depth": 2},
+      {"name": "shop-api/internal/order.TestPlaceOrder", "depth": 2},
+      {"name": "shop-api/cmd/api.RegisterRoutes", "depth": 3},
+      {"name": "shop-api/cmd/api.main", "depth": 4},
+      {"name": "(shop-api/internal/model.Item).Subtotal", "depth": -1},
+      {"name": "shop-api/internal/order.applyDiscount", "depth": -1}
+    ], "links": [
+      "(*shop-api/internal/handler.OrderHandler).Create > (*shop-api/internal/order.Service).PlaceOrder",
+      "(*shop-api/internal/handler.QuoteHandler).Get > shop-api/internal/order.Quote",
+      "(*shop-api/internal/order.Service).PlaceOrder > shop-api/internal/order.CalcTotal",
+      "shop-api/cmd/api.RegisterRoutes > (*shop-api/internal/handler.OrderHandler).Create",
+      "shop-api/cmd/api.RegisterRoutes > (*shop-api/internal/handler.QuoteHandler).Get",
+      "shop-api/cmd/api.main > shop-api/cmd/api.RegisterRoutes",
+      "shop-api/internal/order.CalcTotal > (shop-api/internal/model.Item).Subtotal",
+      "shop-api/internal/order.CalcTotal > shop-api/internal/order.applyDiscount",
+      "shop-api/internal/order.Quote > shop-api/internal/order.CalcTotal",
+      "shop-api/internal/order.TestCalcTotal > shop-api/internal/order.CalcTotal",
+      "shop-api/internal/order.TestPlaceOrder > (*shop-api/internal/order.Service).PlaceOrder"
+    ]},
+    {"from": "(*shop-api/internal/order.Service).PlaceOrder", "limit": 3, "callers": 1, "tests": 1, "callees": 5, "functions": [
       {"name": "(*shop-api/internal/order.Service).PlaceOrder", "depth": 0},
       {"name": "(*shop-api/internal/handler.OrderHandler).Create", "depth": 1},
       {"name": "shop-api/internal/order.TestPlaceOrder", "depth": 1},
@@ -494,7 +533,7 @@
       "shop-api/cmd/api.main > shop-api/cmd/api.RegisterRoutes",
       "shop-api/internal/order.TestPlaceOrder > (*shop-api/internal/order.Service).PlaceOrder"
     ]},
-    {"from": "(*shop-api/internal/handler.OrderHandler).Create", "callers": 1, "tests": 0, "callees": 1, "functions": [
+    {"from": "(*shop-api/internal/handler.OrderHandler).Create", "limit": 3, "callers": 1, "tests": 0, "callees": 1, "functions": [
       {"name": "(*shop-api/internal/handler.OrderHandler).Create", "depth": 0},
       {"name": "shop-api/cmd/api.RegisterRoutes", "depth": 1},
       {"name": "shop-api/cmd/api.main", "depth": 2},
@@ -504,7 +543,7 @@
       "shop-api/cmd/api.RegisterRoutes > (*shop-api/internal/handler.OrderHandler).Create",
       "shop-api/cmd/api.main > shop-api/cmd/api.RegisterRoutes"
     ]},
-    {"from": "shop-api/cmd/api.main", "callers": 0, "tests": 0, "callees": 2, "functions": [
+    {"from": "shop-api/cmd/api.main", "limit": 3, "callers": 0, "tests": 0, "callees": 2, "functions": [
       {"name": "shop-api/cmd/api.main", "depth": 0},
       {"name": "shop-api/cmd/api.RegisterRoutes", "depth": -1},
       {"name": "shop-api/internal/handler.Default", "depth": -1}
