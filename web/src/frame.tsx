@@ -12,13 +12,13 @@ import {
   LogoIcon,
   ProjectSettingsIcon,
   RulesIcon,
-  SearchIcon,
   SettingsIcon,
   TourIcon,
 } from "./icons";
 import { ProjectSwitch } from "./project-switch";
 import { screenHref, screenTitles, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
+import { Search } from "./search";
 import { formatTime } from "./time";
 
 const menuItems: Array<{ id: ScreenId; icon: ReactNode }> = [
@@ -129,10 +129,7 @@ function ProjectHeader() {
         <Logo />
       </a>
       <ProjectSwitch project={project} projects={projects} />
-      <a className="search" href={screenHref("search")} aria-label="ファイルや関数を探す">
-        <SearchIcon />
-        <span>ファイルや関数を探す</span>
-      </a>
+      <Search project={project} />
       <div className="header-actions">
         {finished !== "" && <span className="last-analyzed">最終解析 {formatTime(finished)}</span>}
         {project === "" ? (

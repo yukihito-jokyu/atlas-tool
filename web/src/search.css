@@ -1,0 +1,160 @@
+/* 検索欄と候補。画面案 Fin-Search */
+.search {
+  position: relative;
+  flex: 1 1 280px;
+  max-width: 480px;
+}
+
+.search-field {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--ground);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* 画面案の 2px の枠。幅を変えずに太くする */
+.search-field:focus-within {
+  border-color: var(--link);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+
+.search-field svg {
+  flex: none;
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+
+.search-field input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.search-popup,
+.search-message:not(:empty) {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  left: 0;
+  right: 0;
+  /* 図の部品の上、通知（.toast）の下 */
+  z-index: 2;
+  box-sizing: border-box;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.search-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.search-kind {
+  padding: var(--space-sm) var(--space-md) var(--space-xs);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.header .search-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 52px;
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.search-option:hover,
+.search-option[aria-selected="true"] {
+  background: var(--tint);
+}
+
+/* NAV-07。地の色だけに頼らず、左の線の形でも、Enter で開く候補を示す */
+.search-option[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: var(--space-md);
+  bottom: var(--space-md);
+  width: 3px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--link);
+}
+
+.search-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 15px;
+}
+
+.search-place,
+.search-rest,
+.search-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.search-rest {
+  padding: var(--space-xs) var(--space-md);
+}
+
+.search-hint {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.search-message:not(:empty) {
+  padding: var(--space-md) var(--space-lg);
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+
+/* 晴天の決まり。0.3 秒より早く終わる読み込みを出すと、ちらつく */
+.search-message[data-loading] {
+  animation: search-appear 0s 0.3s both;
+}
+
+@keyframes search-appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* 読み上げだけで伝える */
+.search-count {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

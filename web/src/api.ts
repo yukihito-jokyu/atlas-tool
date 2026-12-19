@@ -10,6 +10,7 @@ import type {
   FilesResponse,
   FunctionMapResponse,
   GitResponse,
+  NamesResponse,
   OverviewResponse,
   PackagesProblem,
   PackagesResponse,
@@ -106,6 +107,12 @@ export async function fetchFiles(project: string): Promise<{ files: FileItem[]; 
   }
   const body: FilesResponse = await response.json();
   return { files: body.files ?? [], mostUsed: body.mostUsed };
+}
+
+// SCH-01。登録していないときと、使える解析結果がないときは null を返す
+export async function fetchNames(project: string): Promise<NamesResponse | null> {
+  const names = await fetchSaved<NamesResponse>(`/api/projects/${encodeURIComponent(project)}/names`);
+  return typeof names === "string" ? null : names;
 }
 
 // DIR-03、DIR-04。登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す

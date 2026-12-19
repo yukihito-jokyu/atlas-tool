@@ -9,7 +9,6 @@ export type ScreenId =
   | "rules"
   | "project-settings"
   | "projects"
-  | "search"
   | "analyzing"
   | "analyze-error"
   | "project-add"
@@ -24,7 +23,6 @@ export const screenTitles: Record<ScreenId, string> = {
   rules: "構造のルール",
   "project-settings": "プロジェクトの設定",
   projects: "プロジェクトの一覧",
-  search: "検索の候補",
   analyzing: "解析しています",
   "analyze-error": "解析できませんでした",
   "project-add": "プロジェクトを追加",
@@ -85,6 +83,18 @@ export function screenParamsHref(next: Record<string, string>) {
     }
   }
   return `#/${readScreen()}?${params.toString()}`;
+}
+
+// 選んだものを「つながり」で開く URL の # から後ろ。「つながり」にいれば、深さのようなほかの条件を保つ
+export function graphHref(next: Record<string, string>) {
+  if (readScreen() === "graph") {
+    return screenParamsHref(next);
+  }
+  const project = splitHash().params.get("project") ?? "";
+  return screenHref(
+    "graph",
+    Object.fromEntries(Object.entries({ project, ...next }).filter(([, value]) => value !== "")),
+  );
 }
 
 // 今の画面の条件のうち、next の名前のものだけを変えて、1 つの履歴に積む

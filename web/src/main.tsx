@@ -16,6 +16,7 @@ import "./place-list.css";
 import "./map-zoom.css";
 import "./overview.css";
 import "./copy-button.css";
+import "./search.css";
 import "./toast.css";
 
 import { StrictMode } from "react";
