@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"path"
 	"reflect"
 	"slices"
@@ -59,6 +61,11 @@ func TestFolderCycles(t *testing.T) {
 			[][]string{{"a", "b", "a"}, {"a", "c", "a"}, {"b", "c", "b"}},
 		},
 		{
+			"同じ長さの経路は、行き先が文字の順で先のほうを通る",
+			[]string{"a/x/x.go > b/x", "a/x/x.go > c/x", "b/y/y.go > d/x", "c/y/y.go > d/x", "d/y/y.go > a/y"},
+			[][]string{{"a", "b", "d", "a"}, {"a", "c", "d", "a"}},
+		},
+		{
 			"テストのファイルの import だけで循環する",
 			[]string{"a/x/x.go > b/y", "b/y/y_test.go > a/x", "b/y/y_test.go > b/y"},
 			nil,
@@ -91,6 +98,33 @@ func TestFolderCycles(t *testing.T) {
 	}
 }
 
+// 800 の機能フォルダが互いの型を参照する形で、経路の本数、経路、並びが変わらないことを、経路をつないだ文字列のハッシュで確かめる。
+// ハッシュは、経路を探す手間を減らす前の FolderCycles の結果から取った。
+func TestFolderCyclesOfTangledFeatures(t *testing.T) {
+	t.Parallel()
+
+	got := FolderCycles(tangledFeatures(800))
+
+	var joined strings.Builder
+	for _, way := range got {
+		joined.WriteString(strings.Join(way, " > ") + "\n")
+	}
+
+	if len(got) != 7200 {
+		t.Fatalf("len(FolderCycles()) = %d, want 7200", len(got))
+	}
+
+	first := []string{"features/f0000", "features/f0001", "features/shared", "features/f0000"}
+	if !slices.Equal(got[0], first) {
+		t.Errorf("FolderCycles()[0] = %v, want %v", got[0], first)
+	}
+
+	const want = "5cb5a062f6fb58fd058b5d8954fd4c84d87773940f46fab5c0e060d43c1a78bb"
+	if sum := fmt.Sprintf("%x", sha256.Sum256([]byte(joined.String()))); sum != want {
+		t.Errorf("sha256 of FolderCycles() = %s, want %s", sum, want)
+	}
+}
+
 func importing(lines []string) *Analysis {
 	a := &Analysis{}
 
@@ -106,4 +140,28 @@ func importing(lines []string) *Analysis {
 	}
 
 	return a
+}
+
+// tangledFeatures は、n の機能フォルダが互いの型を参照するリポジトリを作る。
+// パッケージは循環しないが、フォルダでまとめると、どの機能フォルダも shared と隣の機能フォルダを通って循環する。
+func tangledFeatures(n int) *Analysis {
+	feature := func(i int) string { return fmt.Sprintf("features/f%04d", i%n) }
+
+	var lines []string
+
+	for i := range n {
+		f := feature(i)
+		lines = append(lines,
+			"features/shared/catalog/catalog.go > "+f+"/contract",
+			f+"/store/store.go > "+f+"/contract",
+			f+"/store/store.go > features/shared/logging",
+			f+"/handler/handler.go > "+f+"/store",
+		)
+
+		for _, step := range []int{1, 4, 9, 16, 25, 36, 49, 64} {
+			lines = append(lines, f+"/handler/handler.go > "+feature(i+step)+"/contract")
+		}
+	}
+
+	return importing(lines)
 }
