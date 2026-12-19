@@ -229,6 +229,23 @@ test("コードを閉じているときに解析の結果を読めなくなっ�
   await expect(button(page, "コードを閉じる")).toBeFocused();
 });
 
+test("一覧をたたんでいるときに解析の結果を読めなくなったら、出すもののない一覧を開くボタンも出さない", async ({
+  page,
+}) => {
+  await openFile(page, servicePath);
+  await button(page, "ファイルの一覧をたたむ").click();
+  await expect(button(page, "ファイルの一覧を開く")).toBeVisible();
+  // 最後の解析は済んでいても、保存した結果を読めないプロジェクト
+  await page.route(/\/api\/projects\/market-api\/(?:files|code|file-map)/u, (route) =>
+    route.fulfill({ status: conflict, json: { problem: "notAnalyzed" } }),
+  );
+
+  await page.goto(fileHash(servicePath, { project: "market-api" }));
+
+  await expect(page.getByRole("heading", { name: "使える解析の結果がありません" })).toBeVisible();
+  await expect(button(page, "ファイルの一覧を開く")).toBeHidden();
+});
+
 test("MAP-14。一覧をたたんでいて、出すファイルがなくても、一覧を開いて選べる", async ({ page }) => {
   await openFile(page, servicePath);
   await button(page, "ファイルの一覧をたたむ").click();

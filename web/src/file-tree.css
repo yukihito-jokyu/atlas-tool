@@ -15,7 +15,8 @@
   display: flex;
 }
 
-.file-tree:has(.reload-holder:empty) {
+.file-tree:has(.reload-holder:empty),
+.connections:has(.file-tree .reload-holder:empty) #pane-button-tree {
   display: none;
 }
 
