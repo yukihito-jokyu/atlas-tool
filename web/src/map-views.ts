@@ -11,3 +11,8 @@ export function useTestView() {
 export function useImpactView() {
   return useScreenParam("impact", "show", (param) => views.has(param));
 }
+
+// MAP-06。列ごとに開いた数。形は map-fold.ts で読み書きする
+export function useOpenColumns() {
+  return useScreenParam("open", "", () => true);
+}

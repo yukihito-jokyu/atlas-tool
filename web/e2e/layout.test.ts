@@ -5,6 +5,7 @@ import goStdCmd from "./go-std-cmd.json" with { type: "json" };
 import { layoutLayers } from "../src/layout";
 import type { Edge, Layout } from "../src/layout";
 import { measure } from "./layout-metrics";
+import { random } from "./random";
 
 const spacing = { width: 136, height: 56, gapX: 48, gapY: 40 };
 const clean = { overlaps: 0, crossBox: 0, overlapSegments: 0, outside: 0 };
@@ -19,10 +20,6 @@ const nameDigits = 2;
 const largeLimitMs = 5000;
 // 1 つの溝で、交差の少ない位置を探す縦の線の数（layout.ts の searchedTrunks）を超える数
 const manyTrunks = 210;
-// 線形合同法の係数。決まった種から、毎回同じ図を作る
-const multiplier = 1_103_515_245;
-const increment = 12_345;
-const modulus = 2_147_483_648;
 
 const sample = {
   names: expected.packages.map((pkg) => pkg.path),
@@ -37,14 +34,6 @@ function columns(layout: Layout) {
       .toSorted((a, b) => a.y - b.y)
       .map((box) => box.id),
   );
-}
-
-function random(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * multiplier + increment) % modulus;
-    return state / modulus;
-  };
 }
 
 function numbered(prefix: string, count: number) {
@@ -119,7 +108,7 @@ test("列を決めた図では、決めた列に箱を置き、左から右へ�
     { from: "near", to: "test" },
     { from: "used", to: "far" },
   ];
-  const layout = layoutLayers([...columnsOf.keys()], edges, spacing, { columns: columnsOf, last: new Set() });
+  const layout = layoutLayers([...columnsOf.keys()], edges, spacing, { columns: columnsOf, rows: [], head: 5 });
 
   const xs = new Map(layout.boxes.map((box) => [box.id, box.x]));
   const step = (xs.get("selected") ?? 0) - (xs.get("near") ?? 0);
