@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,13 @@ func TestCodeReadsAnAnalyzedFile(t *testing.T) {
 
 	if len(got.Functions) != 1 || len(got.Types) != 0 || got.Changed {
 		t.Errorf("Code() = %+v, want 1 function, no type, not changed", got)
+	}
+
+	// MAP-11。保存した Refs の名前に、定義を付ける
+	def := &domain.Definition{Name: "A", File: "order/order.go", Line: 4, Function: "m/order.A"}
+	if want := (domain.Token{Text: "A", Definition: def}); len(got.Lines[3]) != 3 ||
+		!reflect.DeepEqual(got.Lines[3][1], want) {
+		t.Errorf("line 4 = %+v, want A with its definition", got.Lines[3])
 	}
 }
 
@@ -128,6 +136,10 @@ func codeSaved(t *testing.T, finished time.Time) (*savedProjects, string) {
 					{FullName: "m/order.A", File: "order/order.go", StartLine: 4, EndLine: 4},
 				},
 				Types: []domain.Type{{Name: "T", File: "link.go", Line: 1}},
+				Refs: []domain.FileRefs{
+					{File: "order/order.go", Refs: []domain.Ref{{Line: 4, Column: 6, Definition: 0}}},
+				},
+				Definitions: []domain.Definition{{Name: "A", File: "order/order.go", Line: 4, Function: "m/order.A"}},
 			},
 		},
 	}, dir
