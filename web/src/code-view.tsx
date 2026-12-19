@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import type { CodeDefinition, CodeToken } from "./api-types";
 import { rememberedPlace, rememberPlace } from "./code-place";
@@ -49,6 +49,9 @@ export type CodeViewProps = {
   definitions: CodeDefinition[];
   // paramsOf は、下線の名前を押したときに変える、URL の条件
   paramsOf: (definition: CodeDefinition) => Record<string, string>;
+  hint: string;
+  // foot は、コードの下に出すもの
+  foot?: ReactNode;
 };
 
 type LineProps = {
@@ -140,6 +143,8 @@ export function CodeView({
   changed,
   definitions,
   paramsOf,
+  hint,
+  foot,
 }: CodeViewProps) {
   const { element, setElement, first, last, onScroll, visible } = useWindow(lines.length, lineHeight, overscan);
   // 見えている行だけを描くと横の幅が行ごとに変わるので、長そうな行を見えない所に並べ、最も長い行に幅を合わせる。
@@ -220,7 +225,8 @@ export function CodeView({
           {shown}
         </div>
       </div>
-      {hasRefs && <p className="code-hint">下線の名前を押すと、右の図で定義先のファイルを選びます。</p>}
+      {hasRefs && <p className="code-hint">{hint}</p>}
+      {foot}
     </section>
   );
 }

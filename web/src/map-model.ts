@@ -26,6 +26,17 @@ export function markOf(depth: number | undefined, colored: boolean): Mark | unde
   return depth === 1 ? "direct" : "indirect";
 }
 
+// MAP-07。テストは段に依らず、テストの色と「テスト」の文字で示す。選んだテストは、「選択中」に「テスト」の文字を足す。
+// 使われる側は、段を持たない
+export function markOfNode(node: { depth: number; test: boolean }, colored: boolean) {
+  const depth = node.depth < 0 || (node.test && node.depth > 0) ? undefined : node.depth;
+  const mark = markOf(depth, colored);
+  if (mark !== undefined) {
+    return { mark, shown: node.test ? `${marks[mark].label} テスト` : marks[mark].label };
+  }
+  return { mark, shown: node.test ? "テスト" : undefined };
+}
+
 export type Kind = "plain" | "impact" | "test";
 
 export function placeOf(box: Box): CSSProperties {

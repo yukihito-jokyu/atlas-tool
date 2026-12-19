@@ -1,9 +1,12 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import { fetchCode } from "./api";
 import type { CodeProblemName } from "./api";
+import type { CodeResponse } from "./api-types";
 import { CodeView } from "./code-view";
 import { useLoaded } from "./loaded";
+import { withDeclaredNames } from "./declared-names";
+import { FunctionCounts } from "./function-counts";
 import { usePaneClosed } from "./panes";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
@@ -40,12 +43,51 @@ export function MapProblem({ problem }: { problem: CodeProblemName }) {
   return codeClosed || file === "" ? <StateView kind="empty" {...problems[problem]} /> : null;
 }
 
-// URL の file のコードを出し、function の関数の行に色を付ける。function が無ければ line の行を見せる
+// function の関数の行に色を付ける。function が無ければ line の行を見せる
+function LoadedCode({ code, file }: { code: CodeResponse; file: string }) {
+  const [unit] = useScreenParam("unit", "", () => true);
+  const [fn] = useScreenParam("function", "", () => true);
+  const [line] = useScreenParam("line", "", () => true);
+  const inFunctions = unit === "function";
+  const { lines, definitions } = useMemo(
+    () => (inFunctions ? withDeclaredNames(code, file) : code),
+    [inFunctions, code, file],
+  );
+  const functions = code.functions ?? [];
+  const selected = functions.find(
+    ({ fullName, startLine }) => fullName === fn && (line === "" || String(startLine) === line),
+  );
+  return (
+    <CodeView
+      path={file}
+      lines={lines ?? []}
+      functions={functions.length}
+      types={code.types}
+      selected={selected === undefined ? null : { start: selected.startLine, end: selected.endLine }}
+      line={fn === "" && /^[1-9]\d*$/u.test(line) ? Number(line) : 0}
+      changed={code.changed}
+      definitions={definitions ?? []}
+      // 関数の図に出せない、型と interface のメソッドは、ファイルの単位で見せる
+      paramsOf={({ file: defined, function: definedFunction, line: definedLine }) => ({
+        ...(inFunctions && definedFunction === "" ? { unit: "file" } : {}),
+        file: defined,
+        function: definedFunction,
+        line: String(definedLine),
+      })}
+      hint={
+        inFunctions
+          ? "下線の名前を押すと、右の図で関数を選びます。型はファイルの単位で開きます。"
+          : "下線の名前を押すと、右の図で定義先のファイルを選びます。"
+      }
+      foot={inFunctions && <FunctionCounts />}
+    />
+  );
+}
+
+// URL の file のコードを出す
 export function FileCode({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
   const [file] = useScreenParam("file", "", () => true);
-  const [fn] = useScreenParam("function", "", () => true);
-  const [line] = useScreenParam("line", "", () => true);
   const load = useCallback(async () => await fetchCode(project, file), [project, file]);
   const state = useLoaded(load);
 
@@ -70,25 +112,5 @@ export function FileCode({ onRetry, focusRetry }: Retry) {
   if (typeof state.value === "string") {
     return <StateView kind="empty" {...problems[state.value]} />;
   }
-  const functions = state.value.functions ?? [];
-  const selected = functions.find(
-    ({ fullName, startLine }) => fullName === fn && (line === "" || String(startLine) === line),
-  );
-  return (
-    <CodeView
-      path={file}
-      lines={state.value.lines ?? []}
-      functions={functions.length}
-      types={state.value.types}
-      selected={selected === undefined ? null : { start: selected.startLine, end: selected.endLine }}
-      line={fn === "" && /^[1-9]\d*$/u.test(line) ? Number(line) : 0}
-      changed={state.value.changed}
-      definitions={state.value.definitions ?? []}
-      paramsOf={({ file: defined, function: definedFunction, line: definedLine }) => ({
-        file: defined,
-        function: definedFunction,
-        line: String(definedLine),
-      })}
-    />
-  );
+  return <LoadedCode code={state.value} file={file} />;
 }

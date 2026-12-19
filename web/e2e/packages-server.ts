@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
+import { answerFunctionMap, sampleFunctionMap } from "./function-server";
 import type { FileMapResponse, FilesResponse, OverviewResponse, PackagesResponse } from "../src/api-types";
 
 // testdata/sample を解析した答え。影響は expected.json の packageImpacts にある、1 つのパッケージから段の上限なくたどったものを使う
@@ -76,7 +77,7 @@ export function sampleFileMap(file: string): FileMapResponse {
   return { selected: file, selectedTest: isTest(file), users, used };
 }
 
-// 本物の atlas には、解析結果を読ませない。どのプロジェクトにも、サンプルの図とファイルと、ファイルの前後を返す
+// 本物の atlas には、解析結果を読ませない。どのプロジェクトにも、サンプルの図とファイルと、ファイルと関数の前後を返す
 export async function answerPackages(page: Page) {
   const asked: string[] = [];
   await page.route("/api/projects/*/packages*", async (route) => {
@@ -89,5 +90,6 @@ export async function answerPackages(page: Page) {
   await page.route("/api/projects/*/file-map*", (route) =>
     route.fulfill({ json: sampleFileMap(new URL(route.request().url()).searchParams.get("file") ?? "") }),
   );
+  await answerFunctionMap(page, ({ file, fullName }) => ({ json: sampleFunctionMap(file, fullName) }));
   return asked;
 }

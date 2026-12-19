@@ -38,10 +38,7 @@ type user[L any] struct {
 // テストの関数からは、テストの関数にだけ進む。
 // 並びは、段、FullName、File、行の順にする。
 func ImpactOfFunctions(a *Analysis, from []Function, limit int) []Impact[Function, Call] {
-	byName := map[string][]int{}
-	for i, fn := range a.Functions {
-		byName[fn.FullName] = append(byName[fn.FullName], i)
-	}
+	byName := functionsByName(a)
 
 	var starts []int
 
@@ -61,12 +58,7 @@ func ImpactOfFunctions(a *Analysis, from []Function, limit int) []Impact[Functio
 	}
 
 	slices.SortStableFunc(impacts, func(x, y Impact[Function, Call]) int {
-		return cmp.Or(
-			cmp.Compare(x.Depth, y.Depth),
-			cmp.Compare(x.Target.FullName, y.Target.FullName),
-			cmp.Compare(x.Target.File, y.Target.File),
-			cmp.Compare(x.Target.StartLine, y.Target.StartLine),
-		)
+		return cmp.Or(cmp.Compare(x.Depth, y.Depth), compareFunctions(x.Target, y.Target))
 	})
 
 	return impacts

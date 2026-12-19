@@ -88,8 +88,8 @@ test("層を飛ばす線は、中の層で箱の間を通る", () => {
   expect(measure(layout)).toStrictEqual(clean);
 });
 
-// MAP-06。ファイルの図は、列を選んだものから何段目かで決める。同じ列どうしの線と戻る線は、まだ描かない（#6）
-test("列を決めた図では、決めた列に箱を置き、左から右へ進む線だけを描く", () => {
+// MAP-06。ファイルの図は、列を選んだものから何段目かで決める
+test("列を決めた図では、決めた列に箱を置き、同じ列どうしの線と戻る線も描く", () => {
   // 3 段目の far と、1 段目の near の間には、箱のない列が 1 つある
   const farColumn = -3;
   const columnsOf = new Map([
@@ -120,8 +120,10 @@ test("列を決めた図では、決めた列に箱を置き、左から右へ�
     "far > near",
     "far > selected",
     "near > selected",
+    "near > test",
     "selected > used",
     "test > selected",
+    "used > far",
   ]);
   expect(measure(layout)).toStrictEqual(clean);
 });

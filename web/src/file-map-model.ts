@@ -17,18 +17,14 @@ function nodesOf(data: FileMapResponse) {
   return nodes;
 }
 
-// 使っている側の線は、影響が伝わる線。列は段なので、左から右へ進まない線は描かない（#6）
-function userEdges(users: FileUser[], columns: Map<string, number>) {
+// 使っている側の線は、影響が伝わる線
+function userEdges(users: FileUser[]) {
   return users.flatMap((user) =>
-    (user.links ?? [])
-      .filter((to) => (columns.get(user.path) ?? 0) < (columns.get(to) ?? 0))
-      .map((to): MapEdge => ({ from: user.path, to, kind: user.test ? "test" : "impact" })),
+    (user.links ?? []).map((to): MapEdge => ({ from: user.path, to, kind: user.test ? "test" : "impact" })),
   );
 }
 
 export function fileGraph(data: FileMapResponse) {
-  const nodes = nodesOf(data);
   const used = (data.used ?? []).map((file): MapEdge => ({ from: data.selected, to: file.path, kind: "plain" }));
-  const edges = [...userEdges(data.users ?? [], new Map(nodes.map((node) => [node.id, node.column]))), ...used];
-  return { nodes, edges };
+  return { nodes: nodesOf(data), edges: [...userEdges(data.users ?? []), ...used] };
 }

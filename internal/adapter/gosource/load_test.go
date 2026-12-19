@@ -53,6 +53,8 @@ func TestLoadSample(t *testing.T) {
 		Entries         []domain.Entry
 		Tests           map[string][]string
 		FirstFile       string
+		FirstFunction   string
+		FunctionMaps    []functionMapCase
 		TestedFiles     []string
 		FunctionImpacts []impactCase
 		FileImpacts     []impactCase
@@ -111,6 +113,7 @@ func TestLoadSample(t *testing.T) {
 		return packageImpactsOf(got, from, limit)
 	})
 	assertFileMaps(t, got, want.Files, want.Uses)
+	assertFunctionMaps(t, got, want.FunctionMaps, want.FirstFunction)
 
 	for _, fn := range got.Functions {
 		if !fn.IsTest() {

@@ -5,6 +5,7 @@ import { Layers, timesWithin } from "./layout-order";
 import type { Fixed } from "./layout-order";
 import { assignTracks, near, same } from "./layout-tracks";
 import type { Trunk } from "./layout-tracks";
+import { Turns } from "./layout-turns";
 
 export type { Edge } from "./layout-layers";
 export type Point = [number, number];
@@ -63,6 +64,7 @@ class Placement {
   private readonly xs: number[] = [0];
   private readonly tracks: Array<Map<number, number>>;
   private readonly trackCounts: number[];
+  private readonly turns: Turns;
 
   constructor(layers: Layers, spacing: Spacing) {
     this.layers = layers;
@@ -70,7 +72,9 @@ class Placement {
     this.segments = layers.rows.map(() => []);
     this.placeVertically();
     this.routeSegments();
-    this.tracks = this.segments.map((gap) => assignTracks(this.trunks(gap)));
+    const heights = this.segments.map((gap) => gap.flatMap(({ from, enter }) => [this.exit(from), enter]));
+    this.turns = new Turns(layers, spacing, this.y, heights);
+    this.tracks = this.segments.map((gap, i) => assignTracks([...this.trunks(gap), ...this.turns.trunks(i)]));
     this.trackCounts = this.tracks.map((gap) => largest([...gap.values()].map((track) => track + 1)));
     for (const count of this.trackCounts) {
       const lanes = Math.max(spacing.gapX, (count + 1) * trackGap);
@@ -83,7 +87,7 @@ class Placement {
     const boxes = this.layers.names.map((id, node) => ({
       id,
       x: this.left(valueAt(this.layers.layerOf, node)),
-      y: this.at(node) - height / half,
+      y: this.turns.top + this.at(node) - height / half,
       width,
       height,
     }));
@@ -93,12 +97,18 @@ class Placement {
       points: this.points(chain.path),
     }));
     const last = this.layers.rows.length - 1;
+    // 最も右の列の箱どうしの線は、その右の溝を通る
+    const right = valueAt(this.trackCounts, last) > 0 ? this.left(last + 1) : this.left(last) + width;
+    const turned = this.turns.lines(
+      (layer) => this.left(layer),
+      (layer, id) => this.trackX(layer, id),
+    );
     return {
       boxes,
-      lines,
-      width: last < 0 ? 0 : this.left(last) + width,
+      lines: [...lines, ...turned],
+      width: last < 0 ? 0 : right,
       // 層を飛ばす線は、いちばん下の箱より下の中継点を通ることがある
-      height: largest(this.layers.layerOf.map((_, node) => this.at(node) + this.height(node) / half)),
+      height: this.turns.top + largest(this.layers.layerOf.map((_, node) => this.at(node) + this.height(node) / half)),
     };
   }
 
@@ -301,7 +311,9 @@ class Placement {
       const segment = this.segmentOf.get(this.key(from, to));
       return segment ? this.segmentPoints(layer, segment) : [];
     });
-    return points.filter((point, i) => point[0] !== points[i - 1]?.[0] || point[1] !== points[i - 1]?.[1]);
+    return points
+      .filter((point, i) => point[0] !== points[i - 1]?.[0] || point[1] !== points[i - 1]?.[1])
+      .map(([x, y]): Point => [x, y + this.turns.top]);
   }
 }
 

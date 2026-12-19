@@ -695,31 +695,34 @@ func TestDisplayVersion(t *testing.T) {
 }
 
 type projectList struct {
-	summaries   []usecase.ProjectSummary
-	err         error
-	added       string
-	addErr      error
-	adding      []string
-	runs        map[string]usecase.AnalysisRun
-	analysisErr error
-	started     []string
-	canceled    []string
-	git         map[string]usecase.GitProblem
-	registered  []string
-	removed     []string
-	removeErr   error
-	packages    map[string]usecase.PackageView
-	packagesErr error
-	selected    []string
-	files       map[string][]domain.FileSize
-	filesErr    error
-	overviews   map[string]usecase.Overview
-	overviewErr error
-	code        map[string]usecase.Code
-	codeErrs    map[string]error
-	fileMaps    map[string]usecase.FileView
-	fileMapErr  error
-	mapped      []string
+	summaries      []usecase.ProjectSummary
+	err            error
+	added          string
+	addErr         error
+	adding         []string
+	runs           map[string]usecase.AnalysisRun
+	analysisErr    error
+	started        []string
+	canceled       []string
+	git            map[string]usecase.GitProblem
+	registered     []string
+	removed        []string
+	removeErr      error
+	packages       map[string]usecase.PackageView
+	packagesErr    error
+	selected       []string
+	files          map[string][]domain.FileSize
+	filesErr       error
+	overviews      map[string]usecase.Overview
+	overviewErr    error
+	code           map[string]usecase.Code
+	codeErrs       map[string]error
+	fileMaps       map[string]usecase.FileView
+	fileMapErr     error
+	mapped         []string
+	functionMaps   map[string]usecase.FunctionView
+	functionMapErr error
+	chosen         []usecase.FunctionChoice
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {

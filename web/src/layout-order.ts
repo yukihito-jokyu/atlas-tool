@@ -58,6 +58,8 @@ export class Layers {
   readonly lanes = new Map<number, number>();
   // 順を決めた列で、head 個より下の箱と、そのすぐ上の箱。上から順に並ぶ
   readonly tails = new Map<number, number>();
+  // 前の列へ進まない線（同じ列どうし、戻る線、自分への線）。列を決めた図にだけある
+  readonly turns: Array<[number, number]> = [];
   private readonly sharedRelays = new Map<string, number>();
   private readonly pinned = new Map<number, number[]>();
 
@@ -67,11 +69,13 @@ export class Layers {
     this.isFolded = (fixed?.rows ?? []).length > 0;
     let pairs = pairsOf(this.names, edges);
     if (fixed === undefined) {
+      pairs = pairs.filter(([from, to]) => from !== to);
       this.layerOf = assignLayers(this.names.length, pairs);
     } else {
       const layers = fixedLayers(this.names, pairs, fixed.columns);
       this.layerOf = layers.layer;
       pairs = layers.pairs;
+      this.turns = layers.turns;
     }
     this.up = this.names.map(() => []);
     this.down = this.names.map(() => []);

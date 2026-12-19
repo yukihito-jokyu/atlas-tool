@@ -309,15 +309,6 @@ test("MAP-09。長い名前は親のフォルダの側から省き、最後の�
   );
 });
 
-test("関数の単位は、まだないことを出す", async ({ page }) => {
-  await open(page);
-
-  await page.getByRole("group", { name: "表示の単位" }).getByRole("button", { name: "関数" }).click();
-
-  await expect(page.getByRole("heading", { name: "この単位はまだありません", level: 2 })).toBeVisible();
-  expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api&unit=function");
-});
-
 // NAV-04 の振り分けの後に、解析の結果が使えなくなったときと、プロジェクトが外れたとき
 for (const { status, json, title } of [
   { status: conflict, json: { problem: "notAnalyzed" }, title: "使える解析の結果がありません" },

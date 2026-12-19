@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { expectSelectedInView, fileBox, hashParams, openFile, rectOf } from "./file-map-helpers";
+import { drawnLines, expectSelectedInView, fileBox, hashParams, openFile, rectOf } from "./file-map-helpers";
 import { coreFile, largeFileMap, userFile } from "./large-server";
 import { overlapsIn } from "./overlaps";
 
@@ -117,4 +117,30 @@ test("単位を切り替えると、開いた列を持ち越さない", async ({
 
   await page.getByRole("button", { name: "ディレクトリ", exact: true }).click();
   expect(hashParams(page).open).toBeUndefined();
+});
+
+test("MAP-06。同じ段どうしの線と、戻る線も描く", async ({ page }) => {
+  await openFile(page, "a.go");
+  await page.route("/api/projects/*/file-map*", (route) =>
+    route.fulfill({
+      json: {
+        selected: "a.go",
+        selectedTest: false,
+        users: [
+          user("b.go", near, ["a.go", "d.go"]),
+          user("c.go", near, ["a.go", "b.go"]),
+          user("d.go", secondStep, ["b.go"]),
+        ],
+        used: [],
+      },
+    }),
+  );
+  await page.reload();
+
+  await expect(files(page)).toHaveCount(shown);
+  expect(await drawnLines(page)).toStrictEqual(
+    ["b.go > a.go", "b.go > d.go", "c.go > a.go", "c.go > b.go", "d.go > b.go"].map(
+      (line) => `${line} map-line-impact`,
+    ),
+  );
 });

@@ -11,9 +11,9 @@ function pathOf(points: Point[]) {
   return points.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
 }
 
-// MAP-09。長い名前は親のフォルダの側から省き、見分けるのに要る最後のフォルダの名前を残す
-export function Name({ dir }: { dir: string }) {
-  const cut = dir.lastIndexOf("/") + 1;
+// MAP-09。長い名前は親のフォルダや型の側から省き、見分けるのに要る最後の名前を残す
+export function Name({ dir, separator = "/" }: { dir: string; separator?: string }) {
+  const cut = dir.lastIndexOf(separator) + 1;
   return (
     <b className="map-name">
       <span className="map-parent">{dir.slice(0, cut)}</span>

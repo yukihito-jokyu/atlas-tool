@@ -25,7 +25,7 @@ export function byName(x: string, y: string) {
   return x < y ? -1 : 1;
 }
 
-// 同じ結果からいつも同じ配置にするため、名前の順に並べ直す（MAP-13）。同じ組と、自分への線は除く
+// 同じ結果からいつも同じ配置にするため、名前の順に並べ直す（MAP-13）。同じ組は除く
 export function pairsOf(names: string[], edges: Edge[]) {
   const index = new Map(names.map((name, i) => [name, i]));
   const keys = new Set<string>();
@@ -34,7 +34,7 @@ export function pairsOf(names: string[], edges: Edge[]) {
     const from = index.get(edge.from) ?? -1;
     const to = index.get(edge.to) ?? -1;
     const key = `${from} ${to}`;
-    if (from >= 0 && to >= 0 && from !== to && !keys.has(key)) {
+    if (from >= 0 && to >= 0 && !keys.has(key)) {
       keys.add(key);
       pairs.push([from, to]);
     }
@@ -78,10 +78,11 @@ export function assignLayers(count: number, pairs: Array<[number, number]>) {
   return layer.map((l) => l - first);
 }
 
-// 列を決めた図（MAP-06）。同じ列どうしの線と、戻る線は、描き方が決まるまで除く（#6）
+// 列を決めた図（MAP-06）。turns は、前の列へ進まない線
 export function fixedLayers(names: string[], pairs: Array<[number, number]>, columns: Map<string, number>) {
   const fixed = names.map((name) => columns.get(name) ?? 0);
   const first = -largest(fixed.map((column) => -column));
   const layer = fixed.map((column) => column - first);
-  return { layer, pairs: pairs.filter(([from, to]) => valueAt(layer, from) < valueAt(layer, to)) };
+  const isForward = ([from, to]: [number, number]) => valueAt(layer, from) < valueAt(layer, to);
+  return { layer, pairs: pairs.filter((pair) => isForward(pair)), turns: pairs.filter((pair) => !isForward(pair)) };
 }
