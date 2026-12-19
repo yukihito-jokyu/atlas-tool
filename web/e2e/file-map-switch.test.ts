@@ -81,8 +81,8 @@ test("MAP-06。1 つの列に多いときは、名前の順に初めの箱だけ
   const folded = used.slice(slots - 1);
   await Promise.all(shown.map(async (path) => await expect(fileBox(page, path)).toBeVisible()));
   await Promise.all(folded.map(async (path) => await expect(fileBox(page, path)).toHaveCount(0)));
-  const more = page.locator(".map-more");
-  await expect(more).toHaveText(`ほか ${folded.length}ファイル${folded[0]?.split("/").at(-1)} など`);
+  const more = page.locator(".map-fold");
+  await expect(more).toHaveText(`ほか ${folded.length}押すと開く`);
   await expect(page.locator(`.map-line[data-from="${serviceTest}"]`)).toHaveCount(slots);
   const [moreRect, ...keptRects] = await Promise.all(
     [more, ...shown.map((path) => fileBox(page, path))].map(async (locator) => await rectOf(locator)),
@@ -153,13 +153,13 @@ test("MAP-06。並べ替えで交差が減るときも、「ほか N」は列の
   await page.route("/api/projects/*/file-map*", (route) => route.fulfill({ json: reorderedBody }));
   await page.reload();
 
-  const more = await rectOf(page.locator(".map-more"));
+  const more = await rectOf(page.locator(".map-fold"));
   const kept = await Promise.all(
     ["use1.go", "use2.go", "use3.go", "use4.go"].map(async (path) => await rectOf(fileBox(page, path))),
   );
   expect(kept.every((rect) => rect.y < more.y)).toBe(true);
 });
-// 本体の 4 ファイルが名前の順で先に並ぶので、テストの 2 ファイルは「ほか 2ファイル」にまとまる
+// 本体の 4 ファイルが名前の順で先に並ぶので、テストの 2 ファイルは「ほか 2」にまとまる
 const foldedTestsBody: FileMapResponse = {
   selected: "t.go",
   selectedTest: false,

@@ -1,5 +1,6 @@
-// 層に分ける配置（#67）の前半。箱を層に割り当て、長い線に中継点を置き、線の交差が少ない並びを探す
-export type Edge = { from: string; to: string };
+// 層に分ける配置（#67）の中ほど。長い線に中継点を置き、線の交差が少ない並びを探す
+import { assignLayers, byName, fixedLayers, largest, listAt, pairsOf, valueAt } from "./layout-layers";
+import type { Edge } from "./layout-layers";
 
 // path は、線が通る箱と中継点の番号を、from から to の順に並べたもの
 export type Chain = Edge & { path: number[] };
@@ -13,30 +14,6 @@ const work = 100_000;
 // 節が nodes あるときに往復してよい回数。most を超えず、少なくとも 1 回
 export function timesWithin(nodes: number, most: number) {
   return Math.min(most, Math.max(1, Math.floor(work / nodes)));
-}
-
-// 中継点は 10 万を超えることがあり、Math.max に広げて渡すと引数が多すぎて失敗する
-export function largest(values: number[]) {
-  let most = 0;
-  for (const value of values) {
-    most = Math.max(most, value);
-  }
-  return most;
-}
-
-export function valueAt(values: number[], i: number) {
-  return values[i] ?? 0;
-}
-
-export function listAt(lists: number[][], i: number) {
-  return lists[i] ?? [];
-}
-
-function byName(x: string, y: string) {
-  if (x === y) {
-    return 0;
-  }
-  return x < y ? -1 : 1;
 }
 
 // i < j で values[i] > values[j] の組の数を、下から組み上げるマージソートで数える
@@ -63,68 +40,8 @@ function inversions(values: number[]) {
   return count;
 }
 
-// 同じ結果からいつも同じ配置にするため、名前の順に並べ直す（MAP-13）。同じ組と、自分への線は除く
-function pairsOf(names: string[], edges: Edge[]) {
-  const index = new Map(names.map((name, i) => [name, i]));
-  const keys = new Set<string>();
-  const pairs: Array<[number, number]> = [];
-  for (const edge of edges.toSorted((x, y) => byName(x.from, y.from) || byName(x.to, y.to))) {
-    const from = index.get(edge.from) ?? -1;
-    const to = index.get(edge.to) ?? -1;
-    const key = `${from} ${to}`;
-    if (from >= 0 && to >= 0 && from !== to && !keys.has(key)) {
-      keys.add(key);
-      pairs.push([from, to]);
-    }
-  }
-  return pairs;
-}
-
-// 最も長い道で層を決める。Go のパッケージの import は循環しないので、輪はないものとする
-function longestPaths(count: number, pairs: Array<[number, number]>) {
-  const layer: number[] = Array.from({ length: count }, () => 0);
-  const remaining: number[] = Array.from({ length: count }, () => 0);
-  const outgoing: number[][] = Array.from({ length: count }, () => []);
-  for (const [from, to] of pairs) {
-    remaining[to] = valueAt(remaining, to) + 1;
-    listAt(outgoing, from).push(to);
-  }
-  const sources = remaining.flatMap((n, i) => (n === 0 ? [i] : []));
-  const queue = [...sources];
-  for (const node of queue) {
-    for (const next of listAt(outgoing, node)) {
-      layer[next] = Math.max(valueAt(layer, next), valueAt(layer, node) + 1);
-      remaining[next] = valueAt(remaining, next) - 1;
-      if (remaining[next] === 0) {
-        queue.push(next);
-      }
-    }
-  }
-  return { layer, sources, outgoing };
-}
-
-// 入る線のない箱は、行き先の直前の層へ寄せて線を短くする
-function assignLayers(count: number, pairs: Array<[number, number]>) {
-  const { layer, sources, outgoing } = longestPaths(count, pairs);
-  for (const node of sources) {
-    const targets = listAt(outgoing, node);
-    if (targets.length > 0) {
-      layer[node] = Math.min(...targets.map((next) => valueAt(layer, next))) - 1;
-    }
-  }
-  const first = Math.min(0, ...layer);
-  return layer.map((l) => l - first);
-}
-
-// 列を決めた図（MAP-06）。同じ列どうしの線と、戻る線は、描き方が決まるまで除く（#6）
-function fixedLayers(names: string[], pairs: Array<[number, number]>, columns: Map<string, number>) {
-  const fixed = names.map((name) => columns.get(name) ?? 0);
-  const first = -largest(fixed.map((column) => -column));
-  const layer = fixed.map((column) => column - first);
-  return { layer, pairs: pairs.filter(([from, to]) => valueAt(layer, from) < valueAt(layer, to)) };
-}
-
-export type Fixed = { columns: Map<string, number>; last: Set<string> };
+// rows は、上からの順を決めた列。縦の位置は、初めの head 個だけで決める
+export type Fixed = { columns: Map<string, number>; rows: string[][]; head: number };
 
 // 番号 0 から names.length - 1 が箱で、その先が中継点
 export class Layers {
@@ -135,12 +52,19 @@ export class Layers {
   readonly down: number[][];
   readonly rows: number[][] = [];
   readonly position: number[] = [];
-  private readonly last: Set<number>;
+  // 多い分を「ほか N」にまとめた列がある図か。ないときは、列を決めた図でも、中継点と縦の線を線ごとに分ける
+  readonly isFolded: boolean;
+  // 中継点が通る、箱の上の横の道。0 がいちばん下
+  readonly lanes = new Map<number, number>();
+  // 順を決めた列で、head 個より下の箱と、そのすぐ上の箱。上から順に並ぶ
+  readonly tails = new Map<number, number>();
+  private readonly sharedRelays = new Map<string, number>();
+  private readonly pinned = new Map<number, number[]>();
 
-  // fixed があれば、箱を columns の列に置き、last の箱を列の末尾に置く。なければ、線の向きで列を決める
+  // fixed があれば、箱を columns の列に置く。なければ、線の向きで列を決める
   constructor(names: string[], edges: Edge[], fixed?: Fixed) {
     this.names = names.toSorted(byName);
-    this.last = new Set([...(fixed?.last ?? [])].map((name) => this.names.indexOf(name)));
+    this.isFolded = (fixed?.rows ?? []).length > 0;
     let pairs = pairsOf(this.names, edges);
     if (fixed === undefined) {
       this.layerOf = assignLayers(this.names.length, pairs);
@@ -158,7 +82,26 @@ export class Layers {
     for (const [node, layer] of this.layerOf.entries()) {
       this.position.push(listAt(this.rows, layer).push(node) - 1);
     }
+    this.assignLanes();
+    this.pin(fixed);
     this.reduceCrossings();
+  }
+
+  private pin(fixed: Fixed | undefined) {
+    for (const [layer, row] of this.rows.entries()) {
+      this.setRow(layer, row);
+    }
+    const index = new Map(this.names.map((name, i) => [name, i]));
+    for (const row of fixed?.rows ?? []) {
+      const nodes = row.map((name) => index.get(name) ?? 0);
+      const layer = valueAt(this.layerOf, valueAt(nodes, 0));
+      this.pinned.set(layer, nodes);
+      this.setRow(layer, listAt(this.rows, layer));
+      const head = fixed?.head ?? 0;
+      for (const [i, node] of nodes.slice(head).entries()) {
+        this.tails.set(node, valueAt(nodes, head + i - 1));
+      }
+    }
   }
 
   isRelay(node: number) {
@@ -168,16 +111,54 @@ export class Layers {
   private addChain(from: number, to: number) {
     const path = [from];
     for (let l = valueAt(this.layerOf, from) + 1; l < valueAt(this.layerOf, to); l++) {
-      path.push(this.layerOf.push(l) - 1);
-      this.up.push([]);
-      this.down.push([]);
+      path.push(this.relayAt(l, to));
     }
     path.push(to);
     for (const [i, node] of path.slice(1).entries()) {
-      listAt(this.down, valueAt(path, i)).push(node);
-      listAt(this.up, node).push(valueAt(path, i));
+      const before = valueAt(path, i);
+      // 中継点を分け合う線では、同じ組が何度も出る
+      if (!listAt(this.down, before).includes(node)) {
+        listAt(this.down, before).push(node);
+        listAt(this.up, node).push(before);
+      }
     }
     this.chains.push({ from: this.names[from] ?? "", to: this.names[to] ?? "", path });
+  }
+
+  // まとめた図では、行き先が同じ線は中継点を分け合う。線ごとに置くと、列を開いたときに中継点が数千になり、箱が下へ押し出される
+  private relayAt(layer: number, to: number) {
+    const key = `${layer} ${to}`;
+    const shared = this.isFolded ? this.sharedRelays.get(key) : undefined;
+    if (shared !== undefined) {
+      return shared;
+    }
+    const relay = this.layerOf.push(layer) - 1;
+    this.up.push([]);
+    this.down.push([]);
+    this.sharedRelays.set(key, relay);
+    return relay;
+  }
+
+  // 同じ行き先の中継点は、どの層でも同じ道に置き、線をまっすぐにする。層が重ならない行き先どうしは、道を分け合う
+  private assignLanes() {
+    if (!this.isFolded) {
+      return;
+    }
+    const byTarget = new Map<number, Set<number>>();
+    for (const { path } of this.chains) {
+      const relays = byTarget.get(path.at(-1) ?? 0) ?? new Set();
+      byTarget.set(path.at(-1) ?? 0, new Set([...relays, ...path.slice(1, -1)]));
+    }
+    const used: Array<Set<number>> = [];
+    for (const relays of [...byTarget.values()].toSorted((x, y) => x.size - y.size)) {
+      const layers = [...relays].map((relay) => valueAt(this.layerOf, relay));
+      const free = used.findIndex((lane) => layers.every((layer) => !lane.has(layer)));
+      const lane = free === -1 ? used.length : free;
+      used[lane] = new Set([...(used[lane] ?? []), ...layers]);
+      for (const relay of relays) {
+        this.lanes.set(relay, lane);
+      }
+    }
   }
 
   private at(node: number) {
@@ -216,11 +197,19 @@ export class Layers {
     return count;
   }
 
-  private setRow(layer: number, row: number[]) {
+  // まとめた図では、中継点を箱の上に置く。下に置くと、開いた分だけ線が遠回りになる
+  private setRow(layer: number, sorted: number[]) {
+    const boxes = this.pinned.get(layer) ?? sorted.filter((node) => !this.isRelay(node));
+    const relays = sorted.filter((node) => this.lanes.has(node)).toSorted((x, y) => this.lane(y) - this.lane(x));
+    const row = this.isFolded ? [...relays, ...boxes] : sorted;
     this.rows[layer] = row;
     for (const [i, node] of row.entries()) {
       this.position[node] = i;
     }
+  }
+
+  private lane(relay: number) {
+    return this.lanes.get(relay) ?? 0;
   }
 
   private center(node: number, sides: number[][]) {
@@ -246,11 +235,14 @@ export class Layers {
 
   private swapInRow(layer: number) {
     let swapped = false;
+    if (this.pinned.has(layer)) {
+      return swapped;
+    }
     const row = listAt(this.rows, layer);
     for (let i = 0; i + 1 < row.length; i++) {
       const a = valueAt(row, i);
       const b = valueAt(row, i + 1);
-      if (this.pairCrossings(a, b) > this.pairCrossings(b, a)) {
+      if (!this.lanes.has(a) && this.pairCrossings(a, b) > this.pairCrossings(b, a)) {
         row[i] = b;
         row[i + 1] = a;
         this.position[a] = i + 1;
@@ -290,7 +282,7 @@ export class Layers {
       }
     }
     for (const [layer, row] of best.entries()) {
-      this.setRow(layer, [...row.filter((node) => !this.last.has(node)), ...row.filter((node) => this.last.has(node))]);
+      this.setRow(layer, row);
     }
   }
 }

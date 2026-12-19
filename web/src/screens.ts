@@ -65,9 +65,15 @@ export function useScreen() {
   return useSyncExternalStore(subscribe, readScreen);
 }
 
+// 図の中心を決める条件。開いた列（open）は、その図の列なので、別の図には使わない
+const mapParams = new Set(["unit", "file", "package"]);
+
 // 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ。空の値の条件は除く
 export function screenParamsHref(next: Record<string, string>) {
   const { params } = splitHash();
+  if (Object.entries(next).some(([name, value]) => mapParams.has(name) && value !== (params.get(name) ?? ""))) {
+    params.delete("open");
+  }
   for (const [name, value] of Object.entries(next)) {
     if (value === "") {
       params.delete(name);

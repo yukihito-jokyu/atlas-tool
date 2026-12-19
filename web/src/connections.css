@@ -222,7 +222,13 @@
 .map-size {
   font-size: 12px;
   font-weight: 500;
+  /* 2 行に折っても、名前と合わせて箱の中に収まる高さ */
+  line-height: 14px;
   color: var(--muted);
+}
+
+.map-functions {
+  white-space: nowrap;
 }
 
 .map-mark {
