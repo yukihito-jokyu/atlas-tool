@@ -110,11 +110,19 @@
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
-  overflow: hidden;
+  /* hidden だと、倍率の部品を画面の下に留められない */
+  overflow: clip;
 }
 
 .map-scroll {
-  overflow-x: auto;
+  overflow: auto;
+  cursor: grab;
+  user-select: none;
+}
+
+/* 動かしている間は、欄がポインターを捕まえ、下の箱の形にならない */
+.map-scroll:active {
+  cursor: grabbing;
 }
 
 .map-canvas {

@@ -1,9 +1,9 @@
 import { useRef } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
+import { primaryButton } from "./pan";
+
 const keyStep = 20;
-// PointerEvent の buttons で、左のボタンか、触れている指を表すビット
-const primaryButton = 1;
 
 type SplitterProps = {
   label: string;

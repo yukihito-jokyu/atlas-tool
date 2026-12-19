@@ -1,0 +1,76 @@
+/* MAP-15。画面案のとおり、図の右下、凡例の上に置く。図が画面より長い間は、画面の下に留める */
+.map-zoom {
+  position: sticky;
+  bottom: var(--space-lg);
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 var(--space-lg);
+  pointer-events: none;
+}
+
+.map-zoom fieldset {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+.map-zoom button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-zoom button:last-child {
+  border-left: 1px solid var(--hairline);
+}
+
+.map-zoom button[aria-disabled="true"] {
+  color: var(--edge);
+  cursor: default;
+}
+
+/* 枠を、部品の角で切らせない */
+.map-zoom button:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.map-zoom output {
+  min-width: 44px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Tab で移った箱を、画面の下に留めた部品の裏に置かない */
+html:has(.map-zoom) {
+  scroll-padding-bottom: 64px;
+}
+
+/* 部品そのものは、初めからその分の中にあるので、フォーカスしても画面を送らせない */
+.map-zoom button {
+  scroll-margin-bottom: -64px;
+}
+
+/* 縮めても、フォーカスの枠と名前の全部を読める大きさのままにする */
+.map-canvas :focus-visible {
+  outline-width: calc(var(--focus-ring) / var(--zoom));
+}
+
+.map-canvas .map-full {
+  zoom: calc(1 / var(--zoom));
+}

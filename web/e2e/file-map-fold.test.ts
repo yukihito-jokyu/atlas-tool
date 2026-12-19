@@ -44,6 +44,7 @@ test("MAP-06。ファイルの単位でも「ほか 15」を押すと開き、�
   await expect(more(page)).toHaveAccessibleName(`${direct} ほか 15 押すと開く うちテスト 2`);
   await expect(files(page)).toHaveCount(shown + 1);
   await expect(page.locator(".map-card [data-path][data-test]")).toHaveCount(0);
+  await more(page).scrollIntoViewIfNeeded();
   const before = await rectOf(more(page));
 
   await more(page).click();

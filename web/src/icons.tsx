@@ -144,6 +144,22 @@ export function OpenRightIcon() {
   );
 }
 
+export function PlusIcon() {
+  return (
+    <Icon size={smallIconSize}>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
+export function MinusIcon() {
+  return (
+    <Icon size={smallIconSize}>
+      <path d="M5 12h14" />
+    </Icon>
+  );
+}
+
 export function CheckIcon() {
   return (
     <Icon size={checkIconSize}>

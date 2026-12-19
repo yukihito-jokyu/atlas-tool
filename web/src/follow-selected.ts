@@ -2,7 +2,10 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 
 function reveal(target: HTMLElement) {
   const { top, bottom } = target.getBoundingClientRect();
-  if (top < 0 || bottom > document.documentElement.clientHeight) {
+  const view = document.documentElement;
+  // 画面の下に留めた倍率の部品の分。図がなければ auto なので、0 にする
+  const covered = Number(getComputedStyle(view).scrollPaddingBottom.replace("px", "")) || 0;
+  if (top < 0 || bottom > view.clientHeight - covered) {
     // 前後の箱も見えるよう、端でなく真ん中に置く
     target.scrollIntoView({ block: target.matches(".map-box") ? "center" : "start", inline: "nearest" });
   }
