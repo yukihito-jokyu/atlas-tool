@@ -140,6 +140,25 @@ test("MAP-11。同じファイルの名前を押すと、その行へ送る", as
   await expect(line(page, nearLine)).toBeInViewport();
 });
 
+for (const target of [servicePath, pricePath]) {
+  test(`NAV-03。${target} の名前を押した後に「戻る」と、押す前に見ていた行に戻る`, async ({ page }) => {
+    await open(page, {}, (file) =>
+      file === servicePath
+        ? { ...longCode(), definitions: [{ file: target, line: nearLine, function: "" }] }
+        : { ...longCode(), definitions: [] },
+    );
+    await code(page)
+      .locator(".code-body")
+      .evaluate((body) => body.scrollTo({ top: body.scrollHeight }));
+    await code(page).getByRole("link", { name: "Near" }).click();
+    await expect(line(page, nearLine)).toBeInViewport();
+
+    await page.goBack();
+
+    await expect(code(page).getByRole("link", { name: "Near" })).toBeInViewport();
+  });
+}
+
 // 手で書いた URL の file は、画面が作る URL と違い、/ を %2F にしていないことがある
 test("MAP-11。URL の書き方が違っても、今見せている定義の名前を押すと、その行へ送る", async ({ page }) => {
   await open(page, { line: String(nearLine) }, longCode);

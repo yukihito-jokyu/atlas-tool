@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import type { CSSProperties } from "react";
 
 import type { CodeDefinition, CodeToken } from "./api-types";
+import { rememberedPlace, rememberPlace } from "./code-place";
 import { screenParamsHref, setScreenParams } from "./screens";
 import { useWindow } from "./virtual-rows";
 
@@ -167,10 +168,20 @@ export function CodeView({
     }
   }, [element, start]);
 
-  useEffect(showStart, [showStart]);
+  useEffect(() => {
+    const place = rememberedPlace();
+    if (element !== null && place !== null) {
+      element.scrollTo({ top: place });
+    } else {
+      showStart();
+    }
+  }, [element, showStart]);
 
   // 今見せている定義を押すと、URL が変わっても start は変わらず、上の effect が動かない
   function follow(definition: number) {
+    if (element !== null) {
+      rememberPlace(element.scrollTop);
+    }
     const found = definitions[definition];
     if (found?.file === path && found.line === start) {
       showStart();
