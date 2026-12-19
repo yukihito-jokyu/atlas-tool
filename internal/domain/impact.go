@@ -103,6 +103,21 @@ func ImpactOfFiles(a *Analysis, paths []string, limit int) []FileImpact {
 // ImpactOfPackages は、Path が paths にあるパッケージを import している側へたどり、影響を受けるパッケージを返す。
 // limit と段の意味は、ImpactOfFunctions と同じ。テストのファイルの import はたどらない。並びは、段、Path の順にする。
 func ImpactOfPackages(a *Analysis, paths []string, limit int) []Impact[Package, Import] {
+	byPath, users := packageUsers(a)
+
+	var starts []int
+
+	for _, path := range paths {
+		if i, ok := byPath[path]; ok {
+			starts = append(starts, i)
+		}
+	}
+
+	return climbPackages(a, users, starts, limit)
+}
+
+// packageUsers は、Path ごとの a.Packages の番号と、パッケージの番号ごとに、それを import するテスト以外のファイルの import を返す。
+func packageUsers(a *Analysis) (map[string]int, map[int][]user[Import]) {
 	byPath := map[string]int{}
 	for i, pkg := range a.Packages {
 		byPath[pkg.Path] = i
@@ -121,14 +136,10 @@ func ImpactOfPackages(a *Analysis, paths []string, limit int) []Impact[Package, 
 		}
 	}
 
-	var starts []int
+	return byPath, users
+}
 
-	for _, path := range paths {
-		if i, ok := byPath[path]; ok {
-			starts = append(starts, i)
-		}
-	}
-
+func climbPackages(a *Analysis, users map[int][]user[Import], starts []int, limit int) []Impact[Package, Import] {
 	impacts := climb(a.Packages, users, starts, limit)
 	for _, impact := range impacts {
 		slices.SortStableFunc(impact.Links, func(x, y Import) int {

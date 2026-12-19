@@ -90,3 +90,52 @@ func packageImpactsOf(a *domain.Analysis, paths []string, limit int) []impactIte
 
 	return found
 }
+
+type totalsCase struct {
+	Packages  int
+	Files     int
+	Functions int
+	Cycles    [][]string
+}
+
+type wideCase struct {
+	Name     string
+	Direct   []string
+	Indirect []string
+}
+
+// DIR-03、DIR-04。全体の数と、直すと影響が広いパッケージのすべて。
+func assertOverview(t *testing.T, a *domain.Analysis, totals totalsCase, wide []wideCase) {
+	t.Helper()
+
+	got := domain.TotalsOf(a)
+	want := domain.Totals{Packages: totals.Packages, Files: totals.Files, Functions: totals.Functions}
+
+	if got != want {
+		t.Errorf("TotalsOf() = %+v, want %+v", got, want)
+	}
+
+	cycles := domain.FolderCycles(a)
+	if len(cycles)+len(totals.Cycles) > 0 && !reflect.DeepEqual(cycles, totals.Cycles) {
+		t.Errorf("FolderCycles() = %v, want %v", cycles, totals.Cycles)
+	}
+
+	var found []wideCase
+
+	for _, w := range domain.WidePackagesOf(a, 0) {
+		item := wideCase{Name: w.Package.Path, Direct: []string{}, Indirect: []string{}}
+		for _, impact := range w.Impacts {
+			if impact.Depth == 1 {
+				item.Direct = append(item.Direct, impact.Target.Path)
+			} else {
+				item.Indirect = append(item.Indirect, impact.Target.Path)
+			}
+		}
+
+		found = append(found, item)
+	}
+
+	if !reflect.DeepEqual(found, wide) {
+		t.Errorf("WidePackagesOf() = %+v, want %+v", found, wide)
+	}
+}
