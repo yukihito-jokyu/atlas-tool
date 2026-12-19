@@ -58,6 +58,8 @@ type API struct {
 	Analyses Analyses
 	// Names は、/api/projects/{id}/names で、検索欄で探すものを返す。
 	Names Names
+	// CodeSearcher は、/api/projects/{id}/search で、コードの中から探す。
+	CodeSearcher CodeSearcher
 }
 
 // Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
