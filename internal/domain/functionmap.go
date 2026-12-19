@@ -109,32 +109,57 @@ func (m FunctionMap) Counts() FunctionCounts {
 	return counts
 }
 
-// LinksTo は、entry につながる Links の番号を返す。
+// LinksTo は、entry につながる Links の番号を、小さい順に返す。
 // 登録する関数から、受け付ける関数か通る Middleware への呼び出しと、受け付けるリテラルの中の呼び出しにする。
+// Gin の Use のように、登録する関数とは別の関数で付けた Middleware は、使う所が 1 つのときだけ、そこからの呼び出しにする。
 // entry は、ReachedEntries が選んだ関数に返したもの。登録する関数が図になければ、空になる。
 func (m FunctionMap) LinksTo(entry Entry) []int {
 	var numbers []int
 
 	for number, link := range m.Links {
-		from, to := &m.Functions[link.From], &m.Functions[link.To]
-		if to.Depth == CalleeDepth {
-			continue
-		}
-
-		isRegistered := from.File == entry.File && from.StartLine <= entry.Line && entry.Line <= from.EndLine
-		isNamed := func() bool {
-			return (entry.Handler == to.FullName || slices.Contains(entry.Middleware, to.FullName)) &&
-				!slices.ContainsFunc(entry.Literals, func(l Literal) bool { return l.Function == to.FullName })
-		}
-
-		if isRegistered && isNamed() || len(entry.Literals) > 0 && slices.ContainsFunc(link.Lines, func(line int) bool {
-			return entry.isInLiterals(Call{File: from.File, Line: line})
-		}) {
+		if m.Functions[link.To].Depth != CalleeDepth && len(entry.Literals) > 0 &&
+			slices.ContainsFunc(link.Lines, func(line int) bool {
+				return entry.isInLiterals(Call{File: m.Functions[link.From].File, Line: line})
+			}) {
 			numbers = append(numbers, number)
 		}
 	}
 
-	return numbers
+	for i, name := range append([]string{entry.Handler}, entry.Middleware...) {
+		if slices.ContainsFunc(entry.Literals, func(l Literal) bool { return l.Function == name }) {
+			continue
+		}
+
+		registered, elsewhere := m.linksToNamed(name, entry)
+		if len(registered) > 0 {
+			numbers = append(numbers, registered...)
+		} else if i > 0 && len(elsewhere) == 1 {
+			numbers = append(numbers, elsewhere...)
+		}
+	}
+
+	slices.Sort(numbers)
+
+	return slices.Compact(numbers)
+}
+
+// linksToNamed は、name を呼ぶ Links の番号を、entry を登録する関数からのものと、ほかのテスト以外の関数からのものに分ける。
+func (m FunctionMap) linksToNamed(name string, entry Entry) ([]int, []int) {
+	var registered, elsewhere []int
+
+	for number, link := range m.Links {
+		from, to := &m.Functions[link.From], &m.Functions[link.To]
+
+		switch {
+		case to.Depth == CalleeDepth || to.FullName != name:
+		case from.File == entry.File && from.StartLine <= entry.Line && entry.Line <= from.EndLine:
+			registered = append(registered, number)
+		case !from.IsTest():
+			elsewhere = append(elsewhere, number)
+		}
+	}
+
+	return registered, elsewhere
 }
 
 // FindFunction は、file の fullName の関数のうち、line から始まるものを返す。

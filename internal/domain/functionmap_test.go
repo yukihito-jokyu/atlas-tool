@@ -141,6 +141,16 @@ func TestLinksTo(t *testing.T) {
 	}{
 		{"登録する関数が、受け付ける関数を渡す線", at(2, "h.Show"), []string{"r.Routes > h.Show"}},
 		{"通る Middleware へも引く", at(2, "h.Show", "m.Auth"), []string{"r.Routes > h.Show", "r.Routes > m.Auth"}},
+		{
+			"登録する関数が使わない Middleware は、使う所が 1 つならそこへ引く",
+			Entry{Handler: "z.Z", Middleware: []string{"m.Auth"}, File: "z.go", Line: 1},
+			[]string{"r.Routes > m.Auth"},
+		},
+		{
+			"使う所がいくつもあれば、どこで付くか決められないので引かない",
+			Entry{Handler: "z.Z", Middleware: []string{"h.Show"}, File: "z.go", Line: 1},
+			nil,
+		},
 		{"リテラルの中から呼ぶ線", literal(at(4, "r.Routes"), 4, 6), []string{"r.Routes > a.A"}},
 		{"リテラルの外の呼び出しには引かない", literal(at(6, "r.Routes"), 6, 7), nil},
 		{"登録する所が図になければ、どの線でもない", at(99, "h.Show"), nil},
