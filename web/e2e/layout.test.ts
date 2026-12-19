@@ -99,6 +99,44 @@ test("層を飛ばす線は、中の層で箱の間を通る", () => {
   expect(measure(layout)).toStrictEqual(clean);
 });
 
+// MAP-06。ファイルの図は、列を選んだものから何段目かで決める。同じ列どうしの線と戻る線は、まだ描かない（#6）
+test("列を決めた図では、決めた列に箱を置き、左から右へ進む線だけを描く", () => {
+  // 3 段目の far と、1 段目の near の間には、箱のない列が 1 つある
+  const farColumn = -3;
+  const columnsOf = new Map([
+    ["far", farColumn],
+    ["near", -1],
+    ["test", -1],
+    ["selected", 0],
+    ["used", 1],
+  ]);
+  const edges = [
+    { from: "far", to: "near" },
+    { from: "far", to: "selected" },
+    { from: "near", to: "selected" },
+    { from: "test", to: "selected" },
+    { from: "selected", to: "used" },
+    { from: "near", to: "test" },
+    { from: "used", to: "far" },
+  ];
+  const layout = layoutLayers([...columnsOf.keys()], edges, spacing, columnsOf);
+
+  const xs = new Map(layout.boxes.map((box) => [box.id, box.x]));
+  const step = (xs.get("selected") ?? 0) - (xs.get("near") ?? 0);
+  expect(step).toBeGreaterThan(0);
+  expect(xs.get("near")).toBe(xs.get("test"));
+  expect((xs.get("near") ?? 0) - (xs.get("far") ?? 0)).toBe(step * (farColumn + 1) * -1);
+  expect((xs.get("used") ?? 0) - (xs.get("selected") ?? 0)).toBe(step);
+  expect(layout.lines.map((line) => `${line.from} > ${line.to}`).toSorted()).toStrictEqual([
+    "far > near",
+    "far > selected",
+    "near > selected",
+    "selected > used",
+    "test > selected",
+  ]);
+  expect(measure(layout)).toStrictEqual(clean);
+});
+
 test("いちばん下の箱より下を通る線も、図の大きさに入る", () => {
   const edges = [
     { from: "s1", to: "s2" },

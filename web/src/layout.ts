@@ -326,6 +326,6 @@ class Placement {
   }
 }
 
-export function layoutLayers(names: string[], edges: Edge[], spacing: Spacing): Layout {
-  return new Placement(new Layers(names, edges), spacing).layout();
+export function layoutLayers(names: string[], edges: Edge[], spacing: Spacing, columns?: Map<string, number>): Layout {
+  return new Placement(new Layers(names, edges, columns), spacing).layout();
 }
