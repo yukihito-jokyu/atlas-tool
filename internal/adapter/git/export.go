@@ -75,7 +75,7 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	prefix, err := output(dir, readCommand(ctx, "rev-parse", "--show-prefix"))
 	if err != nil {
-		return "", exportError(ctx, err)
+		return "", gitError(ctx, "export", err)
 	}
 
 	tree, err := output(dir, readCommand(ctx,
@@ -86,7 +86,7 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 			return "", fmt.Errorf("ls-tree %s: %w", commit, domain.ErrPartialClone)
 		}
 
-		return "", exportError(ctx, err)
+		return "", gitError(ctx, "export", err)
 	}
 
 	// リポジトリのファイルの名前とリンクが、into の外を指していても、外には書かない
@@ -97,7 +97,7 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	defer root.Close()
 
 	if err := writeTree(ctx, dir, root, tree); err != nil {
-		return "", exportError(ctx, err)
+		return "", gitError(ctx, "export", err)
 	}
 
 	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
@@ -274,13 +274,13 @@ func command(ctx context.Context, args ...string) *exec.Cmd {
 	return cmd
 }
 
-func exportError(ctx context.Context, err error) error {
+func gitError(ctx context.Context, op string, err error) error {
 	switch {
 	case ctx.Err() != nil:
-		return fmt.Errorf("export: %w", ctx.Err())
+		return fmt.Errorf("%s: %w", op, ctx.Err())
 	case errors.Is(err, exec.ErrNotFound):
-		return fmt.Errorf("export: %w", domain.ErrNoGit)
+		return fmt.Errorf("%s: %w", op, domain.ErrNoGit)
 	}
 
-	return fmt.Errorf("export: %w", err)
+	return fmt.Errorf("%s: %w", op, err)
 }
