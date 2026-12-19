@@ -15,7 +15,7 @@ const notFound = 404;
 const sharedPart = 12;
 
 function box(page: Page, dir: string) {
-  return page.getByRole("button", { name: new RegExp(`(^| )${dir} `, "u") });
+  return page.locator(".map-card").getByRole("button", { name: new RegExp(`(^| )${dir} `, "u") });
 }
 
 function line(page: Page, from: string, to: string) {

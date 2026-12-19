@@ -20,6 +20,8 @@
     "tests には、テストあり（要件定義書の 3 章）の関数のすべてと、それをじかに呼ぶテストの関数を書く。ここにない、テスト以外の関数は、テストなし。",
     "testedFiles には、テストありのファイルのすべてを書く。",
     "functionImpacts、fileImpacts、packageImpacts には、from を直すと影響を受けるものを、並びのとおりにすべて書く。limit はたどる段の上限で、0 ならすべて。depth は段、test はテストかどうか。",
+    "totals は、全体の数。files はテストのファイルも含み、functions はテスト以外の関数とメソッドの数。cycles は、フォルダを上の階層でまとめたときに循環する import の経路。",
+    "widePackages には、直すとほかのパッケージに届くパッケージのすべてを、届く数（direct と indirect の数の和）の多い順に、同じなら name の順に書く。direct は name を import しているパッケージ、indirect はその先で届くパッケージで、packageImpacts と同じく、テストのファイルの import はたどらず、段、name の順に書く。",
     "functionImpacts と packageImpacts の links は、1 つ手前の段を呼ぶ行と import する行。fileImpacts の functions は、そのファイルで影響を受ける関数。",
     "画面案の CalcTotal の一覧は、3 段先の RegisterRoutes を入口として分け、テストを TestCalcTotal の 1 件にしている。functionImpacts には、RegisterRoutes も、PlaceOrder を通して届く TestPlaceOrder も書く。",
     "entries の middleware は、外側から順に書く。",
@@ -393,6 +395,15 @@
       {"name": "shop-api/internal/handler", "depth": 1, "test": false, "links": ["internal/handler/middleware.go:7", "internal/handler/order.go:6", "internal/handler/quote.go:6"]},
       {"name": "shop-api/cmd/api", "depth": 2, "test": false, "links": ["cmd/api/main.go:7"]}
     ]}
+  ],
+  "totals": {"packages": 7, "files": 21, "functions": 25, "cycles": []},
+  "widePackages": [
+    {"name": "shop-api/internal/model", "direct": ["shop-api/internal/auth", "shop-api/internal/order"], "indirect": ["shop-api/internal/handler", "shop-api/cmd/api"]},
+    {"name": "shop-api/internal/db", "direct": ["shop-api/internal/order"], "indirect": ["shop-api/internal/handler", "shop-api/cmd/api"]},
+    {"name": "shop-api/internal/payment", "direct": ["shop-api/internal/order"], "indirect": ["shop-api/internal/handler", "shop-api/cmd/api"]},
+    {"name": "shop-api/internal/auth", "direct": ["shop-api/internal/handler"], "indirect": ["shop-api/cmd/api"]},
+    {"name": "shop-api/internal/order", "direct": ["shop-api/internal/handler"], "indirect": ["shop-api/cmd/api"]},
+    {"name": "shop-api/internal/handler", "direct": ["shop-api/cmd/api"], "indirect": []}
   ],
   "entries": [
     {"method": "POST", "path": "/orders", "handler": "(*shop-api/internal/handler.OrderHandler).Create", "file": "cmd/api/main.go", "line": 18, "middleware": ["(*shop-api/internal/handler.Set).Middleware"]},

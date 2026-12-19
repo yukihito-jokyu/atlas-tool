@@ -713,6 +713,8 @@ type projectList struct {
 	selected    []string
 	files       map[string][]domain.FileSize
 	filesErr    error
+	overviews   map[string]usecase.Overview
+	overviewErr error
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {

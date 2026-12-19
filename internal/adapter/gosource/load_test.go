@@ -55,6 +55,8 @@ func TestLoadSample(t *testing.T) {
 		FunctionImpacts []impactCase
 		FileImpacts     []impactCase
 		PackageImpacts  []impactCase
+		Totals          totalsCase
+		WidePackages    []wideCase
 		ReachedEntries  map[string][]string
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
@@ -95,10 +97,7 @@ func TestLoadSample(t *testing.T) {
 		t.Errorf("Tests() = %v, want %v", tests, want.Tests)
 	}
 
-	if cycles := domain.FolderCycles(got); len(cycles) > 0 {
-		t.Errorf("FolderCycles() = %v, want none", cycles)
-	}
-
+	assertOverview(t, got, want.Totals, want.WidePackages)
 	assertImpacts(t, want.FunctionImpacts, func(from []string, limit int) []impactItem {
 		return functionImpactsOf(got, from, limit)
 	})
