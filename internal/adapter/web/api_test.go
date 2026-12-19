@@ -214,20 +214,20 @@ func TestFilesAPI(t *testing.T) {
 	t.Parallel()
 
 	projects := &projectList{files: map[string][]domain.FileSize{"app": {
-		{File: domain.File{Path: "api/api.go", Package: "m/api"}, Functions: 2},
+		{File: domain.File{Path: "api/api.go", Package: "m/api"}, Functions: 2, Users: 1},
 		{File: domain.File{Path: "api/api_test.go", Package: "m/api"}, Functions: 1},
 	}, "empty": nil}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 
 	status, contentType, body := get(t, base+"/api/projects/app/files")
 	want := `{"files":[{"path":"api/api.go","test":false,"functions":2},` +
-		`{"path":"api/api_test.go","test":true,"functions":1}]}` + "\n"
+		`{"path":"api/api_test.go","test":true,"functions":1}],"mostUsed":"api/api.go"}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET files = %d %s %s, want 200 application/json %s", status, contentType, body, want)
 	}
 
-	if _, _, body := get(t, base+"/api/projects/empty/files"); body != `{"files":[]}`+"\n" {
+	if _, _, body := get(t, base+"/api/projects/empty/files"); body != `{"files":[],"mostUsed":""}`+"\n" {
 		t.Errorf("GET files of a project without files = %q, want no files", body)
 	}
 

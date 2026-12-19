@@ -26,6 +26,7 @@ export function samplePackages(selected: string): PackagesResponse {
 // testdata/sample を解析した答え。関数の数は、expected.json の functions をファイルごとに数えたもの
 export function sampleFiles(): FilesResponse {
   return {
+    mostUsed: expected.firstFile,
     files: expected.files.map((path) => ({
       path,
       test: path.endsWith("_test.go"),

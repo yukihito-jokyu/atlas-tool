@@ -156,6 +156,8 @@ type PackagesProblem struct {
 type FilesResponse struct {
 	// Files は、path の順に並べる。
 	Files []FileItem `json:"files"`
+	// MostUsed は、ファイルを選ばずにファイルの単位を開いたときに選ぶファイル（MAP-14）。どのファイルも使われていなければ空にする。
+	MostUsed string `json:"mostUsed"`
 }
 
 // FileItem は、フォルダとファイルの木の 1 つのファイル。
@@ -372,7 +374,7 @@ func handleFiles(logger *slog.Logger, projects Projects) http.HandlerFunc {
 			return
 		}
 
-		res := FilesResponse{Files: make([]FileItem, 0, len(files))}
+		res := FilesResponse{Files: make([]FileItem, 0, len(files)), MostUsed: domain.MostUsedFile(files)}
 		for _, f := range files {
 			res.Files = append(res.Files, FileItem{Path: f.File.Path, Test: f.File.IsTest(), Functions: f.Functions})
 		}
