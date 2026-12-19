@@ -37,7 +37,7 @@ test("ヘッダーに、プロジェクトの一覧、プロジェクトを選�
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "プロジェクトの一覧へ" })).toBeVisible();
   await expect(header.getByRole("button", { name: "プロジェクトを選ぶ" })).toBeVisible();
-  await expect(header.getByRole("link", { name: "ファイルや関数を探す" })).toBeVisible();
+  await expect(header.getByRole("combobox", { name: "ファイルや関数を探す" })).toBeVisible();
   await expect(header.getByRole("link", { name: "解析する" })).toBeVisible();
 });
 

@@ -5,7 +5,7 @@ import { answer, focusedText, switchButton, switchMenu } from "./switch-server";
 // 余分に読むなら、移った直後に頼むので、これだけ待てば数に入る
 const settle = 500;
 
-test("「検索の候補」からプロジェクトを選んでも、一覧は 1 回だけ読み直す", async ({ page }) => {
+test("「変更の確認」からプロジェクトを選んでも、一覧は 1 回だけ読み直す", async ({ page }) => {
   await answer(page);
   let reads = 0;
   page.on("request", (request) => {
@@ -13,7 +13,7 @@ test("「検索の候補」からプロジェクトを選んでも、一覧は 1
       reads += 1;
     }
   });
-  await page.goto("/#/search");
+  await page.goto("/#/diff");
   await switchButton(page).click();
   await expect(switchMenu(page).getByRole("menuitem", { name: /market-api/u })).toBeVisible();
   const first = reads;

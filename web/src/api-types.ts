@@ -192,3 +192,21 @@ export type FunctionMapResponse = {
   counts: FunctionCounts;
   entries: ReachedEntry[] | null;
 };
+
+export type NamedFile = {
+  path: string;
+  test: boolean;
+};
+
+export type NamedFunction = {
+  fullName: string;
+  name: string;
+  file: string;
+  line: number;
+  test: boolean;
+};
+
+export type NamesResponse = {
+  files: NamedFile[] | null;
+  functions: NamedFunction[] | null;
+};

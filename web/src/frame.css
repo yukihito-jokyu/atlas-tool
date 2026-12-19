@@ -128,21 +128,6 @@
   white-space: nowrap;
 }
 
-.header .search {
-  flex: 1 1 280px;
-  max-width: 480px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  height: var(--touch-min);
-  padding: 0 14px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  background: var(--ground);
-  color: var(--muted);
-  font-size: 14px;
-}
-
 .header-actions {
   margin-left: auto;
   display: flex;
