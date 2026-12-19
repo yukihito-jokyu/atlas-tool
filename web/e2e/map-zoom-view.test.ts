@@ -135,6 +135,11 @@ test("MAP-15。ディレクトリの単位では、前後の図を選び直す�
   await expect(zoomText(page)).toHaveText("50%");
   expect(await rectOf(model)).toStrictEqual(before);
   expect(hashParams(page).package).toBe("shop-api/internal/model");
+
+  await page.evaluate(() => {
+    globalThis.location.hash = globalThis.location.hash.replace("project=shop-api", "project=market-api");
+  });
+  await expect(zoomText(page)).toHaveText("100%");
 });
 
 for (const zoomed of [false, true]) {

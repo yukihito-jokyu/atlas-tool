@@ -164,6 +164,14 @@ test("MAP-15。窓の外で離しても、そこで終わり、その後はキ�
   await expect.poll(() => hashParams(page).file).toBe(handlerPath);
 });
 
+test("MAP-15。つかんで動かした後の click が届かなくても、キーで箱を選べる", async ({ page }) => {
+  const before = await openZoomed(page);
+  await grab(page, centerOf(boxIn(before, servicePath)));
+  await fileBox(page, handlerPath).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => hashParams(page).file).toBe(handlerPath);
+});
+
 test("MAP-15。右のボタンでは動かさない", async ({ page }) => {
   const before = await openZoomed(page);
   const point = centerOf(boxIn(before, servicePath));

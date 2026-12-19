@@ -60,10 +60,11 @@ export function usePan(area: RefObject<HTMLDivElement | null>) {
   }
 
   function onClickCapture(event: MouseEvent) {
-    if (moved.current) {
+    // 取り消されると click が届かず、印が残る。キーで押した click（detail が 0）は、つかんだ後のものではない
+    if (moved.current && event.detail > 0) {
+      moved.current = false;
       event.stopPropagation();
     }
-    moved.current = false;
   }
 
   return {
