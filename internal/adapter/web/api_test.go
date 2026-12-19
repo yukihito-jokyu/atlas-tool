@@ -209,6 +209,65 @@ func TestPackagesAPIFailure(t *testing.T) {
 	}
 }
 
+// DIR-02。フォルダとファイルの木に出すファイルを返す
+func TestFilesAPI(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{files: map[string][]domain.FileSize{"app": {
+		{File: domain.File{Path: "api/api.go", Package: "m/api"}, Functions: 2},
+		{File: domain.File{Path: "api/api_test.go", Package: "m/api"}, Functions: 1},
+	}, "empty": nil}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	status, contentType, body := get(t, base+"/api/projects/app/files")
+	want := `{"files":[{"path":"api/api.go","test":false,"functions":2},` +
+		`{"path":"api/api_test.go","test":true,"functions":1}]}` + "\n"
+
+	if status != http.StatusOK || contentType != "application/json" || body != want {
+		t.Errorf("GET files = %d %s %s, want 200 application/json %s", status, contentType, body, want)
+	}
+
+	if _, _, body := get(t, base+"/api/projects/empty/files"); body != `{"files":[]}`+"\n" {
+		t.Errorf("GET files of a project without files = %q, want no files", body)
+	}
+
+	if status, _, _ := get(t, base+"/api/projects/unknown/files"); status != http.StatusNotFound {
+		t.Errorf("GET /api/projects/unknown/files = %d, want 404", status)
+	}
+}
+
+func TestFilesAPIWithoutAnalysis(t *testing.T) {
+	t.Parallel()
+
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{
+		filesErr: fmt.Errorf("read files of app: %w", usecase.ErrNotAnalyzed),
+	})
+
+	status, _, body := get(t, base+"/api/projects/app/files")
+	if want := `{"problem":"notAnalyzed"}` + "\n"; status != http.StatusConflict || body != want {
+		t.Errorf("GET files = %d %q, want 409 %q", status, body, want)
+	}
+}
+
+func TestFilesAPIFailure(t *testing.T) {
+	t.Parallel()
+
+	var record strings.Builder
+
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{
+		filesErr: errors.New("decode: unexpected EOF"),
+	})
+
+	status, _, body := get(t, base+"/api/projects/app/files")
+	if want := "Internal Server Error\n"; status != http.StatusInternalServerError || body != want {
+		t.Errorf("GET files = %d %q, want 500 %q", status, body, want)
+	}
+
+	if want := "unexpected EOF"; !strings.Contains(record.String(), want) {
+		t.Errorf("record = %q, want %q", record.String(), want)
+	}
+}
+
 func TestProjectsAPIWithoutProjects(t *testing.T) {
 	t.Parallel()
 
@@ -652,6 +711,21 @@ type projectList struct {
 	packages    map[string]usecase.PackageView
 	packagesErr error
 	selected    []string
+	files       map[string][]domain.FileSize
+	filesErr    error
+}
+
+func (p *projectList) Files(id string) ([]domain.FileSize, error) {
+	if p.filesErr != nil {
+		return nil, p.filesErr
+	}
+
+	files, ok := p.files[id]
+	if !ok {
+		return nil, fmt.Errorf("read files of %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return files, nil
 }
 
 func (p *projectList) Packages(id, selected string) (usecase.PackageView, error) {

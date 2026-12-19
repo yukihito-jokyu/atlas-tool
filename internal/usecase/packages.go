@@ -19,18 +19,9 @@ type PackageView struct {
 // Packages は、id のプロジェクトの保存した解析結果から、パッケージの図を返す。selected は、選んだパッケージの Path。
 // 登録していなければ ErrProjectNotFound を、使える解析結果がなければ ErrNotAnalyzed を返す。
 func (u *ProjectsUsecase) Packages(id, selected string) (PackageView, error) {
-	projects, err := u.saved.Projects()
+	analysis, err := u.savedAnalysis(id)
 	if err != nil {
 		return PackageView{}, fmt.Errorf("read packages of %s: %w", id, err)
-	}
-
-	if !slices.ContainsFunc(projects, func(p domain.Project) bool { return p.ID == id }) {
-		return PackageView{}, fmt.Errorf("read packages of %s: %w", id, ErrProjectNotFound)
-	}
-
-	analysis, err := u.saved.Analysis(id)
-	if err != nil {
-		return PackageView{}, fmt.Errorf("read packages of %s: %w: %w", id, ErrNotAnalyzed, err)
 	}
 
 	view := PackageView{Map: domain.PackageMapOf(analysis)}
@@ -40,4 +31,34 @@ func (u *ProjectsUsecase) Packages(id, selected string) (PackageView, error) {
 	}
 
 	return view, nil
+}
+
+// Files は、id のプロジェクトの保存した解析結果から、フォルダとファイルの木に出すファイルを、Path の順に返す（DIR-02）。
+// 登録していなければ ErrProjectNotFound を、使える解析結果がなければ ErrNotAnalyzed を返す。
+func (u *ProjectsUsecase) Files(id string) ([]domain.FileSize, error) {
+	analysis, err := u.savedAnalysis(id)
+	if err != nil {
+		return nil, fmt.Errorf("read files of %s: %w", id, err)
+	}
+
+	return domain.FileSizesOf(analysis), nil
+}
+
+// savedAnalysis は、登録していなければ ErrProjectNotFound を、使える解析結果がなければ ErrNotAnalyzed を返す。
+func (u *ProjectsUsecase) savedAnalysis(id string) (*domain.Analysis, error) {
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return nil, fmt.Errorf("read projects: %w", err)
+	}
+
+	if !slices.ContainsFunc(projects, func(p domain.Project) bool { return p.ID == id }) {
+		return nil, ErrProjectNotFound
+	}
+
+	analysis, err := u.saved.Analysis(id)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotAnalyzed, err)
+	}
+
+	return analysis, nil
 }
