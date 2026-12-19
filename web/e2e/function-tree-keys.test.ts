@@ -65,6 +65,18 @@ test("FUN-02。行を押すと、木のまま選び直して、木にフォー�
   await expect(callRow(page, "CalcTotal")).toHaveAttribute("aria-current", "true");
 });
 
+test("FUN-02。枝を閉じた後に別の関数を選び直し、元の関数に戻ると、すべての枝を開く", async ({ page }) => {
+  await openSampleTree(page);
+  await toggleOf(page, "Quote").click();
+  await expect(callRow(page, "Quote")).toHaveAttribute("aria-expanded", "false");
+
+  await callRow(page, "Service\\.PlaceOrder").click();
+  await expect(callRow(page, "Service\\.PlaceOrder")).toHaveAttribute("aria-level", "1");
+  await page.goBack();
+  await expect(callRow(page, "CalcTotal")).toBeVisible();
+  expect(await outline(page)).toStrictEqual(callersOfCalcTotal);
+});
+
 test("NAV-07。木は、矢印、Home、End で動き、左右で開閉し、Enter で選び直せる", async ({ page }) => {
   await openSampleTree(page, { depth: "all" });
   const activeName = async () =>
