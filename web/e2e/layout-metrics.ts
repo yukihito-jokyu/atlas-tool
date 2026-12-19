@@ -80,8 +80,15 @@ function outsideOf(layout: Layout) {
   );
 }
 
-export function measure(layout: Layout) {
+// 2 本の線の、出る元と行き先のどの組にも線があるか。このときは、重なっても、つながりを読み違えない
+function joins(layout: Layout) {
+  const drawn = new Set(layout.lines.map((line) => `${line.from}\n${line.to}`));
+  return (s: Segment, t: Segment) => drawn.has(`${s.from}\n${t.to}`) && drawn.has(`${t.from}\n${s.to}`);
+}
+
+export function measure(layout: Layout, sharesTrunks = false) {
   const segments = segmentsOf(layout);
+  const joined = joins(layout);
   let overlaps = 0;
   let crossBox = 0;
   let overlapSegments = 0;
@@ -93,7 +100,8 @@ export function measure(layout: Layout) {
   for (const [i, s] of segments.entries()) {
     overlapSegments += segments
       .slice(i + 1)
-      .filter((t) => s.line !== t.line && !sharesEnd(s, t) && collinearOverlap(s.a, s.b, t.a, t.b)).length;
+      .filter((t) => s.line !== t.line && !sharesEnd(s, t) && collinearOverlap(s.a, s.b, t.a, t.b))
+      .filter((t) => !(sharesTrunks && joined(s, t))).length;
   }
   return { overlaps, crossBox, overlapSegments, outside: outsideOf(layout) };
 }
