@@ -44,5 +44,7 @@ export function labelsOf(row: CallRow, side: Side, entries: ReachedEntry[]) {
   const test = row.fn.test ? "テスト" : undefined;
   const same = sameText(row);
   const all = [row.fn.name, entry?.all, test, step && step.text, place, same].filter(Boolean).join(" ");
-  return { step, entry: entry?.short, place, test, same, all };
+  // 幅が足りずに省いたものも、行をいくつも呼ぶときの残りも出す
+  const title = [row.fn.fullName, `${row.fn.file}:${row.lines.join("、")}`, entry?.all].filter(Boolean).join(" ");
+  return { step, entry: entry?.short, place, test, same, all, title };
 }

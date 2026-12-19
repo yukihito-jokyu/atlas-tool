@@ -147,6 +147,10 @@ test("FUN-02。呼ぶ行がいくつもあれば初めの行と残りの数を�
   await expect(callRow(page, "Routes")).toHaveAccessibleName(
     "Routes 入口 GET /a、GET /b、GET m/m.go:3 直接 m/m.go:1 ほか 2 行",
   );
+  await expect(callRow(page, "Routes")).toHaveAttribute(
+    "title",
+    "app/Routes m/m.go:1、2、3 入口 GET /a、GET /b、GET m/m.go:3",
+  );
 });
 
 test("FUN-02。呼ばれる側に切り替えると、選んだ関数がじかに呼ぶ関数だけを出し、深さが効かないことを文で出す", async ({

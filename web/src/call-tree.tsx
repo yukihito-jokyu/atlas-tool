@@ -14,7 +14,7 @@ import { setScreenParams } from "./screens";
 import { VirtualTree } from "./virtual-tree";
 
 const rowHeight = 44;
-// 字下げを止める深さ。この先は、段を数で出す
+// 字下げを止める深さ。この先は、深さを数で出す
 const maxIndent = 6;
 
 const sides: Array<{ value: Side; label: string }> = [
@@ -39,7 +39,7 @@ type RowProps = {
 
 function Row({ row, side, entries, props }: RowProps) {
   const { fn, level, expanded } = row;
-  const { step, entry, place, test, same, all } = labelsOf(row, side, entries);
+  const { step, entry, place, test, same, all, title } = labelsOf(row, side, entries);
   const style: CSSProperties & { "--indent": number } = {
     top: props["data-index"] * rowHeight,
     "--indent": Math.min(level - 1, maxIndent),
@@ -51,12 +51,12 @@ function Row({ row, side, entries, props }: RowProps) {
       className="tree-row call-row"
       aria-label={all}
       aria-current={level === 1 || undefined}
-      title={`${fn.fullName} ${fn.file}:${row.lines.join("、")}`}
+      title={title}
       data-path={row.id}
       style={style}
     >
       <span className="call-toggle">{expanded !== undefined && <ChevronIcon />}</span>
-      {level - 1 > maxIndent && <span className="call-level">{level - 1} 段目</span>}
+      {level - 1 > maxIndent && <span className="call-level">深さ {level - 1}</span>}
       <b className="call-name">{fn.name}</b>
       <span className="call-place">
         <Name dir={place} />
@@ -108,8 +108,8 @@ export function CallTree({
     setBranches({ closed: next, active: key });
   }
 
-  function select({ fn, level }: CallRow) {
-    if (level > 1) {
+  function select({ id, fn }: CallRow) {
+    if (id !== all[0]?.id) {
       follow();
     }
     setScreenParams({ file: fn.file, function: fn.fullName, line: String(fn.line) });

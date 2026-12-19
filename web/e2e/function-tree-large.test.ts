@@ -62,8 +62,8 @@ for (const { width } of [{ width: 1440 }, { width: 1100 }]) {
     await expect(last).toHaveAttribute("aria-level", String(deepStages + 1));
     expect(await problemsIn(page)).toStrictEqual([]);
     expect(await callTree(page).getByRole("treeitem").count()).toBeLessThan(maxRendered);
-    // 字下げを止めた先でも、行の段がわかる
-    await expect(last.locator(".call-level")).toHaveText(`${deepStages} 段目`);
+    // 字下げを止めた先でも、行の深さがわかる
+    await expect(last.locator(".call-level")).toHaveText(`深さ ${deepStages}`);
     const rows = await rowsOf(page);
     expect(rows).toHaveLength(deepStages + 1 + 1);
     expect(rows.find(({ text }) => text.includes("くり返し"))).toMatchObject({
