@@ -70,7 +70,7 @@ test("4 段階の進み具合を、終わった段階の数とともに出す", 
     /つながりを調べる\s*進めています$/u,
     /テストを対応づける\s*待っています$/u,
   ]);
-  await expect(page.getByRole("status")).toHaveText("つながりを調べるを進めています");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("つながりを調べるを進めています");
   await expect(page.getByText("終わると「つながり」を開きます。この画面を離れても解析は続きます。")).toBeVisible();
   expect(server.posts).toBe(0);
 });
@@ -80,7 +80,7 @@ async function expectEstimate(page: Page, percent: string, text: string) {
   await expect(page.getByRole("heading", { name: `${percent}%`, level: 2 })).toBeVisible();
   await expect(page.getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "解析の進み具合" })).toHaveJSProperty("value", Number(percent));
-  await expect(page.getByRole("status")).toHaveText("つながりを調べるを進めています");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("つながりを調べるを進めています");
 }
 
 // ANA-19
@@ -170,7 +170,9 @@ test("ほかのプロジェクトの解析を待つ間は、どの段階も待�
   await page.goto("/#/analyzing?project=shop-api");
 
   await expect(page.getByRole("list", { name: "解析の段階" }).getByText("待っています")).toHaveCount(stageCount);
-  await expect(page.getByRole("status")).toHaveText("ほかのプロジェクトの解析が終わるのを待っています");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
+    "ほかのプロジェクトの解析が終わるのを待っています",
+  );
 });
 
 test("画面を離れても解析は続き、戻ると今の段階を出す", async ({ page }) => {
