@@ -130,7 +130,7 @@ func TestLinksTo(t *testing.T) {
 	}
 	a := calling([]string{
 		"h.Show > a.A", "r.Routes > h.Show passed", "r.Routes > m.Auth", "m.Auth > a.A", "r.Routes > a.A",
-		"a.A > x.X", "o.Other > h.Show",
+		"a.A > x.X", "o.Other > h.Show", "r.Routes > r.Routes",
 	})
 	m := FunctionMapOf(a, functionsNamed(a, "a.A")[0], 0)
 
