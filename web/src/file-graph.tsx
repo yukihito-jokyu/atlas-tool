@@ -93,16 +93,22 @@ export function FileGraph({ data, colored }: { data: FileMapResponse; colored: b
   const scroll = useRef<HTMLDivElement>(null);
 
   // 使っている側の段が多いと、選んだ箱が欄の外に出る。描き直すたびに合わせると、利用者が送った位置を戻してしまう
+  const { selected } = data;
   useLayoutEffect(() => {
     const area = scroll.current;
-    const box = area?.querySelector('[aria-pressed="true"]');
+    const box = area?.querySelector(`[data-path="${CSS.escape(selected)}"]`);
     if (area === null || box === null || box === undefined) {
       return;
     }
     const rect = box.getBoundingClientRect();
     const view = area.getBoundingClientRect();
-    area.scrollLeft += rect.left + rect.width / 2 - (view.left + area.clientWidth / 2);
-  }, [data.selected]);
+    const right = view.left + area.clientWidth;
+    if (rect.right > right) {
+      area.scrollLeft += rect.right - right;
+    } else if (rect.left < view.left) {
+      area.scrollLeft -= view.left - rect.left;
+    }
+  }, [selected]);
 
   return (
     <div className="map-card">
