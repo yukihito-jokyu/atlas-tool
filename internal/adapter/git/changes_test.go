@@ -341,6 +341,17 @@ func TestBranchTipIsTheCommitOfTheBranch(t *testing.T) {
 	noCommit := t.TempDir()
 	gitOutput(t, noCommit, "init", "-q", "--initial-branch=main")
 
+	// 今いるブランチにまだコミットがなくても、取得した同じ名前のブランチがあれば使う
+	fetched := t.TempDir()
+	gitOutput(t, fetched, "init", "-q", "--initial-branch=other")
+	gitOutput(t, fetched, "remote", "add", "origin", remote)
+	gitOutput(t, fetched, "fetch", "-q", "origin")
+
+	want := strings.TrimSpace(gitOutput(t, fetched, "rev-parse", "origin/other"))
+	if got, err := BranchTip(t.Context(), fetched, "other"); err != nil || got != want {
+		t.Errorf("BranchTip() of a branch without a commit = %q, %v, want %q", got, err, want)
+	}
+
 	for branch, dir := range map[string]string{"missing": dir, "": dir, "main": noCommit} {
 		if got, err := BranchTip(t.Context(), dir, branch); !errors.Is(err, domain.ErrBranchNotFound) {
 			t.Errorf("BranchTip(%q) = %q, %v, want %v", branch, got, err, domain.ErrBranchNotFound)
@@ -451,6 +462,7 @@ func hostileConfig(program, order string) string {
 	textconv = %[1]s
 	binary = true
 	algorithm = patience
+	xfuncname = [
 [filter "drv"]
 	clean = %[1]s
 	smudge = %[1]s

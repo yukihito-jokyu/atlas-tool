@@ -52,20 +52,7 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
 	}
 
-	// show-ref は名前をそのまま比べるので、branch が - で始まっても、tree~1 のような書き方でも、別のものに当たらない
-	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
-		commit, err := output(dir, command(ctx, "--no-optional-locks",
-			"show-ref", "--verify", "--hash", ref))
-		if ctx.Err() != nil {
-			return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
-		}
-
-		if err == nil {
-			return string(bytes.TrimSpace(commit)), nil
-		}
-	}
-
-	return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
+	return findBranch(ctx, dir, branch)
 }
 
 // Export は、dir があるリポジトリの commit のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
@@ -101,6 +88,24 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	}
 
 	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
+}
+
+// findBranch は、ローカル、origin の順に探した branch のコミットを返す。
+func findBranch(ctx context.Context, dir, branch string) (string, error) {
+	// show-ref は名前をそのまま比べるので、branch が - で始まっても、tree~1 のような書き方でも、別のものに当たらない
+	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
+		commit, err := output(dir, command(ctx, "--no-optional-locks",
+			"show-ref", "--verify", "--hash", ref))
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
+		}
+
+		if err == nil {
+			return string(bytes.TrimSpace(commit)), nil
+		}
+	}
+
+	return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
 }
 
 // isPartialClone は、git の版によって extensions.partialclone か remote.<名前>.promisor のどちらかにある、部分 clone の目印を探す。

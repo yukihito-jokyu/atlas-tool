@@ -37,19 +37,7 @@ func BranchTip(ctx context.Context, dir, branch string) (string, error) {
 	}
 
 	// 読む間にほかのブランチへ移っても取り違えないよう、HEAD でなく名前で読む
-	head, err := output(
-		dir,
-		command(ctx, "--no-optional-locks", "show-ref", "--verify", "--hash", "refs/heads/"+branch),
-	)
-	if ctx.Err() != nil {
-		return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
-	}
-
-	if err != nil {
-		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
-	}
-
-	return string(bytes.TrimSpace(head)), nil
+	return findBranch(ctx, dir, branch)
 }
 
 // BranchChanges は、base と head のコミットが分かれた時点から、head までに変わったファイルを返す（DIF-03）。
@@ -140,6 +128,7 @@ func diffFiles(ctx context.Context, dir, from, to string) ([]diffFile, error) {
 func runDiff(ctx context.Context, dir, from, to string, options ...string) ([]diffFile, error) {
 	cmd := readCommand(ctx, slices.Concat([]string{
 		"-c", "core.attributesFile=" + os.DevNull, "-c", "core.bigFileThreshold=512m", "-c", "diff.default.binary=auto",
+		"-c", "diff.default.xfuncname=^",
 		"diff-tree", "-r", "-z", "--raw", "--patch", "--unified=3", "-M50%", "-l1000",
 		"--diff-algorithm=myers", "--indent-heuristic", "--ignore-submodules=none",
 	}, options, []string{"--end-of-options", from, to})...)
