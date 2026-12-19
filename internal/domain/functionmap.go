@@ -22,6 +22,8 @@ type MapFunction struct {
 	Function
 
 	Depth int
+	// Callers は、自分を除く、テスト以外の呼ぶ関数の数。図の段の先にあるものも数える。
+	Callers int
 }
 
 // FunctionLink は、From が To を呼ぶこと。どちらも FunctionMap の Functions の番号。
@@ -77,11 +79,12 @@ func FunctionMapOf(a *Analysis, selected Function, limit int) FunctionMap {
 	slices.SortFunc(callers, byDepth)
 	slices.SortFunc(callees, byDepth)
 
-	m := FunctionMap{Functions: []MapFunction{{selected, 0}}}
+	m := FunctionMap{Functions: []MapFunction{{selected, 0, countCallers(a, start, users[start])}}}
 	indexes := []int{start}
 
 	for _, drawn := range slices.Concat(callers, callees) {
-		m.Functions = append(m.Functions, MapFunction{a.Functions[drawn.Target], drawn.Depth})
+		count := countCallers(a, drawn.Target, users[drawn.Target])
+		m.Functions = append(m.Functions, MapFunction{a.Functions[drawn.Target], drawn.Depth, count})
 		indexes = append(indexes, drawn.Target)
 	}
 
@@ -111,7 +114,7 @@ func (m FunctionMap) Counts() FunctionCounts {
 
 // LinksTo は、entry につながる Links の番号を、小さい順に返す。
 // 登録する関数から、受け付ける関数か通る Middleware への呼び出しと、受け付けるリテラルの中の呼び出しにする。
-// Gin の Use のように、登録する関数とは別の関数で付けた Middleware は、使う所が 1 つのときだけ、そこからの呼び出しにする。
+// Gin の Use のように、登録する関数とは別の関数で付けた Middleware は、使う関数がリポジトリに 1 つのときだけ、そこからの呼び出しにする。
 // entry は、ReachedEntries が選んだ関数に返したもの。登録する関数が図になければ、空になる。
 func (m FunctionMap) LinksTo(entry Entry) []int {
 	var numbers []int
@@ -133,7 +136,7 @@ func (m FunctionMap) LinksTo(entry Entry) []int {
 		registered, elsewhere := m.linksToNamed(name, entry)
 		if len(registered) > 0 {
 			numbers = append(numbers, registered...)
-		} else if i > 0 && len(elsewhere) == 1 {
+		} else if i > 0 && len(elsewhere) == 1 && m.Functions[m.Links[elsewhere[0]].To].Callers == 1 {
 			numbers = append(numbers, elsewhere...)
 		}
 	}

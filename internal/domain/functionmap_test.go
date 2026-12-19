@@ -173,6 +173,30 @@ func TestLinksTo(t *testing.T) {
 	}
 }
 
+// 使う所が 1 つかは、深さで切った図でなく、すべての呼び出しで決める。
+func TestLinksToBeyondLimit(t *testing.T) {
+	t.Parallel()
+
+	a := calling(
+		[]string{"r.Admin > a.A", "r.Admin > m.Auth", "m.Auth > m.Verify", "m.Verify > a.A", "p.Public > m.Auth"},
+	)
+	selected := functionsNamed(a, "a.A")[0]
+	entry := Entry{Handler: "z.Z", Middleware: []string{"m.Auth"}, File: "p.go", Line: 5}
+
+	for limit, want := range map[int][]string{2: nil, 0: {"p.Public > m.Auth"}} {
+		m := FunctionMapOf(a, selected, limit)
+
+		var got []string
+		for _, number := range m.LinksTo(entry) {
+			got = append(got, drawnLinks(FunctionMap{m.Functions, m.Links[number : number+1]})...)
+		}
+
+		if !slices.Equal(got, want) {
+			t.Errorf("LinksTo() within %d = %v, want %v", limit, got, want)
+		}
+	}
+}
+
 // 同じファイルに init をいくつも書けるので、名前だけでなく行でも見分ける。
 func TestFunctionMapOfRepeatedNames(t *testing.T) {
 	t.Parallel()
