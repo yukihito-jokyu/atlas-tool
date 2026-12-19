@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from "react";
 
 import { fetchFileMap } from "./api";
+import { MapProblem } from "./file-code";
 import { FileGraph } from "./file-graph";
 import { FirstFile } from "./first-file";
 import { useLoaded } from "./loaded";
@@ -48,9 +49,8 @@ export function FileMapView({ onRetry, focusRetry }: Retry) {
       );
     }
     case "done": {
-      // 登録していないときと、使える解析結果がないときの理由は、同じ結果を読むコードの欄が出す
       if (typeof state.value === "string") {
-        return null;
+        return <MapProblem problem={state.value} />;
       }
       if (state.value.selected === "") {
         return (

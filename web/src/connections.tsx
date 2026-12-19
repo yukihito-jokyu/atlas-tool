@@ -1,12 +1,11 @@
 import { fetchVersion } from "./api";
-import { FileCode } from "./file-code";
 import { FileMapView } from "./file-map";
-import { FileTree } from "./file-tree";
 import { useLoaded } from "./loaded";
 import { MapSwitches } from "./map-switches";
 import { Overview } from "./overview";
 import { Packages } from "./packages-view";
 import { useScreenParam } from "./screens";
+import { CodePane, OpenButtons, TreePane } from "./side-panes";
 import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
@@ -104,18 +103,10 @@ function Units() {
 
   return (
     <section className="connections" data-unit={unit} aria-labelledby="connections-title">
-      {unit !== "function" && (
-        <section className="file-tree" aria-label="ファイルの一覧">
-          <Reloadable view={FileTree} />
-        </section>
-      )}
-      {unit === "file" && file !== "" && (
-        <div className="connections-code">
-          {/* ファイルを選び直したら、読み終えるまで前のコードを出さない */}
-          <Reloadable key={file} view={FileCode} />
-        </div>
-      )}
+      {unit !== "function" && <TreePane foldable={unit === "file"} />}
+      {unit === "file" && file !== "" && <CodePane file={file} />}
       <div className="connections-head">
+        {unit === "file" && <OpenButtons hasCode={file !== ""} />}
         <h1 id="connections-title">つながり</h1>
         <fieldset className="unit-switch">
           <legend>表示の単位</legend>

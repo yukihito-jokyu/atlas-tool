@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import { fetchFiles } from "./api";
@@ -10,7 +10,7 @@ import { useLoaded } from "./loaded";
 import { setScreenParams, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
-import { useWindow } from "./virtual-rows";
+import { usePlacement, useWindow } from "./virtual-rows";
 
 // 行の高さを決めておき、見えている行と前後の数行だけを描く（NFR-01）
 const rowHeight = 40;
@@ -130,7 +130,7 @@ function Tree({ root, query, current }: { root: FolderNode; query: string; curre
     setActivePath(current);
   }
   const rows = useMemo(() => visibleRows(root, open, query), [root, open, query]);
-  const { element, setElement, first, last, onScroll } = useWindow(rows.length, rowHeight, overscan);
+  const { element, setElement, first, last, onScroll, visible } = useWindow(rows.length, rowHeight, overscan);
   const idPrefix = useId();
   const found = rows.findIndex((row) => row.node.path === activePath);
   const active = Math.max(found, 0);
@@ -146,11 +146,12 @@ function Tree({ root, query, current }: { root: FolderNode; query: string; curre
     });
   }, []);
 
-  useEffect(() => {
+  const revealFound = useCallback(() => {
     if (element !== null && found >= 0) {
       reveal(element, found);
     }
   }, [found, element]);
+  usePlacement(element, visible, revealFound);
 
   if (rows.length === 0) {
     return (

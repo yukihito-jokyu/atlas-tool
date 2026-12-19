@@ -1,26 +1,71 @@
 /* MAP-02。画面案 Fin-Main のとおり、左から、ファイルの一覧、コード、図を並べる */
 .connections[data-unit="file"] {
   display: grid;
-  grid-template-columns: 220px 360px minmax(0, 1fr);
+  /* 幅と右の余白は欄に付け、閉じた欄や、まだない欄の分だけ図を広げる */
+  grid-template-columns: auto auto minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     "tree code head"
     "tree code view";
   align-items: start;
-  column-gap: var(--space-md);
+  column-gap: 0;
 }
 
-/* ファイルを選んでいないときは、コードの欄がないので、図を広げる */
-.connections[data-unit="file"]:not(:has(.connections-code)) {
-  grid-template-columns: 220px minmax(0, 1fr);
-  grid-template-areas:
-    "tree head"
-    "tree view";
+.connections[data-unit="file"] .file-tree {
+  position: relative;
+  box-sizing: border-box;
+  width: 220px;
+  margin-right: var(--space-md);
 }
 
 .connections-code {
   grid-area: code;
-  min-width: 0;
+  position: relative;
+  width: 360px;
+  margin-right: var(--space-md);
+}
+
+.pane-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* 見出しの文字を、欄の右上の閉じるボタンに重ねない */
+.connections[data-unit="file"] .tree-head,
+.connections-code .code-head {
+  padding-right: 44px;
+}
+
+.pane-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pane-open svg {
+  color: var(--muted);
 }
 
 .tree-row[aria-current="true"] {
