@@ -162,6 +162,24 @@ test("DIR-05。フォルダの名前の一部で、大文字と小文字を分�
   await expect(rows).toHaveCount(firstRows.length + filesUnder("internal/order"));
 });
 
+test("DIR-05。親も子も一致したら、親を開いて子も出す", async ({ page }) => {
+  await answer(page);
+  await answerPackages(page);
+  const files = ["internal/http/a.go", "internal/http/httptrace/b.go", "internal/db/c.go"].map((path) => ({
+    path,
+    test: false,
+    functions: 1,
+  }));
+  await page.route("/api/projects/*/files", (route) => route.fulfill({ json: { files } }));
+  await page.goto("/#/graph?project=shop-api");
+  await page.getByRole("searchbox", { name: "フォルダを絞る" }).fill("http");
+
+  const rows = tree(page).getByRole("treeitem");
+  await expect(rows).toHaveCount(["internal", "http", "httptrace"].length);
+  await expect(item(page, "http")).toHaveAttribute("aria-expanded", "true");
+  await expect(item(page, "httptrace")).toBeVisible();
+});
+
 test("DIR-02。テストを隠しても、木にはテストのファイルを出す", async ({ page }) => {
   await open(page, "#/graph?project=shop-api&tests=hide");
 

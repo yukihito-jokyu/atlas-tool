@@ -90,7 +90,8 @@ function matchesBelow(folder: FolderNode, query: string, memo: Map<FolderNode, b
 
 type Walk = { open: Set<string>; query: string; memo: Map<FolderNode, boolean>; rows: Row[] };
 
-// query があるときは、一致したフォルダと、その親だけを出す。親は開いて出し、一致したフォルダの中は絞らない
+// query があるときは、一致したフォルダと、その親だけを出す。親は開いて出す。
+// 一致したフォルダの中は、下に一致するフォルダがなければ絞らない
 function walk(folder: FolderNode, level: number, filtering: boolean, w: Walk) {
   const folders = filtering
     ? folder.folders.filter(
@@ -100,7 +101,8 @@ function walk(folder: FolderNode, level: number, filtering: boolean, w: Walk) {
   const files = filtering ? [] : folder.fileItems;
   const setSize = folders.length + files.length;
   for (const [i, child] of folders.entries()) {
-    const keepFiltering = filtering && !child.name.toLowerCase().includes(w.query);
+    const keepFiltering =
+      filtering && (!child.name.toLowerCase().includes(w.query) || matchesBelow(child, w.query, w.memo));
     const expanded = keepFiltering || w.open.has(child.path);
     w.rows.push({ node: child, level, setSize, posInSet: i + 1, expanded });
     if (expanded) {
