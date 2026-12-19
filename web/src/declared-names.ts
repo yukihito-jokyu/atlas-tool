@@ -23,12 +23,16 @@ function split(tokens: CodeToken[], at: number, name: string, definition: number
 export function withDeclaredNames(code: CodeResponse, file: string): Pick<CodeResponse, "lines" | "definitions"> {
   const lines = [...(code.lines ?? [])];
   const definitions = [...(code.definitions ?? [])];
-  const declare = ({ fullName, startLine }: CodeFunction) => {
-    const tokens = lines[startLine - 1] ?? [];
-    const [, before = "", name = ""] = declaration.exec(tokens.map(({ text }) => text).join("")) ?? [];
+  const declare = ({ fullName, startLine, endLine }: CodeFunction) => {
+    // レシーバーの途中で改行していると、名前は func の行より下にある
+    const first = startLine - 1;
+    const text = lines.slice(first, endLine).map((tokens) => (tokens ?? []).map((token) => token.text).join(""));
+    const [, before = "", name = ""] = declaration.exec(text.join("\n")) ?? [];
     // 解析の後に書き換えて行がずれると、別の関数の宣言に当たることがある
     if (name !== "" && fullName.endsWith(`.${name}`)) {
-      lines[startLine - 1] = split(tokens, before.length, name, definitions.length);
+      const above = before.split("\n");
+      const index = first + above.length - 1;
+      lines[index] = split(lines[index] ?? [], above.at(-1)?.length ?? 0, name, definitions.length);
       definitions.push({ file, line: startLine, function: fullName });
     }
   };

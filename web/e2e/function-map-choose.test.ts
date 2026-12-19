@@ -123,10 +123,12 @@ test("MAP-11。コードの名前を押すと、関数は関数の単位のま�
 });
 
 test("MAP-11。宣言の名前を押すと、同じファイルの別の関数を選ぶ", async ({ page }) => {
-  const lines = ["package order", "", "func (l *List[K, V]) Get(k K) V {", "}", "", "func init() { Get() }"];
+  const broken = ["", "func (", "\tl *List[K, V],", ") Put(k K) {", "}"];
+  const lines = ["package order", "", "func (l *List[K, V]) Get(k K) V {", "}", "", "func init() { Get() }", ...broken];
   const functions = [
     { fullName: "(*m/order.List[K, V]).Get", startLine: 3, endLine: 4 },
     { fullName: "m/order.init", startLine: 6, endLine: 6 },
+    { fullName: "(*m/order.List[K, V]).Put", startLine: 8, endLine: 11 },
     // 解析の後に書き換えられて、行が合わない
     { fullName: "m/order.Gone", startLine: 4, endLine: 4 },
   ];
@@ -137,7 +139,7 @@ test("MAP-11。宣言の名前を押すと、同じファイルの別の関数�
   }));
   await page.goto(functionHash(chosen(calcTotal)));
 
-  await expect(code(page).locator(".code-ref")).toHaveText(["Get", "init"]);
+  await expect(code(page).locator(".code-ref")).toHaveText(["Get", "init", "Put"]);
   await expect(code(page).locator(".code-text")).toHaveText(lines);
   await code(page).getByRole("link", { name: "init" }).click();
   await expect
