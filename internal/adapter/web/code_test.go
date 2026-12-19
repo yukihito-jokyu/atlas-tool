@@ -18,16 +18,19 @@ import (
 func TestCodeAPI(t *testing.T) {
 	t.Parallel()
 
+	b := &domain.Definition{Name: "B", File: "b/b.go", Line: 4, Function: "m/b.B"}
+	typ := &domain.Definition{Name: "T", File: "a/a.go", Line: 1}
 	code := usecase.Code{
 		Lines: [][]domain.Token{
 			{{Text: "package a"}},
 			{},
 			{{Text: "x := "}, {Text: `"s"`, Kind: domain.TokenString}},
 			{
-				{Text: "B", Definition: &domain.Definition{Name: "B", File: "b/b.go", Line: 4, Function: "m/b.B"}},
+				{Text: "B", Definition: b},
 				{Text: "("},
-				{Text: "T", Definition: &domain.Definition{Name: "T", File: "a/a.go", Line: 1}},
-				{Text: "{})"},
+				{Text: "T", Definition: typ},
+				{Text: "{}, "},
+				{Text: "B", Definition: b},
 			},
 		},
 		Functions: []domain.Function{{FullName: "m/a.A", Name: "A", File: "a/a.go", StartLine: 3, EndLine: 5}},
@@ -44,16 +47,19 @@ func TestCodeAPI(t *testing.T) {
 
 	want := `{"lines":[[{"text":"package a","kind":""}],[],` +
 		`[{"text":"x := ","kind":""},{"text":"\"s\"","kind":"string"}],` +
-		`[{"text":"B","kind":"","definition":{"file":"b/b.go","line":4,"function":"m/b.B"}},{"text":"(","kind":""},` +
-		`{"text":"T","kind":"","definition":{"file":"a/a.go","line":1,"function":""}},{"text":"{})","kind":""}]],` +
-		`"functions":[{"fullName":"m/a.A","startLine":3,"endLine":5}],"types":2,"changed":true}` + "\n"
+		`[{"text":"B","kind":"","definition":0},{"text":"(","kind":""},{"text":"T","kind":"","definition":1},` +
+		`{"text":"{}, ","kind":""},{"text":"B","kind":"","definition":0}]],` +
+		`"functions":[{"fullName":"m/a.A","startLine":3,"endLine":5}],"types":2,"changed":true,` +
+		`"definitions":[{"file":"b/b.go","line":4,"function":"m/b.B"},{"file":"a/a.go","line":1,"function":""}]}` + "\n"
 	if body != want {
 		t.Errorf("GET code body = %s, want %s", body, want)
 	}
 
 	status, _, body = get(t, base+"/api/projects/app/code?file=empty.go")
-	if want := `{"lines":[],"functions":[],"types":0,"changed":false}` + "\n"; status != http.StatusOK || body != want {
-		t.Errorf("GET code of an empty file = %d %s, want 200 %s", status, body, want)
+
+	empty := `{"lines":[],"functions":[],"types":0,"changed":false,"definitions":[]}` + "\n"
+	if status != http.StatusOK || body != empty {
+		t.Errorf("GET code of an empty file = %d %s, want 200 %s", status, body, empty)
 	}
 }
 

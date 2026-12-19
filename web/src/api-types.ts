@@ -106,16 +106,10 @@ export type OverviewResponse = {
   widePackages: WidePackageItem[] | null;
 };
 
-export type CodeDefinition = {
-  file: string;
-  line: number;
-  function: string;
-};
-
 export type CodeToken = {
   text: string;
   kind: string;
-  definition?: CodeDefinition;
+  definition?: number;
 };
 
 export type CodeFunction = {
@@ -124,11 +118,18 @@ export type CodeFunction = {
   endLine: number;
 };
 
+export type CodeDefinition = {
+  file: string;
+  line: number;
+  function: string;
+};
+
 export type CodeResponse = {
   lines: Array<CodeToken[] | null> | null;
   functions: CodeFunction[] | null;
   types: number;
   changed: boolean;
+  definitions: CodeDefinition[] | null;
 };
 
 export type CodeProblem = {
