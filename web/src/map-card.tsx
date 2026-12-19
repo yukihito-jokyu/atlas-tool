@@ -6,7 +6,7 @@ import { MinusIcon, PlusIcon } from "./icons";
 import type { Layout } from "./layout";
 import { padding } from "./map-model";
 import { usePan } from "./pan";
-import { pressKey, useZoom, zoomRange } from "./zoom";
+import { nextZoom, pressKey, useZoom } from "./zoom";
 import type { ZoomAction } from "./zoom";
 
 const hundred = 100;
@@ -25,7 +25,7 @@ function ZoomControls({ zoom, onZoom }: { zoom: number; onZoom: (action: ZoomAct
           type="button"
           aria-label="縮小する"
           aria-keyshortcuts="-"
-          aria-disabled={zoom <= zoomRange.min}
+          aria-disabled={nextZoom(zoom, "out") === zoom}
           onClick={() => onZoom("out")}
         >
           <MinusIcon />
@@ -35,7 +35,7 @@ function ZoomControls({ zoom, onZoom }: { zoom: number; onZoom: (action: ZoomAct
           type="button"
           aria-label="拡大する"
           aria-keyshortcuts="+"
-          aria-disabled={zoom >= zoomRange.max}
+          aria-disabled={nextZoom(zoom, "in") === zoom}
           onClick={() => onZoom("in")}
         >
           <PlusIcon />

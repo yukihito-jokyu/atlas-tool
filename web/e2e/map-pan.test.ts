@@ -164,6 +164,21 @@ test("MAP-15。窓の外で離しても、そこで終わり、その後はキ�
   await expect.poll(() => hashParams(page).file).toBe(handlerPath);
 });
 
+test("MAP-15。図の端で押して、動かす前に外へ出て離したら、外で押し直して戻っても動かない", async ({ page }) => {
+  const before = await openZoomed(page);
+  const { right, top } = before.area;
+  const y = top + by.y;
+  await page.mouse.move(right - jitter, y);
+  await page.mouse.down();
+  await page.mouse.move(right + by.y / jitter / jitter, y);
+  await page.mouse.up();
+
+  await page.mouse.down();
+  await page.mouse.move(right - by.x, y + by.y, { steps: 5 });
+  await expectMoved(page, before, { x: 0, y: 0 });
+  await page.mouse.up();
+});
+
 test("MAP-15。つかんで動かした後の click が届かなくても、キーで箱を選べる", async ({ page }) => {
   const before = await openZoomed(page);
   await grab(page, centerOf(boxIn(before, servicePath)));

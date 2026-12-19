@@ -8,7 +8,7 @@ import { moveMap } from "./pan";
 // ボタンとキーで移る倍率
 // oxlint-disable-next-line no-magic-numbers
 const stops = [0.1, 0.15, 0.25, 0.35, 0.5, 0.75, 1, 1.25, 1.5, 2];
-export const zoomRange = { min: stops[0] ?? 1, max: stops.at(-1) ?? 1 };
+const zoomRange = { min: stops[0] ?? 1, max: stops.at(-1) ?? 1 };
 // 「全体を表示」で 99.7% などになっても、次に押したときに、同じ % に見える倍率へ移らない
 const slack = 0.005;
 // ホイールの 1 目盛りと、指の細かい動きの、どちらでも 1 度に変えすぎない
@@ -26,7 +26,7 @@ type Parts = Record<"card" | "area" | "canvas", RefObject<HTMLDivElement | null>
 // room は、欄を画面に収めたときに、図に使える高さ
 type View = { picture: string; zoom: number; room: number };
 
-function next(zoom: number, action: "in" | "out") {
+export function nextZoom(zoom: number, action: "in" | "out") {
   return action === "in"
     ? (stops.find((stop) => stop > zoom + slack) ?? zoom)
     : (stops.findLast((stop) => stop < zoom - slack) ?? zoom);
@@ -78,7 +78,7 @@ export function useZoom(parts: Parts, size: Size, picture: string) {
 
   function act(action: ZoomAction) {
     if (action !== "fit") {
-      zoomTo(() => next(view.zoom, action));
+      zoomTo(() => nextZoom(view.zoom, action));
       return;
     }
     zoomTo((fit) => fit);

@@ -24,6 +24,9 @@ const whole = 100;
 const largest = 2;
 const users = 300;
 const notch = 120;
+// 100% から 199.8% になる、ホイールの動き
+// oxlint-disable-next-line no-magic-numbers
+const almostLargest = [-25, -25, -19.2];
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -81,6 +84,22 @@ test("MAP-15。倍率は 10% から 200% までで、端ではボタンが効か
   await expect(zoomText(page)).toHaveText("10%");
   await expect(button(page, "縮小する")).toHaveAttribute("aria-disabled", "true");
   await expect(button(page, "拡大する")).toHaveAttribute("aria-disabled", "false");
+});
+
+test("MAP-15。ホイールで 200% と出る所まで拡大したら、「拡大する」が効かないことを伝える", async ({ page }) => {
+  await openService(page);
+  const { x, y } = centerOf(boxIn(await measure(page), servicePath));
+  await page.mouse.move(x, y);
+
+  await page.keyboard.down("Control");
+  for (const turn of almostLargest) {
+    // oxlint-disable-next-line no-await-in-loop
+    await page.mouse.wheel(0, turn);
+  }
+  await page.keyboard.up("Control");
+
+  await expect(zoomText(page)).toHaveText("200%");
+  await expect(button(page, "拡大する")).toHaveAttribute("aria-disabled", "true");
 });
 
 test("MAP-15。箱にいても、+ と - で拡大と縮小、0 で全体を表示できる。Ctrl や Cmd と合わせたキーは、ブラウザに残す", async ({

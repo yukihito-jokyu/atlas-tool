@@ -59,6 +59,13 @@ export function usePan(area: RefObject<HTMLDivElement | null>) {
     moveMap(area.current, move);
   }
 
+  function onPointerLeave() {
+    // 動かし始めるまでは捕まえていないので、外で離しても届かない
+    if (held.current?.moving === false) {
+      stop();
+    }
+  }
+
   function onClickCapture(event: MouseEvent) {
     // 取り消されると click が届かず、印が残る。キーで押した click（detail が 0）は、つかんだ後のものではない
     if (moved.current && event.detail > 0) {
@@ -70,6 +77,7 @@ export function usePan(area: RefObject<HTMLDivElement | null>) {
   return {
     onPointerDown,
     onPointerMove,
+    onPointerLeave,
     onPointerUp: stop,
     onPointerCancel: stop,
     onLostPointerCapture: stop,
