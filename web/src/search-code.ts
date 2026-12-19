@@ -73,6 +73,8 @@ export function useCodeSearch(project: string, text: string): CodeSearch {
     return () => {
       clearTimeout(timer);
       stopping.abort();
+      // 同じ言葉を入れ直したときに、書き換える前の行や、前の失敗を出さない
+      setFound(null);
     };
   }, [project, text, isLong]);
 

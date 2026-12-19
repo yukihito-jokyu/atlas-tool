@@ -197,6 +197,14 @@ test("コードの中を探せなくても、名前の候補を出し、文字�
   await searchBox(page).fill("other");
   await expect(status(page)).toHaveText(`「other」を名前に含む関数とファイルはありません。${failed}`);
 
+  // 同じ言葉を入れ直したときに、前の失敗を出さない
+  const { held } = await holdSearch(page);
+  await searchBox(page).fill("");
+  await searchBox(page).fill("other");
+  await expect(status(page)).toHaveText("関数とファイルの名前にはありません。コードの中を探しています。");
+  await expect.poll(() => held.length).toBe(1);
+  await expect(status(page)).toHaveText("関数とファイルの名前にはありません。コードの中を探しています。");
+
   await answerSearch(page, (route) => route.fulfill({ json: madeHits(["a.go:3 item"]) }));
   await searchBox(page).fill("item");
   await expect(options(page)).toHaveText(["Itema.go:1", "itema.go:3"]);
