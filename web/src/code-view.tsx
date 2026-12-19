@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import type { CSSProperties } from "react";
 
 import type { CodeToken } from "./api-types";
 import { useWindow } from "./virtual-rows";
@@ -105,6 +106,11 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
     }
   }, [element, start]);
 
+  const sizerStyle: CSSProperties & Record<"--code-digits", string> = {
+    height: lines.length * lineHeight,
+    width: `max(100%, calc(${columns}ch + var(--code-gutter)))`,
+    "--code-digits": `${String(lines.length).length}ch`,
+  };
   const shown = [];
   for (let i = first; i < last; i += 1) {
     const n = i + 1;
@@ -122,10 +128,7 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
       )}
       {/* 子にフォーカスを受ける要素が無いので、ブラウザがスクロールの欄にフォーカスを渡し、キーでも送れる */}
       <div ref={setElement} className="code-body" onScroll={onScroll}>
-        <div
-          className="code-sizer"
-          style={{ height: lines.length * lineHeight, width: `max(100%, calc(${columns}ch + var(--code-gutter)))` }}
-        >
+        <div className="code-sizer" style={sizerStyle}>
           {shown}
         </div>
       </div>

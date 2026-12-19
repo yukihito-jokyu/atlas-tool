@@ -1,7 +1,5 @@
 /* MAP-11、MAP-12。画面案 Fin-Main のコードの欄 */
 .code-view {
-  --code-gutter: 60px;
-
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -57,7 +55,11 @@
   overflow: auto;
 }
 
+/* 行番号の欄は、画面案の 44px を最小にし、桁が増えたら広げる。右に 16px 空けて、コードを置く */
 .code-sizer {
+  --code-number: max(44px, calc(var(--code-digits) + 22px));
+  --code-gutter: calc(var(--code-number) + 16px);
+
   position: relative;
   margin: var(--space-md) 0;
 }
@@ -79,7 +81,7 @@
 }
 
 .code-number {
-  flex: 0 0 44px;
+  flex: 0 0 var(--code-number);
   box-sizing: border-box;
   padding-right: 14px;
   text-align: right;
