@@ -9,6 +9,17 @@ const lineHeight = 22;
 const overscan = 8;
 // 選んだ関数の上に、前の数行を見せる
 const contextLines = 3;
+// 幅を測るのに並べる行の数。見積もりがフォントでずれても、最も長い行がこの中に入るよう多めにする
+const rulerLines = 32;
+
+// 全角と絵文字を 2、タブを 4 と見積もる。並べる行を選ぶためだけに使い、幅はブラウザに測らせる
+function estimateWidth(text: string) {
+  let width = 0;
+  for (const char of text) {
+    width += char === "\t" ? 4 : (char.codePointAt(0) ?? 0) >= 0x1100 ? 2 : 1;
+  }
+  return width;
+}
 
 export type LineRange = { start: number; end: number };
 
@@ -70,9 +81,17 @@ function Head({ path, lines, functions, types }: { path: string; lines: number; 
 // MAP-11、MAP-12。どの画面でも同じ見え方でコードを出す
 export function CodeView({ path, lines, functions, types, selected, changed }: CodeViewProps) {
   const { element, setElement, first, last, onScroll } = useWindow(lines.length, lineHeight, overscan);
-  // 見えている行だけを描くと横の幅が行ごとに変わるので、すべての行の文字を見えない所に並べ、最も長い行に幅を合わせる
+  // 見えている行だけを描くと横の幅が行ごとに変わるので、長そうな行を見えない所に並べ、最も長い行に幅を合わせる。
+  // すべての行を並べると、上限に近いファイルで開くときに画面が止まる
   const ruler = useMemo(
-    () => lines.map((tokens) => (tokens ?? []).map(({ text }) => text).join("")).join("\n"),
+    () =>
+      lines
+        .map((tokens) => (tokens ?? []).map(({ text }) => text).join(""))
+        .map((text) => ({ text, width: estimateWidth(text) }))
+        .toSorted((a, b) => b.width - a.width)
+        .slice(0, rulerLines)
+        .map(({ text }) => text)
+        .join("\n"),
     [lines],
   );
   const start = selected?.start ?? 0;

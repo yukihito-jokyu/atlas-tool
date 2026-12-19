@@ -161,3 +161,48 @@ test("描いていない行が最も長く、等幅でない文字を含んで�
 
   expect(widths.text).toBeLessThanOrEqual(widths.row);
 });
+
+// 上限 4MiB に近い、Go の cmd/compile/internal/ssa/opGen.go（約 3.8MiB、11 万 7 千行）に似た形
+const nearLimitLines = 117_000;
+const maxOpenTask = 200;
+const opGen = [
+  "\t{",
+  '\t\tname:         "ADDSS",',
+  "\t\targLen:       2,",
+  "\t\tresultInArg0: true,",
+  "\t\tasm:          x86.AADDSS,",
+  "\t\treg: regInfo{",
+  "\t\t\tinputs: []inputInfo{",
+  "\t\t\t\t{0, 2147418112}, // X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 X10 X11 X12 X13 X14",
+  "\t\t\t},",
+  "\t\t},",
+  "\t},",
+];
+
+test("NFR-01。上限に近い大きさのファイルを開いても、画面を長く止めない", async ({ page }) => {
+  await page.addInitScript(() => {
+    const tasks: number[] = [];
+    Object.assign(globalThis, { longTasks: tasks });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        tasks.push(entry.duration);
+      }
+    }).observe({ type: "longtask" });
+  });
+  await answer(page);
+  await answerPackages(page);
+  const lines = Array.from({ length: nearLimitLines }, (_, i) => tokensOf(opGen[i % opGen.length] ?? ""));
+  const body = {
+    lines,
+    functions: [{ fullName: "m.F", startLine: 2, endLine: nearLimitLines }],
+    types: 0,
+    changed: false,
+  };
+  await answerCode(page, () => ({ status: 200, json: body }));
+  await page.goto("/#/graph?project=shop-api&unit=file&file=big.go&function=m.F");
+  const code = page.getByRole("region", { name: "コード" });
+  await expect(code.locator('[data-line="1"]')).toBeVisible();
+  const tasks = await page.evaluate(() => (globalThis as unknown as { longTasks: number[] }).longTasks);
+
+  expect(tasks.filter((duration) => duration >= maxOpenTask)).toStrictEqual([]);
+});
