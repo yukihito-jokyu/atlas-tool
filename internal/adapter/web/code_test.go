@@ -1,0 +1,100 @@
+package web
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
+)
+
+// MAP-11、MAP-12
+func TestCodeAPI(t *testing.T) {
+	t.Parallel()
+
+	code := usecase.Code{
+		Lines: [][]domain.Token{
+			{{Text: "package a"}},
+			{},
+			{{Text: "x := "}, {Text: `"s"`, Kind: domain.TokenString}},
+		},
+		Functions: []domain.Function{{FullName: "m/a.A", Name: "A", File: "a/a.go", StartLine: 3, EndLine: 5}},
+		Types:     []domain.Type{{Name: "T", File: "a/a.go", Line: 1}, {Name: "U", File: "a/a.go", Line: 2}},
+		Changed:   true,
+	}
+	list := &projectList{code: map[string]usecase.Code{"app a/a.go": code}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), list)
+
+	status, contentType, body := get(t, base+"/api/projects/app/code?file="+url.QueryEscape("a/a.go"))
+	if status != http.StatusOK || contentType != "application/json" {
+		t.Errorf("GET code = %d %s, want 200 application/json", status, contentType)
+	}
+
+	want := `{"lines":[[{"text":"package a","kind":""}],[],` +
+		`[{"text":"x := ","kind":""},{"text":"\"s\"","kind":"string"}]],` +
+		`"functions":[{"fullName":"m/a.A","startLine":3,"endLine":5}],"types":2,"changed":true}` + "\n"
+	if body != want {
+		t.Errorf("GET code body = %s, want %s", body, want)
+	}
+
+	status, _, body = get(t, base+"/api/projects/app/code?file=empty.go")
+	if want := `{"lines":[],"functions":[],"types":0,"changed":false}` + "\n"; status != http.StatusOK || body != want {
+		t.Errorf("GET code of an empty file = %d %s, want 200 %s", status, body, want)
+	}
+}
+
+// 読めない理由は名前で返す。登録していなければ 404、使える解析結果がなければ 409 にする
+func TestCodeAPIProblems(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&logs, nil)), &projectList{codeErrs: map[string]error{
+		"app gone.go":   fmt.Errorf("read code of gone.go in app: %w", usecase.ErrCodeUnreadable),
+		"app big.go":    usecase.ErrCodeTooLarge,
+		"app ../x.go":   usecase.ErrCodeNotAnalyzed,
+		"draft a.go":    fmt.Errorf("read code of draft: %w", usecase.ErrNotAnalyzed),
+		"unknown a.go":  fmt.Errorf("read code of unknown: %w", usecase.ErrProjectNotFound),
+		"app broken.go": errors.New("read code of broken.go in app: disk"),
+	}})
+
+	tests := []struct {
+		project, file string
+		status        int
+		body          string
+	}{
+		{"app", "gone.go", http.StatusUnprocessableEntity, `{"problem":"unreadable"}` + "\n"},
+		{"app", "big.go", http.StatusUnprocessableEntity, `{"problem":"tooLarge"}` + "\n"},
+		{"app", "../x.go", http.StatusUnprocessableEntity, `{"problem":"notInAnalysis"}` + "\n"},
+		{"draft", "a.go", http.StatusConflict, `{"problem":"notAnalyzed"}` + "\n"},
+		{"unknown", "a.go", http.StatusNotFound, "404 page not found\n"},
+		{"app", "broken.go", http.StatusInternalServerError, "Internal Server Error\n"},
+	}
+	for _, tt := range tests {
+		status, _, body := get(t, base+"/api/projects/"+tt.project+"/code?file="+url.QueryEscape(tt.file))
+		if status != tt.status || body != tt.body {
+			t.Errorf("GET code of %s %s = %d %q, want %d %q", tt.project, tt.file, status, body, tt.status, tt.body)
+		}
+	}
+
+	// 読めない理由は、調べられるよう記録に出す。500 の理由は、応答に入れず記録にだけ出す
+	for _, want := range []string{"gone.go", "disk"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("logs = %s, want %q", logs.String(), want)
+		}
+	}
+}
+
+func (p *projectList) Code(id, path string) (usecase.Code, error) {
+	if err, ok := p.codeErrs[id+" "+path]; ok {
+		return usecase.Code{}, err
+	}
+
+	return p.code[id+" "+path], nil
+}

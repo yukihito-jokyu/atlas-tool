@@ -104,3 +104,25 @@ export type OverviewResponse = {
   cycles: Array<string[] | null> | null;
   widePackages: WidePackageItem[] | null;
 };
+
+export type CodeToken = {
+  text: string;
+  kind: string;
+};
+
+export type CodeFunction = {
+  fullName: string;
+  startLine: number;
+  endLine: number;
+};
+
+export type CodeResponse = {
+  lines: Array<CodeToken[] | null> | null;
+  functions: CodeFunction[] | null;
+  types: number;
+  changed: boolean;
+};
+
+export type CodeProblem = {
+  problem: string;
+};
