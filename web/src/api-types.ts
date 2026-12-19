@@ -154,3 +154,38 @@ export type FileMapResponse = {
   users: FileUser[] | null;
   used: FileUsed[] | null;
 };
+
+export type MapFunction = {
+  fullName: string;
+  name: string;
+  file: string;
+  line: number;
+  test: boolean;
+  depth: number;
+};
+
+export type MapCall = {
+  from: number;
+  to: number;
+};
+
+export type FunctionCounts = {
+  callers: number;
+  tests: number;
+  callees: number;
+};
+
+export type ReachedEntry = {
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+};
+
+export type FunctionMapResponse = {
+  functions: MapFunction[] | null;
+  calls: MapCall[] | null;
+  depth: number;
+  counts: FunctionCounts;
+  entries: ReachedEntry[] | null;
+};

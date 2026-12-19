@@ -46,6 +46,8 @@ type Projects interface {
 	Code(id, path string) (usecase.Code, error)
 	// FileMap は、保存した解析結果から、path のファイルの前後を返す。返すエラーは Packages と同じ。
 	FileMap(id, path string) (usecase.FileView, error)
+	// FunctionMap は、保存した解析結果から、choice の関数の前後と届く入口を返す。返すエラーは Packages と同じ。
+	FunctionMap(id string, choice usecase.FunctionChoice) (usecase.FunctionView, error)
 }
 
 // API は、画面の API が使うもの。
@@ -146,7 +148,7 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map で、使える解析結果がないときの、409 の応答。
+// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map で、使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。
 	Problem string `json:"problem"`
