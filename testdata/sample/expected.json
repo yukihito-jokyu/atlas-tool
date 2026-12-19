@@ -7,6 +7,7 @@
     "comment は、宣言のすぐ上のコメントから // を除いたもの。なければ空にする。",
     "packages の testImports と testStdlib は、テストのファイルが import しているものだけを書く。",
     "packages の files は、パッケージのファイルの数で、テストのファイルも含む。testFiles は、そのうちのテストのファイルの数。functions は、本体のある関数とメソッドのうち、テスト以外の数。",
+    "files には、解析するファイルを、テストも含めてすべて、パスの順に書く。",
     "imports には、ファイルに書いた import を、テストと標準ライブラリも含めて 1 行ずつ書く。packages の 4 つの一覧は、これをパッケージごとにまとめたものと同じになる。",
     "uses には、file が、サンプルの別のファイル usedFile で宣言した名前（関数、型、変数、定数、メソッド、フィールド）を使っている組を、テストも含めて 1 回ずつ書く。名前を書かずに値を渡すだけなら含めない。interface 越しの呼び出しでは、interface を宣言したファイルを書く。",
     "calls には、サンプルの中の関数を呼ぶ行と、値として書く行を書く。標準ライブラリの関数の呼び出しは書かない。",
@@ -102,6 +103,29 @@
       "testImports": ["shop-api/internal/payment"],
       "testStdlib": ["net/http", "net/http/httptest", "testing"]
     }
+  ],
+  "files": [
+    "cmd/api/main.go",
+    "internal/auth/auth.go",
+    "internal/auth/auth_test.go",
+    "internal/db/db.go",
+    "internal/db/db_test.go",
+    "internal/handler/health.go",
+    "internal/handler/middleware.go",
+    "internal/handler/order.go",
+    "internal/handler/quote.go",
+    "internal/model/item.go",
+    "internal/model/order.go",
+    "internal/order/input.go",
+    "internal/order/price.go",
+    "internal/order/price_test.go",
+    "internal/order/quote.go",
+    "internal/order/repository.go",
+    "internal/order/service.go",
+    "internal/order/service_test.go",
+    "internal/payment/client.go",
+    "internal/payment/client_test.go",
+    "internal/payment/post.go"
   ],
   "functions": [
     {"fullName": "shop-api/cmd/api.main", "name": "main", "receiver": "", "file": "cmd/api/main.go", "startLine": 10, "endLine": 14, "comment": ""},

@@ -79,3 +79,13 @@ export type PackagesResponse = {
 export type PackagesProblem = {
   problem: string;
 };
+
+export type FileItem = {
+  path: string;
+  test: boolean;
+  functions: number;
+};
+
+export type FilesResponse = {
+  files: FileItem[] | null;
+};

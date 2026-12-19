@@ -37,6 +37,8 @@ type Projects interface {
 	// Packages は、保存した解析結果から、パッケージの図を返す。登録していなければ usecase.ErrProjectNotFound を、
 	// 使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
 	Packages(id, selected string) (usecase.PackageView, error)
+	// Files は、保存した解析結果から、フォルダとファイルの木に出すファイルを返す。返すエラーは Packages と同じ。
+	Files(id string) ([]domain.FileSize, error)
 }
 
 // API は、画面の API が使うもの。
@@ -137,10 +139,25 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages で、使える解析結果がないときの、409 の応答。
+// PackagesProblem は、GET /api/projects/{id}/packages と files で、使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。
 	Problem string `json:"problem"`
+}
+
+// FilesResponse は、GET /api/projects/{id}/files の応答（DIR-02）。
+type FilesResponse struct {
+	// Files は、path の順に並べる。
+	Files []FileItem `json:"files"`
+}
+
+// FileItem は、フォルダとファイルの木の 1 つのファイル。
+type FileItem struct {
+	// Path は、解析したフォルダからの相対パス。
+	Path string `json:"path"`
+	Test bool   `json:"test"`
+	// Functions は、ファイルに書いた、本体のある関数とメソッドの数。テストのファイルでは、テストの関数も数える。
+	Functions int `json:"functions"`
 }
 
 // PackageItem は、図の 1 つのパッケージ。
@@ -322,25 +339,43 @@ func handleRemoveProject(logger *slog.Logger, projects Projects) http.HandlerFun
 func handlePackages(logger *slog.Logger, projects Projects) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		view, err := projects.Packages(r.PathValue("id"), r.URL.Query().Get("package"))
-		if errors.Is(err, usecase.ErrProjectNotFound) {
-			http.NotFound(w, r)
-
-			return
-		}
-
-		if errors.Is(err, usecase.ErrNotAnalyzed) {
-			writeJSON(w, r, logger, http.StatusConflict, PackagesProblem{Problem: string(domain.ProjectNotAnalyzed)})
-
-			return
-		}
-
 		if err != nil {
-			fail(w, r, logger, err)
+			failSaved(w, r, logger, err)
 
 			return
 		}
 
 		writeJSON(w, r, logger, http.StatusOK, newPackagesResponse(view))
+	}
+}
+
+func handleFiles(logger *slog.Logger, projects Projects) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		files, err := projects.Files(r.PathValue("id"))
+		if err != nil {
+			failSaved(w, r, logger, err)
+
+			return
+		}
+
+		res := FilesResponse{Files: make([]FileItem, 0, len(files))}
+		for _, f := range files {
+			res.Files = append(res.Files, FileItem{Path: f.File.Path, Test: f.File.IsTest(), Functions: f.Functions})
+		}
+
+		writeJSON(w, r, logger, http.StatusOK, res)
+	}
+}
+
+// failSaved は、保存した解析結果を読めなかった理由を返す。登録していなければ 404、使える解析結果がなければ 409 にする。
+func failSaved(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	switch {
+	case errors.Is(err, usecase.ErrProjectNotFound):
+		http.NotFound(w, r)
+	case errors.Is(err, usecase.ErrNotAnalyzed):
+		writeJSON(w, r, logger, http.StatusConflict, PackagesProblem{Problem: string(domain.ProjectNotAnalyzed)})
+	default:
+		fail(w, r, logger, err)
 	}
 }
 

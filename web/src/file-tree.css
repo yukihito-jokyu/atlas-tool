@@ -1,0 +1,162 @@
+/* 画面案のとおり、フォルダとファイルの木を図の左に置く */
+.connections[data-unit="directory"] {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "tree head"
+    "tree view";
+  align-items: start;
+  column-gap: var(--space-2xl);
+}
+
+/* 登録していないときと、使える解析結果がないときは、理由を図の側に出すので、空の一覧と列を出さない */
+.connections[data-unit="directory"]:has(.file-tree .reload-holder:empty) {
+  display: flex;
+}
+
+.file-tree:has(.reload-holder:empty) {
+  display: none;
+}
+
+.file-tree {
+  grid-area: tree;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.connections-head {
+  grid-area: head;
+}
+
+.connections-view {
+  grid-area: view;
+  min-width: 0;
+}
+
+.tree-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+  font-size: 14px;
+}
+
+.tree-head b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-head span {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tree-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: 40px;
+  margin: var(--space-md) var(--space-md) var(--space-xs);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tree-filter:focus-within {
+  outline: var(--focus-ring) solid var(--link);
+}
+
+.tree-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+
+/* 行は見えている分だけを描くので、木そのものをスクロールさせる */
+.tree {
+  position: relative;
+  margin: var(--space-sm);
+  max-height: max(240px, calc(100vh - 290px));
+  overflow-y: auto;
+}
+
+.tree:focus-visible {
+  outline: none;
+}
+
+.tree-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 40px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-right: var(--space-sm);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tree-row:hover {
+  background: var(--tint);
+}
+
+.tree:focus-visible .tree-row[aria-selected="true"] {
+  outline: var(--focus-ring) solid var(--link);
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.tree-row svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-size {
+  margin-left: auto;
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tree-empty {
+  margin: var(--space-lg);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.tree-foot {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tree-skeleton {
+  display: block;
+  width: 100%;
+  height: 320px;
+}

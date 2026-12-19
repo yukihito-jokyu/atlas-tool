@@ -43,6 +43,7 @@ func TestLoadSample(t *testing.T) {
 
 	var want struct {
 		Packages        []packageImports
+		Files           []string
 		Functions       []domain.Function
 		Types           []domain.Type
 		Imports         []domain.Import
@@ -144,6 +145,7 @@ func TestLoadSample(t *testing.T) {
 	packageMap := domain.PackageMapOf(got)
 	assertSame(t, "package sizes", describe(packageMap.Packages), describe(wantSizes))
 	assertSame(t, "package imports", packageMap.Imports, wantImports)
+	assertFileSizes(t, got, want.Files, want.Functions)
 
 	for i, pkg := range got.Packages {
 		assertSame(t, "path", []string{pkg.Path}, []string{want.Packages[i].Path})
@@ -1371,4 +1373,24 @@ func assertSame[T comparable](t *testing.T, name string, got, want []T) {
 			t.Errorf("%s: missing %+v", name, v)
 		}
 	}
+}
+
+// DIR-02。ファイルごとの関数の数は、expected.json の functions を数えたもの。
+func assertFileSizes(t *testing.T, got *domain.Analysis, files []string, functions []domain.Function) {
+	t.Helper()
+
+	want := make([]string, len(files))
+	for i, path := range files {
+		count := len(
+			slices.DeleteFunc(slices.Clone(functions), func(fn domain.Function) bool { return fn.File != path }),
+		)
+		want[i] = fmt.Sprintf("%s %d", path, count)
+	}
+
+	var sizes []string
+	for _, size := range domain.FileSizesOf(got) {
+		sizes = append(sizes, fmt.Sprintf("%s %d", size.File.Path, size.Functions))
+	}
+
+	assertSame(t, "file sizes", sizes, want)
 }
