@@ -1,3 +1,4 @@
+import { DepthMenu } from "./depth-menu";
 import { useImpactView, useTestView } from "./map-views";
 
 function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
@@ -15,14 +16,15 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
   );
 }
 
-// 画面案のとおり、単位の切り替えの右端に置く。テストを隠す（DIR-06）のは、ディレクトリの単位だけ
-export function MapSwitches({ tests }: { tests: boolean }) {
+// 画面案のとおり、単位の切り替えの右端に置く。テストを隠す（DIR-06）のはディレクトリの単位だけ、
+// たどる深さ（FUN-03）は関数の単位だけ
+export function MapSwitches({ unit }: { unit: string }) {
   const [testView, setTests] = useTestView();
   const [impact, setImpact] = useImpactView();
 
   return (
     <div className="map-switches">
-      {tests && (
+      {unit === "directory" && (
         <Switch label="テストを隠す" checked={testView === "hide"} onChange={(on) => setTests(on ? "hide" : "show")} />
       )}
       <Switch
@@ -30,6 +32,7 @@ export function MapSwitches({ tests }: { tests: boolean }) {
         checked={impact === "show"}
         onChange={(on) => setImpact(on ? "show" : "hide")}
       />
+      {unit === "function" && <DepthMenu />}
     </div>
   );
 }

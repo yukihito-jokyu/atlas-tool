@@ -723,6 +723,7 @@ type projectList struct {
 	functionMaps   map[string]usecase.FunctionView
 	functionMapErr error
 	chosen         []usecase.FunctionChoice
+	limits         []int
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {

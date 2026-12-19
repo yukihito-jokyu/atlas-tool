@@ -39,10 +39,9 @@ func TestFunctionMapAPI(t *testing.T) {
 			},
 			Links: []domain.FunctionLink{{From: 0, To: 2}, {From: 1, To: 0}},
 		},
-		Depth:   3,
 		Entries: []domain.Entry{{Method: "POST", Path: "/orders", File: "api/routes.go", Line: 9}},
 	}
-	projects := &projectList{functionMaps: map[string]usecase.FunctionView{"app": view, "empty": {Depth: 3}}}
+	projects := &projectList{functionMaps: map[string]usecase.FunctionView{"app": view, "empty": {}}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 
 	status, contentType, body := get(t,
@@ -72,8 +71,34 @@ func TestFunctionMapAPI(t *testing.T) {
 		t.Errorf("asked = %v, want %v", projects.chosen, asked)
 	}
 
+	if limits := []int{3, 3}; !slices.Equal(projects.limits, limits) {
+		t.Errorf("limits = %v, want %v", projects.limits, limits)
+	}
+
 	if status, _, _ := get(t, base+"/api/projects/unknown/function-map"); status != http.StatusNotFound {
 		t.Errorf("GET /api/projects/unknown/function-map = %d, want 404", status)
+	}
+}
+
+// FUN-03。depth をたどる段の上限にする。ないときと、決めた値でないときは、3 段までにする（NAV-03）
+func TestFunctionMapAPIDepth(t *testing.T) {
+	t.Parallel()
+
+	for depth, want := range map[string]int{
+		"1": 1, "3": 3, "all": 0, "": 3, "0": 3, "2": 3, "-1": 3, "ALL": 3, "99999999999999999999": 3,
+	} {
+		projects := &projectList{functionMaps: map[string]usecase.FunctionView{"app": {}}}
+		base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+		_, _, body := get(t, base+"/api/projects/app/function-map?depth="+depth)
+		empty := fmt.Sprintf(
+			`{"functions":[],"calls":[],"depth":%d,"counts":{"callers":0,"tests":0,"callees":0},"entries":[]}`+"\n",
+			want,
+		)
+
+		if body != empty || !slices.Equal(projects.limits, []int{want}) {
+			t.Errorf("depth=%s: asked %v, got %s, want %s", depth, projects.limits, body, empty)
+		}
 	}
 }
 
@@ -90,8 +115,9 @@ func TestFunctionMapAPIWithoutAnalysis(t *testing.T) {
 	}
 }
 
-func (p *projectList) FunctionMap(id string, choice usecase.FunctionChoice) (usecase.FunctionView, error) {
+func (p *projectList) FunctionMap(id string, choice usecase.FunctionChoice, limit int) (usecase.FunctionView, error) {
 	p.chosen = append(p.chosen, choice)
+	p.limits = append(p.limits, limit)
 
 	if p.functionMapErr != nil {
 		return usecase.FunctionView{}, p.functionMapErr

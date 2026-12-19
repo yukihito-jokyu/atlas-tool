@@ -4,6 +4,7 @@ import { useFollowSelected } from "./follow-selected";
 import { FunctionGraph } from "./function-graph";
 import { useFunctionMap } from "./function-map-data";
 import { idOf } from "./function-map-model";
+import { depths } from "./map-views";
 import { ReachedEntries } from "./reached-entries";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
@@ -42,12 +43,15 @@ function Shown({ data, follow }: { data: FunctionMapResponse; follow: () => void
   if (selected === undefined) {
     return <NoFunction />;
   }
+  // すべてのとき、data.depth は 0 で、どれにも当たらない
+  const limit = depths.find(({ value }) => value === String(data.depth));
   return (
     <div className="function-map">
       <FunctionGraph data={data} selected={selected} follow={follow} />
-      {data.functions?.some(({ depth }) => depth === data.depth) && (
+      {limit && data.functions?.some(({ depth }) => depth === data.depth) && (
         <p className="map-hint">
-          呼んでいる側は、{data.depth} 段までを出しています。届く入口は、その先もたどって探します。
+          呼んでいる側は、{limit.label}
+          を出しています。その先があれば、「すべて」を選ぶと見られます。届く入口は、どの深さでも最後までたどって探します。
         </p>
       )}
       <ReachedEntries key={idOf(selected)} entries={data.entries ?? []} />

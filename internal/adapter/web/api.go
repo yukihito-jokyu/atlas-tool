@@ -46,8 +46,8 @@ type Projects interface {
 	Code(id, path string) (usecase.Code, error)
 	// FileMap は、保存した解析結果から、path のファイルの前後を返す。返すエラーは Packages と同じ。
 	FileMap(id, path string) (usecase.FileView, error)
-	// FunctionMap は、保存した解析結果から、choice の関数の前後と届く入口を返す。返すエラーは Packages と同じ。
-	FunctionMap(id string, choice usecase.FunctionChoice) (usecase.FunctionView, error)
+	// FunctionMap は、保存した解析結果から、choice の関数の前後と届く入口を返す。limit は、呼んでいる側をたどる段の上限で、0 ならすべてたどる。返すエラーは Packages と同じ。
+	FunctionMap(id string, choice usecase.FunctionChoice, limit int) (usecase.FunctionView, error)
 }
 
 // API は、画面の API が使うもの。

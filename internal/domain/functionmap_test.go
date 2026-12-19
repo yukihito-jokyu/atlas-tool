@@ -41,6 +41,20 @@ func TestFunctionMapOf(t *testing.T) {
 			FunctionCounts{Callers: 1, Callees: 1},
 		},
 		{
+			"段の先で呼んでいる側に入る関数は、そこまでたどらなければ、呼ばれる側に出す",
+			[]string{"a.A > c.C", "b.B > a.A", "c.C > b.B"},
+			1, "0 a.A, 1 b.B, -1 c.C",
+			[]string{"a.A > c.C", "b.B > a.A"},
+			FunctionCounts{Callers: 1, Callees: 1},
+		},
+		{
+			"段の先までたどっても、同じ関数を 2 つ出さず、じかにつながる数も変わらない",
+			[]string{"a.A > c.C", "b.B > a.A", "c.C > b.B"},
+			0, "0 a.A, 1 b.B, 2 c.C",
+			[]string{"a.A > c.C", "b.B > a.A", "c.C > b.B"},
+			FunctionCounts{Callers: 1, Callees: 1},
+		},
+		{
 			"呼んでいる側の、同じ段どうしと、段を戻る呼び出しも線にする",
 			[]string{"b.B > a.A", "c.C > a.A", "c.C > b.B", "d.D > c.C", "b.B > d.D"},
 			0, "0 a.A, 1 b.B, 1 c.C, 2 d.D",

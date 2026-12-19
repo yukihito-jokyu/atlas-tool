@@ -3,21 +3,27 @@ package web
 import (
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
-// FunctionMapResponse は、GET /api/projects/{id}/function-map?file=<path>&function=<FullName>&line=<始まる行> の応答（FUN-01）。
+// defaultDepth は、depth を選ばないときの、呼んでいる側の段の上限。
+const defaultDepth = 3
+
+// FunctionMapResponse は、GET /api/projects/{id}/function-map?file=<path>&function=<FullName>&line=<始まる行>&depth=<深さ> の
+// 応答（FUN-01）。
 // function がなければ file の中で、file もなければ全体で、最も多くの関数から呼ばれている関数を選ぶ（MAP-14）。
+// 深さは 1、3、all で、ないときとほかの値のときは、3 にする（FUN-03、NAV-03）。
 type FunctionMapResponse struct {
 	// Functions は、描く関数。初めが選んだ関数で、解析結果にないものを選んだときは空にする。
 	Functions []MapFunction `json:"functions"`
 	Calls     []MapCall     `json:"calls"`
-	// Depth は、呼んでいる側を描いた段の上限。
+	// Depth は、呼んでいる側を描いた段の上限。0 なら、すべて。
 	Depth  int            `json:"depth"`
 	Counts FunctionCounts `json:"counts"`
-	// Entries は、選んだ関数から届く入口。depth の先にあるものも入る（FUN-04）。
+	// Entries は、選んだ関数から届く入口。描いた段の先にあるものも入る（FUN-04）。
 	Entries []ReachedEntry `json:"entries"`
 }
 
@@ -63,22 +69,36 @@ func handleFunctionMap(logger *slog.Logger, projects Projects) http.HandlerFunc 
 			choice.Line = line
 		}
 
-		view, err := projects.FunctionMap(r.PathValue("id"), choice)
+		limit := depthLimit(query)
+
+		view, err := projects.FunctionMap(r.PathValue("id"), choice, limit)
 		if err != nil {
 			failSaved(w, r, logger, err)
 
 			return
 		}
 
-		writeJSON(w, r, logger, http.StatusOK, newFunctionMapResponse(view))
+		writeJSON(w, r, logger, http.StatusOK, newFunctionMapResponse(view, limit))
 	}
 }
 
-func newFunctionMapResponse(view usecase.FunctionView) FunctionMapResponse {
+// depthLimit は、条件の depth を、たどる段の上限にする。0 は、すべてたどること（FUN-03）。
+func depthLimit(query url.Values) int {
+	switch query.Get("depth") {
+	case "1":
+		return 1
+	case "all":
+		return 0
+	default:
+		return defaultDepth
+	}
+}
+
+func newFunctionMapResponse(view usecase.FunctionView, limit int) FunctionMapResponse {
 	res := FunctionMapResponse{
 		Functions: make([]MapFunction, 0, len(view.Map.Functions)),
 		Calls:     make([]MapCall, 0, len(view.Map.Links)),
-		Depth:     view.Depth,
+		Depth:     limit,
 		Counts:    FunctionCounts(view.Map.Counts()),
 		Entries:   make([]ReachedEntry, 0, len(view.Entries)),
 	}

@@ -36,7 +36,7 @@ test("MAP-14。初めて関数の単位を開くと、最も多くの関数か�
 
   await expectSelected(page, expected.firstFunction);
   await expect(code(page)).toBeVisible();
-  expect(asked).toStrictEqual([{ file: "", fullName: "", line: "" }]);
+  expect(asked).toStrictEqual([{ file: "", fullName: "", line: "", depth: "3" }]);
 
   await page.goBack();
   expect(hashParams(page)).toStrictEqual({ project: "shop-api" });
@@ -74,7 +74,7 @@ test("MAP-01。ファイルの単位で選んでいた関数を引き継ぎ、�
   await page.goto(functionHash({ unit: "file", file: pricePath }));
   await unitButton(page, "関数").click();
   await expectSelected(page, calcTotal);
-  expect(asked.at(-1)).toStrictEqual({ file: pricePath, fullName: "", line: "" });
+  expect(asked.at(-1)).toStrictEqual({ file: pricePath, fullName: "", line: "", depth: "3" });
 });
 
 test("MAP-02。一覧のファイルを押すと、関数の単位のまま、そのファイルの関数を選ぶ。関数がなければ文で出す", async ({

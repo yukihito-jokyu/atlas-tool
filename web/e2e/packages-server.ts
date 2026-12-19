@@ -90,6 +90,6 @@ export async function answerPackages(page: Page) {
   await page.route("/api/projects/*/file-map*", (route) =>
     route.fulfill({ json: sampleFileMap(new URL(route.request().url()).searchParams.get("file") ?? "") }),
   );
-  await answerFunctionMap(page, ({ file, fullName }) => ({ json: sampleFunctionMap(file, fullName) }));
+  await answerFunctionMap(page, ({ file, fullName, depth }) => ({ json: sampleFunctionMap(file, fullName, depth) }));
   return asked;
 }

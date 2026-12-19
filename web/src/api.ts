@@ -88,9 +88,9 @@ export async function fetchFileMap(project: string, file: string) {
 // 関数の図で選ぶもの。URL の条件の名前と値に合わせる。function が空なら、file の中で、file も空なら全体から選ばせる
 export type FunctionChoice = { file: string; function: string; line: string };
 
-// FUN-01
-export async function fetchFunctionMap(project: string, choice: FunctionChoice) {
-  const query = new URLSearchParams(choice).toString();
+// FUN-01、FUN-03
+export async function fetchFunctionMap(project: string, choice: FunctionChoice, depth: string) {
+  const query = new URLSearchParams({ ...choice, depth }).toString();
   return await fetchSaved<FunctionMapResponse>(`/api/projects/${encodeURIComponent(project)}/function-map?${query}`);
 }
 
