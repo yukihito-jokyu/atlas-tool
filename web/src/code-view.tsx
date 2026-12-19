@@ -55,7 +55,7 @@ type LineProps = {
   tokens: CodeToken[] | null;
   selected: boolean;
   paramsOf: (definition: number) => Record<string, string> | null;
-  onFollow: () => void;
+  onFollow: (definition: number) => void;
 };
 
 // MAP-11。下線の名前は、図で定義先を選ぶリンクにする。新しいタブで開けるよう、href も持たせる
@@ -70,10 +70,7 @@ function Ref({ text, params, onFollow }: { text: string; params: Record<string, 
         }
         // href は描いたときの URL から作るので、押したときの URL の条件を残すよう、ここで変える
         event.preventDefault();
-        // URL が今と同じなら hashchange が起きないので、部品に送り直させる
-        if (screenParamsHref(params) === globalThis.location.hash) {
-          onFollow();
-        }
+        onFollow();
         setScreenParams(params);
       }}
     >
@@ -96,10 +93,10 @@ function Line({ n, tokens, selected, paramsOf, onFollow }: LineProps) {
       <span className="code-text">
         {(tokens ?? []).map(({ text, kind, definition }, i) => {
           const params = definition === undefined ? null : paramsOf(definition);
-          if (params !== null) {
+          if (definition !== undefined && params !== null) {
             // 行の中の部分は並び替わらないので、順番で見分ける
             // oxlint-disable-next-line react/no-array-index-key
-            return <Ref key={i} text={text} params={params} onFollow={onFollow} />;
+            return <Ref key={i} text={text} params={params} onFollow={() => onFollow(definition)} />;
           }
           return kind === "" ? (
             text
@@ -172,6 +169,14 @@ export function CodeView({
 
   useEffect(showStart, [showStart]);
 
+  // 今見せている定義を押すと、URL が変わっても start は変わらず、上の effect が動かない
+  function follow(definition: number) {
+    const found = definitions[definition];
+    if (found?.file === path && found.line === start) {
+      showStart();
+    }
+  }
+
   const sizerStyle: CSSProperties & Record<"--code-digits", string> = {
     height: lines.length * lineHeight,
     "--code-digits": `${String(lines.length).length}ch`,
@@ -181,7 +186,7 @@ export function CodeView({
     const n = i + 1;
     const isSelected = selected !== null && n >= selected.start && n <= selected.end;
     shown.push(
-      <Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} paramsOf={lineParams} onFollow={showStart} />,
+      <Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} paramsOf={lineParams} onFollow={follow} />,
     );
   }
 

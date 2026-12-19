@@ -140,6 +140,23 @@ test("MAP-11。同じファイルの名前を押すと、その行へ送る", as
   await expect(line(page, nearLine)).toBeInViewport();
 });
 
+// 手で書いた URL の file は、画面が作る URL と違い、/ を %2F にしていないことがある
+test("MAP-11。URL の書き方が違っても、今見せている定義の名前を押すと、その行へ送る", async ({ page }) => {
+  await open(page, { line: String(nearLine) }, longCode);
+  await expect(line(page, nearLine)).toBeInViewport();
+  await page.evaluate(() => {
+    globalThis.location.hash = globalThis.location.hash.replaceAll("%2F", "/");
+  });
+  await code(page)
+    .locator(".code-body")
+    .evaluate((body) => body.scrollTo({ top: body.scrollHeight }));
+  await expect(line(page, nearLine)).not.toBeInViewport();
+
+  await code(page).getByRole("link", { name: "Near" }).click();
+
+  await expect(line(page, nearLine)).toBeInViewport();
+});
+
 test("MAP-11。キーで欄を送り、Tab で下線の名前に移って Enter で押せる", async ({ page }) => {
   await open(page, {}, longCode);
   const body = code(page).locator(".code-body");
