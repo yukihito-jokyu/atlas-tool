@@ -2,14 +2,10 @@
 import { useState } from "react";
 
 import type { ReachedEntry } from "./api-types";
+import { nameOfEntry } from "./call-labels";
 import { WarningIcon } from "./icons";
 
 const first = 5;
-
-// パスを読み取れない入口は、登録を書いた場所で示す
-function nameOf({ method, path, file, line }: ReachedEntry) {
-  return [method, path === "" ? `${file}:${line}` : path].filter(Boolean).join(" ");
-}
 
 export function ReachedEntries({ entries }: { entries: ReachedEntry[] }) {
   const [all, setAll] = useState(false);
@@ -32,7 +28,7 @@ export function ReachedEntries({ entries }: { entries: ReachedEntry[] }) {
           // 同じ場所で、同じパスを 2 度登録できるので、順番で見分ける
           // oxlint-disable-next-line react/no-array-index-key
           <li key={i} title={`${entry.file}:${entry.line}`}>
-            {nameOf(entry)}
+            {nameOfEntry(entry)}
           </li>
         ))}
       </ul>

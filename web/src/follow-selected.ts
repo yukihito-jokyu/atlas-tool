@@ -11,7 +11,7 @@ function reveal(target: HTMLElement) {
   }
 }
 
-// MAP-09。図の箱を押して選び直すと、押した箱が消えたり、開いた長い列がたたまれたりする。
+// MAP-09、FUN-02。図の箱か木の行を押して選び直すと、押した箱が消えたり、開いた長い列がたたまれたりする。
 // 描き直した後に、選んだ箱を画面の中に見せ、フォーカスを移す。shown は、図に出している選んだもの
 export function useFollowSelected(shown: string | undefined) {
   const view = useRef<HTMLDivElement>(null);
@@ -27,7 +27,9 @@ export function useFollowSelected(shown: string | undefined) {
     if (active !== document.body && !view.current?.contains(active)) {
       return;
     }
-    const target = view.current?.querySelector<HTMLElement>('.map-box[aria-pressed="true"], .map-list');
+    const target = view.current?.querySelector<HTMLElement>(
+      '.map-box[aria-pressed="true"], .map-list, .call-tree .tree',
+    );
     if (target) {
       target.focus({ preventScroll: true });
       reveal(target);

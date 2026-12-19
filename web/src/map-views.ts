@@ -28,3 +28,14 @@ export const depths = [
 export function useDepth() {
   return useScreenParam("depth", "3", (param) => depths.some(({ value }) => value === param));
 }
+
+// FUN-02。図と木。どちらも、同じ深さの、同じ答えを見せる
+export function useFunctionView() {
+  return useScreenParam("view", "map", (param) => param === "map" || param === "tree");
+}
+
+// FUN-02。木の向き
+export function useCallSide() {
+  const [side, setSide] = useScreenParam("side", "callers", (param) => param === "callers" || param === "callees");
+  return [side === "callees" ? side : "callers", setSide] as const;
+}

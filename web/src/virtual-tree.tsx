@@ -15,6 +15,7 @@ type Keys<T> = {
   move: (to: number) => void;
   toggle: (row: T) => void;
   enter: (row: T) => void;
+  next?: (row: T) => void;
 };
 
 function parentIndex(rows: TreeItem[], index: number) {
@@ -28,7 +29,7 @@ function parentIndex(rows: TreeItem[], index: number) {
 }
 
 // WAI-ARIA の tree の決まり。←→ で開閉し、開いていれば子へ、閉じていれば親へ移る
-function handleKey<T extends TreeItem>(key: string, { rows, index, move, toggle, enter }: Keys<T>) {
+function handleKey<T extends TreeItem>(key: string, { rows, index, move, toggle, enter, next }: Keys<T>) {
   const row = rows[index];
   if (row === undefined) {
     return false;
@@ -43,6 +44,8 @@ function handleKey<T extends TreeItem>(key: string, { rows, index, move, toggle,
         toggle(row);
       } else if (row.expanded === true && (rows[index + 1]?.level ?? 0) > row.level) {
         move(index + 1);
+      } else if (row.expanded === undefined) {
+        next?.(row);
       }
     },
     ArrowLeft: () => (row.expanded === true ? toggle(row) : move(parentIndex(rows, index))),
@@ -89,6 +92,7 @@ export function VirtualTree<T extends TreeItem>({
   onToggle,
   onEnter,
   onPress,
+  onNext,
   renderRow,
 }: {
   label: string;
@@ -99,6 +103,8 @@ export function VirtualTree<T extends TreeItem>({
   onToggle: (row: T) => void;
   onEnter: (row: T) => void;
   onPress: (row: T, target: Element) => void;
+  // 開閉できない行で、→ を押したとき
+  onNext?: (row: T) => void;
   renderRow: (row: T, props: ItemProps) => ReactNode;
 }) {
   const { element, setElement, first, last, onScroll, visible } = useWindow(rows.length, rowHeight, overscan);
@@ -121,7 +127,7 @@ export function VirtualTree<T extends TreeItem>({
         onMove(row);
       }
     };
-    if (handleKey(event.key, { rows, index: active, move, toggle: onToggle, enter: onEnter })) {
+    if (handleKey(event.key, { rows, index: active, move, toggle: onToggle, enter: onEnter, next: onNext })) {
       event.preventDefault();
       // 選んだ行が変わらないキーでも、ホイールで離れた行へ戻す
       if (element !== null) {
