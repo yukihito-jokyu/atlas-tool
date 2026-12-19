@@ -200,3 +200,20 @@ export function WarningIcon() {
     </Icon>
   );
 }
+
+export function FolderIcon() {
+  return (
+    <Icon size={checkIconSize}>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </Icon>
+  );
+}
+
+export function FileIcon() {
+  return (
+    <Icon size={smallIconSize}>
+      <path d="M14 3H6v18h12V7z" />
+      <path d="M14 3v4h4" />
+    </Icon>
+  );
+}

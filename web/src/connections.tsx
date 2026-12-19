@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { fetchPackages, fetchVersion } from "./api";
 import type { PackagesResponse } from "./api-types";
+import { FileTree } from "./file-tree";
 import { useLoaded } from "./loaded";
 import type { Loaded } from "./loaded";
 import { PackageMap } from "./package-map";
@@ -198,7 +199,12 @@ function Units() {
   const [unit, setUnit] = useScreenParam("unit", "directory", (param) => units.some(({ value }) => value === param));
 
   return (
-    <section className="connections" aria-labelledby="connections-title">
+    <section className="connections" data-unit={unit} aria-labelledby="connections-title">
+      {unit === "directory" && (
+        <section className="file-tree" aria-label="ファイルの一覧">
+          <Reloadable view={FileTree} />
+        </section>
+      )}
       <div className="connections-head">
         <h1 id="connections-title">つながり</h1>
         <fieldset className="unit-switch">
@@ -211,15 +217,17 @@ function Units() {
         </fieldset>
         {unit === "directory" && <HideTests />}
       </div>
-      {unit === "directory" ? (
-        <Reloadable view={Packages} />
-      ) : (
-        <StateView
-          kind="empty"
-          title="この単位はまだありません"
-          description="今は、ディレクトリの単位だけを使えます。"
-        />
-      )}
+      <div className="connections-view">
+        {unit === "directory" ? (
+          <Reloadable view={Packages} />
+        ) : (
+          <StateView
+            kind="empty"
+            title="この単位はまだありません"
+            description="今は、ディレクトリの単位だけを使えます。"
+          />
+        )}
+      </div>
     </section>
   );
 }

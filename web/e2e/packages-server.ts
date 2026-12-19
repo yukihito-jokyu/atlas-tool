@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { PackagesResponse } from "../src/api-types";
+import type { FilesResponse, PackagesResponse } from "../src/api-types";
 
 // testdata/sample を解析した答え。影響は expected.json の packageImpacts にある、1 つのパッケージから段の上限なくたどったものを使う
 export function samplePackages(selected: string): PackagesResponse {
@@ -23,7 +23,18 @@ export function samplePackages(selected: string): PackagesResponse {
   };
 }
 
-// 本物の atlas には、解析結果を読ませない。どのプロジェクトにも、サンプルの図を返す
+// testdata/sample を解析した答え。関数の数は、expected.json の functions をファイルごとに数えたもの
+export function sampleFiles(): FilesResponse {
+  return {
+    files: expected.files.map((path) => ({
+      path,
+      test: path.endsWith("_test.go"),
+      functions: expected.functions.filter((fn) => fn.file === path).length,
+    })),
+  };
+}
+
+// 本物の atlas には、解析結果を読ませない。どのプロジェクトにも、サンプルの図とファイルを返す
 export async function answerPackages(page: Page) {
   const asked: string[] = [];
   await page.route("/api/projects/*/packages*", async (route) => {
@@ -31,5 +42,6 @@ export async function answerPackages(page: Page) {
     asked.push(selected);
     await route.fulfill({ json: samplePackages(selected) });
   });
+  await page.route("/api/projects/*/files", (route) => route.fulfill({ json: sampleFiles() }));
   return asked;
 }

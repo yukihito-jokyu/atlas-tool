@@ -78,7 +78,8 @@ test("メニューに、プロジェクトと最終解析、一覧、追加、�
   expect(check !== null && name !== null && check.x > name.x + name.width && check.y < name.y + name.height).toBe(true);
   await expect(items.nth(1).locator("svg")).toHaveCount(0);
 
-  await page.getByRole("heading", { name: "つながり" }).click();
+  // メニューの外の、画面の中身の左上を押す。見出しは、左にファイルの一覧があるので、メニューの下に隠れる
+  await page.getByRole("main").click({ position: { x: 4, y: 4 } });
   await expect(switchMenu(page)).toHaveCount(0);
   await expect(switchButton(page)).toHaveAttribute("aria-expanded", "false");
 });
