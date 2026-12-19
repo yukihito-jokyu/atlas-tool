@@ -1,0 +1,26 @@
+/* NAV-05。画面案 Fin-Toast の形。右にある一覧と、下に留めた拡大の部品（.map-zoom）を隠さないよう、左下に重ねる */
+.toast {
+  position: fixed;
+  bottom: var(--space-lg);
+  /* 左端のメニュー（.menu）の幅と、画面の余白 */
+  left: calc(64px + var(--space-2xl));
+  z-index: 3;
+  /* 下にあるものを押せるままにする */
+  pointer-events: none;
+}
+
+.toast span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 14px;
+}
+
+.toast svg {
+  flex: 0 0 auto;
+  color: var(--toast-mark);
+}

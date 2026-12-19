@@ -68,6 +68,21 @@ export function filePlaces({ users }: FileMapResponse) {
   );
 }
 
+export function countText(places: Array<Place<unknown>>) {
+  const tests = places.filter(({ test }) => test).length;
+  return `${(places.length - tests).toLocaleString()} 件 · テスト ${tests.toLocaleString()} 件`;
+}
+
 export function stepOfPlace({ test, depth }: Place<unknown>) {
   return { kind: depth === 1 && !test ? "direct" : "indirect", text: stepText(depth) };
+}
+
+// FUN-05。受け取った人は、画面のように行を指して残りを確かめられないので、省いた行も書く
+export function functionPlacesText({ name, file, line }: MapFunction, places: Array<Place<unknown>>, cut?: string) {
+  const rows = places.map((place) => {
+    const parts = [place.name, place.detail, place.test && "テスト", stepOfPlace(place).text];
+    return `- ${parts.filter(Boolean).join(" · ")}`;
+  });
+  const count = [countText(places), cut].filter(Boolean).join(" · ");
+  return [`${name}（${file}:${line}）を直したら見る場所`, count, "", ...rows].join("\n");
 }

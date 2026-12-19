@@ -15,11 +15,14 @@ import "./call-tree.css";
 import "./place-list.css";
 import "./map-zoom.css";
 import "./overview.css";
+import "./copy-button.css";
+import "./toast.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
+import { ToastView } from "./toast-view";
 
 const rootElement = document.querySelector("#root");
 if (rootElement === null) {
@@ -29,5 +32,6 @@ if (rootElement === null) {
 createRoot(rootElement).render(
   <StrictMode>
     <App />
+    <ToastView />
   </StrictMode>,
 );
