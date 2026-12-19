@@ -131,6 +131,13 @@ test("MAP-11。同じファイルの名前を押すと、その行へ送る", as
     line: String(nearLine),
   });
   await expect(line(page, nearLine)).toBeInViewport();
+
+  // URL が変わらない 2 度目も、その行へ送る
+  await code(page)
+    .locator(".code-body")
+    .evaluate((body) => body.scrollTo({ top: body.scrollHeight }));
+  await code(page).getByRole("link", { name: "Near" }).click();
+  await expect(line(page, nearLine)).toBeInViewport();
 });
 
 test("MAP-11。キーで欄を送り、Tab で下線の名前に移って Enter で押せる", async ({ page }) => {

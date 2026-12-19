@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { CSSProperties } from "react";
 
 import type { CodeDefinition, CodeToken } from "./api-types";
@@ -55,10 +55,11 @@ type LineProps = {
   tokens: CodeToken[] | null;
   selected: boolean;
   paramsOf: (definition: number) => Record<string, string> | null;
+  onFollow: () => void;
 };
 
 // MAP-11。下線の名前は、図で定義先を選ぶリンクにする。新しいタブで開けるよう、href も持たせる
-function Ref({ text, params }: { text: string; params: Record<string, string> }) {
+function Ref({ text, params, onFollow }: { text: string; params: Record<string, string>; onFollow: () => void }) {
   return (
     <a
       className="code-ref"
@@ -69,6 +70,10 @@ function Ref({ text, params }: { text: string; params: Record<string, string> })
         }
         // href は描いたときの URL から作るので、押したときの URL の条件を残すよう、ここで変える
         event.preventDefault();
+        // URL が今と同じなら hashchange が起きないので、部品に送り直させる
+        if (screenParamsHref(params) === globalThis.location.hash) {
+          onFollow();
+        }
         setScreenParams(params);
       }}
     >
@@ -77,7 +82,7 @@ function Ref({ text, params }: { text: string; params: Record<string, string> })
   );
 }
 
-function Line({ n, tokens, selected, paramsOf }: LineProps) {
+function Line({ n, tokens, selected, paramsOf, onFollow }: LineProps) {
   return (
     <div
       className="code-line"
@@ -94,7 +99,7 @@ function Line({ n, tokens, selected, paramsOf }: LineProps) {
           if (params !== null) {
             // 行の中の部分は並び替わらないので、順番で見分ける
             // oxlint-disable-next-line react/no-array-index-key
-            return <Ref key={i} text={text} params={params} />;
+            return <Ref key={i} text={text} params={params} onFollow={onFollow} />;
           }
           return kind === "" ? (
             text
@@ -159,11 +164,13 @@ export function CodeView({
   }
   const start = selected?.start ?? line;
 
-  useEffect(() => {
+  const showStart = useCallback(() => {
     if (element !== null && start > 0) {
       element.scrollTo({ top: Math.max(0, start - 1 - contextLines) * lineHeight });
     }
   }, [element, start]);
+
+  useEffect(showStart, [showStart]);
 
   const sizerStyle: CSSProperties & Record<"--code-digits", string> = {
     height: lines.length * lineHeight,
@@ -173,7 +180,9 @@ export function CodeView({
   for (let i = first; i < last; i += 1) {
     const n = i + 1;
     const isSelected = selected !== null && n >= selected.start && n <= selected.end;
-    shown.push(<Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} paramsOf={lineParams} />);
+    shown.push(
+      <Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} paramsOf={lineParams} onFollow={showStart} />,
+    );
   }
 
   return (
