@@ -214,7 +214,7 @@ test("選び直した答えを待つ間は、前の図を、開いた形のま�
   await expect(pathBox(page, servicePath(0))).toHaveAttribute("aria-pressed", "true");
 });
 
-for (const open of ["left1", "left1-x", "left99-20", "-", "left1--3"]) {
+for (const open of ["left1", "left1-x", "left99-20", "-", "left1--3", "left1-1234567"]) {
   test(`NAV-03。URL の open が「${open}」のときは、たたんだまま出す`, async ({ page }) => {
     await openLarge(page, { params: { package: core, open } });
     await expect(more(page, direct)).toBeVisible();
@@ -277,5 +277,7 @@ test("DIR-06。テストのファイルだけのパッケージを選ぶと、�
   expect(await drawnLines(page)).toStrictEqual([`m/e2e > ${core} map-line-test`]);
 
   await page.getByRole("switch", { name: "テストを隠す" }).click();
+  await expect(page).toHaveURL(/tests=hide/u);
   await expect(pathBox(page, "m/e2e")).toBeVisible();
+  expect(await drawnLines(page)).toStrictEqual([`m/e2e > ${core} map-line-test`]);
 });

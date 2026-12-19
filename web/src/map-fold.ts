@@ -33,7 +33,7 @@ export function columnKey(column: number) {
 
 function parseOpen(open: string) {
   const parts = open.split(".").flatMap((part): Array<[string, number]> => {
-    const [, key = "", extra = ""] = /^([a-z]+\d*)-(\d+)$/u.exec(part) ?? [];
+    const [, key = "", extra = ""] = /^([a-z]+\d*)-(\d{1,6})$/u.exec(part) ?? [];
     return key === "" ? [] : [[key, Number(extra)]];
   });
   return new Map(parts);
