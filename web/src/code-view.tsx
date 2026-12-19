@@ -1,8 +1,8 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { CodeDefinition, CodeToken } from "./api-types";
-import { rememberedPlace, rememberPlace } from "./code-place";
+import { onLeavePlace, rememberedPlace, rememberPlace } from "./code-place";
 import { screenParamsHref, setScreenParams } from "./screens";
 import { usePlacement, useWindow } from "./virtual-rows";
 
@@ -42,7 +42,7 @@ export type CodeViewProps = {
   types: number;
   // selected は、色を付ける行の範囲。行は 1 から数える
   selected: LineRange | null;
-  // line は、selected が無いときに見せる行。0 なら送らない
+  // line は、selected が無いときに見せて、印を付ける行。0 なら送らない
   line: number;
   changed: boolean;
   // definitions は、字句の definition の番号が指す定義
@@ -58,6 +58,7 @@ type LineProps = {
   n: number;
   tokens: CodeToken[] | null;
   selected: boolean;
+  pointed: boolean;
   paramsOf: (definition: number) => Record<string, string> | null;
   onFollow: (definition: number) => void;
 };
@@ -83,12 +84,13 @@ function Ref({ text, params, onFollow }: { text: string; params: Record<string, 
   );
 }
 
-function Line({ n, tokens, selected, paramsOf, onFollow }: LineProps) {
+function Line({ n, tokens, selected, pointed, paramsOf, onFollow }: LineProps) {
   return (
     <div
       className="code-line"
       data-line={n}
       data-selected={selected || undefined}
+      aria-current={pointed ? "location" : undefined}
       style={{ top: (n - 1) * lineHeight }}
     >
       <span className="code-number" aria-hidden="true">
@@ -183,14 +185,26 @@ export function CodeView({
   }, [element, showStart]);
   usePlacement(element, visible, showPlace);
 
-  // 今見せている定義を押すと、URL が変わっても start は変わらず、上の effect が動かない
+  // 今見せている行を選び直すと、URL が変わっても start は変わらず、上の effect が動かない
+  const leave = useCallback(
+    (file: string, to: number) => {
+      // 同じ URL を選び直したときに、前に読んでいた所でなく、送った先を覚えるよう、先に送る
+      if (file === path && to === start) {
+        showStart();
+      }
+      // 閉じて隠した欄の送りは読めない
+      if (element !== null && element.clientHeight > 0) {
+        rememberPlace(element.scrollTop);
+      }
+    },
+    [element, path, start, showStart],
+  );
+  useEffect(() => onLeavePlace(leave), [leave]);
+
   function follow(definition: number) {
-    if (element !== null) {
-      rememberPlace(element.scrollTop);
-    }
     const found = definitions[definition];
-    if (found?.file === path && found.line === start) {
-      showStart();
+    if (found !== undefined) {
+      leave(found.file, found.line);
     }
   }
 
@@ -203,7 +217,15 @@ export function CodeView({
     const n = i + 1;
     const isSelected = selected !== null && n >= selected.start && n <= selected.end;
     shown.push(
-      <Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} paramsOf={lineParams} onFollow={follow} />,
+      <Line
+        key={n}
+        n={n}
+        tokens={lines[i] ?? null}
+        selected={isSelected}
+        pointed={selected === null && n === line}
+        paramsOf={lineParams}
+        onFollow={follow}
+      />,
     );
   }
 

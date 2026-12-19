@@ -92,6 +92,22 @@
   background: var(--tint);
 }
 
+/* NAV-07。関数でない 1 行を選んだときは、地の色でなく、左の線と太い行番号で示す */
+.code-line[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--link);
+}
+
+.code-line[aria-current] .code-number {
+  color: var(--link);
+  font-weight: 700;
+}
+
 .code-number {
   flex: 0 0 var(--code-number);
   box-sizing: border-box;
