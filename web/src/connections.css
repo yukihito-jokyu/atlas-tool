@@ -168,6 +168,13 @@
   cursor: pointer;
 }
 
+/* 選んでいることと影響の色は、テストの色より後に書いて勝たせる */
+.map-test,
+.map-box[data-test] {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+
 /* 選んでいることは、枠と「選択中」の文字で示すので、下線は引かない */
 .map-box[aria-pressed="true"] {
   text-decoration: none;
@@ -186,12 +193,6 @@
 
 .map-test {
   cursor: default;
-}
-
-.map-test,
-.map-box[data-test] {
-  background: var(--success-soft);
-  border-color: var(--success);
 }
 
 .map-name {

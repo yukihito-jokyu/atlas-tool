@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import type { PackagesResponse } from "../src/api-types";
 import { answerPackages } from "./packages-server";
 import { answer } from "./switch-server";
 
@@ -73,4 +74,35 @@ test("MAP-07。テストの線と同じ入口に入る通常の線は、終わ�
   }, sharedPart);
 
   expect(top).toBe("map-line map-line-plain");
+});
+
+test("MAP-07。テストのファイルだけのパッケージを選ぶと、ほかの箱と同じ青い枠で示す", async ({ page }) => {
+  await answer(page);
+  const json: PackagesResponse = {
+    packages: [
+      { path: "m/api", dir: "api", files: 2, functions: 2, testFiles: 1, testImports: [] },
+      { path: "m/e2e", dir: "e2e", files: 3, functions: 0, testFiles: 3, testImports: ["m/api"] },
+    ],
+    imports: [],
+    selected: "m/e2e",
+    impacts: [],
+  };
+  await page.route("/api/projects/*/packages*", (route) => route.fulfill({ json }));
+  await page.goto("/#/graph?project=shop-api&package=m%2Fe2e");
+  const selected = page.locator('.map-box[aria-pressed="true"]');
+  await expect(selected).toHaveAttribute("data-test", "");
+
+  const [border, link] = await selected.evaluate((element) => [
+    getComputedStyle(element).borderTopColor,
+    getComputedStyle(element).getPropertyValue("--link"),
+  ]);
+  const probe = await page.evaluate((color) => {
+    const element = document.createElement("div");
+    element.style.color = color;
+    document.body.append(element);
+    const value = getComputedStyle(element).color;
+    element.remove();
+    return value;
+  }, link ?? "");
+  expect(border).toBe(probe);
 });
