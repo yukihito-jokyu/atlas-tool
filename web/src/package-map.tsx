@@ -1,12 +1,14 @@
 import { useMemo } from "react";
 
 import type { PackagesResponse } from "./api-types";
-import { WarningIcon } from "./icons";
 import { layoutLayers } from "./layout";
-import type { Box, Edge } from "./layout";
-import { markOf, marks, padding, placeOf, spacing } from "./map-model";
-import type { Kind, Mark } from "./map-model";
-import { FullName, Legend, Lines, Name } from "./map-parts";
+import type { Edge } from "./layout";
+import { markOf, padding, spacing } from "./map-model";
+import type { Kind } from "./map-model";
+import { Legend, Lines } from "./map-parts";
+import { PackageBox, TestBox } from "./package-box";
+import { isTestOnly, testBoxOf } from "./package-model";
+import type { Package } from "./package-model";
 
 function depthsOf(data: PackagesResponse) {
   const depths = new Map<string, number>();
@@ -17,18 +19,6 @@ function depthsOf(data: PackagesResponse) {
     depths.set(impact.path, impact.depth);
   }
   return depths;
-}
-
-type Package = NonNullable<PackagesResponse["packages"]>[number];
-
-// テストのファイルだけのパッケージは、それ自体がテストなので、別の箱を作らない
-function isTestOnly(pkg: Package) {
-  return pkg.files === pkg.testFiles;
-}
-
-// import のパスには空白を書けないので、パッケージの path と重ならない
-function testBoxOf(pkg: Package) {
-  return isTestOnly(pkg) ? pkg.path : `${pkg.path} test`;
 }
 
 // DIR-06。テストの箱と、テストのファイルの import の線。テスト以外のファイルがあるパッケージでは、テストの箱から、確かめる相手への線も引く
@@ -44,45 +34,6 @@ function testsOf(packages: Package[]) {
     lines.push(...(pkg.testImports ?? []).map((to) => ({ from, to })));
   }
   return { boxes, lines };
-}
-
-function PackageBox({
-  pkg,
-  mark,
-  box,
-  onSelect,
-}: {
-  pkg: Package;
-  mark: Mark | undefined;
-  box: Box;
-  onSelect: (path: string) => void;
-}) {
-  const testOnly = isTestOnly(pkg);
-  const size = `${pkg.files}ファイル · 関数 ${pkg.functions}`;
-
-  return (
-    <button
-      type="button"
-      className="map-box"
-      data-mark={mark}
-      data-test={testOnly ? "" : undefined}
-      aria-pressed={mark === "selected"}
-      // 名前を 2 つに分けて並べると、支援技術が間に空白を入れて読むので、見えている文字を 1 つにまとめて渡す
-      aria-label={[mark && marks[mark].label, testOnly && "テスト", pkg.dir, size].filter(Boolean).join(" ")}
-      style={placeOf(box)}
-      onClick={() => onSelect(pkg.path)}
-    >
-      {mark && (
-        <span className="map-mark">
-          {mark === "direct" && <WarningIcon />}
-          {marks[mark].label}
-        </span>
-      )}
-      <Name dir={pkg.dir} />
-      <span className="map-size">{size}</span>
-      <FullName text={pkg.path} />
-    </button>
-  );
 }
 
 // DIR-01。パッケージを import の向きに左から右へ並べ、選んだパッケージを直すと影響を受けるパッケージに色と文字を付ける（MAP-07）
@@ -139,12 +90,7 @@ export function PackageMap({
             const tested = testBoxes.get(box.id);
             const pkg = byPath.get(box.id);
             if (tested) {
-              return (
-                <div key={box.id} className="map-test" title={`${tested.path} のテスト`} style={placeOf(box)}>
-                  <Name dir={tested.dir} />
-                  <span className="map-size">テスト · {tested.testFiles}ファイル</span>
-                </div>
-              );
+              return <TestBox key={box.id} pkg={tested} id={box.id} box={box} />;
             }
             return (
               pkg && (

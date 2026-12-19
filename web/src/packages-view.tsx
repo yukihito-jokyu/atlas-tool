@@ -2,8 +2,7 @@ import { useCallback } from "react";
 
 import { fetchPackages } from "./api";
 import { useKeptLoaded } from "./loaded";
-import { useImpactView, useTestView } from "./map-views";
-import { PackageMap } from "./package-map";
+import { PackagesMap } from "./packages-map";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -12,9 +11,10 @@ import type { Retry } from "./state-view";
 export function Packages({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
   const [selected, select] = useScreenParam("package", "", () => true);
-  const [tests] = useTestView();
-  const [impact] = useImpactView();
-  const load = useCallback(async () => await fetchPackages(project, selected), [project, selected]);
+  const load = useCallback(
+    async () => ({ asked: selected, answer: await fetchPackages(project, selected) }),
+    [project, selected],
+  );
   const state = useKeptLoaded(load);
 
   switch (state.kind) {
@@ -37,7 +37,8 @@ export function Packages({ onRetry, focusRetry }: Retry) {
       );
     }
     case "done": {
-      if (state.value === "missing") {
+      const { asked, answer } = state.value;
+      if (answer === "missing") {
         return (
           <StateView
             kind="empty"
@@ -47,7 +48,7 @@ export function Packages({ onRetry, focusRetry }: Retry) {
         );
       }
       // NAV-04 で振り分けた後に、結果が読めなくなったとき。「解析しています」へ移すと、この起動で解析済みとした様子と食い違い、行き来が止まらない
-      if (state.value === "notAnalyzed") {
+      if (answer === "notAnalyzed") {
         return (
           <StateView
             kind="empty"
@@ -56,7 +57,7 @@ export function Packages({ onRetry, focusRetry }: Retry) {
           />
         );
       }
-      if ((state.value.packages ?? []).length === 0) {
+      if ((answer.packages ?? []).length === 0) {
         return (
           <StateView
             kind="empty"
@@ -65,14 +66,7 @@ export function Packages({ onRetry, focusRetry }: Retry) {
           />
         );
       }
-      return (
-        <>
-          {state.value.selected === "" && impact === "show" && (
-            <p className="map-hint">パッケージを押すと、直したときに影響するパッケージに色が付きます。</p>
-          )}
-          <PackageMap data={state.value} hideTests={tests === "hide"} colored={impact === "show"} onSelect={select} />
-        </>
-      );
+      return <PackagesMap data={answer} settled={asked === selected} onSelect={select} />;
     }
   }
 }
