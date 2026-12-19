@@ -11,7 +11,7 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
-// MAP-06、MAP-07。選んだファイルと、使っている側の段とつながり、使われる側を返す
+// MAP-06、MAP-07、MAP-10。選んだファイルと、使っている側の段とつながりと関数、使われる側を返す
 func TestFileMapAPI(t *testing.T) {
 	t.Parallel()
 
@@ -19,7 +19,13 @@ func TestFileMapAPI(t *testing.T) {
 		Selected: domain.File{Path: "order/order_test.go"},
 		Map: domain.FileMap{
 			Users: []domain.FileImpact{
-				{File: domain.File{Path: "api/api.go"}, Depth: 1, Links: []string{"order/order_test.go"}},
+				{
+					File: domain.File{Path: "api/api.go"}, Depth: 1, Links: []string{"order/order_test.go"},
+					Functions: []domain.Impact[domain.Function, domain.Call]{
+						{Target: domain.Function{Receiver: "*Handler", Name: "Create"}, Depth: 1},
+						{Target: domain.Function{Name: "Register"}, Depth: 2},
+					},
+				},
 				{File: domain.File{Path: "cmd/main_test.go"}, Depth: 2, Links: []string{"api/api.go"}},
 			},
 			Used: []domain.File{{Path: "model/model.go"}},
@@ -30,8 +36,9 @@ func TestFileMapAPI(t *testing.T) {
 
 	status, contentType, body := get(t, base+"/api/projects/app/file-map?file=order%2Forder_test.go")
 	want := `{"selected":"order/order_test.go","selectedTest":true,"users":[` +
-		`{"path":"api/api.go","test":false,"depth":1,"links":["order/order_test.go"]},` +
-		`{"path":"cmd/main_test.go","test":true,"depth":2,"links":["api/api.go"]}],` +
+		`{"path":"api/api.go","test":false,"depth":1,"links":["order/order_test.go"],` +
+		`"functions":["Handler.Create","Register"]},` +
+		`{"path":"cmd/main_test.go","test":true,"depth":2,"links":["api/api.go"],"functions":[]}],` +
 		`"used":[{"path":"model/model.go","test":false}]}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {

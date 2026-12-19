@@ -141,6 +141,7 @@ export type FileUser = {
   test: boolean;
   depth: number;
   links: string[] | null;
+  functions: string[] | null;
 };
 
 export type FileUsed = {
