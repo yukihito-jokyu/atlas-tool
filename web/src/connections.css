@@ -56,8 +56,14 @@
   color: var(--ink);
 }
 
-.hide-tests {
+.map-switches {
   margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xl);
+}
+
+.map-switch {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -67,7 +73,7 @@
 }
 
 /* 画面案の 44×26 のつまみ。押した印は、つまみの位置と地の色の両方で示す */
-.hide-tests input {
+.map-switch input {
   appearance: none;
   margin: 0;
   width: 44px;
@@ -81,7 +87,7 @@
   cursor: pointer;
 }
 
-.hide-tests input::before {
+.map-switch input::before {
   content: "";
   width: 20px;
   height: 20px;
@@ -89,7 +95,7 @@
   background: var(--surface);
 }
 
-.hide-tests input:checked {
+.map-switch input:checked {
   justify-content: flex-end;
   background: var(--link);
 }

@@ -116,6 +116,16 @@ function assignLayers(count: number, pairs: Array<[number, number]>) {
   return layer.map((l) => l - first);
 }
 
+// 列を決めた図（MAP-06）。同じ列どうしの線と、戻る線は、描き方が決まるまで除く（#6）
+function fixedLayers(names: string[], pairs: Array<[number, number]>, columns: Map<string, number>) {
+  const fixed = names.map((name) => columns.get(name) ?? 0);
+  const first = -largest(fixed.map((column) => -column));
+  const layer = fixed.map((column) => column - first);
+  return { layer, pairs: pairs.filter(([from, to]) => valueAt(layer, from) < valueAt(layer, to)) };
+}
+
+export type Fixed = { columns: Map<string, number>; last: Set<string> };
+
 // 番号 0 から names.length - 1 が箱で、その先が中継点
 export class Layers {
   readonly names: string[];
@@ -125,11 +135,20 @@ export class Layers {
   readonly down: number[][];
   readonly rows: number[][] = [];
   readonly position: number[] = [];
+  private readonly last: Set<number>;
 
-  constructor(names: string[], edges: Edge[]) {
+  // fixed があれば、箱を columns の列に置き、last の箱を列の末尾に置く。なければ、線の向きで列を決める
+  constructor(names: string[], edges: Edge[], fixed?: Fixed) {
     this.names = names.toSorted(byName);
-    const pairs = pairsOf(this.names, edges);
-    this.layerOf = assignLayers(this.names.length, pairs);
+    this.last = new Set([...(fixed?.last ?? [])].map((name) => this.names.indexOf(name)));
+    let pairs = pairsOf(this.names, edges);
+    if (fixed === undefined) {
+      this.layerOf = assignLayers(this.names.length, pairs);
+    } else {
+      const layers = fixedLayers(this.names, pairs, fixed.columns);
+      this.layerOf = layers.layer;
+      pairs = layers.pairs;
+    }
     this.up = this.names.map(() => []);
     this.down = this.names.map(() => []);
     for (const [from, to] of pairs) {
@@ -271,7 +290,7 @@ export class Layers {
       }
     }
     for (const [layer, row] of best.entries()) {
-      this.setRow(layer, row);
+      this.setRow(layer, [...row.filter((node) => !this.last.has(node)), ...row.filter((node) => this.last.has(node))]);
     }
   }
 }

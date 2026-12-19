@@ -1,22 +1,12 @@
-import { useId, useMemo } from "react";
-import type { CSSProperties } from "react";
+import { useMemo } from "react";
 
 import type { PackagesResponse } from "./api-types";
 import { WarningIcon } from "./icons";
 import { layoutLayers } from "./layout";
-import type { Edge, Layout, Point } from "./layout";
-
-const spacing = { width: 136, height: 56, gapX: 48, gapY: 40 };
-// 上は、いちばん上の箱の上に出す「選択中」などの文字の分を空ける
-const padding = { top: 32, left: 16, right: 16, bottom: 16 };
-
-type Mark = "selected" | "direct" | "indirect";
-
-const marks: Record<Mark, { label: string; legend: string }> = {
-  selected: { label: "選択中", legend: "選択中" },
-  direct: { label: "要確認", legend: "直接に影響" },
-  indirect: { label: "間接に影響", legend: "間接に影響" },
-};
+import type { Box, Edge } from "./layout";
+import { markOf, marks, padding, placeOf, spacing } from "./map-model";
+import type { Kind, Mark } from "./map-model";
+import { FullName, Legend, Lines, Name } from "./map-parts";
 
 function depthsOf(data: PackagesResponse) {
   const depths = new Map<string, number>();
@@ -27,16 +17,6 @@ function depthsOf(data: PackagesResponse) {
     depths.set(impact.path, impact.depth);
   }
   return depths;
-}
-
-function markOf(depth: number | undefined): Mark | undefined {
-  if (depth === undefined) {
-    return undefined;
-  }
-  if (depth === 0) {
-    return "selected";
-  }
-  return depth === 1 ? "direct" : "indirect";
 }
 
 type Package = NonNullable<PackagesResponse["packages"]>[number];
@@ -66,102 +46,15 @@ function testsOf(packages: Package[]) {
   return { boxes, lines };
 }
 
-function pathOf(points: Point[]) {
-  return points.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
-}
-
-// MAP-09。長い名前は親のフォルダの側から省き、見分けるのに要る最後のフォルダの名前を残す。全部は title で出す
-function Name({ dir }: { dir: string }) {
-  const cut = dir.lastIndexOf("/") + 1;
-  return (
-    <b className="map-name">
-      <span className="map-parent">{dir.slice(0, cut)}</span>
-      <span className="map-last">{dir.slice(cut)}</span>
-    </b>
-  );
-}
-
-function Legend({ tests }: { tests: boolean }) {
-  return (
-    <ul className="map-legend" aria-label="凡例">
-      <li>
-        <span className="legend-line" />
-        import している
-      </li>
-      {Object.entries(marks).map(([mark, { legend }]) => (
-        <li key={mark}>
-          <span className="legend-box" data-mark={mark} />
-          {legend}
-        </li>
-      ))}
-      {tests && (
-        <li>
-          <span className="legend-box" data-test="" />
-          テスト
-        </li>
-      )}
-    </ul>
-  );
-}
-
-type Kind = "plain" | "impact" | "test";
-
-const paintOrder: Record<Kind, number> = { test: 0, plain: 1, impact: 2 };
-
-function Lines({ layout, kindOf }: { layout: Layout; kindOf: (from: string, to: string) => Kind }) {
-  const arrow = useId();
-
-  return (
-    <svg
-      className="map-lines"
-      aria-hidden="true"
-      width={layout.width}
-      height={layout.height}
-      style={{ left: padding.left, top: padding.top }}
-    >
-      <defs>
-        {["plain", "impact", "test"].map((kind) => (
-          <marker
-            key={kind}
-            id={`${arrow}-${kind}`}
-            className={`map-arrow-${kind}`}
-            orient="auto"
-            markerWidth="5"
-            markerHeight="5"
-            refX="4"
-            refY="2"
-          >
-            <path d="M0 0 L4 2 L0 4 Z" />
-          </marker>
-        ))}
-      </defs>
-      {/* 線は出口や幹、入口を分け合うので、テスト、通常、影響の順に描いて、上の線ほど隠させない */}
-      {layout.lines
-        .map((line) => ({ line, kind: kindOf(line.from, line.to) }))
-        .toSorted((x, y) => paintOrder[x.kind] - paintOrder[y.kind])
-        .map(({ line, kind }) => (
-          <path
-            key={`${line.from} ${line.to}`}
-            className={`map-line map-line-${kind}`}
-            d={pathOf(line.points)}
-            markerEnd={`url(#${arrow}-${kind})`}
-            data-from={line.from}
-            data-to={line.to}
-          />
-        ))}
-    </svg>
-  );
-}
-
 function PackageBox({
   pkg,
   mark,
-  place,
+  box,
   onSelect,
 }: {
   pkg: Package;
   mark: Mark | undefined;
-  place: CSSProperties;
+  box: Box;
   onSelect: (path: string) => void;
 }) {
   const testOnly = isTestOnly(pkg);
@@ -176,8 +69,7 @@ function PackageBox({
       aria-pressed={mark === "selected"}
       // 名前を 2 つに分けて並べると、支援技術が間に空白を入れて読むので、見えている文字を 1 つにまとめて渡す
       aria-label={[mark && marks[mark].label, testOnly && "テスト", pkg.dir, size].filter(Boolean).join(" ")}
-      title={pkg.path}
-      style={place}
+      style={placeOf(box)}
       onClick={() => onSelect(pkg.path)}
     >
       {mark && (
@@ -188,6 +80,7 @@ function PackageBox({
       )}
       <Name dir={pkg.dir} />
       <span className="map-size">{size}</span>
+      <FullName text={pkg.path} />
     </button>
   );
 }
@@ -196,10 +89,12 @@ function PackageBox({
 export function PackageMap({
   data,
   hideTests,
+  colored,
   onSelect,
 }: {
   data: PackagesResponse;
   hideTests: boolean;
+  colored: boolean;
   onSelect: (path: string) => void;
 }) {
   const packages = useMemo(
@@ -226,7 +121,7 @@ export function PackageMap({
       return "test";
     }
     const [a, b] = [depths.get(from), depths.get(to)];
-    return a !== undefined && b !== undefined && a === b + 1 ? "impact" : "plain";
+    return colored && a !== undefined && b !== undefined && a === b + 1 ? "impact" : "plain";
   };
 
   return (
@@ -241,17 +136,11 @@ export function PackageMap({
         >
           <Lines layout={layout} kindOf={kindOf} />
           {layout.boxes.map((box) => {
-            const place = {
-              left: box.x + padding.left,
-              top: box.y + padding.top,
-              width: box.width,
-              height: box.height,
-            };
             const tested = testBoxes.get(box.id);
             const pkg = byPath.get(box.id);
             if (tested) {
               return (
-                <div key={box.id} className="map-test" title={`${tested.path} のテスト`} style={place}>
+                <div key={box.id} className="map-test" title={`${tested.path} のテスト`} style={placeOf(box)}>
                   <Name dir={tested.dir} />
                   <span className="map-size">テスト · {tested.testFiles}ファイル</span>
                 </div>
@@ -262,8 +151,8 @@ export function PackageMap({
                 <PackageBox
                   key={box.id}
                   pkg={pkg}
-                  mark={markOf(depths.get(box.id))}
-                  place={place}
+                  mark={markOf(depths.get(box.id), colored)}
+                  box={box}
                   onSelect={onSelect}
                 />
               )
@@ -271,7 +160,11 @@ export function PackageMap({
           })}
         </div>
       </div>
-      <Legend tests={!hideTests && packages.some((pkg) => pkg.testFiles > 0)} />
+      <Legend
+        line="import している"
+        colored={colored}
+        tests={!hideTests && packages.some((pkg) => pkg.testFiles > 0)}
+      />
     </div>
   );
 }

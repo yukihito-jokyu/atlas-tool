@@ -65,7 +65,7 @@ func fileImpactsOf(a *domain.Analysis, paths []string, limit int) []impactItem {
 	var found []impactItem
 
 	for _, impact := range domain.ImpactOfFiles(a, paths, limit) {
-		item := impactItem{Name: impact.File.Path, Depth: impact.Depth, Test: impact.File.IsTest()}
+		item := impactItem{Name: impact.File.Path, Depth: impact.Depth, Test: impact.File.IsTest(), Links: impact.Links}
 		for _, fn := range impact.Functions {
 			item.Functions = append(item.Functions, fn.Target.FullName)
 		}
@@ -74,6 +74,36 @@ func fileImpactsOf(a *domain.Analysis, paths []string, limit int) []impactItem {
 	}
 
 	return found
+}
+
+// MAP-06。どのファイルでも、図の右に出すのは、名前を使っているファイルのうち、影響を受けるファイルと自分を除いたもの
+func assertFileMaps(t *testing.T, a *domain.Analysis, files []string, uses []domain.Use) {
+	t.Helper()
+
+	for _, path := range files {
+		fileMap := domain.FileMapOf(a, path)
+		drawn := []string{path}
+
+		var used, want []string
+
+		for _, impact := range fileMap.Users {
+			drawn = append(drawn, impact.File.Path)
+		}
+
+		for _, file := range fileMap.Used {
+			used = append(used, file.Path)
+		}
+
+		for _, use := range uses {
+			if use.File == path && !slices.Contains(drawn, use.UsedFile) {
+				want = append(want, use.UsedFile)
+			}
+		}
+
+		if !reflect.DeepEqual(used, want) {
+			t.Errorf("FileMapOf(%s).Used = %v, want %v", path, used, want)
+		}
+	}
 }
 
 func packageImpactsOf(a *domain.Analysis, paths []string, limit int) []impactItem {

@@ -126,3 +126,22 @@ export type CodeResponse = {
 export type CodeProblem = {
   problem: string;
 };
+
+export type FileUser = {
+  path: string;
+  test: boolean;
+  depth: number;
+  links: string[] | null;
+};
+
+export type FileUsed = {
+  path: string;
+  test: boolean;
+};
+
+export type FileMapResponse = {
+  selected: string;
+  selectedTest: boolean;
+  users: FileUser[] | null;
+  used: FileUsed[] | null;
+};

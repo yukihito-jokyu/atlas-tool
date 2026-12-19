@@ -43,6 +43,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[OverviewResponse](),
 		reflect.TypeFor[CodeResponse](),
 		reflect.TypeFor[CodeProblem](),
+		reflect.TypeFor[FileMapResponse](),
 	)
 	if err != nil {
 		t.Fatal(err)

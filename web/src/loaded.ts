@@ -2,20 +2,44 @@ import { useEffect, useState } from "react";
 
 export type Loaded<T> = { kind: "loading" } | { kind: "error" } | { kind: "done"; value: T };
 
-// load は、描くたびに作り直さないよう、部品の外で決めた関数を渡す
-export function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ kind: "loading" });
+const loading = { kind: "loading" } as const;
+
+// 答えを、どの load の答えかと一緒に持つ。読み直す前の答えは捨てる
+function useLoadedBy<T>(load: () => Promise<T>) {
+  const [state, setState] = useState<{ by?: () => Promise<T>; loaded: Loaded<T> }>({ loaded: loading });
 
   useEffect(() => {
+    let stopped = false;
+
     async function run() {
       try {
-        setState({ kind: "done", value: await load() });
+        const value = await load();
+        if (!stopped) {
+          setState({ by: load, loaded: { kind: "done", value } });
+        }
       } catch {
-        setState({ kind: "error" });
+        if (!stopped) {
+          setState({ by: load, loaded: { kind: "error" } });
+        }
       }
     }
     void run();
+
+    return () => {
+      stopped = true;
+    };
   }, [load]);
 
   return state;
+}
+
+// load は、描くたびに作り直さないよう、部品の外で決めた関数を渡す。load が変わると、答えが来るまで読み込み中にする
+export function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
+  const state = useLoadedBy(load);
+  return state.by === load ? state.loaded : loading;
+}
+
+// 読み直す間は、前の値を出したままにして、ちらつかせない
+export function useKeptLoaded<T>(load: () => Promise<T>): Loaded<T> {
+  return useLoadedBy(load).loaded;
 }

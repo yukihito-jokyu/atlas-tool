@@ -191,19 +191,29 @@ func TestImpactOfFiles(t *testing.T) {
 			"すべて",
 			[]string{"a.go"},
 			0,
+			// b.Far は 3 段で、2 段の c.go を呼ぶので、b.go から c.go へも、段の大きい側へ戻るつながりがある
 			[]string{
-				"1 a_test.go: 1 a_test.TestA > a.A",
-				"1 b.go: 1 b.Near > a.inner, 3 b.Far > c.C",
-				"2 c.go: 2 c.C > b.Near",
-				"4 d.go: 4 d.D > b.Far",
+				"1 a_test.go > a.go: 1 a_test.TestA > a.A",
+				"1 b.go > a.go c.go: 1 b.Near > a.inner, 3 b.Far > c.C",
+				"2 c.go > b.go: 2 c.C > b.Near",
+				"4 d.go > b.go: 4 d.D > b.Far",
 			},
 		},
-		{"1 段だけ", []string{"a.go"}, 1, []string{"1 a_test.go: 1 a_test.TestA > a.A", "1 b.go: 1 b.Near > a.inner"}},
+		{
+			"1 段だけ",
+			[]string{"a.go"},
+			1,
+			[]string{"1 a_test.go > a.go: 1 a_test.TestA > a.A", "1 b.go > a.go: 1 b.Near > a.inner"},
+		},
 		{
 			"複数のファイル",
 			[]string{"a.go", "b.go"},
 			0,
-			[]string{"1 a_test.go: 1 a_test.TestA > a.A", "1 c.go: 1 c.C > b.Near", "1 d.go: 1 d.D > b.Far"},
+			[]string{
+				"1 a_test.go > a.go: 1 a_test.TestA > a.A",
+				"1 c.go > b.go: 1 c.C > b.Near",
+				"1 d.go > b.go: 1 d.D > b.Far",
+			},
 		},
 		{"ないファイル", []string{"x.go"}, 0, nil},
 	}
@@ -219,10 +229,10 @@ func TestImpactOfFiles(t *testing.T) {
 					functions = append(functions, describe(fn))
 				}
 
-				got = append(
-					got,
-					fmt.Sprintf("%d %s: %s", impact.Depth, impact.File.Path, strings.Join(functions, ", ")),
-				)
+				got = append(got, fmt.Sprintf(
+					"%d %s > %s: %s",
+					impact.Depth, impact.File.Path, strings.Join(impact.Links, " "), strings.Join(functions, ", "),
+				))
 			}
 
 			if !reflect.DeepEqual(got, tc.want) {

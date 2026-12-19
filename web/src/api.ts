@@ -6,6 +6,7 @@ import type {
   CodeProblem,
   CodeResponse,
   FileItem,
+  FileMapResponse,
   FilesResponse,
   GitResponse,
   OverviewResponse,
@@ -53,14 +54,8 @@ const notFound = 404;
 const conflict = 409;
 const unprocessable = 422;
 
-// DIR-01。selected は、選んだパッケージの path。空なら選ばずに読む。
 // 登録していないプロジェクトは missing を、使える解析結果がないプロジェクトは notAnalyzed を返す
-export async function fetchPackages(
-  project: string,
-  selected: string,
-): Promise<PackagesResponse | "missing" | "notAnalyzed"> {
-  const query = selected === "" ? "" : `?${new URLSearchParams({ package: selected }).toString()}`;
-  const path = `/api/projects/${encodeURIComponent(project)}/packages${query}`;
+async function fetchSaved<T>(path: string): Promise<T | "missing" | "notAnalyzed"> {
   const response = await fetch(path);
   if (response.status === notFound) {
     return "missing";
@@ -75,6 +70,18 @@ export async function fetchPackages(
     throw new Error(`GET ${path}: ${response.status}`);
   }
   return response.json();
+}
+
+// DIR-01。selected は、選んだパッケージの path。空なら選ばずに読む
+export async function fetchPackages(project: string, selected: string) {
+  const query = selected === "" ? "" : `?${new URLSearchParams({ package: selected }).toString()}`;
+  return await fetchSaved<PackagesResponse>(`/api/projects/${encodeURIComponent(project)}/packages${query}`);
+}
+
+// MAP-06。file は、解析したフォルダからの相対パス
+export async function fetchFileMap(project: string, file: string) {
+  const query = new URLSearchParams({ file }).toString();
+  return await fetchSaved<FileMapResponse>(`/api/projects/${encodeURIComponent(project)}/file-map?${query}`);
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す

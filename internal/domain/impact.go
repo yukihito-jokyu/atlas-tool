@@ -21,6 +21,9 @@ type FileImpact struct {
 	// Depth は、Functions の段のうち、いちばん小さいもの。
 	Depth     int
 	Functions []Impact[Function, Call]
+	// Links は、Functions が 1 つ手前の段で呼ぶ関数のあるファイルの Path。自分のファイルは除き、Path の順に並べる。
+	// ファイルの段は関数の段のいちばん小さいものなので、段が同じか大きいファイルも入ることがある。
+	Links []string
 }
 
 type user[L any] struct {
@@ -80,16 +83,19 @@ func ImpactOfFiles(a *Analysis, paths []string, limit int) []FileImpact {
 		}
 	}
 
+	functions := ImpactOfFunctions(a, from, limit)
+	filesAt := filesOfSteps(from, functions)
+
 	byFile := map[string][]Impact[Function, Call]{}
-	for _, impact := range ImpactOfFunctions(a, from, limit) {
+	for _, impact := range functions {
 		byFile[impact.Target.File] = append(byFile[impact.Target.File], impact)
 	}
 
 	var impacts []FileImpact
 
 	for _, file := range a.Files {
-		if functions := byFile[file.Path]; functions != nil {
-			impacts = append(impacts, FileImpact{file, functions[0].Depth, functions})
+		if found := byFile[file.Path]; found != nil {
+			impacts = append(impacts, FileImpact{file, found[0].Depth, found, linkedFiles(file.Path, found, filesAt)})
 		}
 	}
 
@@ -114,6 +120,42 @@ func ImpactOfPackages(a *Analysis, paths []string, limit int) []Impact[Package, 
 	}
 
 	return climbPackages(a, users, starts, limit)
+}
+
+// filesOfSteps は、from の関数を段 0 として、段と名前ごとに、その関数のあるファイルを返す。
+// init は同じ名前でいくつも書けるので、名前だけでは呼ばれる関数が 1 つに決まらない。
+func filesOfSteps(from []Function, impacts []Impact[Function, Call]) map[int]map[string][]string {
+	files := map[int]map[string][]string{0: {}}
+
+	for _, fn := range from {
+		files[0][fn.FullName] = append(files[0][fn.FullName], fn.File)
+	}
+
+	for _, impact := range impacts {
+		if files[impact.Depth] == nil {
+			files[impact.Depth] = map[string][]string{}
+		}
+
+		name := impact.Target.FullName
+		files[impact.Depth][name] = append(files[impact.Depth][name], impact.Target.File)
+	}
+
+	return files
+}
+
+// linkedFiles は、path の functions が 1 つ手前の段で呼ぶ関数のあるファイルを、path を除いて Path の順に返す。
+func linkedFiles(path string, functions []Impact[Function, Call], filesAt map[int]map[string][]string) []string {
+	var links []string
+
+	for _, impact := range functions {
+		for _, call := range impact.Links {
+			links = append(links, filesAt[impact.Depth-1][call.Callee]...)
+		}
+	}
+
+	slices.Sort(links)
+
+	return slices.DeleteFunc(slices.Compact(links), func(link string) bool { return link == path })
 }
 
 // packageUsers は、Path ごとの a.Packages の番号と、パッケージの番号ごとに、それを import するテスト以外のファイルの import を返す。
