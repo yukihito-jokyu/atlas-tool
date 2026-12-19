@@ -27,7 +27,7 @@ const block = [
 function largeCode() {
   const lines = Array.from({ length: lineCount }, (_, i) => {
     if (i % longLineEvery === 0) {
-      return tokensOf(`\tx := "${"長い行".repeat(longLineRepeat)}" + y // ${"横".repeat(longLineRepeat)}`);
+      return tokensOf(`\tx := "${"長い行→…".repeat(longLineRepeat)}" + y // ${"横".repeat(longLineRepeat)}`);
     }
     return tokensOf(block[i % block.length] ?? "");
   });
@@ -110,13 +110,24 @@ test("横に長い行でも、選んだ関数の行の色は、横に送った�
   await page.goto("/#/graph?project=shop-api&unit=file&file=big.go&function=m.F");
   const code = page.getByRole("region", { name: "コード" });
   const scroller = code.locator(".code-body");
-  await expect(code.locator('[data-line="2"]')).toBeVisible();
+  await expect(code.locator('[data-line="1"]')).toBeVisible();
 
+  // 1 行目が横に長い行。文字の右端が、色を付ける行の右端を越えない
   const widths = await scroller.evaluate((element) => {
-    const row = element.querySelector<HTMLElement>('[data-line="2"]');
-    return { scroll: element.scrollWidth, client: element.clientWidth, row: row?.offsetWidth ?? 0 };
+    const row = element.querySelector<HTMLElement>('[data-line="1"]');
+    const text = row?.querySelector(".code-text");
+    const range = document.createRange();
+    if (text) {
+      range.selectNodeContents(text);
+    }
+    return {
+      scroll: element.scrollWidth,
+      client: element.clientWidth,
+      row: row?.getBoundingClientRect().right ?? 0,
+      text: range.getBoundingClientRect().right,
+    };
   });
 
   expect(widths.scroll).toBeGreaterThan(widths.client);
-  expect(widths.row).toBe(widths.scroll);
+  expect(widths.text).toBeLessThanOrEqual(widths.row);
 });
