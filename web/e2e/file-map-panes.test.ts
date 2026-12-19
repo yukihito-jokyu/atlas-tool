@@ -240,3 +240,17 @@ test("MAP-14。一覧をたたんでいて、出すファイルがなくても�
 
   await expectBoxes(page, pricePath);
 });
+
+test("MAP-04。左のメニューは、アイコンだけにし、名前は支援技術と、指したときに伝える", async ({ page }) => {
+  await openFile(page, servicePath);
+  const links = page.getByRole("navigation", { name: "機能" }).getByRole("link");
+  const count = 7;
+  const menuWidth = 64;
+
+  await expect(links).toHaveCount(count);
+  await expect(links).toHaveText(Array.from({ length: count }, () => ""));
+  await expect(links.locator("svg")).toHaveCount(count);
+  await expect(links.first()).toHaveAccessibleName("つながり");
+  await expect(links.first()).toHaveAttribute("title", "つながり");
+  expect((await rectOf(page.getByRole("navigation", { name: "機能" }))).width).toBe(menuWidth);
+});
