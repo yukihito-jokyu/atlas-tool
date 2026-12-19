@@ -88,6 +88,7 @@ export type FileItem = {
 
 export type FilesResponse = {
   files: FileItem[] | null;
+  mostUsed: string;
 };
 
 export type WidePackageItem = {

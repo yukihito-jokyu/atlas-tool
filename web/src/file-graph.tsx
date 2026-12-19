@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 
 import type { FileMapResponse } from "./api-types";
 import { fileGraph } from "./file-map-model";
@@ -90,10 +90,29 @@ export function FileGraph({ data, colored }: { data: FileMapResponse; colored: b
   // まとめた箱からもテストの点線を引くので、中身にテストがあれば凡例に出す
   const tests =
     [...graph.files.values()].some((node) => node.test) || [...graph.more.values()].some((more) => more.tests);
+  const scroll = useRef<HTMLDivElement>(null);
+
+  // 使っている側の段が多いと、選んだ箱が欄の外に出る。描き直すたびに合わせると、利用者が送った位置を戻してしまう
+  const { selected } = data;
+  useLayoutEffect(() => {
+    const area = scroll.current;
+    const box = area?.querySelector(`[data-path="${CSS.escape(selected)}"]`);
+    if (area === null || box === null || box === undefined) {
+      return;
+    }
+    const rect = box.getBoundingClientRect();
+    const view = area.getBoundingClientRect();
+    const right = view.left + area.clientWidth;
+    if (rect.right > right) {
+      area.scrollLeft += rect.right - right;
+    } else if (rect.left < view.left) {
+      area.scrollLeft -= view.left - rect.left;
+    }
+  }, [selected]);
 
   return (
     <div className="map-card">
-      <div className="map-scroll">
+      <div className="map-scroll" ref={scroll}>
         <div
           className="map-canvas"
           style={{

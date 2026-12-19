@@ -75,6 +75,15 @@ export function setScreenParams(next: Record<string, string>) {
   globalThis.location.hash = `/${readScreen()}?${params.toString()}`;
 }
 
+// 開いたときに画面が決めた条件は、履歴に積まずに今の履歴を置き換える。積むと、「戻る」で決める前に戻り、また決め直されて戻れない
+export function replaceScreenParams(next: Record<string, string>) {
+  const { params } = splitHash();
+  for (const [name, value] of Object.entries(next)) {
+    params.set(name, value);
+  }
+  globalThis.location.replace(`#/${readScreen()}?${params.toString()}`);
+}
+
 // 値が壊れていれば initial を返す。今と同じ値への書き換えは、履歴に積まないように無視する
 export function useScreenParam(name: string, initial: string, isValid: (value: string) => boolean) {
   const param = useSyncExternalStore(subscribe, () => splitHash().params.get(name));

@@ -287,5 +287,5 @@ export function FileTree({ onRetry, focusRetry }: Retry) {
     );
   }
   const current = unit === "file" ? file : "";
-  return state.value === null ? null : <TreePanel project={project} files={state.value} current={current} />;
+  return state.value === null ? null : <TreePanel project={project} files={state.value.files} current={current} />;
 }

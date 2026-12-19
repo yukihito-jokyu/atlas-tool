@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
 import { answerCode, serviceCode, servicePath, tokensOf } from "./code-server";
-import { answerPackages } from "./packages-server";
+import { answerPackages, sampleFiles } from "./packages-server";
 import { answer } from "./switch-server";
 
 const placeOrder = expected.functions.find((fn) => fn.file === servicePath && fn.name === "PlaceOrder");
@@ -149,9 +149,12 @@ for (const problem of problems) {
   });
 }
 
-test("file を選ばずにファイルの単位を開いたときは、コードを出さず、ファイルを選ぶよう出す", async ({ page }) => {
+test("file を選ばずにファイルの単位を開き、選ぶファイルもないときは、コードを出さず、ファイルを選ぶよう出す", async ({
+  page,
+}) => {
   await answer(page);
   await answerPackages(page);
+  await page.route("/api/projects/*/files", (route) => route.fulfill({ json: { ...sampleFiles(), mostUsed: "" } }));
   await page.goto("/#/graph?project=shop-api&unit=file");
 
   await expect(page.getByRole("heading", { name: "ファイルを選んでいません", level: 2 })).toBeVisible();

@@ -1,9 +1,11 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import { fetchFileMap } from "./api";
 import { FileGraph } from "./file-graph";
+import { FirstFile } from "./first-file";
 import { useLoaded } from "./loaded";
 import { useImpactView } from "./map-views";
+import { rememberFile } from "./remembered-file";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -15,15 +17,16 @@ export function FileMapView({ onRetry, focusRetry }: Retry) {
   const [impact] = useImpactView();
   const load = useCallback(async () => await fetchFileMap(project, file), [project, file]);
   const state = useLoaded(load);
+  const shown = state.kind === "done" && typeof state.value !== "string" ? state.value.selected : "";
+
+  useEffect(() => {
+    if (shown !== "") {
+      rememberFile(project, shown);
+    }
+  }, [project, shown]);
 
   if (file === "") {
-    return (
-      <StateView
-        kind="empty"
-        title="ファイルを選んでいません"
-        description="左のファイルの一覧からファイルを選ぶと、使っている側と使われる側を図に出します。"
-      />
-    );
+    return <FirstFile project={project} onRetry={onRetry} focusRetry={focusRetry} />;
   }
   switch (state.kind) {
     case "loading": {
