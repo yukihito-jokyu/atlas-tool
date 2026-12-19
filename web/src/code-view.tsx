@@ -12,11 +12,20 @@ const contextLines = 3;
 // 幅を測るのに並べる行の数。見積もりがフォントでずれても、最も長い行がこの中に入るよう多めにする
 const rulerLines = 32;
 
-// 全角と絵文字を 2、タブを 4 と見積もる。並べる行を選ぶためだけに使い、幅はブラウザに測らせる
+// 並べる行を選ぶためだけの見積もり。幅はブラウザに測らせる
+const tabWidth = 4;
+const wideWidth = 2;
+// これより後ろの文字は、全角か絵文字として見積もる
+const firstWide = 0x11_00;
+
 function estimateWidth(text: string) {
   let width = 0;
   for (const char of text) {
-    width += char === "\t" ? 4 : (char.codePointAt(0) ?? 0) >= 0x1100 ? 2 : 1;
+    if (char === "\t") {
+      width += tabWidth;
+    } else {
+      width += (char.codePointAt(0) ?? 0) >= firstWide ? wideWidth : 1;
+    }
   }
   return width;
 }
