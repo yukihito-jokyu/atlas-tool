@@ -129,3 +129,33 @@ for (const path of [longFile, ...(longBody.users ?? []), ...(longBody.used ?? []
     expect(tip.y + tip.height).toBeLessThanOrEqual(view?.height ?? 0);
   });
 }
+
+// 「ほか」にまとめた use5.go と use6.go は、use4.go より上の a.go を使うので、交差を減らす並べ替えでは上に動きたがる
+const reorderedBody: FileMapResponse = {
+  selected: "t.go",
+  selectedTest: false,
+  users: [
+    { path: "a.go", test: false, depth: 1, links: ["t.go"] },
+    { path: "b.go", test: false, depth: 1, links: ["t.go"] },
+    ...["use1.go", "use2.go", "use3.go", "use5.go", "use6.go"].map((path) => ({
+      path,
+      test: false,
+      depth: 2,
+      links: ["a.go"],
+    })),
+    { path: "use4.go", test: false, depth: 2, links: ["b.go"] },
+  ],
+  used: [],
+};
+
+test("MAP-06。並べ替えで交差が減るときも、「ほか N」は列の末尾に置く", async ({ page }) => {
+  await openFile(page, "t.go");
+  await page.route("/api/projects/*/file-map*", (route) => route.fulfill({ json: reorderedBody }));
+  await page.reload();
+
+  const more = await rectOf(page.locator(".map-more"));
+  const kept = await Promise.all(
+    ["use1.go", "use2.go", "use3.go", "use4.go"].map(async (path) => await rectOf(fileBox(page, path))),
+  );
+  expect(kept.every((rect) => rect.y < more.y)).toBe(true);
+});

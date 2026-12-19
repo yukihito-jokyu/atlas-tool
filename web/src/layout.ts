@@ -1,6 +1,6 @@
 // 層に分ける配置（#67）の後半。縦の位置を決め、層の間の溝に縦の線の道を割り当て、直角の折れ線にする
 import { Layers, largest, listAt, timesWithin, valueAt } from "./layout-order";
-import type { Edge } from "./layout-order";
+import type { Edge, Fixed } from "./layout-order";
 
 export type { Edge } from "./layout-order";
 export type Point = [number, number];
@@ -326,6 +326,6 @@ class Placement {
   }
 }
 
-export function layoutLayers(names: string[], edges: Edge[], spacing: Spacing, columns?: Map<string, number>): Layout {
-  return new Placement(new Layers(names, edges, columns), spacing).layout();
+export function layoutLayers(names: string[], edges: Edge[], spacing: Spacing, fixed?: Fixed): Layout {
+  return new Placement(new Layers(names, edges, fixed), spacing).layout();
 }

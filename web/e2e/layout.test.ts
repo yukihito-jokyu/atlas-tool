@@ -119,7 +119,7 @@ test("列を決めた図では、決めた列に箱を置き、左から右へ�
     { from: "near", to: "test" },
     { from: "used", to: "far" },
   ];
-  const layout = layoutLayers([...columnsOf.keys()], edges, spacing, columnsOf);
+  const layout = layoutLayers([...columnsOf.keys()], edges, spacing, { columns: columnsOf, last: new Set() });
 
   const xs = new Map(layout.boxes.map((box) => [box.id, box.x]));
   const step = (xs.get("selected") ?? 0) - (xs.get("near") ?? 0);

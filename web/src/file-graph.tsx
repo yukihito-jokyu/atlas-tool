@@ -74,7 +74,14 @@ function MoreBox({ more, box }: { more: MoreNode; box: Box }) {
 
 export function FileGraph({ data, colored }: { data: FileMapResponse; colored: boolean }) {
   const graph = useMemo(() => fileGraph(data), [data]);
-  const layout = useMemo(() => layoutLayers([...graph.columns.keys()], graph.edges, spacing, graph.columns), [graph]);
+  const layout = useMemo(
+    () =>
+      layoutLayers([...graph.columns.keys()], graph.edges, spacing, {
+        columns: graph.columns,
+        last: new Set(graph.more.keys()),
+      }),
+    [graph],
+  );
   const kinds = new Map(graph.edges.map((edge) => [`${edge.from}\n${edge.to}`, edge.kind]));
   const kindOf = (from: string, to: string) => {
     const kind = kinds.get(`${from}\n${to}`) ?? "plain";

@@ -78,7 +78,7 @@ function fold(nodes: Placed[]) {
     }
     const hidden = sorted.slice(kept.length).map((node) => node.path);
     if (hidden.length > 0) {
-      // U+FFFF は文字に使わない符号なので、ファイルの path と重ならない。名前の順で最後に並び、列の下に置かれる
+      // U+FFFF は文字に使わない符号なので、ファイルの path と重ならない
       const id = `\uFFFFほか ${column}`;
       more.set(id, { id, hidden });
       columns.set(id, column);
