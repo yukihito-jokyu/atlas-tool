@@ -1,7 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { NamesResponse } from "../src/api-types";
+import type { NamesResponse, SearchHit, SearchResponse } from "../src/api-types";
 import { answerAll } from "./function-map-helpers";
 import { functionOf } from "./function-server";
 
@@ -28,9 +28,36 @@ export function madeNames(functions: string[], files: string[] = []): NamesRespo
   };
 }
 
-// 後に足した route が先に当たる。問い合わせたプロジェクトを記録する
+export const noHits: SearchResponse = { hits: [], count: 0, unread: 0 };
+
+// 「m.go:3 コード」の形から作る。count は、5 件に入らない行も含めた数
+export function madeHits(made: string[], count = made.length, unread = 0): SearchResponse {
+  const hits = made.map((hit): SearchHit => {
+    const [, file = "", line, text = ""] = /^(.+?):(\d+) (.*)$/u.exec(hit) ?? [];
+    return { file, line: Number(line), text, test: file.endsWith("_test.go") };
+  });
+  return { hits, count, unread };
+}
+
+export function textsOf(route: Route) {
+  return new URL(route.request().url()).searchParams.getAll("text");
+}
+
+// コードの中からの答えを差し替え、問い合わせた言葉を記録する
+export async function answerSearch(page: Page, respond: (route: Route, text: string) => Promise<void>) {
+  const asked: string[][] = [];
+  await page.route("/api/projects/*/search?*", async (route) => {
+    const texts = textsOf(route);
+    asked.push(texts);
+    await respond(route, texts[0] ?? "");
+  });
+  return asked;
+}
+
+// 後に足した route が先に当たる。コードの中には何もないものとする。問い合わせたプロジェクトを記録する
 export async function answerNames(page: Page, names: NamesResponse = sampleNames()) {
   await answerAll(page);
+  await answerSearch(page, (route) => route.fulfill({ json: noHits }));
   const asked: string[] = [];
   await page.route("/api/projects/*/names", async (route) => {
     asked.push(new URL(route.request().url()).pathname);

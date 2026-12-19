@@ -16,6 +16,7 @@ import type {
   PackagesResponse,
   ProjectItem,
   ProjectsResponse,
+  SearchResponse,
   VersionResponse,
 } from "./api-types";
 
@@ -113,6 +114,17 @@ export async function fetchFiles(project: string): Promise<{ files: FileItem[]; 
 export async function fetchNames(project: string): Promise<NamesResponse | null> {
   const names = await fetchSaved<NamesResponse>(`/api/projects/${encodeURIComponent(project)}/names`);
   return typeof names === "string" ? null : names;
+}
+
+// SCH-01。同じ言葉のいくつもの書き方 texts の、どれかを含むコードの行を返す
+export async function fetchSearch(project: string, texts: string[], signal: AbortSignal): Promise<SearchResponse> {
+  const path = `/api/projects/${encodeURIComponent(project)}/search`;
+  const query = new URLSearchParams(texts.map((text) => ["text", text]));
+  const response = await fetch(`${path}?${query.toString()}`, { signal });
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
 }
 
 // DIR-03、DIR-04。登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
