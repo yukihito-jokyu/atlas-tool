@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 import type { PackagesResponse } from "./api-types";
 import { layoutLayers } from "./layout";
 import type { Edge } from "./layout";
-import { markOf, padding, spacing } from "./map-model";
+import { MapCard } from "./map-card";
+import { markOf, spacing } from "./map-model";
 import type { Kind } from "./map-model";
 import { Legend, Lines } from "./map-parts";
 import { PackageBox, TestBox } from "./package-box";
@@ -62,6 +63,7 @@ export function PackageMap({
       ),
     [packages, tests, data.imports],
   );
+  const area = useRef<HTMLDivElement>(null);
   const byPath = new Map(packages.map((pkg) => [pkg.path, pkg]));
   const testBoxes = new Map(tests.boxes.map((box) => [box.id, box.pkg]));
   const testLines = new Set(tests.lines.map((line) => line.from));
@@ -76,41 +78,36 @@ export function PackageMap({
   };
 
   return (
-    <div className="map-card">
-      <div className="map-scroll">
-        <div
-          className="map-canvas"
-          style={{
-            width: layout.width + padding.left + padding.right,
-            height: layout.height + padding.top + padding.bottom,
-          }}
-        >
-          <Lines layout={layout} kindOf={kindOf} />
-          {layout.boxes.map((box) => {
-            const tested = testBoxes.get(box.id);
-            const pkg = byPath.get(box.id);
-            if (tested) {
-              return <TestBox key={box.id} pkg={tested} id={box.id} box={box} />;
-            }
-            return (
-              pkg && (
-                <PackageBox
-                  key={box.id}
-                  pkg={pkg}
-                  mark={markOf(depths.get(box.id), colored)}
-                  box={box}
-                  onSelect={onSelect}
-                />
-              )
-            );
-          })}
-        </div>
-      </div>
-      <Legend
-        line="import している"
-        colored={colored}
-        tests={!hideTests && packages.some((pkg) => pkg.testFiles > 0)}
-      />
-    </div>
+    <MapCard
+      layout={layout}
+      area={area}
+      legend={
+        <Legend
+          line="import している"
+          colored={colored}
+          tests={!hideTests && packages.some((pkg) => pkg.testFiles > 0)}
+        />
+      }
+    >
+      <Lines layout={layout} kindOf={kindOf} />
+      {layout.boxes.map((box) => {
+        const tested = testBoxes.get(box.id);
+        const pkg = byPath.get(box.id);
+        if (tested) {
+          return <TestBox key={box.id} pkg={tested} id={box.id} box={box} />;
+        }
+        return (
+          pkg && (
+            <PackageBox
+              key={box.id}
+              pkg={pkg}
+              mark={markOf(depths.get(box.id), colored)}
+              box={box}
+              onSelect={onSelect}
+            />
+          )
+        );
+      })}
+    </MapCard>
   );
 }

@@ -6,9 +6,10 @@ import { FoldBox } from "./fold-box";
 import { useFolding } from "./folding";
 import { layoutLayers } from "./layout";
 import type { Box } from "./layout";
+import { MapCard } from "./map-card";
 import { columnKey, foldGraph, slots } from "./map-fold";
 import type { MapEdge, MapNode } from "./map-fold";
-import { padding, placeOf, spacing } from "./map-model";
+import { placeOf, spacing } from "./map-model";
 import { Legend, Lines } from "./map-parts";
 
 function sideOf(column: number) {
@@ -69,39 +70,33 @@ export function FoldedMap<T extends MapNode>({
   }, [area, selected, width]);
 
   return (
-    <div className="map-card">
-      <output className="map-status">{status}</output>
-      <div className="map-scroll" ref={area}>
-        <div
-          className="map-canvas"
-          style={{
-            width: layout.width + padding.left + padding.right,
-            height: layout.height + padding.top + padding.bottom,
-          }}
-        >
-          <Lines layout={layout} kindOf={kindOf} />
-          {layout.boxes.map((box) => {
-            const fold = folded.folds.get(box.id);
-            const node = folded.nodes.get(box.id);
-            if (fold !== undefined) {
-              return (
-                <FoldBox
-                  key={box.id}
-                  side={sideOf(fold.column)}
-                  foldKey={columnKey(fold.column)}
-                  more={fold.more}
-                  first={slots - 1}
-                  style={placeOf(box)}
-                  onPress={press}
-                />
-              );
-            }
-            return node && renderBox(node, box);
-          })}
-        </div>
-      </div>
-      {/* まとめた箱からもテストの点線を引くので、中身にテストがあれば凡例に出す */}
-      <Legend line={line} colored={colored} tests={graph.nodes.some((node) => node.test)} />
-    </div>
+    <MapCard
+      layout={layout}
+      area={area}
+      picture={selected}
+      status={status}
+      // まとめた箱からもテストの点線を引くので、中身にテストがあれば凡例に出す
+      legend={<Legend line={line} colored={colored} tests={graph.nodes.some((node) => node.test)} />}
+    >
+      <Lines layout={layout} kindOf={kindOf} />
+      {layout.boxes.map((box) => {
+        const fold = folded.folds.get(box.id);
+        const node = folded.nodes.get(box.id);
+        if (fold !== undefined) {
+          return (
+            <FoldBox
+              key={box.id}
+              side={sideOf(fold.column)}
+              foldKey={columnKey(fold.column)}
+              more={fold.more}
+              first={slots - 1}
+              style={placeOf(box)}
+              onPress={press}
+            />
+          );
+        }
+        return node && renderBox(node, box);
+      })}
+    </MapCard>
   );
 }

@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { setOpened } from "./map-fold";
 import type { More } from "./map-fold";
+import { moveMap } from "./pan";
 
 type Target = { next: string[]; foldKey: string; x: number; y: number };
 
@@ -30,8 +31,8 @@ export function useFolding(open: string, drawn: unknown) {
     const { place, focus } = targetOf(area.current, target);
     focus?.focus({ preventScroll: true });
     if (place !== undefined) {
-      area.current.scrollBy(place.getBoundingClientRect().x - target.x, 0);
-      globalThis.scrollBy(0, place.getBoundingClientRect().y - target.y);
+      const { x, y } = place.getBoundingClientRect();
+      moveMap(area.current, { x: x - target.x, y: y - target.y });
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [drawn]);
