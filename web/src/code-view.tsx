@@ -1,8 +1,8 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { CodeDefinition, CodeToken } from "./api-types";
-import { rememberedPlace, rememberPlace } from "./code-place";
+import { onLeavePlace, rememberedPlace, rememberPlace } from "./code-place";
 import { screenParamsHref, setScreenParams } from "./screens";
 import { usePlacement, useWindow } from "./virtual-rows";
 
@@ -42,7 +42,7 @@ export type CodeViewProps = {
   types: number;
   // selected は、色を付ける行の範囲。行は 1 から数える
   selected: LineRange | null;
-  // line は、selected が無いときに見せる行。0 なら送らない
+  // line は、selected が無いときに見せて、印を付ける行。0 なら送らない
   line: number;
   changed: boolean;
   // definitions は、字句の definition の番号が指す定義
@@ -58,6 +58,7 @@ type LineProps = {
   n: number;
   tokens: CodeToken[] | null;
   selected: boolean;
+  pointed: boolean;
   paramsOf: (definition: number) => Record<string, string> | null;
   onFollow: (definition: number) => void;
 };
@@ -83,12 +84,13 @@ function Ref({ text, params, onFollow }: { text: string; params: Record<string, 
   );
 }
 
-function Line({ n, tokens, selected, paramsOf, onFollow }: LineProps) {
+function Line({ n, tokens, selected, pointed, paramsOf, onFollow }: LineProps) {
   return (
     <div
       className="code-line"
       data-line={n}
       data-selected={selected || undefined}
+      aria-current={pointed ? "location" : undefined}
       style={{ top: (n - 1) * lineHeight }}
     >
       <span className="code-number" aria-hidden="true">
@@ -166,12 +168,15 @@ export function CodeView({
     return found === undefined ? null : paramsOf(found);
   }
   const start = selected?.start ?? line;
+  const isFunction = selected !== null;
+  // 関数と、その始まる行の 1 行だけとを選び替えたときも、見せ直す
+  const target = useMemo(() => ({ start, isFunction }), [start, isFunction]);
 
   const showStart = useCallback(() => {
-    if (element !== null && start > 0) {
-      element.scrollTo({ top: Math.max(0, start - 1 - contextLines) * lineHeight });
+    if (element !== null && target.start > 0) {
+      element.scrollTo({ top: Math.max(0, target.start - 1 - contextLines) * lineHeight });
     }
-  }, [element, start]);
+  }, [element, target]);
 
   const showPlace = useCallback(() => {
     const place = rememberedPlace();
@@ -181,16 +186,33 @@ export function CodeView({
       showStart();
     }
   }, [element, showStart]);
-  usePlacement(element, visible, showPlace);
+  const isPlaced = usePlacement(element, visible, showPlace);
 
-  // 今見せている定義を押すと、URL が変わっても start は変わらず、上の effect が動かない
+  // 今見せている行を選び直すと、URL が変わっても start は変わらず、上の effect が動かない
+  const leave = useCallback(
+    (href: string, file: string, to: number) => {
+      // 閉じて隠した欄の送りは読めない
+      const shown = element !== null && element.clientHeight > 0 ? element : null;
+      // 開いた直後で、まだ行へ送っていない欄の送りは、読んでいた所ではない
+      if (shown !== null && isPlaced()) {
+        rememberPlace(shown.scrollTop);
+      }
+      if (file === path && to === start) {
+        showStart();
+        // 履歴が増えないときに前の所を覚えたままにすると、後で「戻る」を押したとき、この行を見せない
+        if (shown !== null && href === globalThis.location.hash) {
+          rememberPlace(shown.scrollTop);
+        }
+      }
+    },
+    [element, path, start, showStart, isPlaced],
+  );
+  useEffect(() => onLeavePlace(leave), [leave]);
+
   function follow(definition: number) {
-    if (element !== null) {
-      rememberPlace(element.scrollTop);
-    }
     const found = definitions[definition];
-    if (found?.file === path && found.line === start) {
-      showStart();
+    if (found !== undefined) {
+      leave(screenParamsHref(paramsOf(found)), found.file, found.line);
     }
   }
 
@@ -203,7 +225,15 @@ export function CodeView({
     const n = i + 1;
     const isSelected = selected !== null && n >= selected.start && n <= selected.end;
     shown.push(
-      <Line key={n} n={n} tokens={lines[i] ?? null} selected={isSelected} paramsOf={lineParams} onFollow={follow} />,
+      <Line
+        key={n}
+        n={n}
+        tokens={lines[i] ?? null}
+        selected={isSelected}
+        pointed={selected === null && n === line}
+        paramsOf={lineParams}
+        onFollow={follow}
+      />,
     );
   }
 

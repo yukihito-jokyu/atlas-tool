@@ -15,6 +15,7 @@ const notFound = 404;
 const conflict = 409;
 const unprocessable = 422;
 const secondInit = 5;
+const pointedLine = 12;
 
 function fileHash(file: string, fn = "") {
   const params = new URLSearchParams({ project: "shop-api", unit: "file", file });
@@ -106,6 +107,17 @@ test("MAP-11。関数を選んでいないときと、ファイルにない関�
   await open(page, "shop-api/internal/order.Missing");
 
   await expect(code(page).locator("[data-selected]")).toHaveCount(0);
+});
+
+test("NAV-07。関数でない行を指すときは、地の色を付けずに、その行だけに印を付ける", async ({ page }) => {
+  await open(page);
+  await page.goto(`${fileHash(servicePath)}&line=${pointedLine}`);
+
+  await expect(code(page).locator("[aria-current]")).toHaveCount(1);
+  await expect(line(page, pointedLine)).toHaveAttribute("aria-current", "location");
+  await expect(line(page, pointedLine)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const mark = await line(page, pointedLine).evaluate((row) => getComputedStyle(row, "::before").width);
+  expect(mark).toBe("3px");
 });
 
 test("MAP-11。同じ名前の関数が複数あるときは、URL の line で始まる行の関数に色を付ける", async ({ page }) => {

@@ -726,6 +726,12 @@ type projectList struct {
 	limits         []int
 	names          map[string]usecase.Names
 	namesErr       error
+	searches       map[string]usecase.CodeSearch
+	searched       []string
+	searchErr      error
+	// searching を決めると、SearchCode は、要求がやめられるまで返らない
+	searching     chan struct{}
+	searchStopped chan struct{}
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {

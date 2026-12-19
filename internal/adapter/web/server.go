@@ -37,6 +37,7 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 	mux.HandleFunc("GET /api/projects/{id}/packages", handlePackages(logger, api.Projects))
 	mux.HandleFunc("GET /api/projects/{id}/files", handleFiles(logger, api.Projects))
 	mux.HandleFunc("GET /api/projects/{id}/names", handleNames(logger, api.Names))
+	mux.HandleFunc("GET /api/projects/{id}/search", handleSearch(logger, api.CodeSearcher))
 	mux.HandleFunc("GET /api/projects/{id}/overview", handleOverview(logger, api.Projects))
 	mux.HandleFunc("GET /api/projects/{id}/code", handleCode(logger, api.Projects))
 	mux.HandleFunc("GET /api/projects/{id}/file-map", handleFileMap(logger, api.Projects))

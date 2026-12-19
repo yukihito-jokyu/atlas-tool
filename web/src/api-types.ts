@@ -210,3 +210,16 @@ export type NamesResponse = {
   files: NamedFile[] | null;
   functions: NamedFunction[] | null;
 };
+
+export type SearchHit = {
+  file: string;
+  line: number;
+  text: string;
+  test: boolean;
+};
+
+export type SearchResponse = {
+  hits: SearchHit[] | null;
+  count: number;
+  unread: number;
+};

@@ -114,11 +114,23 @@
   font-size: 15px;
 }
 
+/* コードの中の空白を、打つとおりに見せる */
+.search-name b {
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
 .search-place,
 .search-rest,
+.search-note,
 .search-hint {
   font-size: 13px;
   color: var(--muted);
+}
+
+.search-note {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md) 0;
 }
 
 .search-rest {
@@ -139,6 +151,7 @@
 }
 
 /* 晴天の決まり。0.3 秒より早く終わる読み込みを出すと、ちらつく */
+.search-note[data-loading],
 .search-message[data-loading] {
   animation: search-appear 0s 0.3s both;
 }

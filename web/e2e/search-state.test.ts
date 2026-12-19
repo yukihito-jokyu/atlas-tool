@@ -24,7 +24,7 @@ test("1 件もなければ、ないことと、探した範囲を文で出す", 
   await searchBox(page).fill("nope");
 
   await expect(message(page)).toHaveText(
-    "「nope」を名前に含む関数とファイルはありません。解析した Go のコードの、関数とファイルの名前から探しました。文字を減らすか、つづりを確かめてください。",
+    "「nope」を含む関数とファイルの名前も、コードの行もありません。解析した Go のファイルの、名前と今の中身から探しました。文字を減らすか、つづりを確かめてください。",
   );
   await expect(message(page)).toBeInViewport();
   await expect(candidates(page)).toHaveCount(0);
@@ -38,7 +38,7 @@ test("プロジェクトのない画面では、選ぶよう文で出し、何�
 
   await searchBox(page).fill("calc");
 
-  await expect(message(page)).toHaveText("プロジェクトを選ぶと、その中のファイルと関数を探せます。");
+  await expect(message(page)).toHaveText("プロジェクトを選ぶと、その中のファイル、関数、コードを探せます。");
   expect(asked).toStrictEqual([]);
 });
 

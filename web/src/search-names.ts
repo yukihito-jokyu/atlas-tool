@@ -10,6 +10,8 @@ export type Candidate = {
   // 同じ名前を見分ける場所
   place: string;
   test: boolean;
+  // コードの行であること
+  isCode: boolean;
   // 選ぶと「つながり」の URL に入れる条件
   params: Record<string, string>;
 };
@@ -50,6 +52,7 @@ function functionTargets(functions: NamedFunction[]): Target[] {
         name,
         place: `${file}:${line}`,
         test,
+        isCode: false,
         params: { unit: "function", file, function: fullName, line: String(line) },
       },
       // メソッドは、型の名前を付けても付けなくても、同じ名前として先に出す
@@ -63,7 +66,14 @@ function fileTargets(files: NamedFile[]): Target[] {
     .map(({ path, test }) => ({ path, test, name: path.slice(path.lastIndexOf("/") + 1) }))
     .toSorted((a, b) => Number(a.test) - Number(b.test) || compare(a.name, b.name) || compare(a.path, b.path))
     .map(({ path, test, name }) => ({
-      candidate: { id: path, name, place: path, test, params: { unit: "file", file: path, function: "", line: "" } },
+      candidate: {
+        id: path,
+        name,
+        place: path,
+        test,
+        isCode: false,
+        params: { unit: "file", file: path, function: "", line: "" },
+      },
       names: [fold(name)],
       paths: [fold(path)],
     }));

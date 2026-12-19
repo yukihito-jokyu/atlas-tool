@@ -4,6 +4,23 @@ export function rememberPlace(top: number) {
   globalThis.history.replaceState({ codeTop: top }, "");
 }
 
+type Leaving = (href: string, file: string, line: number) => void;
+const leavings = new Set<Leaving>();
+
+// コードの欄の外から、file の line を見せる href へ移る前に呼び、欄に、読んでいた所を覚えさせる
+export function leavePlace(href: string, file: string, line: number) {
+  for (const leaving of leavings) {
+    leaving(href, file, line);
+  }
+}
+
+export function onLeavePlace(leaving: Leaving) {
+  leavings.add(leaving);
+  return () => {
+    leavings.delete(leaving);
+  };
+}
+
 // 覚えていない履歴なら null を返す
 export function rememberedPlace() {
   const state: unknown = globalThis.history.state;
