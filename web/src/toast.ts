@@ -5,6 +5,7 @@ const shownMs = 3000;
 
 // id は、同じ文を続けて出したときも、読み上げ直させるために変える
 let shown: { id: number; text: string } | null = null;
+let lastId = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
@@ -20,10 +21,16 @@ function change(next: typeof shown) {
   }
 }
 
+export function hideToast() {
+  clearTimeout(timer);
+  change(null);
+}
+
 export function showToast(text: string) {
   clearTimeout(timer);
-  timer = setTimeout(() => change(null), shownMs);
-  change({ id: (shown?.id ?? 0) + 1, text });
+  timer = setTimeout(hideToast, shownMs);
+  lastId += 1;
+  change({ id: lastId, text });
 }
 
 export function useToast() {

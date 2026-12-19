@@ -1,18 +1,29 @@
 import { useState } from "react";
 
-import { showToast } from "./toast";
+import { hideToast, showToast } from "./toast";
+
+// 書き込みは押した順に終わるとは限らないので、最後に押した分の結果だけを知らせる
+let latest = 0;
 
 // NAV-05。textOf は写す文を作る。what は、写したと知らせるものの名前
 export function CopyButton({ label, what, textOf }: { label: string; what: string; textOf: () => string }) {
   const [failed, setFailed] = useState(false);
 
   async function copy() {
+    latest += 1;
+    const own = latest;
     setFailed(false);
+    // 次が写せなかったとき、前の「写しました」を残さない
+    hideToast();
     try {
       await navigator.clipboard.writeText(textOf());
-      showToast(`${what}を写しました`);
+      if (own === latest) {
+        showToast(`${what}を写しました`);
+      }
     } catch {
-      setFailed(true);
+      if (own === latest) {
+        setFailed(true);
+      }
     }
   }
 
