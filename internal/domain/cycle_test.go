@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFolderCycles(t *testing.T) {
@@ -122,6 +123,22 @@ func TestFolderCyclesOfTangledFeatures(t *testing.T) {
 	const want = "5cb5a062f6fb58fd058b5d8954fd4c84d87773940f46fab5c0e060d43c1a78bb"
 	if sum := fmt.Sprintf("%x", sha256.Sum256([]byte(joined.String()))); sum != want {
 		t.Errorf("sha256 of FolderCycles() = %s, want %s", sum, want)
+	}
+}
+
+// 循環が多くても、全体の数をすぐに返せること（NFR-01）。手間を減らす前は 3〜4 秒、減らした後は -race でも 0.6 秒だった。
+// ほかのテストと並んで動いても落ちないよう、上限は 2 秒にする。
+func TestFolderCyclesOfTangledFeaturesIsFast(t *testing.T) {
+	t.Parallel()
+
+	a := tangledFeatures(800)
+
+	start := time.Now()
+
+	FolderCycles(a)
+
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("FolderCycles() took %v, want at most 2s", took)
 	}
 }
 
