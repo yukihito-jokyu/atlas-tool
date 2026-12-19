@@ -191,18 +191,17 @@ export function CodeView({
   // 今見せている行を選び直すと、URL が変わっても start は変わらず、上の effect が動かない
   const leave = useCallback(
     (href: string, file: string, to: number) => {
-      const remember = () => {
-        // 閉じて隠した欄の送りは読めない。開いた直後で、まだ行へ送っていない欄の送りは、読んでいた所ではない
-        if (element !== null && element.clientHeight > 0 && isPlaced()) {
-          rememberPlace(element.scrollTop);
-        }
-      };
-      remember();
+      // 閉じて隠した欄の送りは読めない
+      const shown = element !== null && element.clientHeight > 0 ? element : null;
+      // 開いた直後で、まだ行へ送っていない欄の送りは、読んでいた所ではない
+      if (shown !== null && isPlaced()) {
+        rememberPlace(shown.scrollTop);
+      }
       if (file === path && to === start) {
         showStart();
         // 履歴が増えないときに前の所を覚えたままにすると、後で「戻る」を押したとき、この行を見せない
-        if (href === globalThis.location.hash) {
-          remember();
+        if (shown !== null && href === globalThis.location.hash) {
+          rememberPlace(shown.scrollTop);
         }
       }
     },

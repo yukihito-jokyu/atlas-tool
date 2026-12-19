@@ -199,6 +199,26 @@ test("コードの欄を閉じたまま開いた画面から行を選んで戻�
   await expectPointed(page, middleLine);
 });
 
+test("コードの欄を閉じて戻った後に、URL の指す行を選び直すと、前に読んでいた所でなく、その行を見せる", async ({
+  page,
+}) => {
+  await answerLong(page);
+  await answerHit(page, nearLine);
+  await page.goto(fileHash(servicePath, { line: String(farLine) }));
+  await expect(line(page, farLine)).toBeInViewport();
+  await scrollTo(page, middleLine);
+  await pick(page);
+  await expectPointed(page, nearLine);
+  await page.getByRole("button", { name: "コードを閉じる" }).click();
+  await page.goBack();
+  await expect.poll(() => placeOf(page)).toMatchObject({ line: String(farLine) });
+
+  await answerHit(page, farLine);
+  await pick(page);
+
+  await expectPointed(page, farLine);
+});
+
 test("名前の候補を選んだときは、閉じたコードの欄を開かない", async ({ page }) => {
   await answerLong(page);
   await page.goto(fileHash(servicePath));
