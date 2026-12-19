@@ -7,7 +7,7 @@ import type { Kind } from "./map-model";
 const slots = 5;
 
 export type FileNode = { path: string; test: boolean; depth: number };
-export type MoreNode = { id: string; hidden: string[] };
+export type MoreNode = { id: string; hidden: string[]; tests: boolean };
 
 export type FileGraph = {
   files: Map<string, FileNode>;
@@ -76,11 +76,12 @@ function fold(nodes: Placed[]) {
       files.set(node.path, node);
       columns.set(node.path, column);
     }
-    const hidden = sorted.slice(kept.length).map((node) => node.path);
+    const folded = sorted.slice(kept.length);
+    const hidden = folded.map((node) => node.path);
     if (hidden.length > 0) {
       // U+FFFF は文字に使わない符号なので、ファイルの path と重ならない
       const id = `\uFFFFほか ${column}`;
-      more.set(id, { id, hidden });
+      more.set(id, { id, hidden, tests: folded.some((node) => node.test) });
       columns.set(id, column);
       for (const path of hidden) {
         shownAs.set(path, id);

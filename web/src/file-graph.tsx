@@ -87,7 +87,9 @@ export function FileGraph({ data, colored }: { data: FileMapResponse; colored: b
     const kind = kinds.get(`${from}\n${to}`) ?? "plain";
     return kind === "impact" && !colored ? "plain" : kind;
   };
-  const tests = [...graph.files.values()].some((node) => node.test);
+  // まとめた箱からもテストの点線を引くので、中身にテストがあれば凡例に出す
+  const tests =
+    [...graph.files.values()].some((node) => node.test) || [...graph.more.values()].some((more) => more.tests);
 
   return (
     <div className="map-card">

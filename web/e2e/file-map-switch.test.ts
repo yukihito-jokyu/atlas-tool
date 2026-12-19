@@ -159,3 +159,31 @@ test("MAP-06。並べ替えで交差が減るときも、「ほか N」は列の
   );
   expect(kept.every((rect) => rect.y < more.y)).toBe(true);
 });
+// 本体の 4 ファイルが名前の順で先に並ぶので、テストの 2 ファイルは「ほか 2ファイル」にまとまる
+const foldedTestsBody: FileMapResponse = {
+  selected: "t.go",
+  selectedTest: false,
+  users: ["a1.go", "a2.go", "a3.go", "a4.go", "b1_test.go", "b2_test.go"].map((path) => ({
+    path,
+    test: path.endsWith("_test.go"),
+    depth: 1,
+    links: ["t.go"],
+  })),
+  used: [],
+};
+
+test("MAP-07。テストを「ほか N」にまとめても、凡例にテストを出す", async ({ page }) => {
+  await openFile(page, "t.go");
+  await page.route("/api/projects/*/file-map*", (route) => route.fulfill({ json: foldedTestsBody }));
+  await page.reload();
+
+  await expect(page.locator(".map-line-test")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "凡例" }).getByRole("listitem")).toHaveText([
+    "使っている",
+    "影響が伝わる",
+    "選択中",
+    "直接に影響",
+    "間接に影響",
+    "テスト",
+  ]);
+});
