@@ -9,10 +9,6 @@ const lineHeight = 22;
 const overscan = 8;
 // 選んだ関数の上に、前の数行を見せる
 const contextLines = 3;
-const tabSize = 4;
-// 全角の文字は、半角 2 文字の幅で数える
-const wideFrom = "\u2E80";
-const wideColumns = 2;
 
 export type LineRange = { start: number; end: number };
 
@@ -26,29 +22,6 @@ export type CodeViewProps = {
   selected: LineRange | null;
   changed: boolean;
 };
-
-// 見えている行だけを描くと横の幅が行ごとに変わるので、最も長い行の幅を先に決めておく
-function columnsOf(tokens: CodeToken[] | null) {
-  let columns = 0;
-  for (const { text } of tokens ?? []) {
-    for (const char of text) {
-      if (char === "\t") {
-        columns += tabSize - (columns % tabSize);
-      } else {
-        columns += char >= wideFrom ? wideColumns : 1;
-      }
-    }
-  }
-  return columns;
-}
-
-function widestLine(lines: Array<CodeToken[] | null>) {
-  let widest = 0;
-  for (const tokens of lines) {
-    widest = Math.max(widest, columnsOf(tokens));
-  }
-  return widest;
-}
 
 function Line({ n, tokens, selected }: { n: number; tokens: CodeToken[] | null; selected: boolean }) {
   return (
@@ -97,7 +70,11 @@ function Head({ path, lines, functions, types }: { path: string; lines: number; 
 // MAP-11、MAP-12。どの画面でも同じ見え方でコードを出す
 export function CodeView({ path, lines, functions, types, selected, changed }: CodeViewProps) {
   const { element, setElement, first, last, onScroll } = useWindow(lines.length, lineHeight, overscan);
-  const columns = useMemo(() => widestLine(lines), [lines]);
+  // 見えている行だけを描くと横の幅が行ごとに変わるので、すべての行の文字を見えない所に並べ、最も長い行に幅を合わせる
+  const ruler = useMemo(
+    () => lines.map((tokens) => (tokens ?? []).map(({ text }) => text).join("")).join("\n"),
+    [lines],
+  );
   const start = selected?.start ?? 0;
 
   useEffect(() => {
@@ -108,7 +85,6 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
 
   const sizerStyle: CSSProperties & Record<"--code-digits", string> = {
     height: lines.length * lineHeight,
-    width: `max(100%, calc(${columns}ch + var(--code-gutter)))`,
     "--code-digits": `${String(lines.length).length}ch`,
   };
   const shown = [];
@@ -129,6 +105,9 @@ export function CodeView({ path, lines, functions, types, selected, changed }: C
       {/* 子にフォーカスを受ける要素が無いので、ブラウザがスクロールの欄にフォーカスを渡し、キーでも送れる */}
       <div ref={setElement} className="code-body" onScroll={onScroll}>
         <div className="code-sizer" style={sizerStyle}>
+          <div className="code-ruler" aria-hidden="true">
+            {ruler}
+          </div>
           {shown}
         </div>
       </div>

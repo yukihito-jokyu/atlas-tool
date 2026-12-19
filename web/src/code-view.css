@@ -61,7 +61,19 @@
   --code-gutter: calc(var(--code-number) + 16px);
 
   position: relative;
+  width: max-content;
+  min-width: 100%;
   margin: var(--space-md) 0;
+}
+
+.code-ruler {
+  height: 0;
+  padding-left: var(--code-gutter);
+  overflow: hidden;
+  visibility: hidden;
+  font-size: 13px;
+  white-space: pre;
+  tab-size: 4;
 }
 
 .code-line {

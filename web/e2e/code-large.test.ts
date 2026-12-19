@@ -14,6 +14,9 @@ const maxFrameGap = 100;
 const maxTask = 100;
 const longLineEvery = 97;
 const longLineRepeat = 40;
+const emojiLine = 5000;
+const emojiRepeat = 400;
+const lineHeight = 22;
 
 const block = [
   "// PlaceOrder は注文を検証し、保存して決済する。",
@@ -129,5 +132,32 @@ test("横に長い行でも、選んだ関数の行の色は、横に送った�
   });
 
   expect(widths.scroll).toBeGreaterThan(widths.client);
+  expect(widths.text).toBeLessThanOrEqual(widths.row);
+});
+
+test("描いていない行が最も長く、等幅でない文字を含んでも、選んだ関数の行の色はその行の端まで付く", async ({ page }) => {
+  await answer(page);
+  await answerPackages(page);
+  const body = largeCode();
+  // 絵文字は、半角の倍ほどの幅で描かれる
+  body.lines[emojiLine - 1] = tokensOf(`\tx := "${"✅".repeat(emojiRepeat)}"`);
+  await answerCode(page, () => ({ status: 200, json: body }));
+  await page.goto("/#/graph?project=shop-api&unit=file&file=big.go&function=m.F");
+  const code = page.getByRole("region", { name: "コード" });
+  await expect(code.locator('[data-line="1"]')).toBeVisible();
+
+  const scroller = code.locator(".code-body");
+  await scroller.evaluate((element, { n, height }) => element.scrollTo({ top: (n - 1) * height }), {
+    n: emojiLine,
+    height: lineHeight,
+  });
+  const row = code.locator(`[data-line="${emojiLine}"]`);
+  await expect(row).toBeAttached();
+  const widths = await row.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element.querySelector(".code-text") ?? element);
+    return { row: element.getBoundingClientRect().right, text: range.getBoundingClientRect().right };
+  });
+
   expect(widths.text).toBeLessThanOrEqual(widths.row);
 });
