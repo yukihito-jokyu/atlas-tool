@@ -107,7 +107,12 @@ test("MAP-11。型を押すと、そのファイルを選び、型の行を見�
 
   await code(page).getByRole("link", { name: "Repository" }).click();
 
-  expect(hashParams(page)).toMatchObject({ file: repositoryPath, function: "", line: String(repository?.line) });
+  expect(hashParams(page)).toStrictEqual({
+    project: "shop-api",
+    unit: "file",
+    file: repositoryPath,
+    line: String(repository?.line),
+  });
   await expect(fileBox(page, repositoryPath)).toHaveAttribute("aria-pressed", "true");
   await expect(line(page, Number(repository?.line))).toBeInViewport();
   await expect(code(page).locator("[data-selected]")).toHaveCount(0);
@@ -119,7 +124,12 @@ test("MAP-11。同じファイルの名前を押すと、その行へ送る", as
 
   await code(page).getByRole("link", { name: "Near" }).click();
 
-  expect(hashParams(page)).toMatchObject({ file: servicePath, function: "", line: String(nearLine) });
+  expect(hashParams(page)).toStrictEqual({
+    project: "shop-api",
+    unit: "file",
+    file: servicePath,
+    line: String(nearLine),
+  });
   await expect(line(page, nearLine)).toBeInViewport();
 });
 
@@ -141,4 +151,27 @@ test("MAP-11。キーで欄を送り、Tab で下線の名前に移って Enter 
 
   expect(hashParams(page)).toMatchObject({ line: String(nearLine) });
   await expect(line(page, nearLine)).toBeInViewport();
+});
+
+// 型を押した後の URL の line は、図と一覧で選び直したファイルには使わない
+test("MAP-11。型の行を見せた後に、図か一覧で選び直したファイルは、初めの行から見せる", async ({ page }) => {
+  await open(page, { line: String(farLine) }, longCode);
+  await expect(line(page, farLine)).toBeInViewport();
+
+  await fileBox(page, pricePath).click();
+
+  await expect(code(page).getByRole("heading")).toHaveText("internal / order / price.go");
+  expect(hashParams(page)).toStrictEqual({ project: "shop-api", unit: "file", file: pricePath });
+  await expect(line(page, 1)).toBeInViewport();
+
+  await page.goBack();
+  await expect(line(page, farLine)).toBeInViewport();
+  await page
+    .getByRole("region", { name: "ファイルの一覧" })
+    .getByRole("treeitem", { name: /^price\.go/u })
+    .click();
+
+  await expect(code(page).getByRole("heading")).toHaveText("internal / order / price.go");
+  expect(hashParams(page)).toStrictEqual({ project: "shop-api", unit: "file", file: pricePath });
+  await expect(line(page, 1)).toBeInViewport();
 });

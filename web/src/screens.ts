@@ -65,11 +65,15 @@ export function useScreen() {
   return useSyncExternalStore(subscribe, readScreen);
 }
 
-// 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ
+// 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ。空の値の条件は除く
 export function screenParamsHref(next: Record<string, string>) {
   const { params } = splitHash();
   for (const [name, value] of Object.entries(next)) {
-    params.set(name, value);
+    if (value === "") {
+      params.delete(name);
+    } else {
+      params.set(name, value);
+    }
   }
   return `#/${readScreen()}?${params.toString()}`;
 }
