@@ -1,10 +1,11 @@
 // MAP-10。画面案 Fin-Main、Fin-Function の、図の下の一覧
 import { useId, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import { Badge } from "./call-badge";
 import { Name } from "./map-parts";
 import { useImpactView } from "./map-views";
-import { stepOfPlace } from "./places";
+import { countText, stepOfPlace } from "./places";
 import type { Place } from "./places";
 import { VirtualTree } from "./virtual-tree";
 import type { TreeItem } from "./virtual-tree";
@@ -15,18 +16,20 @@ const rowHeight = 36;
 // 開閉しない、1 段だけの行
 const item = { level: 1, expanded: undefined };
 
-// cut は、たどる深さで切れているときの、深さの名前。none は、見る場所がない理由
+// cut は、たどる深さで切れているときの、深さの名前。none は、見る場所がない理由。action は、見出しの右に置くボタン
 export function PlaceList<T>({
   name,
   places,
   cut,
   none,
+  action,
   onSelect,
 }: {
   name: string;
   places: Array<Place<T>>;
   cut?: string;
   none: string;
+  action?: ReactNode;
   onSelect: (target: T) => void;
 }) {
   const heading = useId();
@@ -36,7 +39,6 @@ export function PlaceList<T>({
     () => places.map((place, i): Row<T> => ({ ...place, ...item, setSize: places.length, posInSet: i + 1 })),
     [places],
   );
-  const tests = places.filter(({ test }) => test).length;
   const select = ({ target }: Place<T>) => onSelect(target);
 
   return (
@@ -44,8 +46,10 @@ export function PlaceList<T>({
       <div className="place-head">
         <h2 id={heading}>{name} を直したら見る場所</h2>
         <p className="place-count">
-          {(places.length - tests).toLocaleString()} 件 · テスト {tests.toLocaleString()} 件{cut && ` · ${cut}`}
+          {countText(places)}
+          {cut && ` · ${cut}`}
         </p>
+        {action}
       </div>
       {rows.length === 0 ? (
         <p className="place-none">{none}</p>

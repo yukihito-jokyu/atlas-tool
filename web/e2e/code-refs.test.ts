@@ -192,7 +192,7 @@ test("MAP-11。キーで欄を送り、Tab で下線の名前に移って Enter 
   await expect(code(page).getByRole("link", { name: "Near" })).toBeFocused();
   await page.keyboard.press("Enter");
 
-  expect(hashParams(page)).toMatchObject({ line: String(nearLine) });
+  await expect.poll(() => hashParams(page)).toMatchObject({ line: String(nearLine) });
   await expect(line(page, nearLine)).toBeInViewport();
 });
 

@@ -18,6 +18,7 @@ const pastDelayMs = 100;
 
 function animatedParts(page: Page) {
   return page
+    .getByRole("main")
     .getByRole("status")
     .evaluate((element) =>
       [...element.querySelectorAll("*")].filter((part) => getComputedStyle(part).animationName !== "none"),
@@ -31,7 +32,7 @@ test("0.3 秒を超える読み込みでは、読み込んでいることを文�
   await page.clock.pauseAt(pausedAtMs);
   const release = await holdVersion(page);
   await page.goto("/#/graph");
-  const status = page.getByRole("status");
+  const status = page.getByRole("main").getByRole("status");
 
   await page.clock.runFor(beforeDelayMs);
   await expect(status).toHaveText("");
@@ -47,7 +48,7 @@ test("0.3 秒を超える読み込みでは、読み込んでいることを文�
 test("読み込み中の枠は明滅し、動きを減らす設定では止まる", async ({ page }) => {
   const release = await holdVersion(page);
   await page.goto("/#/graph");
-  await expect(page.getByRole("status")).toHaveText("版を読み込んでいます");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("版を読み込んでいます");
   expect(await animatedParts(page)).toBeGreaterThan(0);
 
   await page.emulateMedia({ reducedMotion: "reduce" });

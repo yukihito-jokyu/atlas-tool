@@ -136,7 +136,7 @@ test("MAP-09。キーボードで箱に移って Enter で選び直し、フォ�
   expect(Math.abs(Number(otherTip?.y) - (Number(other?.y) + Number(other?.height)))).toBeLessThan(near);
   await page.keyboard.press("Enter");
 
-  expect(hashParams(page).file).toBe(handlerOrder);
+  await expect.poll(() => hashParams(page).file).toBe(handlerOrder);
   await expect(fileBox(page, handlerOrder)).toHaveAttribute("aria-pressed", "true");
 });
 

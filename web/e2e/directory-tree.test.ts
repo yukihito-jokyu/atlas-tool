@@ -129,7 +129,9 @@ test("DIR-02。木は、矢印で動き、左右で開閉し、Enter でファ�
   expect(await activeName()).toBe("auth.go 関数 2");
   await page.keyboard.press("Enter");
 
-  expect(hashParams(page)).toStrictEqual({ project: "shop-api", unit: "file", file: "internal/auth/auth.go" });
+  await expect
+    .poll(() => hashParams(page))
+    .toStrictEqual({ project: "shop-api", unit: "file", file: "internal/auth/auth.go" });
 });
 
 test("DIR-05。フォルダの名前の一部で、大文字と小文字を分けずに絞り込み、一致したフォルダの親を残す", async ({

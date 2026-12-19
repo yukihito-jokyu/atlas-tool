@@ -134,7 +134,9 @@ test("URL から追加する間は取得していることを出し、終われ�
   await branch(page).fill(" dev ");
   await page.getByRole("button", { name: "解析する" }).click();
 
-  await expect(page.getByRole("status")).toHaveText("GitHub から取得しています。大きなリポジトリは数分かかります。");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
+    "GitHub から取得しています。大きなリポジトリは数分かかります。",
+  );
   await page.getByRole("button", { name: "解析する" }).click();
   release[0]?.();
 
@@ -157,7 +159,7 @@ test("取得の間に「やめる」を押すと、一覧に戻り、取得を�
 
   await location(page).fill("https://github.com/golang/example");
   await page.getByRole("button", { name: "解析する" }).click();
-  await expect(page.getByRole("status")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
 
   const failed = page.waitForEvent("requestfailed", (request) => request.method() === "POST");
   await page.getByRole("link", { name: "やめる" }).click();
@@ -300,6 +302,6 @@ test("キーボードだけで、言語の Go を選んだまま「やめる」�
   expect(await cancel.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
 
   await page.keyboard.press("Enter");
-  expect(new URL(page.url()).hash).toBe("#/projects");
+  await expect.poll(() => new URL(page.url()).hash).toBe("#/projects");
   expect(posts).toHaveLength(0);
 });

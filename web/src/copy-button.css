@@ -1,0 +1,23 @@
+/* 画面案 Fin-Function の「一覧を写す」 */
+.copy-button {
+  box-sizing: border-box;
+  height: 36px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ボタンの下に、1 行を使って出す */
+.copy-failed {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}

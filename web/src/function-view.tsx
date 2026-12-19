@@ -92,7 +92,7 @@ export function FunctionView({ data, views: { follow, branches } }: { data: Func
       )}
       <Range name={selected.name} cut={cut} />
       <ReachedEntries key={idOf(selected)} entries={data.entries ?? []} />
-      <FunctionPlaces data={data} name={selected.name} cut={cut} onSelect={select} />
+      <FunctionPlaces data={data} selected={selected} cut={cut} onSelect={select} />
     </div>
   );
 }
