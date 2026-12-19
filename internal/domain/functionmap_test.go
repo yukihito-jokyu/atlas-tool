@@ -101,6 +101,68 @@ func TestFunctionMapOf(t *testing.T) {
 	}
 }
 
+// 線ごとに、呼び出しを書いた行を、小さい順に 1 度ずつ持つ。
+func TestFunctionMapLines(t *testing.T) {
+	t.Parallel()
+
+	a := calling(
+		[]string{"b.B > a.A", "b.B > a.A", "a.A > a.A", "a.A > x.X", "b.B > a.A passed", "b.B > a.A funcValue"},
+	)
+	a.Calls = append(a.Calls, a.Calls[0])
+	slices.Reverse(a.Calls)
+
+	want := []FunctionLink{{0, 0, []int{3}}, {0, 2, []int{4}}, {1, 0, []int{1, 2, 5}}}
+	if got := FunctionMapOf(a, functionsNamed(a, "a.A")[0], 0).Links; !reflect.DeepEqual(got, want) {
+		t.Errorf("Links = %v, want %v", got, want)
+	}
+}
+
+func TestLinksTo(t *testing.T) {
+	t.Parallel()
+
+	at := func(line int, handler string, middleware ...string) Entry {
+		return Entry{Handler: handler, Middleware: middleware, File: "r.go", Line: line}
+	}
+	literal := func(entry Entry, start, end int) Entry {
+		entry.Literals = []Literal{{entry.Handler, "r.go", start, end}}
+
+		return entry
+	}
+	a := calling([]string{
+		"h.Show > a.A", "r.Routes > h.Show passed", "r.Routes > m.Auth", "m.Auth > a.A", "r.Routes > a.A",
+		"a.A > x.X", "o.Other > h.Show",
+	})
+	m := FunctionMapOf(a, functionsNamed(a, "a.A")[0], 0)
+
+	for _, tc := range []struct {
+		name  string
+		entry Entry
+		want  []string
+	}{
+		{"登録する関数が、受け付ける関数を渡す線", at(2, "h.Show"), []string{"r.Routes > h.Show"}},
+		{"通る Middleware へも引く", at(2, "h.Show", "m.Auth"), []string{"r.Routes > h.Show", "r.Routes > m.Auth"}},
+		{"リテラルの中から呼ぶ線", literal(at(4, "r.Routes"), 4, 6), []string{"r.Routes > a.A"}},
+		{"リテラルの外の呼び出しには引かない", literal(at(6, "r.Routes"), 6, 7), nil},
+		{"登録する所が図になければ、どの線でもない", at(99, "h.Show"), nil},
+		{"呼ばれる側の線には引かない", Entry{Handler: "x.X", File: "a.go", Line: 6}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got []string
+			for _, number := range m.LinksTo(tc.entry) {
+				got = append(got, drawnLinks(FunctionMap{m.Functions, m.Links[number : number+1]})...)
+			}
+
+			slices.Sort(got)
+
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("LinksTo() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // 同じファイルに init をいくつも書けるので、名前だけでなく行でも見分ける。
 func TestFunctionMapOfRepeatedNames(t *testing.T) {
 	t.Parallel()

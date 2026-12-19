@@ -28,6 +28,8 @@ type MapFunction struct {
 type FunctionLink struct {
 	From int
 	To   int
+	// Lines は、呼び出しを書いた行。From のファイルの行で、小さい順に並べる。
+	Lines []int
 }
 
 // FunctionCounts は、コードの下に出す、選んだ関数とじかにつながる関数の数（FUN-06）。自分は数えない。
@@ -105,6 +107,32 @@ func (m FunctionMap) Counts() FunctionCounts {
 	}
 
 	return counts
+}
+
+// LinksTo は、entry につながる Links の番号を返す。
+// 登録する関数から、受け付ける関数か通る Middleware への呼び出しと、受け付けるリテラルの中の呼び出しにする。
+// entry は、ReachedEntries が選んだ関数に返したもの。登録する関数が図になければ、空になる。
+func (m FunctionMap) LinksTo(entry Entry) []int {
+	var numbers []int
+
+	for number, link := range m.Links {
+		from, to := m.Functions[link.From], m.Functions[link.To]
+		if to.Depth == CalleeDepth {
+			continue
+		}
+
+		isNamed := (entry.Handler == to.FullName || slices.Contains(entry.Middleware, to.FullName)) &&
+			!slices.ContainsFunc(entry.Literals, func(l Literal) bool { return l.Function == to.FullName })
+		isRegistered := from.File == entry.File && from.StartLine <= entry.Line && entry.Line <= from.EndLine
+
+		if isNamed && isRegistered || slices.ContainsFunc(link.Lines, func(line int) bool {
+			return entry.isInLiterals(Call{File: from.File, Line: line})
+		}) {
+			numbers = append(numbers, number)
+		}
+	}
+
+	return numbers
 }
 
 // FindFunction は、file の fullName の関数のうち、line から始まるものを返す。
@@ -189,22 +217,30 @@ func linksAmong(functions []MapFunction, indexes []int, users map[int][]user[Cal
 		numberOf[index] = number
 	}
 
-	var links []FunctionLink
+	lines := map[[2]int][]int{}
 
 	for to, index := range indexes {
 		for _, u := range users[index] {
 			from, ok := numberOf[u.index]
 			if ok && (from == 0 || functions[from].Depth != CalleeDepth && functions[to].Depth != CalleeDepth) {
-				links = append(links, FunctionLink{from, to})
+				lines[[2]int{from, to}] = append(lines[[2]int{from, to}], u.link.Line)
 			}
 		}
+	}
+
+	links := make([]FunctionLink, 0, len(lines))
+
+	for ends, written := range lines {
+		slices.Sort(written)
+
+		links = append(links, FunctionLink{ends[0], ends[1], slices.Compact(written)})
 	}
 
 	slices.SortFunc(links, func(x, y FunctionLink) int {
 		return cmp.Or(cmp.Compare(x.From, y.From), cmp.Compare(x.To, y.To))
 	})
 
-	return slices.Compact(links)
+	return links
 }
 
 func functionsByName(a *Analysis) map[string][]int {

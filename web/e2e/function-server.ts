@@ -52,18 +52,26 @@ export function sampleFunctionMap(file: string, fullName: string, deep = "3"): F
   const { links, ...known } =
     expected.functionMaps.find((map) => map.from === selected && map.limit === limit) ?? alone;
   const names = known.functions.map(({ name }) => name);
+  // 「呼ぶ関数 > 呼ばれる関数 行,行 POST /orders」の形
+  const drawn = links.map((link: string) => {
+    const [from = "", , to = "", lines = "", ...entry] = link.split(" ");
+    return { from, to, lines: lines.split(",").map(Number), entry: entry.join(" ") };
+  });
   const reached = new Map(Object.entries<string[]>(expected.reachedEntries)).get(selected) ?? [];
   return {
     functions: known.functions.map((fn) => functionOf(fn.name, fn.depth)),
-    calls: links.map((link: string) => {
-      const [from = "", to = ""] = link.split(" > ");
-      return { from: names.indexOf(from), to: names.indexOf(to) };
-    }),
+    calls: drawn.map(({ from, to, lines }) => ({ from: names.indexOf(from), to: names.indexOf(to), lines })),
     depth: limit,
     counts: { callers: known.callers, tests: known.tests, callees: known.callees },
     entries: expected.entries
       .filter((entry) => reached.includes(`${entry.method} ${entry.path}`))
-      .map(({ method, path, file: registered, line }) => ({ method, path, file: registered, line })),
+      .map(({ method, path, file: registered, line }) => ({
+        method,
+        path,
+        file: registered,
+        line,
+        calls: drawn.flatMap(({ entry }, i) => (entry === `${method} ${path}` ? [i] : [])),
+      })),
   };
 }
 
@@ -100,7 +108,7 @@ export function functionMapOf(drawn: Drawn[], calls: string[], entries: Function
   const callers = pairs.filter(([from = 0, to]) => to === 0 && from !== 0).map(([from = 0]) => from);
   return {
     functions: made,
-    calls: pairs.map(([from = 0, to = 0]) => ({ from, to })),
+    calls: pairs.map(([from = 0, to = 0], i) => ({ from, to, lines: [i + 1] })),
     depth,
     counts: {
       callers: callers.filter((i) => !isTest(i)).length,

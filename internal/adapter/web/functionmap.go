@@ -38,10 +38,11 @@ type MapFunction struct {
 	Depth int    `json:"depth"`
 }
 
-// MapCall は、from が to を呼ぶこと。どちらも functions の番号。
+// MapCall は、from が to を呼ぶこと。どちらも functions の番号。lines は、from のファイルの、呼び出しを書いた行。
 type MapCall struct {
-	From int `json:"from"`
-	To   int `json:"to"`
+	From  int   `json:"from"`
+	To    int   `json:"to"`
+	Lines []int `json:"lines"`
 }
 
 // FunctionCounts は、選んだ関数とじかにつながる関数の数（FUN-06）。callers にテストを入れない。
@@ -52,11 +53,13 @@ type FunctionCounts struct {
 }
 
 // ReachedEntry は、届く入口。method と path は、コードから読み取れないと空になる。file と line は、登録を書いた場所。
+// calls は、登録する関数が受け付ける関数を呼ぶ線の、calls の番号。登録する関数が、描いた段の先にあれば空にする。
 type ReachedEntry struct {
 	Method string `json:"method"`
 	Path   string `json:"path"`
 	File   string `json:"file"`
 	Line   int    `json:"line"`
+	Calls  []int  `json:"calls"`
 }
 
 func handleFunctionMap(logger *slog.Logger, projects Projects) http.HandlerFunc {
@@ -121,6 +124,7 @@ func newFunctionMapResponse(view usecase.FunctionView, limit int) FunctionMapRes
 	for _, entry := range view.Entries {
 		res.Entries = append(res.Entries, ReachedEntry{
 			Method: entry.Method, Path: entry.Path, File: entry.File, Line: entry.Line,
+			Calls: append([]int{}, view.Map.LinksTo(entry)...),
 		})
 	}
 

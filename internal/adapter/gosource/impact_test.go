@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -144,11 +145,7 @@ func assertFunctionMaps(t *testing.T, a *domain.Analysis, want []functionMapCase
 			got.Functions = append(got.Functions, mapFunction{fn.FullName, fn.Depth})
 		}
 
-		for _, link := range drawn.Links {
-			got.Links = append(got.Links, drawn.Functions[link.From].FullName+" > "+drawn.Functions[link.To].FullName)
-		}
-
-		slices.Sort(got.Links)
+		got.Links = drawnLinks(drawn, domain.ReachedEntries(a, []domain.Function{a.Functions[i]}))
 
 		if !reflect.DeepEqual(got, tc) {
 			t.Errorf("FunctionMapOf(%s, %d) = %+v, want %+v", tc.From, tc.Limit, got, tc)
@@ -158,6 +155,29 @@ func assertFunctionMaps(t *testing.T, a *domain.Analysis, want []functionMapCase
 	if fn, _ := domain.MostCalledFunction(a, ""); fn.FullName != first {
 		t.Errorf("MostCalledFunction() = %s, want %s", fn.FullName, first)
 	}
+}
+
+// drawnLinks は、線を、呼び出しを書いた行と、その線で登録する入口を添えて、文字の順に返す。
+func drawnLinks(m domain.FunctionMap, entries []domain.Entry) []string {
+	registered := map[int]string{}
+
+	for _, entry := range entries {
+		for _, number := range m.LinksTo(entry) {
+			registered[number] += " " + entry.Method + " " + entry.Path
+		}
+	}
+
+	var links []string
+
+	for number, link := range m.Links {
+		lines := strings.Trim(strings.ReplaceAll(fmt.Sprint(link.Lines), " ", ","), "[]")
+		links = append(links, fmt.Sprintf("%s > %s %s%s",
+			m.Functions[link.From].FullName, m.Functions[link.To].FullName, lines, registered[number]))
+	}
+
+	slices.Sort(links)
+
+	return links
 }
 
 func packageImpactsOf(a *domain.Analysis, paths []string, limit int) []impactItem {
