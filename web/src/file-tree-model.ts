@@ -1,4 +1,5 @@
 import type { FileItem } from "./api-types";
+import type { TreeItem } from "./virtual-tree";
 
 export type FolderNode = {
   kind: "folder";
@@ -14,13 +15,7 @@ export type FolderNode = {
 
 export type FileNode = { kind: "file"; path: string; name: string; test: boolean; functions: number };
 
-export type Row = {
-  node: FolderNode | FileNode;
-  level: number;
-  setSize: number;
-  posInSet: number;
-  expanded: boolean;
-};
+export type Row = TreeItem & { node: FolderNode | FileNode };
 
 function newFolder(path: string, name: string): FolderNode {
   return { kind: "folder", path, name, files: 0, ownFiles: 0, folders: [], fileItems: [] };
@@ -110,7 +105,7 @@ function walk(folder: FolderNode, level: number, filtering: boolean, w: Walk) {
     }
   }
   for (const [i, file] of files.entries()) {
-    w.rows.push({ node: file, level, setSize, posInSet: folders.length + i + 1, expanded: false });
+    w.rows.push({ node: file, level, setSize, posInSet: folders.length + i + 1, expanded: undefined });
   }
 }
 

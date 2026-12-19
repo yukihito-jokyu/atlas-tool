@@ -2,6 +2,7 @@ import { FileMapView } from "./file-map";
 import { FunctionMapView } from "./function-map";
 import { FunctionMapProvider, useFunctionMapState } from "./function-map-data";
 import { MapSwitches } from "./map-switches";
+import { useFunctionView } from "./map-views";
 import { Overview } from "./overview";
 import { Packages } from "./packages-view";
 import { useScreenParam } from "./screens";
@@ -14,6 +15,26 @@ const units = [
   { value: "file", label: "ファイル" },
   { value: "function", label: "関数" },
 ];
+
+// FUN-02
+const views = [
+  { value: "map", label: "図" },
+  { value: "tree", label: "木" },
+];
+
+function ViewSwitch() {
+  const [view, setView] = useFunctionView();
+  return (
+    <fieldset className="unit-switch view-switch">
+      <legend>見せ方</legend>
+      {views.map(({ value, label }) => (
+        <button key={value} type="button" aria-pressed={value === view} onClick={() => setView(value)}>
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
 
 function UnitView({ unit }: { unit: string }) {
   if (unit === "directory") {
@@ -53,6 +74,7 @@ export function Units() {
               </button>
             ))}
           </fieldset>
+          {unit === "function" && <ViewSwitch />}
           <MapSwitches unit={unit} />
         </div>
         <div className="connections-view">

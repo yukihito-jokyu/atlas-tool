@@ -223,6 +223,7 @@ test("FUN-04、NAV-06。届く入口は、ないときは文で、多いとき�
     path: i === 0 ? "" : `/items/${i}`,
     file: "api/routes.go",
     line: i + 1,
+    calls: [],
   }));
   const selected = [{ name: "Log", depth: 0 }];
   await openMade(page, functionMapOf(selected, [], routes));

@@ -1,5 +1,4 @@
-import { useCallback, useId, useMemo, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { fetchFiles } from "./api";
 import type { FileItem } from "./api-types";
@@ -10,11 +9,9 @@ import { useLoaded } from "./loaded";
 import { setScreenParams, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
-import { usePlacement, useWindow } from "./virtual-rows";
+import { VirtualTree } from "./virtual-tree";
 
-// 行の高さを決めておき、見えている行と前後の数行だけを描く（NFR-01）
 const rowHeight = 40;
-const overscan = 8;
 // 画面案の、深さ 1 段ごとの字下げと、最初の行の左の余白
 const indent = 24;
 const rowStart = 8;
@@ -38,90 +35,11 @@ function sizeOf(row: Row) {
   return { label, shown: label };
 }
 
-type RowProps = { row: Row; index: number; id: string; active: boolean; current: boolean };
-
-function TreeRow({ row, index, id, active, current }: RowProps) {
-  const { node } = row;
-  const size = sizeOf(row);
-  let icon = <FileIcon />;
-  if (node.kind === "folder") {
-    icon = row.expanded ? <ChevronIcon /> : <FolderIcon />;
+function iconOf(row: Row) {
+  if (row.node.kind === "file") {
+    return <FileIcon />;
   }
-  return (
-    <div
-      id={id}
-      role="treeitem"
-      aria-label={`${node.name} ${size.label}`}
-      aria-level={row.level}
-      aria-setsize={row.setSize}
-      aria-posinset={row.posInSet}
-      aria-expanded={node.kind === "folder" ? row.expanded : undefined}
-      aria-selected={active}
-      // 選んでいるファイル。aria-selected はキーボードで動く行に使うので、別の印にする
-      aria-current={current || undefined}
-      data-index={index}
-      className="tree-row"
-      style={{ top: index * rowHeight, paddingLeft: (row.level - 1) * indent + rowStart }}
-    >
-      {icon}
-      <span className="tree-name">{node.name}</span>
-      <span className="tree-size">{size.shown}</span>
-    </div>
-  );
-}
-
-function parentIndex(rows: Row[], index: number) {
-  const level = rows[index]?.level ?? 1;
-  for (let i = index - 1; i >= 0; i -= 1) {
-    if ((rows[i]?.level ?? 0) < level) {
-      return i;
-    }
-  }
-  return index;
-}
-
-type Keys = {
-  rows: Row[];
-  index: number;
-  unit: string;
-  move: (to: number) => void;
-  toggle: (folder: FolderNode) => void;
-};
-
-// WAI-ARIA の tree の決まり。←→ で開閉し、開いていれば子へ、閉じていれば親へ移る
-function handleKey(key: string, { rows, index, unit, move, toggle }: Keys) {
-  const row = rows[index];
-  if (row === undefined) {
-    return false;
-  }
-  const { node } = row;
-  const actions: Record<string, () => void> = {
-    ArrowDown: () => move(Math.min(rows.length - 1, index + 1)),
-    ArrowUp: () => move(Math.max(0, index - 1)),
-    Home: () => move(0),
-    End: () => move(rows.length - 1),
-    ArrowRight: () => {
-      if (node.kind === "folder" && !row.expanded) {
-        toggle(node);
-      } else if (node.kind === "folder" && (rows[index + 1]?.level ?? 0) > row.level) {
-        move(index + 1);
-      }
-    },
-    ArrowLeft: () => (node.kind === "folder" && row.expanded ? toggle(node) : move(parentIndex(rows, index))),
-    Enter: () => (node.kind === "folder" ? toggle(node) : openFile(node.path, unit)),
-  };
-  const action = actions[key];
-  action?.();
-  return action !== undefined;
-}
-
-function reveal(element: HTMLElement, index: number) {
-  const top = index * rowHeight;
-  if (top < element.scrollTop) {
-    element.scrollTo({ top });
-  } else if (top + rowHeight > element.scrollTop + element.clientHeight) {
-    element.scrollTo({ top: top + rowHeight - element.clientHeight });
-  }
+  return row.expanded === true ? <ChevronIcon /> : <FolderIcon />;
 }
 
 // ファイルの単位で選んでいるファイルの親を開く。開いたフォルダは、木の中でだけ持つ
@@ -141,28 +59,16 @@ function Tree({ root, query, current, unit }: { root: FolderNode; query: string;
     setActivePath(current);
   }
   const rows = useMemo(() => visibleRows(root, open, query), [root, open, query]);
-  const { element, setElement, first, last, onScroll, visible } = useWindow(rows.length, rowHeight, overscan);
-  const idPrefix = useId();
-  const found = rows.findIndex((row) => row.node.path === activePath);
-  const active = Math.max(found, 0);
-
-  const toggle = useCallback((folder: FolderNode) => {
-    setActivePath(folder.path);
+  function toggle(path: string) {
+    setActivePath(path);
     setOpen((before) => {
       const next = new Set(before);
-      if (!next.delete(folder.path)) {
-        next.add(folder.path);
+      if (!next.delete(path)) {
+        next.add(path);
       }
       return next;
     });
-  }, []);
-
-  const revealFound = useCallback(() => {
-    if (element !== null && found >= 0) {
-      reveal(element, found);
-    }
-  }, [found, element]);
-  usePlacement(element, visible, revealFound);
+  }
 
   if (rows.length === 0) {
     return (
@@ -174,71 +80,43 @@ function Tree({ root, query, current, unit }: { root: FolderNode; query: string;
     );
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    let target = active;
-    const move = (to: number) => {
-      target = to;
-      setActivePath(rows[to]?.node.path ?? "");
-    };
-    if (handleKey(event.key, { rows, index: active, unit, move, toggle })) {
-      event.preventDefault();
-      // 選んだ行が変わらないキーでも、ホイールで離れた行へ戻す
-      if (element !== null) {
-        reveal(element, target);
-      }
-    }
-  }
-
-  function onClick(index: number) {
-    const node = rows[index]?.node;
-    if (node?.kind === "folder") {
-      toggle(node);
-    } else if (node !== undefined) {
+  function press({ node }: Row) {
+    if (node.kind === "folder") {
+      toggle(node.path);
+    } else {
       openFile(node.path, unit);
     }
   }
 
-  const shown = [];
-  for (let i = first; i < last; i += 1) {
-    shown.push(i);
-  }
-  // キーボードで選んでいる行は、範囲の外でも描き、aria-activedescendant の先を残す
-  if (active < first || active >= last) {
-    shown.push(active);
-  }
-
   return (
-    <div
-      ref={setElement}
-      role="tree"
-      aria-label="フォルダとファイル"
-      tabIndex={0}
-      aria-activedescendant={`${idPrefix}-${active}`}
-      className="tree"
-      onScroll={onScroll}
-      onKeyDown={onKeyDown}
-      onClick={(event) => {
-        const index = (event.target as HTMLElement).closest<HTMLElement>(".tree-row")?.dataset.index;
-        if (index !== undefined) {
-          onClick(Number(index));
-        }
-      }}
-    >
-      <div className="tree-sizer" style={{ height: rows.length * rowHeight }} />
-      {shown.map((i) => {
-        const row = rows[i];
-        return row === undefined ? null : (
-          <TreeRow
+    <VirtualTree
+      label="フォルダとファイル"
+      rows={rows}
+      rowHeight={rowHeight}
+      found={rows.findIndex((row) => row.node.path === activePath)}
+      onMove={(row) => setActivePath(row.node.path)}
+      onToggle={(row) => toggle(row.node.path)}
+      onEnter={press}
+      onPress={press}
+      renderRow={(row, props) => {
+        const size = sizeOf(row);
+        return (
+          <div
             key={row.node.path}
-            row={row}
-            index={i}
-            id={`${idPrefix}-${i}`}
-            active={i === active}
-            current={row.node.path === current}
-          />
+            {...props}
+            aria-label={`${row.node.name} ${size.label}`}
+            // 選んでいるファイル。aria-selected はキーボードで動く行に使うので、別の印にする
+            aria-current={row.node.path === current || undefined}
+            className="tree-row"
+            style={{ top: props["data-index"] * rowHeight, paddingLeft: (row.level - 1) * indent + rowStart }}
+          >
+            {iconOf(row)}
+            <span className="tree-name">{row.node.name}</span>
+            <span className="tree-size">{size.shown}</span>
+          </div>
         );
-      })}
-    </div>
+      }}
+    />
   );
 }
 

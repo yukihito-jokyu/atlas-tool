@@ -167,6 +167,7 @@ export type MapFunction = {
 export type MapCall = {
   from: number;
   to: number;
+  lines: number[] | null;
 };
 
 export type FunctionCounts = {
@@ -180,6 +181,7 @@ export type ReachedEntry = {
   path: string;
   file: string;
   line: number;
+  calls: number[] | null;
 };
 
 export type FunctionMapResponse = {

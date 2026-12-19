@@ -1,0 +1,145 @@
+/* FUN-02。画面案 Fin-FunctionTree の木 */
+.view-switch button {
+  min-width: 44px;
+}
+
+.call-tree {
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  /* 字下げを、欄の幅に合わせる */
+  container-type: inline-size;
+}
+
+.call-tree-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-sm) var(--space-md);
+}
+
+.call-all {
+  height: var(--touch-min);
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.call-tree .tree {
+  margin: 0;
+  /* 下の届く入口の帯を、画面の中に残す */
+  max-height: max(264px, calc(100vh - 400px));
+}
+
+.call-row {
+  height: 44px;
+  padding: 0 var(--space-md) 0 calc(var(--space-md) + var(--indent) * min(32px, 4.5cqw));
+  white-space: nowrap;
+}
+
+/* 行は低いので、押せる所を上下いっぱいに広げる */
+.call-toggle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 100%;
+  margin: 0 calc(-1 * var(--space-xs));
+}
+
+.call-row[aria-expanded="false"] .call-toggle svg {
+  transform: rotate(-90deg);
+}
+
+.call-level,
+.call-place,
+.call-badge,
+.call-note {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.call-level,
+.call-note {
+  flex: none;
+}
+
+.call-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 幅が足りなければ、名前より先に、場所をフォルダの側から省く */
+.call-place {
+  flex: 1 1000 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.call-place .map-name {
+  font-weight: inherit;
+}
+
+.call-badge {
+  flex: none;
+  box-sizing: border-box;
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--tint);
+}
+
+.call-badge[data-kind="entry"] {
+  flex: 0 100 auto;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-tree[data-colored] .call-badge:is([data-kind="entry"], [data-kind="direct"]) {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.call-badge[data-kind="test"] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.call-note {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.call-none {
+  margin: var(--space-sm) var(--space-md);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* 左の 2 つの欄を開いた、狭い画面 */
+@container (max-width: 480px) {
+  .call-row {
+    gap: var(--space-xs);
+    padding-left: calc(var(--space-sm) + var(--indent) * 2cqw);
+  }
+
+  .call-name {
+    margin-right: auto;
+  }
+
+  .call-place {
+    display: none;
+  }
+}

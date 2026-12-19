@@ -22,12 +22,16 @@ type MapFunction struct {
 	Function
 
 	Depth int
+	// Callers は、自分を除く、テスト以外の呼ぶ関数の数。図の段の先にあるものも数える。
+	Callers int
 }
 
 // FunctionLink は、From が To を呼ぶこと。どちらも FunctionMap の Functions の番号。
 type FunctionLink struct {
 	From int
 	To   int
+	// Lines は、呼び出しを書いた行。From のファイルの行で、小さい順に並べる。
+	Lines []int
 }
 
 // FunctionCounts は、コードの下に出す、選んだ関数とじかにつながる関数の数（FUN-06）。自分は数えない。
@@ -75,11 +79,12 @@ func FunctionMapOf(a *Analysis, selected Function, limit int) FunctionMap {
 	slices.SortFunc(callers, byDepth)
 	slices.SortFunc(callees, byDepth)
 
-	m := FunctionMap{Functions: []MapFunction{{selected, 0}}}
+	m := FunctionMap{Functions: []MapFunction{{selected, 0, countCallers(a, start, users[start])}}}
 	indexes := []int{start}
 
 	for _, drawn := range slices.Concat(callers, callees) {
-		m.Functions = append(m.Functions, MapFunction{a.Functions[drawn.Target], drawn.Depth})
+		count := countCallers(a, drawn.Target, users[drawn.Target])
+		m.Functions = append(m.Functions, MapFunction{a.Functions[drawn.Target], drawn.Depth, count})
 		indexes = append(indexes, drawn.Target)
 	}
 
@@ -105,6 +110,59 @@ func (m FunctionMap) Counts() FunctionCounts {
 	}
 
 	return counts
+}
+
+// LinksTo は、entry につながる Links の番号を、小さい順に返す。
+// 登録する関数から、受け付ける関数か通る Middleware への呼び出しと、受け付けるリテラルの中の呼び出しにする。
+// Gin の Use のように、登録する関数とは別の関数で付けた Middleware は、使う関数がリポジトリに 1 つのときだけ、そこからの呼び出しにする。
+// entry は、ReachedEntries が選んだ関数に返したもの。登録する関数が図になければ、空になる。
+func (m FunctionMap) LinksTo(entry Entry) []int {
+	var numbers []int
+
+	for number, link := range m.Links {
+		if m.Functions[link.To].Depth != CalleeDepth && len(entry.Literals) > 0 &&
+			slices.ContainsFunc(link.Lines, func(line int) bool {
+				return entry.isInLiterals(Call{File: m.Functions[link.From].File, Line: line})
+			}) {
+			numbers = append(numbers, number)
+		}
+	}
+
+	for i, name := range append([]string{entry.Handler}, entry.Middleware...) {
+		if slices.ContainsFunc(entry.Literals, func(l Literal) bool { return l.Function == name }) {
+			continue
+		}
+
+		registered, elsewhere := m.linksToNamed(name, entry)
+		if len(registered) > 0 {
+			numbers = append(numbers, registered...)
+		} else if i > 0 && len(elsewhere) == 1 && m.Functions[m.Links[elsewhere[0]].To].Callers == 1 {
+			numbers = append(numbers, elsewhere...)
+		}
+	}
+
+	slices.Sort(numbers)
+
+	return slices.Compact(numbers)
+}
+
+// linksToNamed は、name を呼ぶ Links の番号を、entry を登録する関数からのものと、ほかのテスト以外の関数からのものに分ける。
+func (m FunctionMap) linksToNamed(name string, entry Entry) ([]int, []int) {
+	var registered, elsewhere []int
+
+	for number, link := range m.Links {
+		from, to := &m.Functions[link.From], &m.Functions[link.To]
+
+		switch {
+		case to.Depth == CalleeDepth || to.FullName != name:
+		case from.File == entry.File && from.StartLine <= entry.Line && entry.Line <= from.EndLine:
+			registered = append(registered, number)
+		case !from.IsTest():
+			elsewhere = append(elsewhere, number)
+		}
+	}
+
+	return registered, elsewhere
 }
 
 // FindFunction は、file の fullName の関数のうち、line から始まるものを返す。
@@ -189,22 +247,30 @@ func linksAmong(functions []MapFunction, indexes []int, users map[int][]user[Cal
 		numberOf[index] = number
 	}
 
-	var links []FunctionLink
+	lines := map[[2]int][]int{}
 
 	for to, index := range indexes {
 		for _, u := range users[index] {
 			from, ok := numberOf[u.index]
 			if ok && (from == 0 || functions[from].Depth != CalleeDepth && functions[to].Depth != CalleeDepth) {
-				links = append(links, FunctionLink{from, to})
+				lines[[2]int{from, to}] = append(lines[[2]int{from, to}], u.link.Line)
 			}
 		}
+	}
+
+	links := make([]FunctionLink, 0, len(lines))
+
+	for ends, written := range lines {
+		slices.Sort(written)
+
+		links = append(links, FunctionLink{ends[0], ends[1], slices.Compact(written)})
 	}
 
 	slices.SortFunc(links, func(x, y FunctionLink) int {
 		return cmp.Or(cmp.Compare(x.From, y.From), cmp.Compare(x.To, y.To))
 	})
 
-	return slices.Compact(links)
+	return links
 }
 
 func functionsByName(a *Analysis) map[string][]int {

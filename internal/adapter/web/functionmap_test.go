@@ -30,6 +30,7 @@ func TestFunctionMapAPI(t *testing.T) {
 					Name:      "TestServe",
 					File:      "api/a_test.go",
 					StartLine: 7,
+					EndLine:   9,
 					Depth:     1,
 				},
 				{
@@ -37,9 +38,12 @@ func TestFunctionMapAPI(t *testing.T) {
 					Depth: domain.CalleeDepth,
 				},
 			},
-			Links: []domain.FunctionLink{{From: 0, To: 2}, {From: 1, To: 0}},
+			Links: []domain.FunctionLink{{From: 0, To: 2, Lines: []int{5, 6}}, {From: 1, To: 0, Lines: []int{8}}},
 		},
-		Entries: []domain.Entry{{Method: "POST", Path: "/orders", File: "api/routes.go", Line: 9}},
+		Entries: []domain.Entry{
+			{Method: "POST", Path: "/orders", File: "api/routes.go", Line: 9},
+			{Method: "GET", Path: "/orders", Handler: "(*m/order.Service).Place", File: "api/a_test.go", Line: 8},
+		},
 	}
 	projects := &projectList{functionMaps: map[string]usecase.FunctionView{"app": view, "empty": {}}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
@@ -51,9 +55,10 @@ func TestFunctionMapAPI(t *testing.T) {
 		`"file":"order/order.go","line":4,"test":false,"depth":0},` +
 		`{"fullName":"m/api.TestServe","name":"TestServe","file":"api/a_test.go","line":7,"test":true,"depth":1},` +
 		`{"fullName":"m/order.sum","name":"sum","file":"order/sum.go","line":2,"test":false,"depth":-1}],` +
-		`"calls":[{"from":0,"to":2},{"from":1,"to":0}],"depth":3,` +
+		`"calls":[{"from":0,"to":2,"lines":[5,6]},{"from":1,"to":0,"lines":[8]}],"depth":3,` +
 		`"counts":{"callers":0,"tests":1,"callees":1},` +
-		`"entries":[{"method":"POST","path":"/orders","file":"api/routes.go","line":9}]}` + "\n"
+		`"entries":[{"method":"POST","path":"/orders","file":"api/routes.go","line":9,"calls":[]},` +
+		`{"method":"GET","path":"/orders","file":"api/a_test.go","line":8,"calls":[1]}]}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET function-map = %d %s %s, want 200 application/json %s", status, contentType, body, want)

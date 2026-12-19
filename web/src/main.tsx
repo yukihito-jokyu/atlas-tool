@@ -11,6 +11,7 @@ import "./file-tree.css";
 import "./code-view.css";
 import "./file-map.css";
 import "./function-map.css";
+import "./call-tree.css";
 import "./map-zoom.css";
 import "./overview.css";
 
