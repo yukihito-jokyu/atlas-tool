@@ -97,7 +97,8 @@ function mergeEdges(edges: MapEdge[], shownAs: Map<string, string>) {
     const to = shownAs.get(edge.to) ?? edge.to;
     const key = `${from}\n${to}`;
     const before = merged.get(key);
-    if (from !== to && (before === undefined || kindRank[edge.kind] > kindRank[before.kind])) {
+    // 同じ「ほか N」にまとめた箱どうしの線を、自分への線にしない
+    if ((from !== to || from === edge.from) && (before === undefined || kindRank[edge.kind] > kindRank[before.kind])) {
       merged.set(key, { from, to, kind: edge.kind });
     }
   }

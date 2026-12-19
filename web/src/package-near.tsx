@@ -19,7 +19,7 @@ function testersOf(packages: Package[], selected: Package) {
   );
 }
 
-// 使っている側は、段の数だけ左に置く。import は 1 段手前へ進むものだけを描く。同じ段どうしの import は描かない（#6）
+// 使っている側は、段の数だけ左に置く。import は 1 段手前へ進むものだけを描く。同じ段どうしの import は描かない（要件定義書の 5.4）
 function usersOf(data: PackagesResponse, byPath: Map<string, Package>) {
   const depths = new Map([[data.selected, 0], ...(data.impacts ?? []).map((i): [string, number] => [i.path, i.depth])]);
   const nodes = [...depths].flatMap(([path, depth]): PackageNode[] => {
