@@ -151,3 +151,30 @@ test("ファイルを選ばずに開いたときと、解析の結果にない�
   await expect(page.getByRole("heading", { name: "図に出せるファイルがありません", level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "このファイルは解析の結果にありません", level: 2 })).toBeVisible();
 });
+
+test("MAP-09。選び直して答えを待つ間は、前のファイルの図を選択中として出さず、前のコードも出さない", async ({
+  page,
+}) => {
+  await openFile(page, servicePath);
+  await expectBoxes(page, servicePath);
+  const gate: { open?: () => void } = {};
+  const held = new Promise<boolean>((resolve) => {
+    gate.open = () => resolve(true);
+  });
+  await page.route(/\/api\/projects\/[^/]+\/(file-map|code)/u, async (route) => {
+    await held;
+    await route.fallback();
+  });
+
+  await fileBox(page, pricePath).click();
+
+  expect(hashParams(page).file).toBe(pricePath);
+  await expect(page.getByText("ファイルの図を読み込んでいます")).toBeVisible();
+  await expect(page.locator(".map-box[aria-pressed=true]")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "コード" })).toHaveCount(0);
+
+  gate.open?.();
+
+  await expectBoxes(page, pricePath);
+  await expect(page.getByRole("region", { name: "コード" })).toBeVisible();
+});

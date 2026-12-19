@@ -2,27 +2,11 @@ import { useEffect, useState } from "react";
 
 export type Loaded<T> = { kind: "loading" } | { kind: "error" } | { kind: "done"; value: T };
 
-// load は、描くたびに作り直さないよう、部品の外で決めた関数を渡す
-export function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ kind: "loading" });
+const loading = { kind: "loading" } as const;
 
-  useEffect(() => {
-    async function run() {
-      try {
-        setState({ kind: "done", value: await load() });
-      } catch {
-        setState({ kind: "error" });
-      }
-    }
-    void run();
-  }, [load]);
-
-  return state;
-}
-
-// 読み直す間は、前の値を出したままにして、ちらつかせない。読み直す前の答えは捨てる
-export function useKeptLoaded<T>(load: () => Promise<T>): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ kind: "loading" });
+// 答えを、どの load の答えかと一緒に持つ。読み直す前の答えは捨てる
+function useLoadedBy<T>(load: () => Promise<T>) {
+  const [state, setState] = useState<{ by?: () => Promise<T>; loaded: Loaded<T> }>({ loaded: loading });
 
   useEffect(() => {
     let stopped = false;
@@ -31,11 +15,11 @@ export function useKeptLoaded<T>(load: () => Promise<T>): Loaded<T> {
       try {
         const value = await load();
         if (!stopped) {
-          setState({ kind: "done", value });
+          setState({ by: load, loaded: { kind: "done", value } });
         }
       } catch {
         if (!stopped) {
-          setState({ kind: "error" });
+          setState({ by: load, loaded: { kind: "error" } });
         }
       }
     }
@@ -47,4 +31,15 @@ export function useKeptLoaded<T>(load: () => Promise<T>): Loaded<T> {
   }, [load]);
 
   return state;
+}
+
+// load は、描くたびに作り直さないよう、部品の外で決めた関数を渡す。load が変わると、答えが来るまで読み込み中にする
+export function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
+  const state = useLoadedBy(load);
+  return state.by === load ? state.loaded : loading;
+}
+
+// 読み直す間は、前の値を出したままにして、ちらつかせない
+export function useKeptLoaded<T>(load: () => Promise<T>): Loaded<T> {
+  return useLoadedBy(load).loaded;
 }

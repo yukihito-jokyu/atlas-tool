@@ -2,7 +2,7 @@ import { useCallback } from "react";
 
 import { fetchFileMap } from "./api";
 import { FileGraph } from "./file-graph";
-import { useKeptLoaded } from "./loaded";
+import { useLoaded } from "./loaded";
 import { useImpactView } from "./map-views";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
@@ -14,7 +14,7 @@ export function FileMapView({ onRetry, focusRetry }: Retry) {
   const [file] = useScreenParam("file", "", () => true);
   const [impact] = useImpactView();
   const load = useCallback(async () => await fetchFileMap(project, file), [project, file]);
-  const state = useKeptLoaded(load);
+  const state = useLoaded(load);
 
   if (file === "") {
     return (
