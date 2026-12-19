@@ -23,7 +23,7 @@ func TestCodeReadsAnAnalyzedFile(t *testing.T) {
 	}
 
 	if len(got.Lines) != 4 || got.Lines[2][0].Kind != domain.TokenComment {
-		t.Errorf("lines = %q, want 4 lines with a comment on line 3", got.Lines)
+		t.Errorf("lines = %+v, want 4 lines with a comment on line 3", got.Lines)
 	}
 
 	if len(got.Functions) != 1 || len(got.Types) != 0 || got.Changed {

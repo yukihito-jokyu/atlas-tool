@@ -25,6 +25,17 @@ type CodeToken struct {
 	Text string `json:"text"`
 	// Kind は、comment か string。色を付けない部分は空にする。
 	Kind string `json:"kind"`
+	// Definition は、Text がリポジトリの中で定義した関数、メソッド、型の名前のときの、その定義（MAP-11）。
+	Definition *CodeDefinition `json:"definition,omitempty"`
+}
+
+// CodeDefinition は、名前の定義の場所。
+type CodeDefinition struct {
+	File string `json:"file"`
+	// Line は、関数とメソッドでは始まる行、型と interface のメソッドでは名前の行。
+	Line int `json:"line"`
+	// Function は、関数とメソッドの FullName。型と interface のメソッドでは空にする。
+	Function string `json:"function"`
 }
 
 // CodeFunction は、ファイルに書いた関数と、その行の範囲。
@@ -91,7 +102,12 @@ func newCodeResponse(code usecase.Code) CodeResponse {
 	for _, line := range code.Lines {
 		tokens := make([]CodeToken, 0, len(line))
 		for _, t := range line {
-			tokens = append(tokens, CodeToken{Text: t.Text, Kind: string(t.Kind)})
+			token := CodeToken{Text: t.Text, Kind: string(t.Kind)}
+			if d := t.Definition; d != nil {
+				token.Definition = &CodeDefinition{File: d.File, Line: d.Line, Function: d.Function}
+			}
+
+			tokens = append(tokens, token)
 		}
 
 		res.Lines = append(res.Lines, tokens)

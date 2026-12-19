@@ -106,9 +106,16 @@ export type OverviewResponse = {
   widePackages: WidePackageItem[] | null;
 };
 
+export type CodeDefinition = {
+  file: string;
+  line: number;
+  function: string;
+};
+
 export type CodeToken = {
   text: string;
   kind: string;
+  definition?: CodeDefinition;
 };
 
 export type CodeFunction = {
