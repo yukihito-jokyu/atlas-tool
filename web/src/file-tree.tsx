@@ -19,10 +19,15 @@ const overscan = 8;
 const indent = 24;
 const rowStart = 8;
 
-// 前のファイルで選んでいた関数と行は、別のファイルに使わない
-function openFile(path: string) {
-  setScreenParams({ unit: "file", file: path, function: "", line: "" });
+// 前のファイルで選んでいた関数と行は、別のファイルに使わない。関数の単位なら、単位を変えずに、そのファイルの関数を選ばせる
+function openFile(path: string, unit: string) {
+  setScreenParams({ unit: unit === "function" ? unit : "file", file: path, function: "", line: "" });
 }
+
+const feet: Record<string, string> = {
+  file: "ファイルを押すと、選び直します。",
+  function: "ファイルを押すと、その中の関数を選びます。",
+};
 
 function sizeOf(row: Row) {
   const { node } = row;
@@ -75,10 +80,16 @@ function parentIndex(rows: Row[], index: number) {
   return index;
 }
 
-type Keys = { rows: Row[]; index: number; move: (to: number) => void; toggle: (folder: FolderNode) => void };
+type Keys = {
+  rows: Row[];
+  index: number;
+  unit: string;
+  move: (to: number) => void;
+  toggle: (folder: FolderNode) => void;
+};
 
 // WAI-ARIA の tree の決まり。←→ で開閉し、開いていれば子へ、閉じていれば親へ移る
-function handleKey(key: string, { rows, index, move, toggle }: Keys) {
+function handleKey(key: string, { rows, index, unit, move, toggle }: Keys) {
   const row = rows[index];
   if (row === undefined) {
     return false;
@@ -97,7 +108,7 @@ function handleKey(key: string, { rows, index, move, toggle }: Keys) {
       }
     },
     ArrowLeft: () => (node.kind === "folder" && row.expanded ? toggle(node) : move(parentIndex(rows, index))),
-    Enter: () => (node.kind === "folder" ? toggle(node) : openFile(node.path)),
+    Enter: () => (node.kind === "folder" ? toggle(node) : openFile(node.path, unit)),
   };
   const action = actions[key];
   action?.();
@@ -119,7 +130,7 @@ function ancestorsOf(path: string) {
   return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 }
 
-function Tree({ root, query, current }: { root: FolderNode; query: string; current: string }) {
+function Tree({ root, query, current, unit }: { root: FolderNode; query: string; current: string; unit: string }) {
   const [open, setOpen] = useState(() => new Set([...initiallyOpen(root), ...ancestorsOf(current)]));
   const [activePath, setActivePath] = useState(current);
   const [revealed, setRevealed] = useState(current);
@@ -169,7 +180,7 @@ function Tree({ root, query, current }: { root: FolderNode; query: string; curre
       target = to;
       setActivePath(rows[to]?.node.path ?? "");
     };
-    if (handleKey(event.key, { rows, index: active, move, toggle })) {
+    if (handleKey(event.key, { rows, index: active, unit, move, toggle })) {
       event.preventDefault();
       // 選んだ行が変わらないキーでも、ホイールで離れた行へ戻す
       if (element !== null) {
@@ -183,7 +194,7 @@ function Tree({ root, query, current }: { root: FolderNode; query: string; curre
     if (node?.kind === "folder") {
       toggle(node);
     } else if (node !== undefined) {
-      openFile(node.path);
+      openFile(node.path, unit);
     }
   }
 
@@ -231,7 +242,17 @@ function Tree({ root, query, current }: { root: FolderNode; query: string; curre
   );
 }
 
-function TreePanel({ project, files, current }: { project: string; files: FileItem[]; current: string }) {
+function TreePanel({
+  project,
+  files,
+  current,
+  unit,
+}: {
+  project: string;
+  files: FileItem[];
+  current: string;
+  unit: string;
+}) {
   const root = useMemo(() => buildTree(files), [files]);
   const [query, setQuery] = useState("");
   const packages = new Set(files.map((file) => file.path.split("/").slice(0, -1).join("/"))).size;
@@ -254,10 +275,8 @@ function TreePanel({ project, files, current }: { project: string; files: FileIt
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <Tree root={root} query={query.trim()} current={current} />
-      <p className="tree-foot">
-        {current === "" ? "ファイルを押すと、ファイルの単位に切り替えます。" : "ファイルを押すと、選び直します。"}
-      </p>
+      <Tree root={root} query={query.trim()} current={current} unit={unit} />
+      <p className="tree-foot">{feet[unit] ?? "ファイルを押すと、ファイルの単位に切り替えます。"}</p>
     </>
   );
 }
@@ -288,6 +307,8 @@ export function FileTree({ onRetry, focusRetry }: Retry) {
       />
     );
   }
-  const current = unit === "file" ? file : "";
-  return state.value === null ? null : <TreePanel project={project} files={state.value.files} current={current} />;
+  const current = Object.hasOwn(feet, unit) ? file : "";
+  return state.value === null ? null : (
+    <TreePanel project={project} files={state.value.files} current={current} unit={unit} />
+  );
 }

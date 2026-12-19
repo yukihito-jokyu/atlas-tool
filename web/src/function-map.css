@@ -1,0 +1,84 @@
+/* FUN-04、FUN-06。画面案 Fin-Function の、図の下の帯と、コードの下の数 */
+.function-map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.reached-entries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.reached-entries > svg {
+  color: var(--warning);
+}
+
+.reached-entries h2 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.reached-entries ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reached-entries li {
+  overflow-wrap: anywhere;
+}
+
+.reached-entries button {
+  height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.reached-none {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.function-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  font-size: 14px;
+}
+
+.function-counts p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.function-counts a {
+  margin-left: auto;
+  color: var(--link);
+}
+
+.function-counts span {
+  white-space: nowrap;
+}

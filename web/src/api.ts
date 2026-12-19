@@ -8,6 +8,7 @@ import type {
   FileItem,
   FileMapResponse,
   FilesResponse,
+  FunctionMapResponse,
   GitResponse,
   OverviewResponse,
   PackagesProblem,
@@ -82,6 +83,15 @@ export async function fetchPackages(project: string, selected: string) {
 export async function fetchFileMap(project: string, file: string) {
   const query = new URLSearchParams({ file }).toString();
   return await fetchSaved<FileMapResponse>(`/api/projects/${encodeURIComponent(project)}/file-map?${query}`);
+}
+
+// 関数の図で選ぶもの。URL の条件の名前と値に合わせる。function が空なら、file の中で、file も空なら全体から選ばせる
+export type FunctionChoice = { file: string; function: string; line: string };
+
+// FUN-01
+export async function fetchFunctionMap(project: string, choice: FunctionChoice) {
+  const query = new URLSearchParams(choice).toString();
+  return await fetchSaved<FunctionMapResponse>(`/api/projects/${encodeURIComponent(project)}/function-map?${query}`);
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す

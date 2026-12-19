@@ -1,20 +1,9 @@
 import { fetchVersion } from "./api";
-import { FileMapView } from "./file-map";
 import { useLoaded } from "./loaded";
-import { MapSwitches } from "./map-switches";
-import { Overview } from "./overview";
-import { Packages } from "./packages-view";
 import { useScreenParam } from "./screens";
-import { CodePane, OpenButtons, TreePane } from "./side-panes";
 import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
-
-// MAP-01。関数の単位（#6）は、まだない
-const units = [
-  { value: "directory", label: "ディレクトリ" },
-  { value: "file", label: "ファイル" },
-  { value: "function", label: "関数" },
-];
+import { Units } from "./units";
 
 function Version({ onRetry, focusRetry }: Retry) {
   const state = useLoaded(fetchVersion);
@@ -72,56 +61,6 @@ function DepthPlaceholder() {
         </button>
       ))}
     </fieldset>
-  );
-}
-
-function UnitView({ unit }: { unit: string }) {
-  if (unit === "directory") {
-    return (
-      <>
-        <Reloadable view={Packages} />
-        <Reloadable view={Overview} />
-      </>
-    );
-  }
-  if (unit === "file") {
-    return <Reloadable view={FileMapView} />;
-  }
-  return (
-    <StateView
-      kind="empty"
-      title="この単位はまだありません"
-      description="今は、ディレクトリとファイルの単位を使えます。"
-    />
-  );
-}
-
-// MAP-02。ディレクトリとファイルの単位では、左にファイルの一覧を出す。ファイルの単位では、その右にコードを出す
-function Units() {
-  const [unit, setUnit] = useScreenParam("unit", "directory", (param) => units.some(({ value }) => value === param));
-  const [file] = useScreenParam("file", "", () => true);
-
-  return (
-    <section className="connections" data-unit={unit} aria-labelledby="connections-title">
-      {unit !== "function" && <TreePane foldable={unit === "file"} />}
-      {unit === "file" && file !== "" && <CodePane file={file} />}
-      <div className="connections-head">
-        {unit === "file" && <OpenButtons hasCode={file !== ""} />}
-        <h1 id="connections-title">つながり</h1>
-        <fieldset className="unit-switch">
-          <legend>表示の単位</legend>
-          {units.map(({ value, label }) => (
-            <button key={value} type="button" aria-pressed={value === unit} onClick={() => setUnit(value)}>
-              {label}
-            </button>
-          ))}
-        </fieldset>
-        {unit !== "function" && <MapSwitches tests={unit === "directory"} />}
-      </div>
-      <div className="connections-view">
-        <UnitView unit={unit} />
-      </div>
-    </section>
   );
 }
 

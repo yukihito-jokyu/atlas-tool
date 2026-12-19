@@ -9,19 +9,25 @@ import type { Box } from "./layout";
 import { MapCard } from "./map-card";
 import { columnKey, foldGraph, slots } from "./map-fold";
 import type { MapEdge, MapNode } from "./map-fold";
-import { placeOf, spacing } from "./map-model";
+import { padding, placeOf, spacing } from "./map-model";
 import { Legend, Lines } from "./map-parts";
 
-function sideOf(column: number) {
-  return column < 0 ? `使っている側 ${-column} 段目` : "使われる側";
+type Sides = { users: string; used: string };
+
+const usingSides: Sides = { users: "使っている側", used: "使われる側" };
+
+function sideOf(column: number, sides: Sides) {
+  return column < 0 ? `${sides.users} ${-column} 段目` : sides.used;
 }
 
+// 使われる側は選んだ箱の 1 つ右の列にあるので、選んだ箱が隠れない範囲で、その列まで見せる
 function showSelected(area: HTMLElement, box: HTMLElement) {
   const rect = box.getBoundingClientRect();
   const view = area.getBoundingClientRect();
   const right = view.left + area.clientWidth;
-  if (rect.right > right) {
-    area.scrollBy(rect.right - right, 0);
+  const next = rect.right + rect.width * (1 + (spacing.gapX + padding.right) / spacing.width);
+  if (next > right) {
+    area.scrollBy(Math.min(next - right, rect.left - view.left), 0);
   } else if (rect.left < view.left) {
     area.scrollBy(rect.left - view.left, 0);
   }
@@ -32,6 +38,7 @@ export function FoldedMap<T extends MapNode>({
   selected,
   colored,
   line,
+  sides = usingSides,
   open,
   width = "",
   renderBox,
@@ -40,6 +47,7 @@ export function FoldedMap<T extends MapNode>({
   selected: string;
   colored: boolean;
   line: string;
+  sides?: Sides;
   open: string;
   // 図の幅を変えるものが変わると、変わる値
   width?: string;
@@ -86,7 +94,7 @@ export function FoldedMap<T extends MapNode>({
           return (
             <FoldBox
               key={box.id}
-              side={sideOf(fold.column)}
+              side={sideOf(fold.column, sides)}
               foldKey={columnKey(fold.column)}
               more={fold.more}
               first={slots - 1}

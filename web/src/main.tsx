@@ -10,6 +10,7 @@ import "./connections.css";
 import "./file-tree.css";
 import "./code-view.css";
 import "./file-map.css";
+import "./function-map.css";
 import "./map-zoom.css";
 import "./overview.css";
 
