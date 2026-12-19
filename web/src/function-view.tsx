@@ -1,12 +1,12 @@
 // 関数の単位の、図か木と、その下に出すもの
-import type { FunctionMapResponse } from "./api-types";
+import type { FunctionMapResponse, MapFunction } from "./api-types";
 import type { useBranches } from "./call-branches";
 import { CallTree } from "./call-tree";
 import { FunctionGraph } from "./function-graph";
 import { idOf } from "./function-map-model";
 import { depths, useCallSide, useFunctionView } from "./map-views";
 import { ReachedEntries } from "./reached-entries";
-import { useScreenParam } from "./screens";
+import { setScreenParams, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 
 function NoFunction() {
@@ -67,12 +67,21 @@ export function FunctionView({ data, views: { follow, branches } }: { data: Func
   if (selected === undefined) {
     return <NoFunction />;
   }
+
+  // follow は、図か木で選び直すことを知らせる
+  function select(fn: MapFunction) {
+    if (selected !== undefined && idOf(fn) !== idOf(selected)) {
+      follow();
+    }
+    setScreenParams({ file: fn.file, function: fn.fullName, line: String(fn.line) });
+  }
+
   return (
     <div className="function-map">
       {view === "tree" ? (
-        <CallTree data={data} name={selected.name} follow={follow} {...branches} />
+        <CallTree data={data} name={selected.name} {...branches} onSelect={select} />
       ) : (
-        <FunctionGraph data={data} selected={selected} follow={follow} />
+        <FunctionGraph data={data} selected={selected} onSelect={select} />
       )}
       <Range data={data} name={selected.name} />
       <ReachedEntries key={idOf(selected)} entries={data.entries ?? []} />
