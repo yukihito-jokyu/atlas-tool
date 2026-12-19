@@ -302,6 +302,6 @@ test("キーボードだけで、言語の Go を選んだまま「やめる」�
   expect(await cancel.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
 
   await page.keyboard.press("Enter");
-  expect(new URL(page.url()).hash).toBe("#/projects");
+  await expect.poll(() => new URL(page.url()).hash).toBe("#/projects");
   expect(posts).toHaveLength(0);
 });
