@@ -309,3 +309,24 @@ test("MAP-05。両方を閉じたまま、ファイルを選ばずに開いて�
   await expectBoxes(page, servicePath);
   await expect(button(page, "コードを開く")).toBeVisible();
 });
+
+for (const closed of [true, false]) {
+  test(`MAP-05。ファイルを選ばずに開き、解析の結果を読めないときは、理由を出す（${closed ? "閉じた" : "開いた"}まま）`, async ({
+    page,
+  }) => {
+    await open(page);
+    if (closed) {
+      await button(page, "コードを閉じる").click();
+      await button(page, "ファイルの一覧をたたむ").click();
+    }
+    await page.route(/\/api\/projects\/shop-api\/(?:files|code|file-map)/u, (route) =>
+      route.fulfill({ status: 409, json: { problem: "notAnalyzed" } }),
+    );
+
+    await page.goto(fileHash(""));
+    await page.reload();
+
+    await expect(page.getByRole("heading", { name: "使える解析の結果がありません" })).toHaveCount(1);
+    await expect(button(page, "ファイルの一覧を開く")).toBeHidden();
+  });
+}
