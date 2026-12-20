@@ -100,7 +100,8 @@ func LoadApart(name string, args ...string) func(
 
 		waitErr := cmd.Wait()
 
-		if ctx.Err() != nil {
+		// 自分で終わった子のグループには何も残らず、同じ番号が別のプロセスに使われることがある
+		if ctx.Err() != nil && !cmd.ProcessState.Exited() {
 			killGroup(cmd)
 		}
 
