@@ -47,9 +47,10 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 	mux.HandleFunc("GET /api/projects/{id}/changes", handleChanges(logger, http.StatusOK, api.Changes.Read))
 	// GET で始めると、ほかのサイトのページから、重い解析を始められる（NFR-05）
 	mux.HandleFunc("POST /api/projects/{id}/changes", handleChanges(logger, http.StatusAccepted,
-		func(ctx context.Context, id string, _ int) (usecase.Comparison, error) {
-			return api.Changes.Start(ctx, id)
+		func(ctx context.Context, id string, selected usecase.Selection, _ int) (usecase.Comparison, error) {
+			return api.Changes.Start(ctx, id, selected)
 		}))
+	mux.HandleFunc("GET /api/projects/{id}/branches", handleBranches(logger, api.Changes))
 	// ANA-12。解析は要求の ctx でなく atlas が動いている間進むので、画面を離れても続く
 	mux.HandleFunc("POST /api/projects/{id}/analysis", handleAnalysis(logger, http.StatusAccepted, api.Analyses.Start))
 	mux.HandleFunc("GET /api/projects/{id}/analysis", handleAnalysis(logger, http.StatusOK, api.Analyses.Progress))

@@ -48,6 +48,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[NamesResponse](),
 		reflect.TypeFor[SearchResponse](),
 		reflect.TypeFor[ChangesResponse](),
+		reflect.TypeFor[BranchesResponse](),
 	)
 	if err != nil {
 		t.Fatal(err)

@@ -15,6 +15,9 @@ var (
 	ErrDetachedHead = errors.New("not on a branch (detached HEAD)")
 	// ErrNoDefaultBranch は、リポジトリの既定のブランチが見つからないことを表す。
 	ErrNoDefaultBranch = errors.New("default branch not found")
+	// ErrBranchGone と ErrBaseGone は、選んだ確かめるブランチか、比べる先のブランチが、手元にも origin にもないことを表す。
+	ErrBranchGone = errors.New("branch to review not found")
+	ErrBaseGone   = errors.New("base branch not found")
 )
 
 // Branch は、手元か origin にあるブランチ（DIF-01）。

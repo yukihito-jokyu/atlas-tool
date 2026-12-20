@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
@@ -22,6 +23,10 @@ type comparisons struct {
 	err    error
 	starts []string
 	limits []int
+	// selected は、Start と Read が受け取った選び方。
+	selected []usecase.Selection
+	list     usecase.BranchList
+	base     string
 }
 
 // DIF-07、DIF-08
@@ -36,7 +41,8 @@ func TestChangesAPI(t *testing.T) {
 		StartLine: 18,
 	}
 	changes := &comparisons{found: usecase.Comparison{
-		State: domain.ProjectAnalyzed, Branch: "feature/a", Base: "main", Uncommitted: true,
+		State: domain.ProjectAnalyzed, Branch: "feature/a", Base: "main", Current: true,
+		Commits: 3, Last: time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC), Uncommitted: true,
 		Review: domain.ChangeReview{
 			Changed: 2,
 			Places: []domain.ReviewPlace{
@@ -75,7 +81,8 @@ func TestChangesAPI(t *testing.T) {
 	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
 
 	status, contentType, body := get(t, base+"/api/projects/app/changes?depth=1")
-	want := `{"state":"analyzed","branch":"feature/a","base":"main","problem":"","uncommitted":true,"depth":1,` +
+	want := `{"state":"analyzed","branch":"feature/a","base":"main","current":true,"commits":3,` +
+		`"last":"2026-12-07T14:32:00Z","problem":"","uncommitted":true,"depth":1,` +
 		`"counts":{"changed":2,"impacts":2,"untested":1,"entries":1},"deeper":4,"places":[` +
 		`{"fullName":"(*app/order.Service).PlaceOrder","name":"Service.PlaceOrder","file":"order/service.go",` +
 		`"line":18,"depth":1,"tested":true,"before":true,` +
@@ -103,7 +110,8 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 	t.Parallel()
 
 	empty := func(state, problem string) string {
-		return fmt.Sprintf(`{"state":%q,"branch":"work","base":"main","problem":%q,"uncommitted":false,"depth":3,`+
+		return fmt.Sprintf(`{"state":%q,"branch":"work","base":"main","current":false,"commits":0,"last":"",`+
+			`"problem":%q,"uncommitted":false,"depth":3,`+
 			`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"deeper":0,"places":[],"entries":[],`+
 			`"unread":[],"unreadable":[],"missing":[]}`+"\n", state, problem)
 	}
@@ -119,6 +127,8 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 		{domain.ProjectFailed, domain.ErrNotRepository, "outsideGit"},
 		{domain.ProjectFailed, domain.ErrDetachedHead, "detached"},
 		{domain.ProjectFailed, domain.ErrBranchNotFound, "noBranch"},
+		{domain.ProjectFailed, domain.ErrBranchGone, "branchGone"},
+		{domain.ProjectFailed, domain.ErrBaseGone, "baseGone"},
 		{domain.ProjectFailed, domain.ErrNoDefaultBranch, "noBase"},
 		{domain.ProjectFailed, domain.ErrNoMergeBase, "noMergeBase"},
 		{domain.ProjectFailed, domain.ErrShallowClone, "shallowClone"},
@@ -153,6 +163,59 @@ func TestStartChangesAPI(t *testing.T) {
 		!strings.HasPrefix(body, `{"state":"analyzing","branch":"work","base":"main"`) ||
 		!slices.Equal(changes.starts, []string{"app"}) {
 		t.Errorf("POST changes = %d %s after starting %q, want 202 analyzing", status, body, changes.starts)
+	}
+}
+
+// 名前に記号があっても、選んだとおりに渡す。選ばなければ、空で渡す。
+func TestChangesAPIPassesTheSelectedBranches(t *testing.T) {
+	t.Parallel()
+
+	changes := &comparisons{}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
+
+	query := "?branch=-a%23b%26c%2B%25%E6%97%A5&base=team%2Fmain"
+	get(t, base+"/api/projects/app/changes"+query)
+	post(t, base+"/api/projects/app/changes"+query, "", nil)
+	get(t, base+"/api/projects/app/changes")
+
+	want := usecase.Selection{Branch: "-a#b&c+%日", Base: "team/main"}
+	if !slices.Equal(changes.selected, []usecase.Selection{want, want, {}}) {
+		t.Errorf("selected %+v, want %+v twice and nothing", changes.selected, want)
+	}
+}
+
+// DIF-01、DIF-14
+func TestBranchesAPI(t *testing.T) {
+	t.Parallel()
+
+	changes := &comparisons{list: usecase.BranchList{Current: "work", Base: "main", Branches: []domain.Branch{
+		{Name: "a#b", Commits: 3, Last: time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)},
+	}}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
+
+	want := `{"current":"work","base":"main","branches":[{"name":"a#b","commits":3,"last":"2026-12-07T14:32:00Z"}]}` +
+		"\n"
+	if status, _, body := get(t, base+"/api/projects/app/branches?base=a%23b"); status != http.StatusOK ||
+		body != want || changes.base != "a#b" {
+		t.Errorf("GET branches against %q = %d %s, want 200 %s", changes.base, status, body, want)
+	}
+
+	changes.list = usecase.BranchList{}
+
+	if _, _, body := get(t, base+"/api/projects/app/branches"); body != `{"current":"","base":"","branches":[]}`+"\n" {
+		t.Errorf("GET branches = %s, want no branches", body)
+	}
+
+	changes.err = errors.New("git broke")
+
+	if status, _, _ := get(t, base+"/api/projects/app/branches"); status != http.StatusInternalServerError {
+		t.Errorf("GET branches = %d, want 500", status)
+	}
+
+	changes.err = fmt.Errorf("list branches: %w", usecase.ErrProjectNotFound)
+
+	if status, _, _ := get(t, base+"/api/projects/app/branches"); status != http.StatusNotFound {
+		t.Errorf("GET branches of an unknown project = %d, want 404", status)
 	}
 }
 
@@ -202,14 +265,26 @@ func TestChangesAPIIsSilentWhenTheRequestIsCanceled(t *testing.T) {
 	}
 }
 
-func (c *comparisons) Start(_ context.Context, id string) (usecase.Comparison, error) {
+func (c *comparisons) Start(
+	_ context.Context, id string, selected usecase.Selection,
+) (usecase.Comparison, error) {
 	c.starts = append(c.starts, id)
+	c.selected = append(c.selected, selected)
 
 	return c.found, c.err
 }
 
-func (c *comparisons) Read(_ context.Context, _ string, limit int) (usecase.Comparison, error) {
+func (c *comparisons) Read(
+	_ context.Context, _ string, selected usecase.Selection, limit int,
+) (usecase.Comparison, error) {
 	c.limits = append(c.limits, limit)
+	c.selected = append(c.selected, selected)
 
 	return c.found, c.err
+}
+
+func (c *comparisons) Branches(_ context.Context, _, base string) (usecase.BranchList, error) {
+	c.base = base
+
+	return c.list, c.err
 }

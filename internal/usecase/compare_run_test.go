@@ -84,7 +84,7 @@ func TestForgettingAComparisonWaitsForItToStop(t *testing.T) {
 		startedComparison(t, u)
 		synctest.Wait()
 
-		if _, err := u.Start(t.Context(), "p2"); err != nil {
+		if _, err := u.Start(t.Context(), "p2", Selection{}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -220,7 +220,7 @@ func TestComparisonRemovedWhileReadingBranchesIsNotStarted(t *testing.T) {
 			return "work", nil
 		}
 
-		if got, err := u.Start(t.Context(), "p1"); !errors.Is(err, ErrProjectNotFound) {
+		if got, err := u.Start(t.Context(), "p1", Selection{}); !errors.Is(err, ErrProjectNotFound) {
 			t.Errorf("Start() = %+v, %v, want %v", got, err, ErrProjectNotFound)
 		}
 
@@ -242,7 +242,7 @@ func TestForgettingAWaitingComparisonAfterStoppingReturns(t *testing.T) {
 
 		startedComparison(t, u)
 
-		if _, err := u.Start(t.Context(), "p2"); err != nil {
+		if _, err := u.Start(t.Context(), "p2", Selection{}); err != nil {
 			t.Fatal(err)
 		}
 
