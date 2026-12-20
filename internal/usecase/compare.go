@@ -48,6 +48,8 @@ type ComparisonGit struct {
 	Commits func(ctx context.Context, dir, base, head string) (int, time.Time, error)
 	// Changes は、base と head のコミットが分かれた時点から、head までに変わったファイルを返す。
 	Changes func(ctx context.Context, dir, base, head string) (domain.Changes, error)
+	// Diff は、Changes が返すファイルのうち、ShownPath が path のものの差分を返す。なければ domain.ErrNotChanged を返す。
+	Diff func(ctx context.Context, dir, base, head, path string) (domain.FileDiff, error)
 	// Uncommitted は、未コミットの変更か新しいファイルがあるかを返す。
 	Uncommitted func(ctx context.Context, dir string) (bool, error)
 	Export      ExportFunc
@@ -73,6 +75,8 @@ type Comparison struct {
 	// Commits は、Base にない Branch のコミットの数。Last は、その最後のコミットの日時で、1 つもなければ空にする。失敗のときは、どちらも空にする。
 	Commits int
 	Last    time.Time
+	// Compared は、比べた 2 つのコミット。これで読む変更したファイルと差分は、ブランチが動いても、この結果と同じ範囲になる。比べられないときは空にする。
+	Compared CommitPair
 	// Err は、失敗のときの理由。
 	Err error
 	// Uncommitted は、解析済みのときに、結果に入っていない、今いるブランチの未コミットの変更か新しいファイルがあること。
@@ -94,12 +98,12 @@ type BranchList struct {
 type tips struct {
 	branch, base string
 	current      bool
-	commits      ends
+	commits      CommitPair
 }
 
-// ends は、比べる 2 つのコミット。
-type ends struct {
-	base, head string
+// CommitPair は、比べる先と、確かめるブランチのコミット。比べる範囲は、2 つが分かれた時点から Head まで。
+type CommitPair struct {
+	Base, Head string
 }
 
 // CompareUsecase は、ブランチの変更で確かめる場所を返す。変更の前と後のコードの解析は、Work で 1 つずつ進める。
@@ -164,16 +168,21 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
 	switch state, failed := u.requested(id, found.commits); state {
 	case domain.ProjectFailed:
-		return Comparison{
+		failure := Comparison{
 			State: state, Branch: found.branch, Base: found.base, Current: found.current, Err: failed,
-		}, nil
+		}
+		if !isIncomparable(failed) {
+			failure.Compared = found.commits
+		}
+
+		return failure, nil
 
 	case domain.ProjectAnalyzing:
 		return u.comparison(ctx, project.Dir, found, state)
 	case domain.ProjectAnalyzed, domain.ProjectNotAnalyzed:
 	}
 
-	changes, err := u.git.Changes(ctx, project.Dir, found.commits.base, found.commits.head)
+	changes, err := u.git.Changes(ctx, project.Dir, found.commits.Base, found.commits.Head)
 	if err != nil {
 		return failedComparison(found, err)
 	}
@@ -265,11 +274,11 @@ func (u *CompareUsecase) findTips(ctx context.Context, dir string, selected Sele
 		}
 	}
 
-	if found.commits.head, err = u.findHead(ctx, dir, found); err != nil {
+	if found.commits.Head, err = u.findHead(ctx, dir, found); err != nil {
 		return found, err
 	}
 
-	found.commits.base, err = u.git.Tip(ctx, dir, found.base)
+	found.commits.Base, err = u.git.Tip(ctx, dir, found.base)
 	if errors.Is(err, domain.ErrBranchNotFound) {
 		return found, fmt.Errorf("base %s: %w", found.base, domain.ErrBaseGone)
 	}
@@ -294,13 +303,14 @@ func (u *CompareUsecase) findHead(ctx context.Context, dir string, found tips) (
 func (u *CompareUsecase) comparison(
 	ctx context.Context, dir string, found tips, state domain.ProjectState,
 ) (Comparison, error) {
-	count, last, err := u.git.Commits(ctx, dir, found.commits.base, found.commits.head)
+	count, last, err := u.git.Commits(ctx, dir, found.commits.Base, found.commits.Head)
 	if err != nil {
 		return Comparison{}, fmt.Errorf("compare branches: %w", err)
 	}
 
 	return Comparison{
 		State: state, Branch: found.branch, Base: found.base, Current: found.current, Commits: count, Last: last,
+		Compared: found.commits,
 	}, nil
 }
 
@@ -321,11 +331,15 @@ func (u *CompareUsecase) condition(project domain.Project) domain.Condition {
 
 // failedComparison は、利用者に見分けて出す理由なら失敗した Comparison を、ほかの理由なら err を返す。
 func failedComparison(found tips, err error) (Comparison, error) {
-	if !slices.ContainsFunc(cannotCompare, func(reason error) bool { return errors.Is(err, reason) }) {
+	if !isIncomparable(err) {
 		return Comparison{}, fmt.Errorf("compare branches: %w", err)
 	}
 
 	return Comparison{
 		State: domain.ProjectFailed, Branch: found.branch, Base: found.base, Current: found.current, Err: err,
 	}, nil
+}
+
+func isIncomparable(err error) bool {
+	return slices.ContainsFunc(cannotCompare, func(reason error) bool { return errors.Is(err, reason) })
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,7 +85,16 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	want := web.ChangesResponse{
 		State: string(domain.ProjectAnalyzed), Branch: "feature/bulk-discount", Base: "main", Current: true, Depth: 3,
 		Commits: 1, Last: committed(t, repo, "feature/bulk-discount"),
-		Counts: web.ChangeCounts{Changed: 1, Impacts: 5, Untested: 3, Entries: 2},
+		Counts:     web.ChangeCounts{Changed: 1, Impacts: 5, Untested: 3, Entries: 2},
+		BaseCommit: commitOf(t, repo, "main"), HeadCommit: commitOf(t, repo, "feature/bulk-discount"),
+		Functions: []web.FileFunctions{
+			{File: "internal/order/price.go", Functions: []web.ChangedFunction{
+				{Name: "applyDiscount", Status: "modified", Line: 16, OldLine: 16},
+			}},
+			{File: "internal/order/price_test.go", Functions: []web.ChangedFunction{
+				{Name: "TestBulkDiscount", Status: "added", Test: true, Line: 32},
+			}},
+		},
 		// 4 段目の RegisterRoutes と、5 段目の main
 		Deeper: 2,
 		Places: []web.ChangePlace{
@@ -172,6 +182,78 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	if left, err := os.ReadDir(filepath.Join(dir, "analyses")); err != nil || len(left) != 0 {
 		t.Errorf("analyses after removing the project = %v, %v, want none", left, err)
 	}
+}
+
+// DIF-04。画面案と同じ変更で、解析する前から、ファイルの一覧と差分が画面案と同じになる。
+// 一覧を読んだ後にブランチへコミットを足しても、一覧と同じ範囲のままにする。
+func TestRunShowsTheChangedFilesOfTheDesign(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	changeSample(t, repo)
+
+	site, _ := startRunIn(t, t.TempDir(), freeAddress(t), nil)
+	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
+		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
+	}
+
+	read := readChanges(t, site, "")
+	commits := "?baseCommit=" + read.BaseCommit + "&headCommit=" + read.HeadCommit
+
+	write(t, repo, "internal/order/price.go", "package order\n")
+	runGit(t, repo, "commit", "-q", "-a", "-m", "later")
+
+	before := repositoryState(t, repo)
+
+	var files web.ChangedFilesResponse
+
+	readJSON(t, site+"/api/projects/shop-api/changes/files"+commits, &files)
+
+	wantFiles := []web.ChangedFileItem{
+		{Path: "internal/order/price.go", Status: "modified", Added: 3, Deleted: 3},
+		{Path: "internal/order/price_test.go", Status: "modified", Added: 12},
+	}
+	if !reflect.DeepEqual(files.Files, wantFiles) {
+		t.Errorf("GET changes/files = %+v, want %+v", files.Files, wantFiles)
+	}
+
+	var diff web.FileDiffResponse
+
+	readJSON(t, site+"/api/projects/shop-api/changes/diff"+commits+"&file=internal%2Forder%2Fprice.go", &diff)
+
+	var got []string
+
+	for _, line := range diff.Hunks[0].Lines {
+		parts := []string{line.Kind}
+		for _, token := range line.Tokens {
+			parts = append(parts, token.Kind+":"+token.Text)
+		}
+
+		got = append(got, strings.Join(parts, "|"))
+	}
+
+	want := []string{
+		"same|:\treturn sum * 110 / 100", "same|:}", "same",
+		"deleted|comment:// applyDiscount は5点以上で5%引きにする。",
+		"added|comment:// applyDiscount は10点以上で10%引きにする。",
+		"same|:func applyDiscount(sum, n int) int {",
+		"deleted|:\tif n >= 5 {", "deleted|:\t\treturn sum * 95 / 100",
+		"added|:\tif n >= 10 {", "added|:\t\treturn sum * 90 / 100",
+		"same|:\t}", "same|:\treturn sum", "same|:}",
+	}
+	if len(diff.Hunks) != 1 || diff.Hunks[0].Old != 12 || diff.Hunks[0].New != 12 || !slices.Equal(got, want) {
+		t.Errorf("GET changes/diff = %+v\n%s\nwant\n%s", diff, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	if after := repositoryState(t, repo); after != before {
+		t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+}
+
+func commitOf(t *testing.T, repo, branch string) string {
+	t.Helper()
+
+	return strings.TrimSpace(runGit(t, repo, "rev-parse", branch))
 }
 
 func changeSample(t *testing.T, repo string) {
