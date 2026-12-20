@@ -21,6 +21,7 @@ func TestChangedFilesAPI(t *testing.T) {
 	changes := &comparisons{files: usecase.ChangedFiles{Files: []domain.ChangedFile{
 		{Path: "a.go", Status: domain.ChangeModified, Added: 3, Deleted: 2},
 		{Path: "\xff.png", OldPath: "../日本.png", Status: domain.ChangeRenamed, Binary: true},
+		{Path: "b.txt", OldPath: "\xfe.txt", Status: domain.ChangeRenamed},
 		{Path: "lib", Status: domain.ChangeType, Submodule: true, Added: 1},
 	}}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
@@ -29,6 +30,8 @@ func TestChangedFilesAPI(t *testing.T) {
 	want := `{"problem":"","files":[` +
 		`{"path":"a.go","oldPath":"","status":"modified","binary":false,"submodule":false,"added":3,"deleted":2},` +
 		`{"path":"\"\\xff.png\"","oldPath":"../日本.png","status":"renamed","binary":true,"submodule":false,` +
+		`"added":0,"deleted":0},` +
+		`{"path":"b.txt","oldPath":"\"\\xfe.txt\"","status":"renamed","binary":false,"submodule":false,` +
 		`"added":0,"deleted":0},` +
 		`{"path":"lib","oldPath":"","status":"type","binary":false,"submodule":true,"added":1,"deleted":0}]}` + "\n"
 	if status, _, body := get(t, files); status != http.StatusOK || body != want {
