@@ -32,7 +32,9 @@ func (u *CompareUsecase) Files(ctx context.Context, id string, commits CommitPai
 		return ChangedFiles{}, err
 	}
 
-	return u.changedFiles(ctx, project, commits)
+	changes, err := u.changes(ctx, project.Dir, commits)
+
+	return changedFiles(id, changes, err)
 }
 
 // WorktreeFiles は、id のプロジェクトの、作業中の変更で変わったファイルを返す。返すエラーは Files と同じ。
@@ -42,28 +44,24 @@ func (u *CompareUsecase) WorktreeFiles(ctx context.Context, id string) (ChangedF
 		return ChangedFiles{}, err
 	}
 
-	found, err := u.findTips(ctx, project.Dir, Selection{Worktree: true})
-
-	switch {
-	case isIncomparable(err):
-		return ChangedFiles{Err: err}, nil
-	case err != nil:
-		return ChangedFiles{}, fmt.Errorf("list uncommitted files of %s: %w", id, err)
+	// ブランチにいなくても比べられる。git で管理していないフォルダは、ここで見分ける
+	_, err = u.git.Current(ctx, project.Dir)
+	if err != nil && !errors.Is(err, domain.ErrDetachedHead) {
+		return changedFiles(id, domain.Changes{}, err)
 	}
 
-	return u.changedFiles(ctx, project, found.commits)
+	changes, err := u.git.Worktree.ChangesNow(ctx, project.Dir)
+
+	return changedFiles(id, changes, err)
 }
 
-func (u *CompareUsecase) changedFiles(
-	ctx context.Context, project domain.Project, commits CommitPair,
-) (ChangedFiles, error) {
-	changes, err := u.changes(ctx, project.Dir, commits)
-
+// changedFiles は、err が利用者に見分けて出す理由なら、それを入れて返す。
+func changedFiles(id string, changes domain.Changes, err error) (ChangedFiles, error) {
 	switch {
 	case isIncomparable(err):
 		return ChangedFiles{Err: err}, nil
 	case err != nil:
-		return ChangedFiles{}, fmt.Errorf("list changed files of %s: %w", project.ID, err)
+		return ChangedFiles{}, fmt.Errorf("list changed files of %s: %w", id, err)
 	}
 
 	return ChangedFiles{Files: changes.Files}, nil

@@ -61,6 +61,8 @@ type ComparisonGit struct {
 type WorktreeGit interface {
 	// Take は、今の作業中の中身を写す。まだコミットがなければ domain.ErrBranchNotFound を返す。
 	Take(ctx context.Context, dir string) (domain.Snapshot, error)
+	// ChangesNow は、Take が返した中身を消さずに、今の作業中の中身で変わったファイルを返す。返すエラーは Take と同じ。
+	ChangesNow(ctx context.Context, dir string) (domain.Changes, error)
 	// Changes は、taken の Head から Tree までに変わったファイルを返す。
 	Changes(ctx context.Context, dir string, taken domain.Snapshot) (domain.Changes, error)
 	// Diff は、Changes が返すファイルのうち、ShownPath が path のものの差分を返す。なければ domain.ErrNotChanged を返す。

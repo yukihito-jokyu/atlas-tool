@@ -167,6 +167,10 @@ func (w comparingTree) Take(context.Context, string) (domain.Snapshot, error) {
 	return domain.Snapshot{Head: w.c.head, Tree: w.c.tree}, nil
 }
 
+func (w comparingTree) ChangesNow(context.Context, string) (domain.Changes, error) {
+	return domain.Changes{From: w.c.head, To: w.c.tree, Files: w.c.files}, w.c.treeErr
+}
+
 func (w comparingTree) Changes(_ context.Context, _ string, taken domain.Snapshot) (domain.Changes, error) {
 	return domain.Changes{From: taken.Head, To: taken.Tree, Files: w.c.files}, w.c.gitErr
 }

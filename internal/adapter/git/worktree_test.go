@@ -467,6 +467,52 @@ func TestWorktreeDiffIsOfTheContentsTaken(t *testing.T) {
 	}
 }
 
+// メニューの数を何度読んでも、比べた中身は消えず、写しもたまらない。数えた中身を選んで比べるときは、写し直さずに使う。
+func TestWorktreeCountingKeepsTheContentsTaken(t *testing.T) {
+	t.Parallel()
+
+	dir, trees := newRepository(t), emptyWorktrees(t)
+	writeOldFile(t, filepath.Join(dir, "first.go"))
+
+	first, err := trees.Take(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range 4 {
+		writeOldFile(t, filepath.Join(dir, strconv.Itoa(i)+".go"))
+
+		if got, err := trees.ChangesNow(t.Context(), dir); err != nil || len(got.Files) != i+2 {
+			t.Errorf("ChangesNow() = %+v, %v, want %d files", got, err, i+2)
+		}
+
+		// 消えた中身を読もうとしても、比べた中身は消えない
+		gone := domain.Snapshot{Head: first.Head, Tree: emptyTree}
+		if _, err := trees.Changes(t.Context(), dir, gone); !errors.Is(err, domain.ErrWorktreeMoved) {
+			t.Errorf("Changes() of contents that are gone = %v, want %v", err, domain.ErrWorktreeMoved)
+		}
+
+		if got, err := trees.Changes(t.Context(), dir, first); err != nil || len(got.Files) != 1 {
+			t.Errorf("Changes() after counting = %+v, %v, want the file taken", got, err)
+		}
+	}
+
+	counted := copies(t, trees)
+	if len(counted) != 2 {
+		t.Errorf("kept %q, want the contents taken and the last counted", counted)
+	}
+
+	if _, err := trees.Take(t.Context(), dir); err != nil || !slices.Equal(copies(t, trees), counted) {
+		t.Errorf("Take() of the contents counted = %v, kept %q, want %q", err, copies(t, trees), counted)
+	}
+
+	trees.Forget(dir)
+
+	if left := copies(t, trees); len(left) != 0 {
+		t.Errorf("left %q, want none", left)
+	}
+}
+
 // 1 秒ごとに聞き直されても、変わっていなければ、ファイルを写し直さない。保存したばかりのファイルは、同じ時刻でまた変わりうるので、写し直す。
 func TestWorktreeIsCopiedAgainOnlyWhenItChanges(t *testing.T) {
 	t.Parallel()
@@ -500,6 +546,18 @@ func TestWorktreeIsCopiedAgainOnlyWhenItChanges(t *testing.T) {
 	now := time.Now()
 	if third, fourth := take("package c\n", now), take("package d\n", now); third == fourth {
 		t.Errorf("Take() = %+v after a change within the same time, want another", fourth)
+	}
+}
+
+// writeOldFile は、写し直さずに済む、変えてから時間のたったファイルを作る。
+func writeOldFile(t *testing.T, path string) {
+	t.Helper()
+
+	writeFile(t, path, "package main\n")
+
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
 	}
 }
 

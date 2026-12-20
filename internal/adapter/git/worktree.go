@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	// keptSnapshots は、フォルダごとに残す写しの数。解析している間や、差分を見ている間に、次の写しを作っても読めるように、1 つ前も残す
+	// keptSnapshots は、比べた写しを、フォルダごとに残す数。解析している間や、差分を見ている間に、次の写しを作っても読めるように、1 つ前も残す
 	keptSnapshots = 2
 	// takeAttempts は、読む間にファイルが変わるか消えたときに、読む回数
 	takeAttempts = 3
@@ -29,7 +29,7 @@ type copiedObjects struct{}
 
 // Worktrees は、作業中のフォルダの中身を、temp の下に git のオブジェクトとして写し、今いるコミットと比べる（DIF-02）。
 // 作業中のフォルダ、索引、ブランチ、.git の中は、更新時刻も含めて変えない。
-// 写すのは、今いるコミットと違うファイルだけで、Forget か Close まで、フォルダごとに keptSnapshots 個を残す。
+// 写すのは、今いるコミットと違うファイルだけで、Forget か Close まで、フォルダごとに、比べた keptSnapshots 個と、ほかの 1 個を残す。
 type Worktrees struct {
 	temp string
 
@@ -37,10 +37,13 @@ type Worktrees struct {
 	folders map[string]*takenFolder
 }
 
-// takenFolder は、1 つのフォルダの写し。新しいものを後に置く。
+// takenFolder は、1 つのフォルダの写し。
 type takenFolder struct {
-	mu        sync.Mutex
-	snapshots []*takenSnapshot
+	mu sync.Mutex
+	// compared は、Take が返したもので、新しいものを後に置く。
+	compared []*takenSnapshot
+	// other は、ほかのために最後に写したもので、なければ nil にする。比べたものを押し出さないように、分けて置く。
+	other *takenSnapshot
 }
 
 type takenSnapshot struct {
@@ -71,7 +74,33 @@ func (w *Worktrees) Take(ctx context.Context, dir string) (domain.Snapshot, erro
 		return domain.Snapshot{}, err
 	}
 
+	folder.keepCompared(taken)
+
 	return taken.Snapshot, nil
+}
+
+// ChangesNow は、今の作業中の中身で変わったファイルを、Changes と同じく返す。Take が返した中身は、何度呼んでも消えない。
+// 返すエラーは Take と同じ。
+func (w *Worktrees) ChangesNow(ctx context.Context, dir string) (domain.Changes, error) {
+	folder := w.folder(dir)
+
+	folder.mu.Lock()
+
+	taken, err := w.latest(ctx, dir, folder)
+	if err != nil {
+		folder.mu.Unlock()
+
+		return domain.Changes{}, err
+	}
+
+	folder.keepOther(taken)
+
+	ctx, done := taken.read(ctx)
+	defer done()
+
+	folder.mu.Unlock()
+
+	return changesOf(ctx, dir, taken.Head, taken.Tree)
 }
 
 // Changes は、taken の Head から Tree までに変わったファイルを返す。BranchChanges と同じく読む。
@@ -117,7 +146,7 @@ func (w *Worktrees) Forget(dir string) {
 	folder.mu.Lock()
 	defer folder.mu.Unlock()
 
-	folder.keep(0)
+	folder.clear()
 }
 
 // Close は、すべての写しを消す。
@@ -127,7 +156,7 @@ func (w *Worktrees) Close() {
 
 	for _, folder := range w.folders {
 		folder.mu.Lock()
-		folder.keep(0)
+		folder.clear()
 		folder.mu.Unlock()
 	}
 }
@@ -150,27 +179,41 @@ func (w *Worktrees) read(ctx context.Context, dir, tree string) (context.Context
 	folder.mu.Lock()
 	defer folder.mu.Unlock()
 
-	i := slices.IndexFunc(folder.snapshots, func(s *takenSnapshot) bool { return s.Tree == tree })
-	if i < 0 {
+	found := folder.find(func(s *takenSnapshot) bool { return s.Tree == tree })
+	if found == nil {
 		taken, err := w.latest(ctx, dir, folder)
 		if err != nil && !errors.Is(err, domain.ErrWorktreeUnreadable) {
 			return nil, nil, err
 		}
 
-		if err != nil || taken.Tree != tree {
+		if err != nil {
 			return nil, nil, fmt.Errorf("read working tree: %w", domain.ErrWorktreeMoved)
 		}
 
-		i = len(folder.snapshots) - 1
+		if taken.Tree != tree {
+			folder.keepOther(taken)
+
+			return nil, nil, fmt.Errorf("read working tree: %w", domain.ErrWorktreeMoved)
+		}
+
+		folder.keepCompared(taken)
+
+		found = taken
 	}
 
-	found := folder.snapshots[i]
-	found.reading.RLock()
+	ctx, done := found.read(ctx)
 
-	return context.WithValue(ctx, copiedObjects{}, filepath.Join(found.root, objectsFolder)), found.reading.RUnlock, nil
+	return ctx, done, nil
 }
 
-// latest は、folder.mu を持って呼ぶ。返したものは、folder.snapshots の最後に置く。
+// read は、takenFolder の mu を持って呼ぶ。s を読ませる ctx と、読み終えたら呼ぶものを返す。
+func (s *takenSnapshot) read(ctx context.Context) (context.Context, func()) {
+	s.reading.RLock()
+
+	return context.WithValue(ctx, copiedObjects{}, filepath.Join(s.root, objectsFolder)), s.reading.RUnlock
+}
+
+// latest は、folder.mu を持って呼ぶ。返したものは、keepCompared か keepOther で folder に残す。
 func (w *Worktrees) latest(ctx context.Context, dir string, folder *takenFolder) (*takenSnapshot, error) {
 	var err error
 
@@ -198,8 +241,8 @@ func (w *Worktrees) copy(ctx context.Context, dir string, folder *takenFolder, a
 		return nil, err
 	}
 
-	if i := slices.IndexFunc(folder.snapshots, func(s *takenSnapshot) bool { return s.seen.isSame(seen) }); i >= 0 {
-		return folder.use(i), nil
+	if same := folder.find(func(s *takenSnapshot) bool { return s.seen.isSame(seen) }); same != nil {
+		return same, nil
 	}
 
 	if err = os.MkdirAll(w.temp, tempMode); err != nil {
@@ -226,11 +269,8 @@ func (w *Worktrees) copy(ctx context.Context, dir string, folder *takenFolder, a
 		return nil, errors.Join(err, os.RemoveAll(root))
 	}
 
-	i := slices.IndexFunc(folder.snapshots, func(s *takenSnapshot) bool { return s.Snapshot == taken.Snapshot })
-	if i < 0 {
-		folder.snapshots = append(folder.snapshots, taken)
-		folder.keep(keptSnapshots)
-
+	same := folder.find(func(s *takenSnapshot) bool { return s.Snapshot == taken.Snapshot })
+	if same == nil {
 		return taken, nil
 	}
 
@@ -239,30 +279,74 @@ func (w *Worktrees) copy(ctx context.Context, dir string, folder *takenFolder, a
 		return nil, fmt.Errorf("remove copy: %w", err)
 	}
 
-	folder.snapshots[i].seen = seen
+	same.seen = seen
 
-	return folder.use(i), nil
+	return same, nil
 }
 
-// use は、i 番目の写しを、最後に使ったものとする。
-func (f *takenFolder) use(i int) *takenSnapshot {
-	used := f.snapshots[i]
-	f.snapshots = append(slices.Delete(f.snapshots, i, i+1), used)
-
-	return used
-}
-
-// keep は、f.mu を持って呼ぶ。新しいものから count 個の写しを残し、ほかを消す。
-func (f *takenFolder) keep(count int) {
-	for len(f.snapshots) > count {
-		old := f.snapshots[0]
-		f.snapshots = f.snapshots[1:]
-
-		old.reading.Lock()
-		// 消せずに残っても、次に起動したときに消す
-		_ = os.RemoveAll(old.root)
-		old.reading.Unlock()
+// takenFolder のメソッドは、どれも f.mu を持って呼ぶ。
+func (f *takenFolder) all() []*takenSnapshot {
+	if f.other == nil {
+		return f.compared
 	}
+
+	return append(slices.Clone(f.compared), f.other)
+}
+
+// find は、なければ nil を返す。
+func (f *takenFolder) find(matches func(*takenSnapshot) bool) *takenSnapshot {
+	all := f.all()
+	if i := slices.IndexFunc(all, matches); i >= 0 {
+		return all[i]
+	}
+
+	return nil
+}
+
+// keepCompared は、taken を、最後に比べたものとする。
+func (f *takenFolder) keepCompared(taken *takenSnapshot) {
+	if f.other == taken {
+		f.other = nil
+	}
+
+	f.compared = append(slices.DeleteFunc(f.compared, func(s *takenSnapshot) bool { return s == taken }), taken)
+
+	for len(f.compared) > keptSnapshots {
+		old := f.compared[0]
+		f.compared = f.compared[1:]
+
+		old.remove()
+	}
+}
+
+// keepOther は、taken が比べたものなら、何もしない。
+func (f *takenFolder) keepOther(taken *takenSnapshot) {
+	if slices.Contains(f.all(), taken) {
+		return
+	}
+
+	if f.other != nil {
+		f.other.remove()
+	}
+
+	f.other = taken
+}
+
+func (f *takenFolder) clear() {
+	for _, s := range f.all() {
+		s.remove()
+	}
+
+	f.compared, f.other = nil, nil
+}
+
+// remove は、読んでいるものがあれば、終わるのを待って消す。
+func (s *takenSnapshot) remove() {
+	s.reading.Lock()
+	defer s.reading.Unlock()
+
+	// 消せずに残っても、次に起動したときに消す
+	_ = os.RemoveAll(s.root)
 }
 
 // quotePath は、: で区切って並べる変数と、git が 1 行ずつ読む入力で、区切りに見えないように path を書く。
