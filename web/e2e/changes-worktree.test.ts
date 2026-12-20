@@ -184,16 +184,20 @@ test("ブランチを絞り込む間は、作業中の変更を出さない", as
   await expect(worktreeItem(page)).toHaveCount(1);
 });
 
-test("未コミットの注意から、作業中の変更へ移れる", async ({ page }) => {
-  await answerChanges(page, (_, { worktree }) => (worktree ? edited : { ...sampleChanges, uncommitted: true }));
-  await page.goto(`${changesHash}&branch=feature/bulk-discount`);
+for (const press of ["クリック", "Enter"]) {
+  test(`未コミットの注意から、${press}で作業中の変更へ移れ、フォーカスをブランチのメニューに残す`, async ({ page }) => {
+    await answerChanges(page, (_, { worktree }) => (worktree ? edited : { ...sampleChanges, uncommitted: true }));
+    await page.goto(`${changesHash}&branch=feature/bulk-discount`);
 
-  await page.getByRole("button", { name: "作業中の変更を確かめる" }).click();
+    const button = page.getByRole("button", { name: "作業中の変更を確かめる" });
+    await (press === "Enter" ? button.press(press) : button.click());
 
-  await expect(branchButton(page)).toHaveText("作業中の変更");
-  await expect(changeRows(page)).toHaveCount(1);
-  expect(hashParams(page)).toStrictEqual({ project: "shop-api", worktree: "1" });
-});
+    await expect(branchButton(page)).toHaveText("作業中の変更");
+    await expect(changeRows(page)).toHaveCount(1);
+    await expect(branchButton(page)).toBeFocused();
+    await expect.poll(() => hashParams(page)).toStrictEqual({ project: "shop-api", worktree: "1" });
+  });
+}
 
 test("調べ直すと、今の中身を解析し、前の結果を残さない", async ({ page }) => {
   const state = { answer: edited };

@@ -35,7 +35,14 @@ function Notices({ data }: { data: ChangesResponse }) {
           <WarningIcon />
           <span>
             まだコミットしていない変更は、結果に入っていません。
-            <button type="button" onClick={setWorktree}>
+            <button
+              type="button"
+              onClick={() => {
+                // このボタンは消えるので、メニューから選んだときと同じ所へ、先にフォーカスを移す
+                document.querySelector<HTMLElement>(".branch-button")?.focus();
+                setWorktree();
+              }}
+            >
               作業中の変更を確かめる
             </button>
           </span>
