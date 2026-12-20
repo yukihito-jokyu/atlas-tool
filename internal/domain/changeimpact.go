@@ -16,7 +16,8 @@ type ChangeImpact struct {
 }
 
 // impactsOfChanges は、変更した関数の影響を返す。
-// 後にある関数は後のコードで、削除した関数と、名前を変えた関数の前の名前は、前のコードでたどる。
+// 前のコードでもたどるのは、呼ぶ側を変えなくても、呼ばなくなることがあるから。
+// 消したメソッドの代わりに埋め込んだ型のものを呼ぶときや、レシーバをポインタに変えて interface を満たさなくなったときなど。
 // 両方で見つかれば段の小さいほうを、同じなら後のコードのものを使う。
 func impactsOfChanges(
 	before, after *Analysis, changed []FunctionChange, pairs functionPairs, limit int,
@@ -31,7 +32,7 @@ func impactsOfChanges(
 			isChanged[*c.After] = true
 		}
 
-		if c.After == nil || c.Status == ChangeRenamed {
+		if c.Before != nil {
 			olds = append(olds, *c.Before)
 		}
 	}

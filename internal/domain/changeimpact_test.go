@@ -21,17 +21,23 @@ func TestFunctionChangesImpacts(t *testing.T) {
 		limit         int
 		want          []string
 	}{
-		"changed and added functions, in the code after": {
+		"changed and added functions, and those no longer called": {
 			files:  []ChangedFile{changed("a.go"), {Path: "n.go", Status: ChangeAdded, Lines: lineChanges(0, 0, 1, 9)}},
 			before: []string{"a.A > x.X", "old.Old > a.A"},
 			after:  []string{"a.A > x.X", "b.B > a.A", "c.C > n.N"},
-			want:   []string{"1 b.B > a.A", "1 c.C > n.N"},
+			want:   []string{"1 b.B > a.A", "1 c.C > n.N", "1 old.Old > a.A (before)"},
 		},
 		"deleted function, in the code before": {
 			files:  []ChangedFile{deleted},
 			before: []string{"b.B > gone.A interface", "c.C > b.B", "b_test.TestB > b.B"},
 			after:  []string{"c.C > b.B", "b_test.TestB > b.B"},
 			want:   []string{"1 b.B > gone.A (before)", "2 b_test.TestB > b.B (before)", "2 c.C > b.B (before)"},
+		},
+		"changed function that the interface no longer reaches": {
+			files:  []ChangedFile{changed("a.go")},
+			before: []string{"b.B > a.A interface", "c.C > b.B"},
+			after:  []string{"a.A > x.X", "c.C > b.B"},
+			want:   []string{"1 b.B > a.A (before)", "2 c.C > b.B (before)"},
 		},
 		"changed functions are not impacted": {
 			files:  []ChangedFile{deleted, changed("b.go")},
