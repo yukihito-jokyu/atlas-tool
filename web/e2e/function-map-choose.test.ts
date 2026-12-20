@@ -151,6 +151,8 @@ test("NAV-03。URL の関数が解析の結果になければ、文で出す。�
   await answerAll(page);
   await page.goto(functionHash({ file: pricePath, function: "shop-api/internal/order.Gone", line: "3" }));
   await expect(page.getByRole("heading", { name: "図に出せる関数がありません", level: 2 })).toBeVisible();
+  // 「変更の確認」からは、解析した後に足した関数へも移れる
+  await expect(page.getByText("ヘッダーの「解析する」で解析し直してください。")).toBeVisible();
 
   await page.goto(functionHash({ ...chosen(calcTotal), line: "999" }));
   await expectSelected(page, calcTotal);
