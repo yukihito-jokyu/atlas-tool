@@ -223,3 +223,52 @@ export type SearchResponse = {
   count: number;
   unread: number;
 };
+
+export type ChangeCounts = {
+  changed: number;
+  impacts: number;
+  untested: number;
+  entries: number;
+};
+
+export type ChangeCall = {
+  file: string;
+  line: number;
+  name: string;
+};
+
+export type ChangePlace = {
+  fullName: string;
+  name: string;
+  file: string;
+  line: number;
+  depth: number;
+  tested: boolean;
+  before: boolean;
+  calls: ChangeCall[] | null;
+  entries: number[] | null;
+};
+
+export type ChangeEntry = {
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  before: boolean;
+};
+
+export type ChangesResponse = {
+  state: string;
+  branch: string;
+  base: string;
+  problem: string;
+  uncommitted: boolean;
+  depth: number;
+  counts: ChangeCounts;
+  deeper: number;
+  places: ChangePlace[] | null;
+  entries: ChangeEntry[] | null;
+  unread: string[] | null;
+  unreadable: string[] | null;
+  missing: string[] | null;
+};

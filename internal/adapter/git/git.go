@@ -24,12 +24,7 @@ var errNotWorkTree = errors.New("not in a work tree")
 // git で管理していないフォルダ、コミットがないリポジトリ、git が動かないときも、空を返す。
 // 作業中のフォルダ、ブランチ、索引は変えない。
 func Commit(ctx context.Context, dir string) string {
-	// readCommand の --no-optional-locks がないと、git status は索引を書き直す。
-	// 利用者の status.showUntrackedFiles が no でも、新しいファイルを見落とさない。
-	// サブモジュールの ignore の設定で、中の変更を隠させない。
-	status, err := output(dir, readCommand(ctx,
-		"status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"))
-	if err != nil || len(status) > 0 {
+	if changed, err := Uncommitted(ctx, dir); err != nil || changed {
 		return ""
 	}
 

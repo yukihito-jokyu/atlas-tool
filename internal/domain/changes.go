@@ -8,6 +8,10 @@ var (
 	ErrNoMergeBase = errors.New("no common ancestor")
 	// ErrShallowClone は、履歴を途中までしか取得していない（浅い clone）ので、分かれた時点が手元にないことを表す。
 	ErrShallowClone = errors.New("common ancestor not in the repository (shallow clone)")
+	// ErrDetachedHead は、HEAD がブランチでなくコミットを指していて、今いるブランチがないことを表す。
+	ErrDetachedHead = errors.New("not on a branch (detached HEAD)")
+	// ErrNoDefaultBranch は、リポジトリの既定のブランチが見つからないことを表す。
+	ErrNoDefaultBranch = errors.New("default branch not found")
 )
 
 // Changes は、From から To までに変わったファイル（DIF-03）。
@@ -65,4 +69,14 @@ const (
 	ChangeRenamed ChangeStatus = "renamed"
 	// ChangeType は、ファイル、シンボリックリンク、サブモジュールの間で種類を変えたこと。
 	ChangeType ChangeStatus = "type"
+)
+
+// ChangeEnd は、変更の前か後。Changes の From か To のコミットを表す。
+type ChangeEnd string
+
+const (
+	// EndBefore は、Changes の From。
+	EndBefore ChangeEnd = "before"
+	// EndAfter は、Changes の To。
+	EndAfter ChangeEnd = "after"
 )

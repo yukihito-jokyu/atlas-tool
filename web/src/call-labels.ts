@@ -3,8 +3,12 @@ import type { ReachedEntry } from "./api-types";
 import type { CallRow, Side } from "./call-tree-model";
 
 // パスを読み取れない入口は、登録を書いた場所で示す
-export function nameOfEntry({ method, path, file, line }: ReachedEntry) {
-  return [method, path === "" ? `${file}:${line}` : path].filter(Boolean).join(" ");
+// before は、変える前のコードにだけある登録であること（#8）
+export type EntryName = Omit<ReachedEntry, "calls"> & { before?: boolean };
+
+export function nameOfEntry({ method, path, file, line, before }: EntryName) {
+  const name = [method, path === "" ? `${file}:${line}` : path].filter(Boolean).join(" ");
+  return before ? `${name}（変える前の登録）` : name;
 }
 
 export function stepText(depth: number) {

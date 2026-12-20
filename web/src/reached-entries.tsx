@@ -3,26 +3,17 @@ import { useState } from "react";
 
 import type { ReachedEntry } from "./api-types";
 import { nameOfEntry } from "./call-labels";
+import type { EntryName } from "./call-labels";
 import { WarningIcon } from "./icons";
 
 const first = 5;
 
-export function ReachedEntries({ entries }: { entries: ReachedEntry[] }) {
+export function EntryNames({ entries }: { entries: EntryName[] }) {
   const [all, setAll] = useState(false);
-
-  if (entries.length === 0) {
-    return (
-      <p className="reached-none">
-        届く入口は見つかりません。呼んでいる側をすべてたどっても、読み取れた入口に着きませんでした。
-      </p>
-    );
-  }
   // 1 つだけ残る分は、まとめても場所が減らないので出す
   const shown = all || entries.length <= first + 1 ? entries : entries.slice(0, first);
   return (
-    <section className="reached-entries" aria-label="届く入口">
-      <WarningIcon />
-      <h2>届く入口 {entries.length}</h2>
+    <>
       <ul>
         {shown.map((entry, i) => (
           // 同じ場所で、同じパスを 2 度登録できるので、順番で見分ける
@@ -37,6 +28,23 @@ export function ReachedEntries({ entries }: { entries: ReachedEntry[] }) {
           ほか {entries.length - shown.length} 件を出す
         </button>
       )}
+    </>
+  );
+}
+
+export function ReachedEntries({ entries }: { entries: ReachedEntry[] }) {
+  if (entries.length === 0) {
+    return (
+      <p className="reached-none">
+        届く入口は見つかりません。呼んでいる側をすべてたどっても、読み取れた入口に着きませんでした。
+      </p>
+    );
+  }
+  return (
+    <section className="reached-entries" aria-label="届く入口">
+      <WarningIcon />
+      <h2>届く入口 {entries.length}</h2>
+      <EntryNames entries={entries} />
     </section>
   );
 }

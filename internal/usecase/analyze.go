@@ -6,15 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
-
-const tempMode = 0o700
 
 var (
 	// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
@@ -137,7 +134,7 @@ func NewAnalyzeUsecase(
 
 // Start は、id のプロジェクトの解析を、Work に頼んで返る。その解析が動いていれば、新しく始めずに、動いているものを返す。
 func (u *AnalyzeUsecase) Start(id string) (AnalysisRun, error) {
-	project, err := u.project(id)
+	project, err := findProject(u.store.Projects, id)
 	if err != nil {
 		return AnalysisRun{}, err
 	}
@@ -321,7 +318,7 @@ func (u *AnalyzeUsecase) state(id string) (AnalysisRun, error) {
 		return run, nil
 	}
 
-	if _, err := u.project(id); err != nil {
+	if _, err := findProject(u.store.Projects, id); err != nil {
 		return AnalysisRun{}, err
 	}
 
@@ -368,7 +365,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 	)
 
 	if exported {
-		analysis, err = u.loadCommit(ctx, project, commit, report)
+		analysis, err = commitLoader{u.store.TempDir(), u.git.Export, u.load}.loadCommit(ctx, project, commit, report)
 	} else {
 		analysis, err = u.load(ctx, project.Dir, project.Skip, report)
 	}
@@ -429,20 +426,6 @@ func (u *AnalyzeUsecase) endSave(ctx context.Context) {
 
 		u.saving = nil
 	}
-}
-
-func (u *AnalyzeUsecase) project(id string) (domain.Project, error) {
-	projects, err := u.store.Projects()
-	if err != nil {
-		return domain.Project{}, fmt.Errorf("find project %s: %w", id, err)
-	}
-
-	i := slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
-	if i < 0 {
-		return domain.Project{}, fmt.Errorf("find project %s: %w", id, ErrProjectNotFound)
-	}
-
-	return projects[i], nil
 }
 
 // 読めない結果は、解析し直すので、ないものとする
@@ -512,6 +495,11 @@ func (u *AnalyzeUsecase) analyze(
 	report := func(progress domain.Progress) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
+
+		// ほかの解析が終わるのを待った時間を、終わるまでの見込みに入れない
+		if run.Progress.Stage == domain.StageWaiting {
+			run.began = u.now()
+		}
 
 		run.Progress = progress
 
@@ -585,30 +573,6 @@ func (u *AnalyzeUsecase) analyzeMarked(
 	}
 
 	return err
-}
-
-func (u *AnalyzeUsecase) loadCommit(
-	ctx context.Context,
-	project domain.Project,
-	commit string,
-	report func(domain.Progress),
-) (*domain.Analysis, error) {
-	if err := os.MkdirAll(u.store.TempDir(), tempMode); err != nil {
-		return nil, fmt.Errorf("write out %s: %w", project.Branch, err)
-	}
-
-	into, err := os.MkdirTemp(u.store.TempDir(), "export-*")
-	if err != nil {
-		return nil, fmt.Errorf("write out %s: %w", project.Branch, err)
-	}
-	defer os.RemoveAll(into)
-
-	dir, err := u.git.Export(ctx, project.Dir, commit, into)
-	if err != nil {
-		return nil, fmt.Errorf("write out %s: %w", project.Branch, err)
-	}
-
-	return u.load(ctx, dir, project.Skip, report)
 }
 
 // フォルダのプロジェクトは利用者の作業中のフォルダなので、取得しない

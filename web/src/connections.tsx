@@ -41,7 +41,7 @@ function NameAndVersion() {
   );
 }
 
-// プロジェクトを選ばずに開いたときは、メニューの仮のリンクから来たので、名前と版を出す
+// プロジェクトを選ばずに開いたときは、選んでいない画面のメニューから来たので、名前と版を出す
 export function Connections({ project }: { project: string }) {
   if (project === "") {
     return <NameAndVersion />;

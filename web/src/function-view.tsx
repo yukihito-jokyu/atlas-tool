@@ -5,7 +5,7 @@ import { CallTree } from "./call-tree";
 import { FunctionGraph } from "./function-graph";
 import { FunctionPlaces } from "./function-places";
 import { idOf } from "./function-map-model";
-import { depths, useCallSide, useFunctionView } from "./map-views";
+import { cutOf, useCallSide, useFunctionView } from "./map-views";
 import { ReachedEntries } from "./reached-entries";
 import { setScreenParams, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
@@ -19,7 +19,7 @@ function NoFunction() {
       <StateView
         kind="empty"
         title="図に出せる関数がありません"
-        description="URL の関数が解析の結果にありません。左の一覧からファイルを選ぶか、コードの関数の名前を押してください。"
+        description="URL の関数が解析の結果にありません。コードを変えた後なら、ヘッダーの「解析する」で解析し直してください。ほかの関数は、左の一覧からファイルを選ぶか、コードの関数の名前を押すと選べます。"
       />
     );
   }
@@ -40,9 +40,7 @@ function NoFunction() {
 
 // 選んだ上限の段に関数があり、その先を出していないかもしれないときの、深さの名前
 function cutAt({ functions, depth: limit }: FunctionMapResponse) {
-  // すべてのとき、limit は 0 で、どれにも当たらない
-  const found = depths.find(({ value }) => value === String(limit));
-  return functions?.some(({ depth }) => depth === limit) ? found?.label : undefined;
+  return functions?.some(({ depth }) => depth === limit) ? cutOf(limit) : undefined;
 }
 
 // どこまで出しているか

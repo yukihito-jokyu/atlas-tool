@@ -7,10 +7,12 @@ import (
 	"syscall"
 )
 
-// 端末から切り離し、止めるときは、子の下で動く go list とコンパイラもまとめて止める。
+// 端末から切り離し、killGroup で、子のグループのプロセスをまとめて止められるようにする。
 func separate(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
+}
+
+func killGroup(cmd *exec.Cmd) {
+	//nolint:errcheck // 自分で終わっていれば、止めるものがない
+	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }

@@ -3,6 +3,7 @@ import type {
   AddProjectRequest,
   AddProjectResponse,
   AnalysisResponse,
+  ChangesResponse,
   CodeProblem,
   CodeResponse,
   FileItem,
@@ -188,6 +189,28 @@ export async function startAnalysis(project: string) {
 // やめた後の様子を返す。解析していなければ、何もせずに今の様子を返す。登録していないプロジェクトは null を返す
 export async function cancelAnalysis(project: string) {
   return await requestAnalysis(project, "POST", "/cancel");
+}
+
+async function requestChanges(project: string, method: "GET" | "POST", query = ""): Promise<ChangesResponse | null> {
+  const path = `/api/projects/${encodeURIComponent(project)}/changes${query}`;
+  const response = await fetch(path, { method });
+  if (response.status === notFound) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`${method} ${path}: ${response.status}`);
+  }
+  return response.json();
+}
+
+// DIF-07、DIF-08。解析は始めない。登録していないプロジェクトは null を返す
+export async function fetchChanges(project: string, depth: string) {
+  return await requestChanges(project, "GET", `?${new URLSearchParams({ depth }).toString()}`);
+}
+
+// 変える前と後のコードの解析を頼む。登録していないプロジェクトは null を返す
+export async function startChanges(project: string) {
+  return await requestChanges(project, "POST");
 }
 
 // 登録できない理由は 422 で返るので、投げずに返す。ほかの失敗は投げる

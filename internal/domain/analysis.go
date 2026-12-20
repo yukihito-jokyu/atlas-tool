@@ -62,14 +62,17 @@ type Condition struct {
 	Analyzer string
 }
 
+// IsOf は、a が、commit を condition で解析したものかを返す。
+func (a *Analysis) IsOf(commit string, condition Condition) bool {
+	return a.Commit == commit && a.Condition.Analyzer == condition.Analyzer &&
+		slices.Equal(a.Condition.Skip, condition.Skip)
+}
+
 // Reusable は、commit と condition で解析し直す代わりに、a を使えるかを返す。
 // コミットか解析したプログラムがわからなければ、中身が同じとは言えないので、使えないとする。
 // 取得できなかった依存か、構文の誤り以外で読めなかったパッケージがあれば、端末の様子しだいで結果が変わるので、使えないとする。
 func (a *Analysis) Reusable(commit string, condition Condition) bool {
-	return commit != "" && condition.Analyzer != "" &&
-		a.Commit == commit &&
-		a.Condition.Analyzer == condition.Analyzer &&
-		slices.Equal(a.Condition.Skip, condition.Skip) &&
+	return commit != "" && condition.Analyzer != "" && a.IsOf(commit, condition) &&
 		len(a.Missing) == 0 &&
 		!slices.ContainsFunc(a.Unreadable, func(u Unreadable) bool { return u.Reason != ReasonSyntax })
 }

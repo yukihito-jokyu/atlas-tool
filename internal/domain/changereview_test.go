@@ -1,0 +1,249 @@
+package domain
+
+import (
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// DIF-07、DIF-08。一覧は段の順で、テストは数にも一覧にも入らない。
+func TestChangeReviewCountsPlacesWithoutTests(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{
+		"a.Total > b.Cut",
+		"a.Place > a.Total",
+		"a.Quote > a.Total",
+		"h.Create > a.Place",
+		"r.Routes > h.Create passed",
+		"main.main > r.Routes",
+		"a_test.TestTotal > a.Total",
+		"a_test.TestPlace > a.Place",
+		"a_test.help > a.Quote interface",
+	}
+	before, after := calling(calls), calling(calls)
+	after.Entries = []Entry{
+		{Method: "POST", Path: "/orders", Handler: "h.Create", File: "r.go", Line: 4},
+		{Method: "GET", Path: "/health", Handler: "h.Health", File: "r.go", Line: 5},
+	}
+	before.Entries = after.Entries
+
+	changes := Changes{Files: []ChangedFile{
+		{Path: "b.go", Status: ChangeModified, Lines: lineChanges(1, 9, 1, 9)},
+		{Path: "a_test.go", Status: ChangeModified, Lines: lineChanges(1, 9, 1, 9)},
+	}}
+
+	all := []string{
+		"1 a.Total tested", "2 a.Place tested", "2 a.Quote", "3 h.Create POST /orders", "4 r.Routes", "5 main.main",
+	}
+
+	for limit, want := range map[int]struct {
+		places           []string
+		deeper, untested int
+	}{
+		0: {all, 0, 4},
+		1: {all[:1], 5, 0},
+		3: {all[:4], 2, 2},
+		5: {all, 0, 4},
+	} {
+		got := ReviewOf(changes, before, after, limit)
+
+		if places := describePlaces(got); !slices.Equal(places, want.places) {
+			t.Errorf("limit %d: places = %q, want %q", limit, places, want.places)
+		}
+
+		if got.Changed != 1 || got.Deeper != want.deeper || got.Untested() != want.untested {
+			t.Errorf("limit %d: changed %d, deeper %d, untested %d, want 1, %d, %d",
+				limit, got.Changed, got.Deeper, got.Untested(), want.deeper, want.untested)
+		}
+
+		// 届く入口は、つながり（FUN-04）と同じく、段の上限に関わらず最後までたどる
+		if len(got.Entries) != 1 || got.Entries[0].Path != "/orders" || got.Entries[0].Before {
+			t.Errorf("limit %d: entries = %+v, want POST /orders", limit, got.Entries)
+		}
+	}
+}
+
+func TestChangeReviewCountsAddedDeletedAndRenamedFunctions(t *testing.T) {
+	t.Parallel()
+
+	before := analysisOf("app a.go 1-9 Old; app a.go 11-13 Gone; app a_test.go 1-9 TestGone", "")
+	after := analysisOf("app a.go 1-9 New; app a.go 20-29 Added", "")
+	changes := Changes{Files: []ChangedFile{
+		{Path: "a.go", Status: ChangeModified, Lines: lineChanges(1, 1, 1, 1, 10, 4, 10, 20)},
+		{Path: "a_test.go", Status: ChangeDeleted, Lines: lineChanges(1, 9, 0, 0)},
+	}}
+
+	if got := ReviewOf(changes, before, after, 0); got.Changed != 3 {
+		t.Errorf("changed = %d, want the renamed, the deleted and the added one", got.Changed)
+	}
+}
+
+// 1 つの行には、呼んでいる行と相手を、行の順に 1 度ずつ持つ。前のコードの行には、印を付ける。
+func TestChangeReviewTellsWhereEachPlaceCalls(t *testing.T) {
+	t.Parallel()
+
+	before := analysisOf("app a.go 3-9 *T.A; app a.go 13-19 A2; app old.go 3-9 B; app c.go 3-9 C", "")
+	before.Calls = []Call{{Caller: "app.B", Callee: "(*app.T).A", File: "old.go", Line: 5, Kind: CallDirect}}
+	after := analysisOf("app a.go 3-9 *T.A; app a.go 13-19 A2; app new.go 3-9 B; app c.go 3-9 C", "")
+	after.Calls = []Call{
+		{Caller: "app.C", Callee: "app.A2", File: "c.go", Line: 7, Kind: CallDirect, Order: 3},
+		{Caller: "app.C", Callee: "app.A2", File: "c.go", Line: 4, Kind: CallDirect, Order: 2},
+		{Caller: "app.C", Callee: "app.A2", File: "c.go", Line: 4, Kind: CallPassed, Order: 1},
+		{Caller: "app.C", Callee: "(*app.T).A", File: "c.go", Line: 4, Kind: CallDirect, Order: 4},
+	}
+
+	files := append(modified("a.go", 4, 1, 4, 1, 14, 1, 14, 1), ChangedFile{
+		Path: "new.go", OldPath: "old.go", Status: ChangeRenamed,
+	})
+
+	got := ReviewOf(Changes{Files: files}, before, after, 0)
+
+	want := []ReviewPlace{
+		{
+			Function: after.Functions[2], Depth: 1, Before: true,
+			Calls: []ReviewCall{{File: "old.go", Line: 5, Callee: "T.A"}},
+		},
+		{
+			Function: after.Functions[3], Depth: 1,
+			Calls: []ReviewCall{
+				{File: "c.go", Line: 4, Callee: "A2"},
+				{File: "c.go", Line: 4, Callee: "T.A"},
+				{File: "c.go", Line: 7, Callee: "A2"},
+			},
+		},
+	}
+	if !reflect.DeepEqual(got.Places, want) {
+		t.Errorf("places = %+v, want %+v", got.Places, want)
+	}
+}
+
+// 受け付ける関数と登録を一緒に消した入口は、後のコードにないので、前のコードから出す。
+func TestChangeReviewEntriesOfTheCodeBefore(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{"h.Old > s.Save", "h.Kept > s.Save", "x.Hidden > s.Save"}
+	before, after := calling(calls), calling(calls[1:])
+	entry := func(path, handler string, line int) Entry {
+		return Entry{Method: "GET", Path: path, Handler: handler, File: "r.go", Line: line}
+	}
+	before.Entries = []Entry{
+		entry("/old", "h.Old", 1), entry("/kept", "h.Kept", 2), entry("", "x.Hidden", 3), entry("", "h.Old", 4),
+	}
+	after.Entries = []Entry{entry("/kept", "h.Renamed", 8), entry("", "x.Hidden", 9)}
+
+	changes := Changes{Files: []ChangedFile{
+		{Path: "s.go", Status: ChangeModified, Lines: lineChanges(1, 9, 1, 9)},
+		{Path: "h.go", Status: ChangeModified, Lines: lineChanges(1, 9, 1, 9)},
+	}}
+
+	want := []ReviewEntry{
+		{after.Entries[0], false},
+		{after.Entries[1], false},
+		{before.Entries[0], true},
+		{before.Entries[3], true},
+	}
+	if got := ReviewOf(changes, before, after, 0).Entries; !reflect.DeepEqual(got, want) {
+		t.Errorf("entries = %+v, want %+v", got, want)
+	}
+}
+
+func TestChangeReviewTellsWhatItCouldNotRead(t *testing.T) {
+	t.Parallel()
+
+	before := analysisOf("app a.go 1-9 A", "")
+	before.Unreadable = []Unreadable{{Package: "app/y"}, {Package: "app/x"}}
+	before.Missing = []Missing{{Package: "example.com/lib"}, {Package: "example.com/old"}}
+	after := analysisOf("app a.go 1-9 A", "")
+	after.Unreadable = []Unreadable{{Package: "app/x", Test: true}}
+	after.Missing = []Missing{{Package: "example.com/lib"}, {Package: "example.com/db"}}
+
+	changes := Changes{Files: modified("y/y.go", 1, 1, 1, 1)}
+
+	got := ReviewOf(changes, before, after, 0)
+
+	if want := []string{"y/y.go"}; !slices.Equal(got.Unread, want) {
+		t.Errorf("unread = %q, want %q", got.Unread, want)
+	}
+
+	if want := []string{"app/x", "app/y"}; !slices.Equal(got.Unreadable, want) {
+		t.Errorf("unreadable = %q, want %q", got.Unreadable, want)
+	}
+
+	if want := []string{"example.com/db", "example.com/lib", "example.com/old"}; !slices.Equal(got.Missing, want) {
+		t.Errorf("missing = %q, want %q", got.Missing, want)
+	}
+}
+
+// 後のコードで読めなくなった関数のテストの有無は、前のコードで見る。
+func TestChangeReviewLooksForTestsInTheCodeThatHasTheFunction(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{"b.B > a.A", "c.C > a.A", "b_test.TestB > b.B", "c_test.TestC > c.C"}
+	before, after := calling(calls), calling([]string{"c.C > a.A"})
+	changes := Changes{Files: []ChangedFile{
+		{Path: "a.go", Status: ChangeModified, Lines: lineChanges(1, 9, 1, 9)},
+	}}
+
+	want := []string{"1 b.B tested before", "1 c.C"}
+	if got := describePlaces(ReviewOf(changes, before, after, 0)); !slices.Equal(got, want) {
+		t.Errorf("places = %q, want %q", got, want)
+	}
+}
+
+// 消した関数の名前は、前のコードにしかない
+func TestChangeReviewNamesTheCalledFunctionThatIsGone(t *testing.T) {
+	t.Parallel()
+
+	changes := Changes{Files: []ChangedFile{{Path: "a.go", Status: ChangeDeleted, Lines: lineChanges(1, 9, 0, 0)}}}
+	places := ReviewOf(changes, calling([]string{"b.B > a.A"}), calling([]string{"b.B > c.C"}), 0).Places
+
+	want := []ReviewCall{{File: "b.go", Line: 1, Callee: "A"}}
+	if len(places) != 1 || !places[0].Before || !slices.Equal(places[0].Calls, want) {
+		t.Errorf("places = %+v, want only b.B calling %+v in the code before", places, want)
+	}
+}
+
+func TestChangesHaveGo(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		file ChangedFile
+		want bool
+	}{
+		"modified":       {ChangedFile{Path: "a.go", Status: ChangeModified}, true},
+		"deleted":        {ChangedFile{Path: "a.go", Status: ChangeDeleted}, true},
+		"renamed to txt": {ChangedFile{Path: "a.txt", OldPath: "a.go", Status: ChangeRenamed}, true},
+		"not Go":         {ChangedFile{Path: "go.mod", Status: ChangeModified}, false},
+		"submodule":      {ChangedFile{Path: "a.go", Status: ChangeAdded, Submodule: true}, false},
+	} {
+		if got := (Changes{Files: []ChangedFile{{Path: "README.md"}, tc.file}}).HasGo(); got != tc.want {
+			t.Errorf("%s: HasGo() = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+func describePlaces(review ChangeReview) []string {
+	var lines []string
+
+	for _, place := range review.Places {
+		words := []string{strconv.Itoa(place.Depth), place.FullName}
+		if place.Tested {
+			words = append(words, "tested")
+		}
+
+		if place.Before {
+			words = append(words, "before")
+		}
+
+		for _, i := range place.Entries {
+			words = append(words, review.Entries[i].Method, review.Entries[i].Path)
+		}
+
+		lines = append(lines, strings.Join(words, " "))
+	}
+
+	return lines
+}

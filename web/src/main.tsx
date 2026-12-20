@@ -15,6 +15,7 @@ import "./call-tree.css";
 import "./place-list.css";
 import "./map-zoom.css";
 import "./overview.css";
+import "./changes.css";
 import "./copy-button.css";
 import "./search.css";
 import "./toast.css";

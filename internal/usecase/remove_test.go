@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -130,7 +132,19 @@ func TestRemoveRightAfterCancelAndStartWaitsForTheCanceledAnalysis(t *testing.T)
 		r := newRepository(commitA)
 		r.projects = []domain.Project{{ID: "p1", Dir: "/src/one"}}
 		stages := newSteppedLoad(r)
-		u := startWorking(t, r, stages.load, nil)
+		stopped := false
+		// すぐに止まると、外す前に、始め直した解析が動き出すことがある
+		u := startWorking(t, r, func(
+			ctx context.Context, dir string, skip []string, report func(domain.Progress),
+		) (*domain.Analysis, error) {
+			defer func() {
+				time.Sleep(time.Second)
+
+				stopped = true
+			}()
+
+			return stages.load(ctx, dir, skip, report)
+		}, nil)
 
 		startedAgain(t, u, "p1")
 		synctest.Wait()
@@ -141,7 +155,7 @@ func TestRemoveRightAfterCancelAndStartWaitsForTheCanceledAnalysis(t *testing.T)
 			t.Fatal(err)
 		}
 
-		if !stages.stopped {
+		if !stopped {
 			t.Error("Remove() returned before the canceled analysis stopped")
 		}
 

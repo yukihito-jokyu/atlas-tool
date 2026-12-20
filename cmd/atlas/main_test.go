@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,6 +29,8 @@ import (
 var (
 	errNoBrowser = errors.New("no browser")
 	errNotFound  = errors.New("not found")
+
+	lastPort = newLastPort()
 )
 
 func TestRunOpensPrintedURL(t *testing.T) {
@@ -691,17 +694,38 @@ func assertServes(t *testing.T, site string) {
 	}
 }
 
+// newLastPort は、OS が番号 0 に割り当てる範囲（Linux で 32768、macOS で 49152 から）より下で、同時に動くほかのテストのプロセスと離れた番号を返す。
+func newLastPort() *atomic.Int32 {
+	var port atomic.Int32
+
+	const first, processes, perProcess = 10000, 200, 100
+
+	port.Store(int32(first + os.Getpid()%processes*perProcess))
+
+	return &port
+}
+
+// freeAddress は、空いている番号を順に返す。
+// OS に選ばせると、閉じてから使うまでの間に、並んで動くほかのテストが、番号 0 で同じものを受け取ることがある。
 func freeAddress(t *testing.T) string {
 	t.Helper()
 
-	ln := listenLoopback(t)
-	address := ln.Addr().String()
+	var lc net.ListenConfig
 
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
+	for {
+		address := net.JoinHostPort("127.0.0.1", strconv.Itoa(int(lastPort.Add(1))))
+
+		ln, err := lc.Listen(t.Context(), "tcp", address)
+		if err != nil {
+			continue
+		}
+
+		if err = ln.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		return address
 	}
-
-	return address
 }
 
 func listenLoopback(t *testing.T) net.Listener {
