@@ -113,6 +113,34 @@ func findRef(ctx context.Context, dir, branch string, prefixes ...string) (strin
 	return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
 }
 
+// findExact は、ローカル、origin の順に探した、名前が branch と同じブランチのコミットを返す。
+// show-ref は、大文字と小文字を区別しないファイルシステムでは、大文字と小文字だけが違う別のブランチも返す。
+func findExact(ctx context.Context, dir, branch string) (string, error) {
+	refs := []string{headsPrefix + branch, originPrefix + branch}
+
+	// パターンとして読まれてほかのものにも当たるので、名前を比べ直す
+	list, err := output(dir, readCommand(ctx,
+		append([]string{"for-each-ref", "--format=%(objectname) %(refname)"}, refs...)...))
+	if err != nil {
+		return "", gitError(ctx, "branch "+branch, err)
+	}
+
+	commits := map[string]string{}
+
+	for line := range strings.Lines(string(list)) {
+		commit, ref, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		commits[ref] = commit
+	}
+
+	for _, ref := range refs {
+		if commit, ok := commits[ref]; ok {
+			return commit, nil
+		}
+	}
+
+	return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
+}
+
 // isPartialClone は、git の版によって extensions.partialclone か remote.<名前>.promisor のどちらかにある、部分 clone の目印を探す。
 func isPartialClone(ctx context.Context, dir string) bool {
 	_, err := output(dir, readCommand(ctx,

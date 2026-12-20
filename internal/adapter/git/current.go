@@ -60,7 +60,7 @@ func DefaultBranch(ctx context.Context, dir string) (string, error) {
 	}
 
 	for _, name := range names {
-		_, err := findBranch(ctx, dir, name)
+		_, err := findExact(ctx, dir, name)
 		if err == nil {
 			return name, nil
 		}

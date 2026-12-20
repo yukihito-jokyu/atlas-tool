@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -177,6 +178,44 @@ func TestBranchesWithConfusingNames(t *testing.T) {
 		if tip, err := BranchTip(t.Context(), dir, name); err == nil {
 			t.Errorf("BranchTip(%q) = %q, want an error", name, tip)
 		}
+	}
+}
+
+// 大文字と小文字を区別しないファイルシステムでは、show-ref が、大文字と小文字だけが違う別のブランチを返す
+func TestBranchTipTellsUpperAndLowerCaseApart(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	want := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	gitOutput(t, dir, "update-ref", "refs/remotes/origin/feature/Login", want)
+	gitOutput(t, dir, "commit", "-q", "--allow-empty", "-m", "work")
+	gitOutput(t, dir, "branch", "feature/login")
+	gitOutput(t, dir, "branch", "Main")
+
+	if got, err := BranchTip(t.Context(), dir, "feature/Login"); err != nil || got != want {
+		t.Errorf("BranchTip() = %q, %v, want %q of origin", got, err, want)
+	}
+
+	for _, name := range []string{"FEATURE/login", "feature/*", "feature"} {
+		if got, err := BranchTip(t.Context(), dir, name); !errors.Is(err, domain.ErrBranchNotFound) {
+			t.Errorf("BranchTip(%s) = %q, %v, want %v", name, got, err, domain.ErrBranchNotFound)
+		}
+	}
+}
+
+// origin の下に注釈付きタグを置く設定でも、ほかのブランチは選べる
+func TestBranchesSkipAnnotatedTagsUnderOrigin(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	gitOutput(t, dir, "tag", "-a", "-m", "v1", "v1")
+	gitOutput(t, dir, "update-ref", "refs/remotes/origin/tags/v1", "refs/tags/v1")
+	gitOutput(t, dir, "update-ref", "refs/remotes/origin/work", "HEAD")
+
+	branches, err := Branches(t.Context(), dir, "")
+	if err != nil || slices.ContainsFunc(branches, func(b domain.Branch) bool { return b.Name == "tags/v1" }) ||
+		!slices.ContainsFunc(branches, func(b domain.Branch) bool { return b.Name == "work" }) {
+		t.Errorf("Branches() = %v, %v, want work without the tag", branches, err)
 	}
 }
 

@@ -28,16 +28,15 @@ type diffFile struct {
 	newMode string
 }
 
-// BranchTip は、dir があるリポジトリの branch のコミットを返す。どのブランチを使うかと、返すエラーは、BranchCommit と同じ。
-// BranchCommit と違い、今いるブランチでもコミットを返す。未コミットの変更は見ない。
+// BranchTip は、dir があるリポジトリの branch のコミットを返す。手元、origin の順に探すことと、返すエラーは、BranchCommit と同じ。
+// BranchCommit と違い、今いるブランチでもコミットを返し、大文字と小文字だけが違う名前を使わない。未コミットの変更は見ない。
 func BranchTip(ctx context.Context, dir, branch string) (string, error) {
-	commit, err := BranchCommit(ctx, dir, branch)
-	if err != nil || commit != "" {
-		return commit, err
+	if _, err := BranchCommit(ctx, dir, branch); err != nil {
+		return "", err
 	}
 
 	// 読む間にほかのブランチへ移っても取り違えないよう、HEAD でなく名前で読む
-	return findBranch(ctx, dir, branch)
+	return findExact(ctx, dir, branch)
 }
 
 // BranchChanges は、base と head のコミットが分かれた時点から、head までに変わったファイルを返す（DIF-03）。

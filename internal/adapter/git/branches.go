@@ -42,7 +42,8 @@ func Branches(ctx context.Context, dir, base string) ([]domain.Branch, error) {
 
 		name := branchName(fields[2])
 		// origin の HEAD は、ブランチでなく、origin の既定のブランチを指す名前
-		if name == "HEAD" || seen[name] {
+		// origin の下に置いた注釈付きタグには、コミットの日時がない
+		if name == "HEAD" || fields[1] == "" || seen[name] {
 			continue
 		}
 
