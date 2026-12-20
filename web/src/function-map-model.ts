@@ -13,7 +13,7 @@ export function idOf({ file, fullName, line }: MapFunction) {
   return `${file} ${fullName} ${line}`;
 }
 
-function shortPlace({ file }: MapFunction) {
+export function shortPlace({ file }: { file: string }) {
   return file.split("/").slice(-shownFolders).join("/");
 }
 

@@ -5,7 +5,7 @@ import type { Layout, Point } from "./layout";
 import { marks, padding } from "./map-model";
 import type { Kind } from "./map-model";
 
-const paintOrder: Record<Kind, number> = { test: 0, plain: 1, impact: 2 };
+const paintOrder: Record<Kind, number> = { test: 0, before: 1, plain: 2, impact: 3 };
 
 function pathOf(points: Point[]) {
   return points.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
@@ -43,7 +43,7 @@ export function Lines({ layout, kindOf }: { layout: Layout; kindOf: (from: strin
       style={{ left: padding.left, top: padding.top }}
     >
       <defs>
-        {["plain", "impact", "test"].map((kind) => (
+        {["plain", "impact", "test", "before"].map((kind) => (
           <marker
             key={kind}
             id={`${arrow}-${kind}`}
@@ -58,7 +58,7 @@ export function Lines({ layout, kindOf }: { layout: Layout; kindOf: (from: strin
           </marker>
         ))}
       </defs>
-      {/* 線は出口や幹、入口を分け合うので、テスト、通常、影響の順に描いて、上の線ほど隠させない */}
+      {/* 線は出口や幹、入口を分け合うので、テスト、変える前、通常、影響の順に描いて、上の線ほど隠させない */}
       {layout.lines
         .map((line) => ({ line, kind: kindOf(line.from, line.to) }))
         .toSorted((x, y) => paintOrder[x.kind] - paintOrder[y.kind])

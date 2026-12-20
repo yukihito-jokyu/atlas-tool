@@ -32,7 +32,7 @@ function placeOf({ fn, lines }: CallRow) {
   return `${fn.file}:${lines[0] ?? fn.line}${more}`;
 }
 
-function entryOf(row: CallRow, entries: ReachedEntry[]) {
+export function entryOf(row: Pick<CallRow, "entries">, entries: EntryName[]) {
   const names = row.entries.flatMap((i) => (entries[i] ? [nameOfEntry(entries[i])] : []));
   const more = names.length > 1 ? ` ほか ${names.length - 1}` : "";
   return names.length === 0 ? undefined : { short: `入口 ${names[0]}${more}`, all: `入口 ${names.join("、")}` };

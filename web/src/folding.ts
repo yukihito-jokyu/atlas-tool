@@ -10,8 +10,8 @@ type Target = { next: string[]; foldKey: string; x: number; y: number };
 function targetOf(area: Element, { next, foldKey }: Target) {
   const opened = next.flatMap((id) => [...area.querySelectorAll<HTMLElement>(`[data-path="${CSS.escape(id)}"]`)]);
   const folds = [...area.querySelectorAll<HTMLElement>(`[data-fold="${foldKey}"]`)];
-  // ディレクトリの単位のテストの箱は押せないので、フォーカスを受けない
-  const focus = [...opened, ...folds].find((element) => element instanceof HTMLButtonElement);
+  // ディレクトリの単位のテストの箱のように、押せない箱は、フォーカスを受けない
+  const focus = [...opened, ...folds].find((element) => element.tabIndex >= 0);
   return { place: opened[0] ?? folds[0], focus };
 }
 

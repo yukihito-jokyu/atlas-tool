@@ -1,0 +1,77 @@
+/* DIF-09。画面案 Fin-DiffGraph。図は、確認する場所の枠の中に置く */
+.changes-map .map-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.changes-map .map-legend {
+  padding-inline: 0;
+  gap: var(--space-sm) var(--space-xl);
+}
+
+.changes-map .map-zoom {
+  margin-inline: 0;
+}
+
+.changes-box {
+  text-decoration: none;
+}
+
+/* 影響の箱と違い、太い実線の枠で示す */
+.changes-box[data-mark="selected"] {
+  border: 2px solid var(--link);
+  box-shadow: var(--shadow-card);
+  cursor: inherit;
+}
+
+.changes-texts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+}
+
+.changes-box .map-size {
+  max-width: 100%;
+}
+
+/* 長い入口の名前を、隣の列へ出さない */
+.changes-box .changes-mark {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.changes-heading {
+  position: absolute;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--warning);
+}
+
+.changes-heading[data-mark="direct"] {
+  font-weight: 700;
+}
+
+.changes-heading[data-mark="selected"] {
+  font-weight: 700;
+  color: var(--link);
+}
+
+.map-line-before {
+  stroke: var(--muted);
+  stroke-dasharray: 1 6;
+}
+
+.map-arrow-before path {
+  fill: var(--muted);
+}
+
+.legend-line[data-kind="before"] {
+  width: 24px;
+  height: 0;
+  border-top: 2px dotted var(--muted);
+  background: none;
+}

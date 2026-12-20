@@ -71,6 +71,8 @@ export function usePan(area: RefObject<HTMLDivElement | null>) {
     if (moved.current && event.detail > 0) {
       moved.current = false;
       event.stopPropagation();
+      // リンクの箱は、届かなくても開く
+      event.preventDefault();
     }
   }
 
