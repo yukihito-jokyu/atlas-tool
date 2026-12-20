@@ -141,13 +141,22 @@ func TestComparisonWithMissingModulesIsShownAndAnalyzedAgainOnRequest(t *testing
 func TestComparisonWithoutGoChangesNeedsNoAnalysis(t *testing.T) {
 	t.Parallel()
 
-	c := newComparing(t)
-	c.files = []domain.ChangedFile{{Path: "README.md", Status: domain.ChangeModified}}
-	u := startComparing(t, c, c.load, nil)
+	synctest.Test(t, func(t *testing.T) {
+		c := newComparing(t)
+		c.files = []domain.ChangedFile{{Path: "README.md", Status: domain.ChangeModified}}
+		u := startComparing(t, c, c.load, nil)
 
-	if got := comparison(t, u); got.State != domain.ProjectAnalyzed || got.Review.Changed != 0 || len(c.loads) != 0 {
-		t.Errorf("Read() = %+v after %d loads, want analyzed without loading", got, len(c.loads))
-	}
+		if got := comparison(t, u); got.State != domain.ProjectAnalyzed || got.Review.Changed != 0 {
+			t.Errorf("Read() = %+v, want analyzed without changes", got)
+		}
+
+		startedComparison(t, u)
+		synctest.Wait()
+
+		if len(c.loads) != 0 {
+			t.Errorf("loaded %q, want nothing", c.loads)
+		}
+	})
 }
 
 func TestComparisonTellsWhyItCannotCompare(t *testing.T) {

@@ -155,7 +155,7 @@ func TestChangeReviewTellsWhatItCouldNotRead(t *testing.T) {
 
 	before := analysisOf("app a.go 1-9 A", "")
 	before.Unreadable = []Unreadable{{Package: "app/y"}, {Package: "app/x"}}
-	before.Missing = []Missing{{Package: "example.com/lib"}}
+	before.Missing = []Missing{{Package: "example.com/lib"}, {Package: "example.com/old"}}
 	after := analysisOf("app a.go 1-9 A", "")
 	after.Unreadable = []Unreadable{{Package: "app/x", Test: true}}
 	after.Missing = []Missing{{Package: "example.com/lib"}, {Package: "example.com/db"}}
@@ -172,7 +172,7 @@ func TestChangeReviewTellsWhatItCouldNotRead(t *testing.T) {
 		t.Errorf("unreadable = %q, want %q", got.Unreadable, want)
 	}
 
-	if want := []string{"example.com/db", "example.com/lib"}; !slices.Equal(got.Missing, want) {
+	if want := []string{"example.com/db", "example.com/lib", "example.com/old"}; !slices.Equal(got.Missing, want) {
 		t.Errorf("missing = %q, want %q", got.Missing, want)
 	}
 }
@@ -190,6 +190,19 @@ func TestChangeReviewLooksForTestsInTheCodeThatHasTheFunction(t *testing.T) {
 	want := []string{"1 b.B tested before", "1 c.C"}
 	if got := describePlaces(ReviewOf(changes, before, after, 0)); !slices.Equal(got, want) {
 		t.Errorf("places = %q, want %q", got, want)
+	}
+}
+
+// 消した関数の名前は、前のコードにしかない
+func TestChangeReviewNamesTheCalledFunctionThatIsGone(t *testing.T) {
+	t.Parallel()
+
+	changes := Changes{Files: []ChangedFile{{Path: "a.go", Status: ChangeDeleted, Lines: lineChanges(1, 9, 0, 0)}}}
+	places := ReviewOf(changes, calling([]string{"b.B > a.A"}), calling([]string{"b.B > c.C"}), 0).Places
+
+	want := []ReviewCall{{File: "b.go", Line: 1, Callee: "A"}}
+	if len(places) != 1 || !places[0].Before || !slices.Equal(places[0].Calls, want) {
+		t.Errorf("places = %+v, want only b.B calling %+v in the code before", places, want)
 	}
 }
 

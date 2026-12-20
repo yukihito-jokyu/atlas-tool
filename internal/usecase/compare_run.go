@@ -73,7 +73,7 @@ func (u *CompareUsecase) request(project domain.Project, found tips) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	if run := u.runs[project.ID]; run != nil && run.isOf(project, found) && run.failed == nil {
+	if run := u.runs[project.ID]; run != nil && run.tips == found && run.failed == nil {
 		return
 	}
 
@@ -90,14 +90,14 @@ func (u *CompareUsecase) request(project domain.Project, found tips) {
 }
 
 // requested は、found の解析が動いているか待っていれば解析中を、失敗していれば失敗と理由を返す。どちらでもなければ空を返す。
-func (u *CompareUsecase) requested(project domain.Project, found tips) (domain.ProjectState, error) {
+func (u *CompareUsecase) requested(id string, found tips) (domain.ProjectState, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	run := u.runs[project.ID]
+	run := u.runs[id]
 
 	switch {
-	case run == nil || !run.isOf(project, found):
+	case run == nil || run.tips != found:
 		return "", nil
 	case run.failed != nil:
 		return domain.ProjectFailed, run.failed
@@ -188,10 +188,6 @@ func (u *CompareUsecase) analyzeEnd(
 		}
 	}
 
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("save the code %s the changes: %w", end, err)
-	}
-
 	analysis.Commit, analysis.Condition, analysis.Finished = commit, condition, u.now()
 
 	if err := u.store.SaveCompared(project.ID, end, analysis); err != nil {
@@ -229,8 +225,4 @@ func (u *CompareUsecase) loadEnd(
 	}
 
 	return analysis, nil
-}
-
-func (r *comparisonRun) isOf(project domain.Project, found tips) bool {
-	return r.tips == found && slices.Equal(r.project.Skip, project.Skip)
 }

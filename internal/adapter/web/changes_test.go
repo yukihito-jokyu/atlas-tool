@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -178,6 +179,26 @@ func TestChangesAPIFailure(t *testing.T) {
 
 	if status, _, _ := get(t, base+"/api/projects/app/changes"); status != http.StatusNotFound {
 		t.Errorf("GET changes of an unknown project = %d, want 404", status)
+	}
+}
+
+// 画面を離れてやめた要求は、失敗ではないので記録しない
+func TestChangesAPIIsSilentWhenTheRequestIsCanceled(t *testing.T) {
+	t.Parallel()
+
+	var record bytes.Buffer
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	changes := &comparisons{err: fmt.Errorf("compare: %w", context.Canceled)}
+	w := httptest.NewRecorder()
+	handleChanges(slog.New(slog.NewTextHandler(&record, nil)), http.StatusOK, changes.Read)(
+		w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/projects/app/changes", http.NoBody),
+	)
+
+	if record.Len() != 0 {
+		t.Errorf("record = %q, want nothing", record.String())
 	}
 }
 
