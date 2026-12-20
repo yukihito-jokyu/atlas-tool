@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 
+import { Estimate, Step } from "./analysis-progress";
+import type { StepState } from "./analysis-progress";
+import { stageLabels } from "./analysis-stages";
 import { leave, useCancel } from "./analyzing-cancel";
 import type { Canceling } from "./analyzing-cancel";
 import { readAnalysis, startAnalysis } from "./api";
 import type { AnalysisResponse } from "./api-types";
-import { StageDoneIcon, StageRunningIcon } from "./icons";
 import { useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
 import { Reloadable, StateView } from "./state-view";
@@ -13,13 +15,12 @@ import type { Retry } from "./state-view";
 // 段階は数秒で進むことが多く、atlas は同じ PC で動くので、1 秒ごとに読んでも重くない
 const pollMs = 1000;
 
-// ANA-11 の順。count は、終わった段階に出す数
-const stages = [
-  { id: "readFiles", label: "ファイルを読む", count: (a: AnalysisResponse) => a.files },
-  { id: "findFunctions", label: "関数を見つける", count: (a: AnalysisResponse) => a.functions },
-  { id: "traceCalls", label: "つながりを調べる", count: (a: AnalysisResponse) => a.calls },
-  { id: "matchTests", label: "テストを対応づける", count: () => null },
-];
+// 終わった段階に出す数
+const counts: Record<string, (a: AnalysisResponse) => number> = {
+  readFiles: (a) => a.files,
+  findFunctions: (a) => a.functions,
+  traceCalls: (a) => a.calls,
+};
 
 const leaveTo: Record<string, ScreenId> = { analyzed: "graph", failed: "analyze-error" };
 
@@ -30,7 +31,7 @@ type Watch =
   | { kind: "analyzing"; analysis: AnalysisResponse; current: number };
 
 function currentStage(analysis: AnalysisResponse) {
-  const current = stages.findIndex(({ id }) => id === analysis.stage);
+  const current = stageLabels.findIndex(({ id }) => id === analysis.stage);
   if (analysis.state !== "analyzing" || (current === -1 && analysis.stage !== "waiting")) {
     throw new Error(`analysis: unknown state ${analysis.state} ${analysis.stage}`);
   }
@@ -93,42 +94,7 @@ function formatStarted({ started }: AnalysisResponse) {
   return new Date(started).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 }
 
-const soonSeconds = 5;
-const secondStep = 10;
-const lastSecondsShown = 50;
-const minute = 60;
-const wholePercent = 100;
-
-// 1 秒ごとに読んでも、出す文がちらつかないように丸める。切り上げなので、残りの秒数が減れば、出す時間も増えない
-function formatRemaining(seconds: number) {
-  if (seconds <= soonSeconds) {
-    return "もうすぐ";
-  }
-  if (seconds <= lastSecondsShown) {
-    return `あと${Math.ceil(seconds / secondStep) * secondStep}秒ほど`;
-  }
-  return `あと${Math.ceil(seconds / minute)}分ほど`;
-}
-
-// 見積もれないうちは、割合も残り時間も出さない
-function Estimate({ analysis: { percent, remaining } }: { analysis: AnalysisResponse }) {
-  if (percent === 0) {
-    return null;
-  }
-  return (
-    <div className="analyzing-estimate">
-      <div className="analyzing-estimate-text">
-        <h2>{percent}%</h2>
-        <span className="analyzing-remaining">{formatRemaining(remaining)}</span>
-      </div>
-      <progress className="analyzing-bar" value={percent} max={wholePercent} aria-label="解析の進み具合" />
-    </div>
-  );
-}
-
-type StageState = "waiting" | "running" | "done";
-
-function stageState(index: number, current: number): StageState {
+function stepState(index: number, current: number): StepState {
   if (current === -1 || index > current) {
     return "waiting";
   }
@@ -136,43 +102,17 @@ function stageState(index: number, current: number): StageState {
 }
 
 function Stage({
-  stage,
+  id,
+  label,
   state,
   analysis,
-}: {
-  stage: (typeof stages)[number];
-  state: StageState;
-  analysis: AnalysisResponse;
-}) {
-  switch (state) {
-    case "waiting": {
-      return (
-        <li className="analyzing-stage">
-          <span className="analyzing-waiting-mark" aria-hidden="true" />
-          <span className="analyzing-stage-name">{stage.label}</span>
-          <span className="analyzing-stage-state">待っています</span>
-        </li>
-      );
-    }
-    case "running": {
-      return (
-        <li className="analyzing-stage analyzing-stage-running">
-          <StageRunningIcon />
-          <span className="analyzing-stage-name">{stage.label}</span>
-          <span className="analyzing-stage-state">進めています</span>
-        </li>
-      );
-    }
-    case "done": {
-      return (
-        <li className="analyzing-stage analyzing-stage-done">
-          <StageDoneIcon />
-          <span className="analyzing-stage-name">{stage.label}</span>
-          <span className="analyzing-stage-state">{stage.count(analysis)?.toLocaleString("ja-JP") ?? "済み"}</span>
-        </li>
-      );
-    }
-  }
+}: (typeof stageLabels)[number] & { state: StepState; analysis: AnalysisResponse }) {
+  const texts = {
+    waiting: "待っています",
+    running: "進めています",
+    done: counts[id]?.(analysis).toLocaleString("ja-JP") ?? "済み",
+  };
+  return <Step label={label} state={state} text={texts[state]} />;
 }
 
 // グラフを描く前の形だけを見せる飾り。列ごとの箱の数は画面案のまま。中の文字は key にだけ使う
@@ -201,15 +141,15 @@ function Progress({
   onCancel: () => void;
 }) {
   const place = [project, analysis.branch, `開始 ${formatStarted(analysis)}`].filter((part) => part !== "");
-  const running = stages[current];
+  const running = stageLabels[current];
   return (
     <>
       <Head place={place.join(" · ")} />
       <div className="analyzing-card">
-        <Estimate analysis={analysis} />
+        <Estimate {...analysis} />
         <ol className="analyzing-stages" aria-label="解析の段階">
-          {stages.map((stage, index) => (
-            <Stage key={stage.id} stage={stage} state={stageState(index, current)} analysis={analysis} />
+          {stageLabels.map((stage, index) => (
+            <Stage key={stage.id} {...stage} state={stepState(index, current)} analysis={analysis} />
           ))}
         </ol>
       </div>
