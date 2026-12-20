@@ -51,7 +51,7 @@ type LineRange struct {
 	Count int
 }
 
-// ChangeStatus は、ファイルの変わり方。
+// ChangeStatus は、ファイルか関数の変わり方。説明は、ファイルのもの。関数では FunctionChange に書く。
 type ChangeStatus string
 
 const (
