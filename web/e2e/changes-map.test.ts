@@ -88,7 +88,7 @@ test("多い段は「ほか」にまとめ、押すと、開いた初めの箱�
   const more = moreButton(page, "影響する関数 2 段目");
   await expect(more).toHaveAccessibleName("影響する関数 2 段目 ほか 26 押すと 20 ずつ開く");
   await expect(changePlaces(page)).toContainText("すべての名前は「一覧」で見られます");
-  await expect(changePlaces(page)).not.toContainText("変更した関数は、影響が広がるもの");
+  await expect(changePlaces(page)).not.toContainText("変更した関数が多いときは、影響が広がるもの");
 
   await more.focus();
   await page.keyboard.press("Enter");
@@ -192,7 +192,7 @@ test("変更した関数だけが多いときは、そのことだけを書く�
   const functions = Array.from({ length: nearCount }, (_, i) => changed(i, `Changed${i}`));
   await openMap(page, changesOf([madePlace("Use", { callees: [0] })], { functions: [{ file: "a/a.go", functions }] }));
 
-  await expect(changePlaces(page)).toContainText("変更した関数は、影響が広がるものを先に出し");
+  await expect(changePlaces(page)).toContainText("変更した関数が多いときは、影響が広がるものを先に出し");
   await expect(changePlaces(page)).not.toContainText("すべての名前は「一覧」で見られます");
 });
 
