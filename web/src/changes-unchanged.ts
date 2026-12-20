@@ -18,7 +18,7 @@ export function unchangedText(data: ChangesResponse) {
   if (files === 0) {
     return {
       title: "ファイルの中身は変わっていません",
-      description: `コミットは ${commits.toLocaleString()} 件ありますが、${base} から分かれた時点と中身が同じです。変更を元に戻したか、中身のないコミットだけのときに、こうなります。`,
+      description: `コミットは ${commits.toLocaleString()} 件ありますが、変更を元に戻したか、中身のないコミットなので、${base} から分かれた時点と同じです。`,
     };
   }
   if (goFiles === 0) {

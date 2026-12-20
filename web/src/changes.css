@@ -33,7 +33,10 @@
 
 /* 狭い幅では、名前を折り返さずに、今の様子を次の行に送る */
 .changes-analyzing .analyzing-stage {
+  box-sizing: border-box;
   flex-wrap: wrap;
+  row-gap: 0;
+  padding-block: var(--space-sm);
 }
 
 .changes-analyzing .analyzing-stage-name {
