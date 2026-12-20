@@ -44,14 +44,16 @@ func ReachedEntries(a *Analysis, from []Function) []Entry {
 		}
 	}
 
-	slices.SortStableFunc(entries, func(x, y Entry) int {
-		return cmp.Or(
-			cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line),
-			cmp.Compare(x.Path, y.Path), cmp.Compare(x.Method, y.Method),
-		)
-	})
+	slices.SortStableFunc(entries, compareEntries)
 
 	return entries
+}
+
+func compareEntries(x, y Entry) int {
+	return cmp.Or(
+		cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line),
+		cmp.Compare(x.Path, y.Path), cmp.Compare(x.Method, y.Method),
+	)
 }
 
 func (e Entry) isInLiterals(call Call) bool {

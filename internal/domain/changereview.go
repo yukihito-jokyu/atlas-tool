@@ -1,0 +1,219 @@
+package domain
+
+import (
+	"cmp"
+	"slices"
+)
+
+// ChangeReview は、変更で確かめる場所と、その数（DIF-07、DIF-08）。テストの関数は、どの数にも入れない。
+type ChangeReview struct {
+	// Changed は、変更した関数の数。追加、削除、名前の変更も 1 つと数える。
+	Changed int
+	// Places は、影響する関数。変更した関数は入れない。並びは ImpactOfFunctions と同じ。
+	Places []ReviewPlace
+	// Deeper は、Places の段の上限より先で、影響を受ける関数の数。
+	Deeper int
+	// Entries は、変更した関数から届く入口。Places の段の上限より先にあるものも入れる。
+	// 並びは ReachedEntries と同じで、前のコードにだけあるものを後ろに置く。
+	Entries []ReviewEntry
+	// Unread は、FunctionChanges の Unread。
+	Unread []string
+	// Unreadable と Missing は、前か後のコードで読めなかったパッケージと、取得できなかった依存のパッケージ。Path の順に並べる。
+	Unreadable []string
+	Missing    []string
+}
+
+// ReviewPlace は、確かめる場所の 1 つの関数。
+type ReviewPlace struct {
+	Function
+
+	Depth int
+	// Tested は、名前でじかに呼ぶテストがあること（Tests）。
+	Tested bool
+	// Before は、ChangeImpact の Before。Calls が前のコードの行で、今は呼んでいないかもしれないこと。
+	Before bool
+	// Calls は、1 つ手前の段の関数を呼んでいる所。行の順に並べ、同じ行の同じ相手は 1 つにする。
+	Calls []ReviewCall
+	// Entries は、この関数が受け付ける入口の、ChangeReview の Entries の番号。
+	Entries []int
+}
+
+// ReviewCall は、File の Line 行目で、Callee を呼ぶこと。Callee は ShortName。
+type ReviewCall struct {
+	File   string
+	Line   int
+	Callee string
+}
+
+// ReviewEntry は、届く入口。Before は、前のコードにだけある登録であること。
+type ReviewEntry struct {
+	Entry
+
+	Before bool
+}
+
+// Untested は、Places のうち、テストがない関数の数。
+func (r ChangeReview) Untested() int {
+	count := 0
+
+	for _, place := range r.Places {
+		if !place.Tested {
+			count++
+		}
+	}
+
+	return count
+}
+
+// HasGo は、変わったファイルに、前か後が Go のファイルがあるかを返す。なければ、ReviewOf はいつも 0 件になる。
+func (c Changes) HasGo() bool {
+	return slices.ContainsFunc(c.Files, func(file ChangedFile) bool {
+		oldPath, newPath := goPaths(file)
+
+		return oldPath != "" || newPath != ""
+	})
+}
+
+// ReviewOf は、changes で確かめる場所を返す。Places は limit の段までにし、0 ならすべてにする。
+// before と after は、changes の From と To のコミットを、同じフォルダで解析したもの。
+func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview {
+	// 先にいくつあるかを数えるために、最後までたどってから limit で切る
+	found := FunctionChangesOf(changes, before, after, 0)
+	review := ChangeReview{
+		Entries: reviewEntries(before, after, found.Functions),
+		Unread:  found.Unread,
+		Unreadable: pathsOf(
+			slices.Concat(before.Unreadable, after.Unreadable),
+			func(u Unreadable) string { return u.Package },
+		),
+		Missing: pathsOf(slices.Concat(before.Missing, after.Missing), func(m Missing) string { return m.Package }),
+	}
+
+	for _, change := range found.Functions {
+		if !cmp.Or(change.After, change.Before).IsTest() {
+			review.Changed++
+		}
+	}
+
+	handled := map[string][]int{}
+	for i, entry := range review.Entries {
+		handled[entry.Handler] = append(handled[entry.Handler], i)
+	}
+
+	olds, news := newReviewSide(before), newReviewSide(after)
+
+	for _, impact := range found.Impacts {
+		switch {
+		case impact.Target.IsTest():
+		case limit > 0 && impact.Depth > limit:
+			review.Deeper++
+		default:
+			side, tested := news, news
+			if impact.Before {
+				side = olds
+			}
+
+			if news.functions[impact.Target.FullName] == nil {
+				tested = olds
+			}
+
+			review.Places = append(review.Places, ReviewPlace{
+				Function: impact.Target,
+				Depth:    impact.Depth,
+				Tested:   tested.tests[impact.Target.FullName] != nil,
+				Before:   impact.Before,
+				Calls:    side.callsOf(impact.Links),
+				Entries:  handled[impact.Target.FullName],
+			})
+		}
+	}
+
+	return review
+}
+
+// reviewEntries は、後のコードで届く入口と、前のコードでだけ届く入口を返す。
+// 前のコードの入口が後のコードにも登録してあれば、後のものにする。
+func reviewEntries(before, after *Analysis, changed []FunctionChange) []ReviewEntry {
+	var olds, news []Function
+
+	for _, change := range changed {
+		if change.Before != nil {
+			olds = append(olds, *change.Before)
+		}
+
+		if change.After != nil {
+			news = append(news, *change.After)
+		}
+	}
+
+	current := ReachedEntries(after, news)
+
+	var gone []ReviewEntry
+
+	for _, old := range ReachedEntries(before, olds) {
+		isSame := func(e Entry) bool { return isSameEntry(old, e) }
+		if slices.ContainsFunc(current, isSame) {
+			continue
+		}
+
+		if i := slices.IndexFunc(after.Entries, isSame); i >= 0 {
+			current = append(current, after.Entries[i])
+		} else {
+			gone = append(gone, ReviewEntry{old, true})
+		}
+	}
+
+	slices.SortStableFunc(current, compareEntries)
+
+	entries := make([]ReviewEntry, 0, len(current)+len(gone))
+	for _, entry := range current {
+		entries = append(entries, ReviewEntry{entry, false})
+	}
+
+	return append(entries, gone...)
+}
+
+// isSameEntry は、x と y が、利用者から見て同じ入口かを返す。登録の行と受け付ける関数は、変えても同じ入口とする。
+// パスを読み取れない入口どうしは、受け付ける関数で見分ける。
+func isSameEntry(x, y Entry) bool {
+	return x.Method == y.Method && x.Path == y.Path && (x.Path != "" || x.Handler == y.Handler)
+}
+
+// reviewSide は、前か後のコードから、名前で探すもの。
+type reviewSide struct {
+	functions map[string]*Function
+	tests     map[string][]string
+}
+
+func newReviewSide(a *Analysis) reviewSide {
+	functions := make(map[string]*Function, len(a.Functions))
+	for i := range a.Functions {
+		functions[a.Functions[i].FullName] = &a.Functions[i]
+	}
+
+	return reviewSide{functions, Tests(a)}
+}
+
+func (s reviewSide) callsOf(links []Call) []ReviewCall {
+	calls := make([]ReviewCall, 0, len(links))
+	for _, link := range links {
+		calls = append(calls, ReviewCall{link.File, link.Line, s.functions[link.Callee].ShortName()})
+	}
+
+	slices.SortFunc(calls, func(x, y ReviewCall) int {
+		return cmp.Or(cmp.Compare(x.Line, y.Line), cmp.Compare(x.Callee, y.Callee))
+	})
+
+	return slices.Compact(calls)
+}
+
+func pathsOf[T any](items []T, path func(T) string) []string {
+	paths := make([]string, 0, len(items))
+	for _, item := range items {
+		paths = append(paths, path(item))
+	}
+
+	slices.Sort(paths)
+
+	return slices.Compact(paths)
+}
