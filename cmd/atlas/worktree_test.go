@@ -20,16 +20,27 @@ import (
 func TestRunShowsTheWorktreeChanges(t *testing.T) {
 	t.Parallel()
 
+	// net/http を使う testdata/sample の解析は、-race では何分もかかるので、小さいコードにする
 	repo := filepath.Join(t.TempDir(), "shop-api")
-	changeSample(t, repo)
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, repo, "go.mod", "module shop-api\n\ngo 1.24\n")
+	write(t, repo, "price.go", "package shop\n\nfunc Price() int { return 1 }\n\nfunc Total() int { return Price() }\n")
+	write(t, repo, "committed.go", "package shop\n")
+	runGit(t, repo, "init", "-q", "-b", "main")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "first")
+	runGit(t, repo, "switch", "-q", "-c", "work")
+	write(t, repo, "committed.go", "package shop\n\nfunc Committed() int { return Price() }\n")
+	runGit(t, repo, "commit", "-q", "-a", "-m", "second")
 
 	// 1 つは git add した後にさらに直し、1 つは新しく作る
-	quote := filepath.Join(repo, "internal", "order", "quote.go")
-	edited := strings.Replace(readFile(t, quote), "CalcTotal(", "0 + CalcTotal(", 1)
-	write(t, repo, "internal/order/quote.go", "package order\n")
+	write(t, repo, "price.go", "package shop\n")
 	runGit(t, repo, "add", ".")
-	write(t, repo, "internal/order/quote.go", edited)
-	write(t, repo, "internal/order/extra.go", "package order\n\nfunc extra() int { return CalcTotal(nil) }\n")
+	write(t, repo, "price.go", "package shop\n\nfunc Price() int { return 2 }\n\nfunc Total() int { return Price() }\n")
+	write(t, repo, "extra.go", "package shop\n\nfunc extra() int { return Total() }\n")
 
 	before := everyFile(t, repo)
 	dir := t.TempDir()
@@ -49,14 +60,14 @@ func TestRunShowsTheWorktreeChanges(t *testing.T) {
 	}
 
 	wantFunctions := []web.FileFunctions{
-		{File: "internal/order/extra.go", Functions: []web.ChangedFunction{{Name: "extra", Status: "added", Line: 3}}},
-		{File: "internal/order/quote.go", Functions: []web.ChangedFunction{
-			{ID: 1, Name: "Quote", Status: "modified", Line: 38, OldLine: 38},
+		{File: "extra.go", Functions: []web.ChangedFunction{{Name: "extra", Status: "added", Line: 3}}},
+		{File: "price.go", Functions: []web.ChangedFunction{
+			{ID: 1, Name: "Price", Status: "modified", Line: 3, OldLine: 3},
 		}},
 	}
 	if got.State != string(domain.ProjectAnalyzed) || !got.Worktree || got.BaseCommit != commitOf(t, repo, "HEAD") ||
 		!reflect.DeepEqual(got.Functions, wantFunctions) ||
-		got.Counts != (web.ChangeCounts{Changed: 2, Impacts: 3, Untested: 3, Entries: 1}) {
+		got.Counts != (web.ChangeCounts{Changed: 2, Impacts: 2, Untested: 2}) {
 		t.Errorf("GET changes = %+v, want only the uncommitted changes", got)
 	}
 
@@ -67,8 +78,8 @@ func TestRunShowsTheWorktreeChanges(t *testing.T) {
 	readJSON(t, site+"/api/projects/shop-api/changes/files"+commits, &files)
 
 	wantFiles := []web.ChangedFileItem{
-		{Path: "internal/order/extra.go", Status: "added", Added: 3},
-		{Path: "internal/order/quote.go", Status: "modified", Added: 1, Deleted: 1},
+		{Path: "extra.go", Status: "added", Added: 3},
+		{Path: "price.go", Status: "modified", Added: 1, Deleted: 1},
 	}
 	if !reflect.DeepEqual(files.Files, wantFiles) {
 		t.Errorf("GET changes/files = %+v, want %+v", files.Files, wantFiles)
