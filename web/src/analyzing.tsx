@@ -101,18 +101,17 @@ function stepState(index: number, current: number): StepState {
   return index === current ? "running" : "done";
 }
 
+const unfinished = { waiting: "待っています", running: "進めています" };
+
 function Stage({
   id,
   label,
   state,
   analysis,
 }: (typeof stageLabels)[number] & { state: StepState; analysis: AnalysisResponse }) {
-  const texts = {
-    waiting: "待っています",
-    running: "進めています",
-    done: counts[id]?.(analysis).toLocaleString("ja-JP") ?? "済み",
-  };
-  return <Step label={label} state={state} text={texts[state]} />;
+  const done = () => counts[id]?.(analysis).toLocaleString("ja-JP") ?? "済み";
+  const text = state === "done" ? done() : unfinished[state];
+  return <Step label={label} state={state} text={text} />;
 }
 
 // グラフを描く前の形だけを見せる飾り。列ごとの箱の数は画面案のまま。中の文字は key にだけ使う
