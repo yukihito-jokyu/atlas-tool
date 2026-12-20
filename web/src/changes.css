@@ -36,7 +36,7 @@
   box-sizing: border-box;
   flex-wrap: wrap;
   row-gap: 0;
-  padding-block: var(--space-sm);
+  padding-block: var(--space-md);
 }
 
 .changes-analyzing .analyzing-stage-name {
