@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -63,7 +64,7 @@ type ChangedFile struct {
 	Lines []LineChange
 }
 
-// ShownPath は、Path を、画面に出し、URL と API で渡せる文字にしたもの。UTF-8 でないバイトがあれば、"\xff.go" のように引用符を付けて書く。
+// ShownPath は、Path を、画面に出し、URL と API で渡せる文字にしたもの。UTF-8 でない名前と、引用符で始まる名前は、"\xff.go" のように引用符を付けて書く。
 // バイトを置き換えるだけだと、違うファイルが同じ名前になる。
 func (f ChangedFile) ShownPath() string {
 	return shownPath(f.Path)
@@ -75,7 +76,8 @@ func (f ChangedFile) ShownOldPath() string {
 }
 
 func shownPath(path string) string {
-	if utf8.ValidString(path) {
+	// 引用符で始まる名前も引用符を付けて書かないと、UTF-8 でない名前を書いたものと重なることがある
+	if utf8.ValidString(path) && !strings.HasPrefix(path, `"`) {
 		return path
 	}
 

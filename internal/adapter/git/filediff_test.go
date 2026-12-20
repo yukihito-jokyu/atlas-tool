@@ -46,7 +46,7 @@ func TestBranchDiffTellsWhatTheFileIs(t *testing.T) {
 	dir := newRepository(t)
 	for name, content := range map[string]string{
 		"bin.dat": "\x00a", "mode.sh": "a\n", "link.go": "package main\n", "moved.txt": long, "eol.txt": "a\r\nb\r\n",
-		"end.txt": "a\nb", "latin.txt": "caf\xe9\n",
+		"end.txt": "a\nb", "latin.txt": "caf\xe9\n", "cr.txt": "a\r", "wide.txt": "a\r\n",
 	} {
 		writeFile(t, filepath.Join(dir, name), content)
 	}
@@ -59,6 +59,7 @@ func TestBranchDiffTellsWhatTheFileIs(t *testing.T) {
 
 	for name, content := range map[string]string{
 		"bin.dat": "\x00b", "eol.txt": "a\nb\r\n", "end.txt": "a\nb\n", "empty.txt": "", "latin.txt": "caf\xe8\n",
+		"cr.txt": "b\r", "wide.txt": strings.Repeat("b", maxLineBytes+10) + "\r\n",
 		// git の出す文の見出しと同じ形の行
 		"patch.txt": "@@ -1 +1 @@\ndiff --git a/x b/x\n\\ No newline at end of file\n-x\n+y\n",
 	} {
@@ -88,7 +89,18 @@ func TestBranchDiffTellsWhatTheFileIs(t *testing.T) {
 		return l
 	}
 
+	cutLine := withCR(line(domain.LineAdded, strings.Repeat("b", maxLineBytes)))
+	cutLine.Cut = 10
+
 	for path, want := range map[string]domain.FileDiff{
+		"cr.txt": {Before: domain.KindFile, After: domain.KindFile, Hunks: []domain.DiffHunk{
+			{Old: 1, New: 1, Lines: []domain.DiffLine{
+				noNewline(line(domain.LineDeleted, "a\r")), noNewline(line(domain.LineAdded, "b\r")),
+			}},
+		}},
+		"wide.txt": {Before: domain.KindFile, After: domain.KindFile, Hunks: []domain.DiffHunk{
+			{Old: 1, New: 1, Lines: []domain.DiffLine{withCR(line(domain.LineDeleted, "a")), cutLine}},
+		}},
 		"bin.dat":     {Before: domain.KindFile, After: domain.KindFile},
 		"mode.sh":     {Before: domain.KindFile, After: domain.KindExecutable},
 		"renamed.txt": {Before: domain.KindFile, After: domain.KindFile},
@@ -220,7 +232,7 @@ func TestBranchDiffOfOddNames(t *testing.T) {
 	gitOutput(t, dir, "branch", "base")
 	gitOutput(t, dir, "switch", "-q", "-c", "work")
 
-	names := []string{"\xff.txt", "\xfe.txt", "a\nb.txt", "日本語.txt", "-n.txt", "q\"uote.txt"}
+	names := []string{"\xff.txt", "\xfe.txt", "a\nb.txt", "日本語.txt", "-n.txt", "q\"uote.txt", `"\xff.txt"`}
 	for i, name := range names {
 		content := filepath.Join(t.TempDir(), "content")
 		writeFile(t, content, fmt.Sprintf("%d\n", i))

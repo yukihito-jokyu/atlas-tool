@@ -151,7 +151,7 @@ func (t *diffText) add(line []byte, cut int) {
 	hunk := &t.hunks[len(t.hunks)-1]
 
 	if isMark {
-		hunk.Lines[len(hunk.Lines)-1].NoNewline = true
+		markNoNewline(&hunk.Lines[len(hunk.Lines)-1])
 
 		return
 	}
@@ -173,20 +173,41 @@ func newDiffLine(line []byte, cut int) domain.DiffLine {
 		kind, text = domain.LineDeleted, line[1:]
 	}
 
+	text, hasCR := bytes.CutSuffix(bytes.TrimSuffix(text, []byte("\n")), []byte("\r"))
+
 	if cut > 0 {
 		whole := wholeRunes(text)
 		cut += len(text) - len(whole)
 		text = whole
 	}
 
-	text, hasCR := bytes.CutSuffix(bytes.TrimSuffix(text, []byte("\n")), []byte("\r"))
-	found := domain.DiffLine{Kind: kind, Tokens: []domain.Token{}, Cut: cut, CR: hasCR && cut == 0}
+	found := domain.DiffLine{Kind: kind, Tokens: []domain.Token{}, Cut: cut, CR: hasCR}
 
 	if len(text) > 0 {
 		found.Tokens = append(found.Tokens, domain.Token{Text: string(text)})
 	}
 
 	return found
+}
+
+// markNoNewline は、line に、終わりに改行がない印を付ける。改行は git が付けたものなので、その前の \r は中身に戻す。
+func markNoNewline(line *domain.DiffLine) {
+	line.NoNewline = true
+
+	if !line.CR {
+		return
+	}
+
+	line.CR = false
+
+	switch {
+	case line.Cut > 0:
+		line.Cut++
+	case len(line.Tokens) == 0:
+		line.Tokens = []domain.Token{{Text: "\r"}}
+	default:
+		line.Tokens[0].Text += "\r"
+	}
 }
 
 // wholeRunes は、終わりの、途中で切れた文字を除く。UTF-8 でない文字は残す。

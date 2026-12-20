@@ -21,7 +21,7 @@ type ChangedFilesResponse struct {
 
 // ChangedFileItem は、変わったファイル。
 type ChangedFileItem struct {
-	// Path は、プロジェクトのフォルダからのパスで、外のファイルは ../ で始まる。UTF-8 でない名前は、"\xff.go" のように引用符を付けて書く。
+	// Path は、プロジェクトのフォルダからのパスで、外のファイルは ../ で始まる。UTF-8 でない名前と、引用符で始まる名前は、"\xff.go" のように引用符を付けて書く。
 	Path string `json:"path"`
 	// OldPath は、名前を変えたときの、前のパス。ほかでは空にする。
 	OldPath string `json:"oldPath"`

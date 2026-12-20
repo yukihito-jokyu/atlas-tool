@@ -52,7 +52,7 @@ type DiffLine struct {
 	Kind LineKind
 	// Tokens は、行末の改行と \r を除いた中身。UTF-8 でないことがある。
 	Tokens []Token
-	// Cut は、長すぎるので Tokens に入れなかった、終わりのバイトの数。0 でなければ、CR はわからない。
+	// Cut は、長すぎるので Tokens に入れなかった、終わりのバイトの数。改行は数えない。
 	Cut int
 	// CR は、改行が \r\n であること。
 	CR bool

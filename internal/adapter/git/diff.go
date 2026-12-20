@@ -267,7 +267,7 @@ func (r diffReader) lastMark(file *diffFile) error {
 	return nil
 }
 
-// line は、次の行と、捨てたバイトの数を返す。返すのは長くてもバッファの大きさまでで、残りは捨てる。次に読むまでしか使えない。
+// line は、次の行と、捨てたバイトの数を返す。長い行は、バッファの大きさまでの中身と改行だけを返し、間を捨てる。次に読むまでしか使えない。
 func (r diffReader) line() ([]byte, int, error) {
 	line, err := r.ReadSlice('\n')
 	cut := 0
@@ -275,15 +275,24 @@ func (r diffReader) line() ([]byte, int, error) {
 	if errors.Is(err, bufio.ErrBufferFull) {
 		line = bytes.Clone(line)
 
+		var tail []byte
+
 		for errors.Is(err, bufio.ErrBufferFull) {
 			var rest []byte
 
 			rest, err = r.ReadSlice('\n')
 			cut += len(rest)
+			tail = append(tail, rest...)
+			tail = tail[max(0, len(tail)-len("\r\n")):]
 		}
 
-		// 終わりの改行は、行の中身に数えない
-		cut--
+		ending := []byte("\n")
+		if bytes.Equal(tail, []byte("\r\n")) {
+			ending = tail
+		}
+
+		line = append(line, ending...)
+		cut -= len(ending)
 	}
 
 	if err != nil {
