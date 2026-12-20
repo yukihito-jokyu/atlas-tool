@@ -37,7 +37,8 @@ export function markOfNode(node: { depth: number; test: boolean }, colored: bool
   return { mark, shown: node.test ? "テスト" : undefined };
 }
 
-export type Kind = "plain" | "impact" | "test";
+// before は、変える前のコードにある呼び出し（DIF-09）
+export type Kind = "plain" | "impact" | "test" | "before";
 
 export function placeOf(box: Box): CSSProperties {
   return { left: box.x + padding.left, top: box.y + padding.top, width: box.width, height: box.height };

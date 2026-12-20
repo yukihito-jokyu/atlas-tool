@@ -67,11 +67,20 @@ export function useScreen() {
 const mapParams = new Set(["unit", "file", "package"]);
 // 関数の単位では、同じファイルの別の関数でも、別の図になる
 const functionMapParams = new Set([...mapParams, "function", "line"]);
+// 「変更の確認」の図は、比べるブランチで決まる。file は、左に出す差分のファイルなので、図は変わらない
+const changesMapParams = new Set(["branch", "base"]);
+
+function paramsOfMap(unit: string | null) {
+  if (readScreen() === "diff") {
+    return changesMapParams;
+  }
+  return unit === "function" ? functionMapParams : mapParams;
+}
 
 // 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ。空の値の条件は除く
 export function screenParamsHref(next: Record<string, string>) {
   const { params } = splitHash();
-  const inMap = (next.unit ?? params.get("unit")) === "function" ? functionMapParams : mapParams;
+  const inMap = paramsOfMap(next.unit ?? params.get("unit"));
   if (Object.entries(next).some(([name, value]) => inMap.has(name) && value !== (params.get(name) ?? ""))) {
     params.delete("open");
   }

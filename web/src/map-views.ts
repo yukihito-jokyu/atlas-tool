@@ -39,6 +39,11 @@ export function useFunctionView() {
   return useScreenParam("view", "map", (param) => param === "map" || param === "tree");
 }
 
+// DIF-09。一覧と図。どちらも、同じ答えを見せる
+export function usePlacesView() {
+  return useScreenParam("view", "list", (param) => param === "list" || param === "map");
+}
+
 // FUN-02。木の向き
 export function useCallSide() {
   const [side, setSide] = useScreenParam("side", "callers", (param) => param === "callers" || param === "callees");

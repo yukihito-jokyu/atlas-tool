@@ -94,18 +94,21 @@ export function notesOf(file: ChangedFileItem, diff: FileDiffResponse, shown: nu
   ].filter((note) => note !== "");
 }
 
-function howChanged({ status, oldName, otherFile, line }: ChangedFunction) {
+export function howChanged({ status, oldName, otherFile, line }: ChangedFunction) {
   if (otherFile !== undefined) {
-    return line === undefined ? `（${otherFile} へ移した）` : `（${otherFile} から移した）`;
+    return line === undefined ? `${otherFile} へ移した` : `${otherFile} から移した`;
   }
   if (oldName !== undefined) {
-    return `（${oldName} から変更）`;
+    return `${oldName} から変更`;
   }
-  return { added: "（追加）", deleted: "（削除）" }[status] ?? "";
+  return { added: "追加", deleted: "削除" }[status] ?? "";
 }
 
 export function functionTexts(functions: ChangedFunction[]) {
-  return functions.map((fn) => ({ name: fn.name, how: howChanged(fn) }));
+  return functions.map((fn) => {
+    const how = howChanged(fn);
+    return { name: fn.name, how: how && `（${how}）` };
+  });
 }
 
 // func の行にある、変更した関数の名前の、後の行と前の行からの引き方。レシーバの型は除く

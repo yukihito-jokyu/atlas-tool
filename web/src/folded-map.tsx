@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { FoldBox } from "./fold-box";
 import { useFolding } from "./folding";
 import { layoutLayers } from "./layout";
-import type { Box } from "./layout";
+import type { Box, Layout } from "./layout";
 import { MapCard } from "./map-card";
 import { columnKey, foldGraph, slots } from "./map-fold";
 import type { MapEdge, MapNode } from "./map-fold";
@@ -33,11 +33,23 @@ function showSelected(area: HTMLElement, box: HTMLElement) {
   }
 }
 
+// 上に、列の見出しの分を空ける
+function lowered(layout: Layout, by: number): Layout {
+  return {
+    width: layout.width,
+    height: layout.height + by,
+    boxes: layout.boxes.map((box) => ({ ...box, y: box.y + by })),
+    lines: layout.lines.map((line) => ({ ...line, points: line.points.map(([x, y]) => [x, y + by]) })),
+  };
+}
+
 export function FoldedMap<T extends MapNode>({
   graph,
   selected,
   colored,
-  line,
+  line = "",
+  legend,
+  headroom = 0,
   sides = usingSides,
   open,
   width = "",
@@ -46,20 +58,24 @@ export function FoldedMap<T extends MapNode>({
   graph: { nodes: T[]; edges: MapEdge[] };
   selected: string;
   colored: boolean;
-  line: string;
+  line?: string;
+  // ないときは、line の線と、選んだものとの関わりを書く
+  legend?: ReactNode;
+  headroom?: number;
   sides?: Sides;
   open: string;
   // 図の幅を変えるものが変わると、変わる値
   width?: string;
-  renderBox: (node: T, box: Box) => ReactNode;
+  // isTop は、列のいちばん上の箱であること
+  renderBox: (node: T, box: Box, isTop: boolean) => ReactNode;
 }) {
   const folded = useMemo(() => foldGraph(graph.nodes, graph.edges, open), [graph, open]);
   const layout = useMemo(() => {
     const { columns, rows, edges } = folded;
-    const placed = layoutLayers([...columns.keys()], edges, spacing, { columns, rows, head: slots });
+    const placed = lowered(layoutLayers([...columns.keys()], edges, spacing, { columns, rows, head: slots }), headroom);
     // Tab で、左の列から、上から順に移れるようにする
     return { ...placed, boxes: placed.boxes.toSorted((a, b) => a.x - b.x || a.y - b.y) };
-  }, [folded]);
+  }, [folded, headroom]);
   const { area, status, press } = useFolding(open, layout);
   const kinds = new Map(folded.edges.map((edge) => [`${edge.from}\n${edge.to}`, edge.kind]));
   const kindOf = (from: string, to: string) => {
@@ -84,10 +100,10 @@ export function FoldedMap<T extends MapNode>({
       picture={selected}
       status={status}
       // まとめた箱からもテストの点線を引くので、中身にテストがあれば凡例に出す
-      legend={<Legend line={line} colored={colored} tests={graph.nodes.some((node) => node.test)} />}
+      legend={legend ?? <Legend line={line} colored={colored} tests={graph.nodes.some((node) => node.test)} />}
     >
       <Lines layout={layout} kindOf={kindOf} />
-      {layout.boxes.map((box) => {
+      {layout.boxes.map((box, i) => {
         const fold = folded.folds.get(box.id);
         const node = folded.nodes.get(box.id);
         if (fold !== undefined) {
@@ -103,7 +119,7 @@ export function FoldedMap<T extends MapNode>({
             />
           );
         }
-        return node && renderBox(node, box);
+        return node && renderBox(node, box, layout.boxes[i - 1]?.x !== box.x);
       })}
     </MapCard>
   );

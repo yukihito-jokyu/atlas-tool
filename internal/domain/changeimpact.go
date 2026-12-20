@@ -18,9 +18,10 @@ type ChangeImpact struct {
 // impactsOfChanges は、変更した関数の影響を返す。
 // 前のコードでもたどるのは、呼ぶ側を変えなくても、呼ばなくなることがあるから。
 // 消したメソッドの代わりに埋め込んだ型のものを呼ぶときや、レシーバをポインタに変えて interface を満たさなくなったときなど。
+// current は、FunctionChanges の current。
 // 両方で見つかれば段の小さいほうを、同じなら後のコードのものを使う。
 func impactsOfChanges(
-	before, after *Analysis, changed []FunctionChange, pairs functionPairs, limit int,
+	before, after *Analysis, changed []FunctionChange, current map[Function]Function, limit int,
 ) []ChangeImpact {
 	var olds, news []Function
 
@@ -40,11 +41,6 @@ func impactsOfChanges(
 	found := map[Function]ChangeImpact{}
 	for _, impact := range ImpactOfFunctions(after, news, limit) {
 		found[impact.Target] = ChangeImpact{Impact: impact}
-	}
-
-	current := map[Function]Function{}
-	for i, j := range pairs.toAfter {
-		current[before.Functions[i]] = after.Functions[j]
 	}
 
 	for _, impact := range ImpactOfFunctions(before, olds, limit) {

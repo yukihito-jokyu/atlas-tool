@@ -27,11 +27,14 @@ function place(name: string, at: string, call: string): ChangePlace {
     tested: false,
     before: false,
     calls: [{ file, line: Number(callLine), name: callee }],
+    callees: [0],
     entries: [],
   };
 }
 
 const deeper = 2;
+// sampleChanges の places の Quote の番号
+const quoteIndex = 2;
 const commitLength = 40;
 
 // testdata/sample の applyDiscount を変えたときの答え。cmd/atlas/changes_test.go で、本物の API の答えと確かめたものと同じ
@@ -53,11 +56,11 @@ export const sampleChanges: ChangesResponse = {
   functions: [
     {
       file: "internal/order/price.go",
-      functions: [{ name: "applyDiscount", status: "modified", line: 16, oldLine: 16 }],
+      functions: [{ id: 0, name: "applyDiscount", status: "modified", line: 16, oldLine: 16 }],
     },
     {
       file: "internal/order/price_test.go",
-      functions: [{ name: "TestBulkDiscount", status: "added", test: true, line: 32 }],
+      functions: [{ id: 1, name: "TestBulkDiscount", status: "added", test: true, line: 32 }],
     },
   ],
   deeper,
@@ -82,12 +85,14 @@ export const sampleChanges: ChangesResponse = {
       ...place("OrderHandler.Create", "internal/handler/order.go:14", "20 Service.PlaceOrder"),
       fullName: "(*shop-api/internal/handler.OrderHandler).Create",
       depth: 3,
+      callees: [1],
       entries: [0],
     },
     {
       ...place("QuoteHandler.Get", "internal/handler/quote.go:12", "22 Quote"),
       fullName: "(*shop-api/internal/handler.QuoteHandler).Get",
       depth: 3,
+      callees: [quoteIndex],
       entries: [1],
     },
   ],

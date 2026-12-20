@@ -15,6 +15,8 @@ type FunctionChanges struct {
 	// Unread は、前か後の Analysis にないので、変更した関数を見落としているかもしれない Go のファイル。
 	// Changes の ShownPath で、並びも同じ。コンパイルできないもの、ビルドから外れるもの、解析しないフォルダの中、解析するフォルダの外がある。
 	Unread []string
+	// current は、組になった前の関数の、後の関数。本体からテストのファイルへ移した関数は、後の本体にはないので入れない。
+	current map[Function]Function
 }
 
 // FunctionChange は、変更した関数。
@@ -48,10 +50,18 @@ func FunctionChangesOf(changes Changes, before, after *Analysis, limit int) Func
 
 	functions := changedFunctions(olds, news, pairs)
 
+	current := make(map[Function]Function, len(pairs.toAfter))
+	for i, j := range pairs.toAfter {
+		if before.Functions[i].IsTest() || !after.Functions[j].IsTest() {
+			current[before.Functions[i]] = after.Functions[j]
+		}
+	}
+
 	return FunctionChanges{
 		Functions: functions,
-		Impacts:   impactsOfChanges(before, after, functions, pairs, limit),
+		Impacts:   impactsOfChanges(before, after, functions, current, limit),
 		Unread:    unreadFiles(changes, olds, news),
+		current:   current,
 	}
 }
 

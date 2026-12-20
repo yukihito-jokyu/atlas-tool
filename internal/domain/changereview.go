@@ -47,6 +47,9 @@ type ReviewPlace struct {
 	Before bool
 	// Calls は、1 つ手前の段の関数を呼んでいる所。行の順に並べ、同じ行の同じ相手は 1 つにする。
 	Calls []ReviewCall
+	// Callees は、Calls で呼ぶ関数の番号を、小さい順に 1 つずつ並べたもの。Depth が 1 なら変更した関数の ID、ほかなら ChangeReview の Places の番号。
+	// どれも Depth はこの関数より小さい。本体からテストのファイルへ移した関数は、前のコードの本体から呼んでいれば入る。
+	Callees []int
 	// Entries は、この関数が受け付ける入口の、ChangeReview の Entries の番号。
 	Entries []int
 }
@@ -135,6 +138,7 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 	}
 
 	olds, news := newReviewSide(before), newReviewSide(after)
+	numbers := newReviewNumbers(found)
 
 	for _, impact := range found.Impacts {
 		switch {
@@ -151,13 +155,16 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 				tested = olds
 			}
 
+			numbers.places[impact.Target] = len(review.Places)
 			review.Places = append(review.Places, ReviewPlace{
 				Function: impact.Target,
 				Depth:    impact.Depth,
 				Tested:   tested.tests[impact.Target.FullName] != nil,
 				Before:   impact.Before,
 				Calls:    side.callsOf(impact.Links),
-				Entries:  handled[impact.Target.FullName],
+				// 呼ぶ関数は段が小さいので、もう places に入っている
+				Callees: numbers.calleesOf(impact.Links, side),
+				Entries: handled[impact.Target.FullName],
 			})
 		}
 	}

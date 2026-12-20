@@ -24,7 +24,7 @@ export type FoldedGraph<T extends MapNode> = {
   rows: string[][];
 };
 
-const kindRank: Record<Kind, number> = { plain: 0, test: 1, impact: 2 };
+const kindRank: Record<Kind, number> = { plain: 0, before: 1, test: 2, impact: 3 };
 
 // URL の open は「left1-20.right1-40」の形で（一覧は list-100）、列ごとに、初めの数より多く出している数を持つ
 export function columnKey(column: number) {
@@ -89,7 +89,7 @@ function rowsOf<T extends MapNode>(nodes: T[]) {
   return byColumn;
 }
 
-// まとめた箱へ向かう線は 1 本にまとめ、影響、テスト、通常の順に強い種類を残す
+// まとめた箱へ向かう線は 1 本にまとめ、影響、テスト、変える前、通常の順に強い種類を残す
 function mergeEdges(edges: MapEdge[], shownAs: Map<string, string>) {
   const merged = new Map<string, MapEdge>();
   for (const edge of edges) {

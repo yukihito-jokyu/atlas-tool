@@ -16,6 +16,7 @@ import "./place-list.css";
 import "./map-zoom.css";
 import "./overview.css";
 import "./changes.css";
+import "./changes-map.css";
 import "./changed-files.css";
 import "./copy-button.css";
 import "./search.css";
