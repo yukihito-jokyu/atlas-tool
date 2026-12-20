@@ -196,9 +196,12 @@ func (w *Worktrees) read(ctx context.Context, dir, tree string) (context.Context
 			return nil, nil, fmt.Errorf("read working tree: %w", domain.ErrWorktreeMoved)
 		}
 
-		folder.keepCompared(taken)
-
 		found = taken
+	}
+
+	// 読むのは比べた結果のものだけなので、数えるために写したものでも、残す側に移す
+	if !slices.Contains(folder.compared, found) {
+		folder.keepCompared(found)
 	}
 
 	ctx, done := found.read(ctx)

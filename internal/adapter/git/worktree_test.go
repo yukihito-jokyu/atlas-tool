@@ -549,6 +549,33 @@ func TestWorktreeIsCopiedAgainOnlyWhenItChanges(t *testing.T) {
 	}
 }
 
+// 起動し直した後に、見ている結果と同じ中身を先に数えても、その後に編集して数えたときに、結果の写しを消さない。
+func TestWorktreeCountedContentsAreKeptOnceRead(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	writeOldFile(t, filepath.Join(dir, "first.go"))
+
+	first, err := emptyWorktrees(t).Take(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := emptyWorktrees(t)
+
+	for _, next := range []string{"second.go", "third.go"} {
+		if _, err := restarted.ChangesNow(t.Context(), dir); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := restarted.Changes(t.Context(), dir, first); err != nil {
+			t.Errorf("Changes() before adding %s = %v, want the contents taken", next, err)
+		}
+
+		writeOldFile(t, filepath.Join(dir, next))
+	}
+}
+
 // writeOldFile は、写し直さずに済む、変えてから時間のたったファイルを作る。
 func writeOldFile(t *testing.T, path string) {
 	t.Helper()
