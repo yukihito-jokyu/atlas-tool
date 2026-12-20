@@ -116,13 +116,39 @@ func TestChangesAPI(t *testing.T) {
 	}
 }
 
+// DIF-16。解析中は、進み具合を返す。残り時間は、解析の進み具合と同じく、秒に切り上げる。
+func TestChangesAPIProgress(t *testing.T) {
+	t.Parallel()
+
+	changes := &comparisons{found: usecase.Comparison{
+		State: domain.ProjectAnalyzing,
+		Progress: usecase.ComparisonProgress{
+			Percent: 87, Remaining: 1100 * time.Millisecond,
+			End: domain.EndAfter, Last: true, Stage: domain.StageTraceCalls,
+		},
+	}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
+
+	_, _, body := get(t, base+"/api/projects/app/changes")
+
+	want := `"progress":{"end":"after","last":true,"stage":"traceCalls","percent":87,"remaining":2}`
+	if !strings.Contains(body, want) {
+		t.Errorf("GET changes = %s, want it to contain %s", body, want)
+	}
+}
+
 // 結果がないときも、配列を null にしない。理由は、画面が見分けられる名前で返す。
 func TestChangesAPIWithoutResult(t *testing.T) {
 	t.Parallel()
 
 	empty := func(state, problem string) string {
+		progress := ""
+		if state == string(domain.ProjectAnalyzing) {
+			progress = `"progress":{"end":"before","last":false,"stage":"readFiles","percent":0,"remaining":0},`
+		}
+
 		return fmt.Sprintf(`{"state":%q,"branch":"work","base":"main","current":false,"commits":0,"last":"",`+
-			`"baseCommit":"","headCommit":"","problem":%q,"uncommitted":false,"depth":3,`+
+			`"baseCommit":"","headCommit":"","problem":%q,`+progress+`"uncommitted":false,"depth":3,`+
 			`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"functions":[],`+
 			`"deeper":0,"places":[],"entries":[],`+
 			`"unread":[],"unreadable":[],"missing":[]}`+"\n", state, problem)
@@ -151,6 +177,10 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 		{domain.ProjectFailed, errors.New("broken"), "other"},
 	} {
 		found := usecase.Comparison{State: tc.state, Branch: "work", Base: "main"}
+		if tc.state == domain.ProjectAnalyzing {
+			found.Progress = usecase.ComparisonProgress{End: domain.EndBefore, Stage: domain.StageReadFiles}
+		}
+
 		if tc.err != nil {
 			found.Err = fmt.Errorf("compare: %w", tc.err)
 		}

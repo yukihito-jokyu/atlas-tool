@@ -44,6 +44,8 @@ type ChangesResponse struct {
 	HeadCommit string `json:"headCommit"`
 	// Problem は、failed のときの理由で、failureReasons の名前か other。ほかでは空にする。
 	Problem string `json:"problem"`
+	// Progress は、analyzing のときだけ入れる（DIF-16）。
+	Progress *ChangesProgress `json:"progress,omitempty"`
 	// Uncommitted は、結果に入っていない、今いるブランチの未コミットの変更か新しいファイルがあること。
 	Uncommitted bool `json:"uncommitted"`
 	// Depth は、places を出した段の上限。0 なら、すべて。
@@ -62,6 +64,19 @@ type ChangesResponse struct {
 	// Unreadable は、前か後のコードで読めなかったパッケージ。Missing は、取得できなかった依存のパッケージ。どちらかがあれば、影響も見落としているかもしれない。
 	Unreadable []string `json:"unreadable"`
 	Missing    []string `json:"missing"`
+}
+
+// ChangesProgress は、変更の前と後のコードの解析を合わせた進み具合。
+type ChangesProgress struct {
+	// End は、解析している側で、before か after。Last は、その後に解析する側がないこと。before で Last なら、後の側は解析し終えている。
+	End  string `json:"end"`
+	Last bool   `json:"last"`
+	// Stage は、stageNames の名前のどれか。
+	Stage string `json:"stage"`
+	// Percent は、2 つを合わせた、終わった割合。見積もれないうちは 0 にする。
+	Percent int `json:"percent"`
+	// Remaining は、終わるまでの残りの秒数で、切り上げる。見積もれないうちは 0 にし、見込んだ時刻を過ぎたら 1 にする。
+	Remaining int `json:"remaining"`
 }
 
 // ChangeCounts は、変更した関数、影響する関数、そのうちのテストがない関数、届く入口の数。どれにも、テストの関数を入れない。
@@ -178,6 +193,13 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 		Unread:     append([]string{}, review.Unread...),
 		Unreadable: append([]string{}, review.Unreadable...),
 		Missing:    append([]string{}, review.Missing...),
+	}
+
+	if found.State == domain.ProjectAnalyzing {
+		res.Progress = &ChangesProgress{
+			End: string(found.Progress.End), Last: found.Progress.Last, Stage: stageNames[found.Progress.Stage],
+			Percent: found.Progress.Percent, Remaining: wholeSeconds(found.Progress.Remaining),
+		}
 	}
 
 	if found.Err != nil {

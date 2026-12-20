@@ -11,11 +11,20 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
+// bothEnds は、変更の前と後の数。
+const bothEnds = 2
+
 // ProjectRuns は、プロジェクトの解析の様子を返し、Forget で、変更の前と後の解析も一緒にやめる AnalysisRuns。
 type ProjectRuns struct {
 	AnalysisRuns
 
 	Comparisons interface{ Forget(id string) }
+}
+
+// changeSide は、変更の前か後の側と、そのコミット。
+type changeSide struct {
+	end    domain.ChangeEnd
+	commit string
 }
 
 // Forget は、どちらの解析もやめ、止まるのを待つ。
@@ -31,6 +40,8 @@ func (r ProjectRuns) Forget(id string) error {
 
 // comparisonRun は、変更の前と後の解析。失敗したものは、次に始めるまで理由を持つ。
 type comparisonRun struct {
+	comparisonPace
+
 	project domain.Project
 	commits CommitPair
 	// failed は、失敗した理由。解析中なら nil にする。
@@ -69,22 +80,30 @@ func (u *CompareUsecase) Work(ctx context.Context, failed func(id string, err er
 	}
 }
 
-func (u *CompareUsecase) request(project domain.Project, found CommitPair) error {
+// request は、found の解析を Work に頼み、その進み具合を返す。
+func (u *CompareUsecase) request(project domain.Project, found CommitPair) (ComparisonProgress, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
 	// ブランチを読んでいる間に一覧から外されていたら、Forget はもう済んでいるので、始めると誰もやめない
 	if _, err := findProject(u.store.Projects, project.ID); err != nil {
-		return err
+		return ComparisonProgress{}, err
 	}
 
 	if run := u.runs[project.ID]; run != nil && run.commits == found && run.failed == nil {
-		return nil
+		return run.shown(u.now()), nil
 	}
 
 	u.drop(project.ID)
 
 	run := &comparisonRun{project: project, commits: found}
+	run.next(domain.EndBefore, bothEnds, u.now())
+
+	// 前に解析があるときだけ、待つと出す。ないときに出すと、Work が取り出すまでの一瞬、待つと出てしまう
+	if len(u.waiting) > 0 || u.current != nil && u.current.project.ID != project.ID {
+		run.progress.Stage = domain.StageWaiting
+	}
+
 	u.runs[project.ID] = run
 	u.waiting = append(u.waiting, run)
 
@@ -93,11 +112,11 @@ func (u *CompareUsecase) request(project domain.Project, found CommitPair) error
 	default:
 	}
 
-	return nil
+	return run.shown(u.now()), nil
 }
 
-// requested は、found の解析が動いているか待っていれば解析中を、失敗していれば失敗と理由を返す。どちらでもなければ空を返す。
-func (u *CompareUsecase) requested(id string, found CommitPair) (domain.ProjectState, error) {
+// requested は、found の解析が動いているか待っていれば解析中と進み具合を、失敗していれば失敗と理由を返す。どちらでもなければ空を返す。
+func (u *CompareUsecase) requested(id string, found CommitPair) (domain.ProjectState, ComparisonProgress, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -105,12 +124,12 @@ func (u *CompareUsecase) requested(id string, found CommitPair) (domain.ProjectS
 
 	switch {
 	case run == nil || run.commits != found:
-		return "", nil
+		return "", ComparisonProgress{}, nil
 	case run.failed != nil:
-		return domain.ProjectFailed, run.failed
+		return domain.ProjectFailed, ComparisonProgress{}, run.failed
 	}
 
-	return domain.ProjectAnalyzing, nil
+	return domain.ProjectAnalyzing, run.shown(u.now()), nil
 }
 
 // drop は、u.mu を持って呼ぶ。id の解析をやめ、動いていた解析が後片付けを終えると閉じるものを返す。
@@ -172,41 +191,90 @@ func (u *CompareUsecase) analyzeBoth(ctx context.Context, run *comparisonRun) er
 		return err
 	}
 
-	if err := u.analyzeEnd(ctx, run.project, domain.EndBefore, changes.From); err != nil {
-		return err
-	}
+	left := []changeSide{{domain.EndBefore, changes.From}, {domain.EndAfter, changes.To}}
 
-	return u.analyzeEnd(ctx, run.project, domain.EndAfter, changes.To)
+	for {
+		// 前の側を解析している間に、プロジェクトの解析が、後の側と同じコミットの結果を保存していることがあるので、その度に見る
+		if left, err = u.unsaved(run.project, left); err != nil || len(left) == 0 {
+			return err
+		}
+
+		u.mu.Lock()
+		run.next(left[0].end, len(left), u.now())
+		u.mu.Unlock()
+
+		if err := u.analyzeEnd(ctx, run, left[0]); err != nil {
+			return err
+		}
+
+		left = left[1:]
+	}
 }
 
-// analyzeEnd は、commit の解析結果を、変更の end として保存する。同じコミットと条件の結果が保存してあれば、解析せずに使う（ANA-17）。
-func (u *CompareUsecase) analyzeEnd(
-	ctx context.Context, project domain.Project, end domain.ChangeEnd, commit string,
-) error {
-	condition := u.condition(project)
+// unsaved は、sides のうち、使える解析結果がなく、解析するものを返す。
+func (u *CompareUsecase) unsaved(project domain.Project, sides []changeSide) ([]changeSide, error) {
+	var left []changeSide
 
-	if saved, err := u.store.Compared(project.ID, end); err == nil && saved.Reusable(commit, condition) {
-		return nil
-	}
+	for _, side := range sides {
+		reused, err := u.reuse(project, side)
+		if err != nil {
+			return nil, err
+		}
 
-	analysis, err := u.store.Analysis(project.ID)
-	if err != nil || !analysis.Reusable(commit, condition) {
-		if analysis, err = u.loadEnd(ctx, project, end, commit); err != nil {
-			return fmt.Errorf("analyze the code %s the changes: %w", end, err)
+		if !reused {
+			left = append(left, side)
 		}
 	}
 
-	analysis.Commit, analysis.Condition, analysis.Finished = commit, condition, u.now()
+	return left, nil
+}
 
-	if err := u.store.SaveCompared(project.ID, end, analysis); err != nil {
-		return fmt.Errorf("save the code %s the changes: %w", end, err)
+// reuse は、side と同じコミットと条件の解析結果が保存してあれば、side の結果として使えるようにし、true を返す（ANA-17）。
+func (u *CompareUsecase) reuse(project domain.Project, side changeSide) (bool, error) {
+	condition := u.condition(project)
+
+	if saved, err := u.store.Compared(project.ID, side.end); err == nil && saved.Reusable(side.commit, condition) {
+		return true, nil
+	}
+
+	analysis, err := u.store.Analysis(project.ID)
+	if err != nil || !analysis.Reusable(side.commit, condition) {
+		// 読めない結果は、解析し直すので、ないものとする
+		return false, nil //nolint:nilerr // 上のとおり
+	}
+
+	return true, u.saveEnd(project, side, analysis)
+}
+
+// analyzeEnd は、side を解析し、結果を保存する。
+func (u *CompareUsecase) analyzeEnd(ctx context.Context, run *comparisonRun, side changeSide) error {
+	analysis, err := u.loadEnd(ctx, run.project, side, func(progress domain.Progress) {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+
+		run.advance(run.progress.Stage, progress.Stage, u.now())
+
+		run.progress = progress
+	})
+	if err != nil {
+		return fmt.Errorf("analyze the code %s the changes: %w", side.end, err)
+	}
+
+	return u.saveEnd(run.project, side, analysis)
+}
+
+func (u *CompareUsecase) saveEnd(project domain.Project, side changeSide, analysis *domain.Analysis) error {
+	analysis.Commit, analysis.Condition, analysis.Finished = side.commit, u.condition(project), u.now()
+
+	if err := u.store.SaveCompared(project.ID, side.end, analysis); err != nil {
+		return fmt.Errorf("save the code %s the changes: %w", side.end, err)
 	}
 
 	return nil
 }
 
 func (u *CompareUsecase) loadEnd(
-	ctx context.Context, project domain.Project, end domain.ChangeEnd, commit string,
+	ctx context.Context, project domain.Project, side changeSide, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	load := func(
 		ctx context.Context, dir string, skip []string, report func(domain.Progress),
@@ -220,15 +288,15 @@ func (u *CompareUsecase) loadEnd(
 	}
 
 	analysis, err := commitLoader{u.store.TempDir(), u.git.Export, load}.
-		loadCommit(ctx, project, commit, func(domain.Progress) {})
+		loadCommit(ctx, project, side.commit, report)
 
 	switch {
 	// Go のコードをこのブランチで足し始めたときも、足した関数を出せるように、前のコードは空とする
-	case end == domain.EndBefore && errors.Is(err, domain.ErrNoGoMod):
+	case side.end == domain.EndBefore && errors.Is(err, domain.ErrNoGoMod):
 		return &domain.Analysis{}, nil
 	case err != nil:
 		return nil, err
-	case end == domain.EndAfter && len(analysis.Files) == 0:
+	case side.end == domain.EndAfter && len(analysis.Files) == 0:
 		return nil, domain.ErrNothingReadable
 	}
 

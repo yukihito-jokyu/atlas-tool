@@ -224,6 +224,14 @@ export type SearchResponse = {
   unread: number;
 };
 
+export type ChangesProgress = {
+  end: string;
+  last: boolean;
+  stage: string;
+  percent: number;
+  remaining: number;
+};
+
 export type ChangeCounts = {
   changed: number;
   impacts: number;
@@ -282,6 +290,7 @@ export type ChangesResponse = {
   baseCommit: string;
   headCommit: string;
   problem: string;
+  progress?: ChangesProgress;
   uncommitted: boolean;
   depth: number;
   counts: ChangeCounts;
