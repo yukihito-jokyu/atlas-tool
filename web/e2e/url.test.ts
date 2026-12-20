@@ -54,14 +54,14 @@ test("「戻る」で、直前の条件と画面に戻る", async ({ page }) => 
   await expect(depthButton(page)).toHaveText("3 段まで");
 });
 
-test("ほかの画面へ移ると、前の画面の条件は持ち越さない", async ({ page }) => {
+test("ほかの画面へ移ると、プロジェクトだけを引き継ぎ、前の画面の条件は持ち越さない", async ({ page }) => {
   await openFunction(page, { depth: "all" });
 
   await menuLink(page, "変更の確認").click();
-  expect(new URL(page.url()).hash).toBe("#/diff");
+  expect(new URL(page.url()).hash).toBe("#/diff?project=shop-api");
 
   await menuLink(page, "つながり").click();
-  expect(new URL(page.url()).hash).toBe("#/graph");
+  expect(new URL(page.url()).hash).toBe("#/graph?project=shop-api");
 });
 
 test("条件の付いた URL でも、その画面が出る", async ({ page }) => {
@@ -121,6 +121,7 @@ test("今いる画面のメニューも、修飾キーを押しながらなら�
   await menuLink(page, "つながり").click({ modifiers: ["ControlOrMeta"] });
   const tab = await waiting;
 
-  await expect(tab.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(menuLink(tab, "つながり")).toHaveAttribute("aria-current", "page");
+  expect(new URL(tab.url()).hash).toBe("#/graph?project=shop-api");
   expect(hashParams(page)).toStrictEqual({ ...opened, depth: "all" });
 });

@@ -147,17 +147,18 @@ function ProjectHeader() {
 }
 
 function Menu({ current }: { current: ScreenId }) {
+  const [project] = useScreenParam("project", "", () => true);
   return (
     <nav className="menu" aria-label="機能">
       {menuItems.map(({ id, icon }) => (
         <a
           key={id}
           className="menu-item"
-          href={screenHref(id)}
+          href={screenHref(id, project === "" ? undefined : { project })}
           aria-label={screenTitles[id]}
           title={screenTitles[id]}
           aria-current={id === current ? "page" : undefined}
-          // 今いる画面へ移り直すと、href に条件がないので、選んでいた条件が消える。修飾キー付きは新しいタブで開くので止めない
+          // 今いる画面へ移り直すと、href にプロジェクトのほかの条件がないので、選んでいた条件が消える。修飾キー付きは新しいタブで開くので止めない
           onClick={
             id === current
               ? (event) => {
