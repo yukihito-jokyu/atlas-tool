@@ -3,6 +3,7 @@ package git
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -128,5 +129,23 @@ func TestUncommitted(t *testing.T) {
 				t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
 			}
 		})
+	}
+}
+
+// まだコミットのないブランチを、同じ名前の origin のブランチと取り違えない
+func TestCurrentTipIsOnlyOfTheLocalBranch(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	gitOutput(t, dir, "branch", "work")
+	gitOutput(t, dir, "update-ref", "refs/remotes/origin/new", "HEAD")
+
+	want := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	if got, err := CurrentTip(t.Context(), dir, "work"); err != nil || got != want {
+		t.Errorf("CurrentTip() = %q, %v, want %q", got, err, want)
+	}
+
+	if got, err := CurrentTip(t.Context(), dir, "new"); !errors.Is(err, domain.ErrBranchNotFound) {
+		t.Errorf("CurrentTip() of a branch without a commit = %q, %v, want %v", got, err, domain.ErrBranchNotFound)
 	}
 }

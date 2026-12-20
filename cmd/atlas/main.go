@@ -178,7 +178,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		at.saved,
 		load,
 		usecase.ComparisonGit{
-			Current: git.CurrentBranch, Default: git.DefaultBranch, Tip: git.BranchTip,
+			Current: git.CurrentBranch, Default: git.DefaultBranch, Head: git.CurrentTip, Tip: git.BranchTip,
 			Changes: git.BranchChanges, Uncommitted: git.Uncommitted, Export: git.Export,
 		},
 		analyzer,

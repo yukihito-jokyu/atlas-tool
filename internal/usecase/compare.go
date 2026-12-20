@@ -37,6 +37,8 @@ type ComparisonGit struct {
 	Current func(ctx context.Context, dir string) (string, error)
 	// Default は、dir があるリポジトリの、既定のブランチの名前を返す。
 	Default func(ctx context.Context, dir string) (string, error)
+	// Head は、今いる branch のコミットを返す。同じ名前の origin のブランチは使わない。
+	Head func(ctx context.Context, dir, branch string) (string, error)
 	// Tip は、branch のコミットを返す。
 	Tip func(ctx context.Context, dir, branch string) (string, error)
 	// Changes は、base と head のコミットが分かれた時点から、head までに変わったファイルを返す。
@@ -106,7 +108,9 @@ func (u *CompareUsecase) Start(ctx context.Context, id string) (Comparison, erro
 		return failedComparison(found, err)
 	}
 
-	u.request(project, found)
+	if err := u.request(project, found); err != nil {
+		return Comparison{}, err
+	}
 
 	return Comparison{State: domain.ProjectAnalyzing, Branch: found.branch, Base: found.base}, nil
 }
@@ -173,7 +177,7 @@ func (u *CompareUsecase) findTips(ctx context.Context, dir string) (tips, error)
 		return found, err
 	}
 
-	if found.head, err = u.git.Tip(ctx, dir, found.branch); err != nil {
+	if found.head, err = u.git.Head(ctx, dir, found.branch); err != nil {
 		return found, err
 	}
 

@@ -58,7 +58,7 @@ func (u *CompareUsecase) Work(ctx context.Context, failed func(id string, err er
 		case <-u.wake:
 		}
 
-		for run, running := u.next(ctx); run != nil && ctx.Err() == nil; run, running = u.next(ctx) {
+		for run, running := u.next(ctx); run != nil; run, running = u.next(ctx) {
 			err := u.analyzeBoth(running, run)
 			if err != nil && running.Err() == nil {
 				failed(run.project.ID, err)
@@ -69,12 +69,17 @@ func (u *CompareUsecase) Work(ctx context.Context, failed func(id string, err er
 	}
 }
 
-func (u *CompareUsecase) request(project domain.Project, found tips) {
+func (u *CompareUsecase) request(project domain.Project, found tips) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
+	// ブランチを読んでいる間に一覧から外されていたら、Forget はもう済んでいるので、始めると誰もやめない
+	if _, err := findProject(u.store.Projects, project.ID); err != nil {
+		return err
+	}
+
 	if run := u.runs[project.ID]; run != nil && run.tips == found && run.failed == nil {
-		return
+		return nil
 	}
 
 	u.drop(project.ID)
@@ -87,6 +92,8 @@ func (u *CompareUsecase) request(project domain.Project, found tips) {
 	case u.wake <- struct{}{}:
 	default:
 	}
+
+	return nil
 }
 
 // requested は、found の解析が動いているか待っていれば解析中を、失敗していれば失敗と理由を返す。どちらでもなければ空を返す。
@@ -123,11 +130,12 @@ func (u *CompareUsecase) drop(id string) <-chan struct{} {
 }
 
 // 取り出すのと同じロックの中で、やめられるようにする。
+// ctx が切れた後に取り出すと、Work が動かさずに戻り、終わらない解析として残る。
 func (u *CompareUsecase) next(ctx context.Context) (*comparisonRun, context.Context) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	if len(u.waiting) == 0 {
+	if len(u.waiting) == 0 || ctx.Err() != nil {
 		return nil, nil
 	}
 

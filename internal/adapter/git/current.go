@@ -41,6 +41,13 @@ func CurrentBranch(ctx context.Context, dir string) (string, error) {
 	return "", gitError(ctx, "current branch", err)
 }
 
+// CurrentTip は、dir があるリポジトリの、今いる branch のコミットを返す。未コミットの変更は見ない。
+// まだコミットがなければ、同じ名前の origin のブランチがあっても、ErrBranchNotFound を包んで返す。
+func CurrentTip(ctx context.Context, dir, branch string) (string, error) {
+	// 読む間にほかのブランチへ移っても取り違えないよう、HEAD でなく名前で読む
+	return findRef(ctx, dir, branch, headsPrefix)
+}
+
 // DefaultBranch は、dir があるリポジトリの既定のブランチの名前を返す。
 // origin の HEAD が指すブランチ、main、master の順に探し、どれもなければ ErrNoDefaultBranch を包んで返す。
 // origin の HEAD は、clone が置くもので、git init から作ったリポジトリにはないことがある。

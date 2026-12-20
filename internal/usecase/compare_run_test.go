@@ -203,3 +203,60 @@ func TestOneAtATimeStopsWaitingWhenCanceled(t *testing.T) {
 		close(release)
 	})
 }
+
+// PRJ-12。ブランチを読んでいる間に一覧から外したら、解析を始めない。
+func TestComparisonRemovedWhileReadingBranchesIsNotStarted(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		c := newComparing(t)
+		source := c.comparisonGit()
+		u := NewCompareUsecase(c, c.load, source, analyzer, time.Now)
+		u.git.Current = func(context.Context, string) (string, error) {
+			u.Forget("p1")
+
+			c.projects = nil
+
+			return "work", nil
+		}
+
+		if got, err := u.Start(t.Context(), "p1"); !errors.Is(err, ErrProjectNotFound) {
+			t.Errorf("Start() = %+v, %v, want %v", got, err, ErrProjectNotFound)
+		}
+
+		if len(u.waiting) != 0 {
+			t.Errorf("waiting %d, want none", len(u.waiting))
+		}
+	})
+}
+
+// 止めた後に待っていた解析が残っても、外すのを待たせない。
+func TestForgettingAWaitingComparisonAfterStoppingReturns(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		c, stuck := newStuck(t)
+		c.projects = append(c.projects, domain.Project{ID: "p2", Dir: t.TempDir()})
+		u := NewCompareUsecase(c, stuck.load, c.comparisonGit(), analyzer, time.Now)
+		ctx, cancel := context.WithCancel(t.Context())
+
+		startedComparison(t, u)
+
+		if _, err := u.Start(t.Context(), "p2"); err != nil {
+			t.Fatal(err)
+		}
+
+		time.AfterFunc(time.Minute, cancel)
+		u.Work(ctx, func(id string, err error) { t.Errorf("reported %s: %v, want no failure", id, err) })
+
+		u.mu.Lock()
+		left := u.current
+		u.mu.Unlock()
+
+		if left != nil {
+			t.Fatalf("%s is still running after Work returned, so Forget never returns", left.project.ID)
+		}
+
+		u.Forget("p2")
+	})
+}

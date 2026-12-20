@@ -92,10 +92,15 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 
 // findBranch は、ローカル、origin の順に探した branch のコミットを返す。
 func findBranch(ctx context.Context, dir, branch string) (string, error) {
+	return findRef(ctx, dir, branch, headsPrefix, originPrefix)
+}
+
+// findRef は、prefixes の順に探した branch のコミットを返す。
+func findRef(ctx context.Context, dir, branch string, prefixes ...string) (string, error) {
 	// show-ref は名前をそのまま比べるので、branch が - で始まっても、tree~1 のような書き方でも、別のものに当たらない
-	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
+	for _, prefix := range prefixes {
 		commit, err := output(dir, command(ctx, "--no-optional-locks",
-			"show-ref", "--verify", "--hash", ref))
+			"show-ref", "--verify", "--hash", prefix+branch))
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("branch %s: %w", branch, ctx.Err())
 		}

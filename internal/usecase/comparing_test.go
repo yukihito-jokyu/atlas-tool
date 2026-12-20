@@ -89,13 +89,8 @@ func (c *comparing) comparisonGit() ComparisonGit {
 	return ComparisonGit{
 		Current: func(context.Context, string) (string, error) { return c.branch, nil },
 		Default: func(context.Context, string) (string, error) { return "main", nil },
-		Tip: func(_ context.Context, _, branch string) (string, error) {
-			if branch == "main" {
-				return tipMain, nil
-			}
-
-			return c.head, nil
-		},
+		Head:    func(context.Context, string, string) (string, error) { return c.head, nil },
+		Tip:     func(context.Context, string, string) (string, error) { return tipMain, nil },
 		Changes: func(_ context.Context, _, _, head string) (domain.Changes, error) {
 			return domain.Changes{From: forked, To: head, Files: c.files}, c.gitErr
 		},
