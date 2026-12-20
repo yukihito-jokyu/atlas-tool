@@ -216,6 +216,7 @@ func (s *worktreeState) add(record string) error {
 			return errBadStatus
 		}
 
+		s.noteSubmodule(fields[1])
 		s.change(fields)
 
 	case "u": // 状態、サブモジュール、共通の祖先と両側と作業中のモード、3 つの中身、パス
@@ -223,6 +224,8 @@ func (s *worktreeState) add(record string) error {
 		if len(fields) != 10 {                  //nolint:mnd // 同じ
 			return errBadStatus
 		}
+
+		s.noteSubmodule(fields[1])
 
 		s.edited = append(s.edited, fields[9])
 		// 衝突したファイルの改行は、git と同じく、今のブランチの側に合わせる
@@ -235,14 +238,16 @@ func (s *worktreeState) add(record string) error {
 	return nil
 }
 
-func (s *worktreeState) change(fields []string) {
-	state, submodule, staged, current, blob, path := fields[0], fields[1], fields[3], fields[4], fields[6], fields[7]
-	isSame := strings.HasSuffix(state, ".")
-
-	// サブモジュールの今のコミットは、git status にも、フォルダの時刻にも出ない
-	if strings.HasPrefix(submodule, "SC") {
+// noteSubmodule は、指すコミットの違うサブモジュールを見分ける。今のコミットは、git status にも、フォルダの時刻にも出ない。
+func (s *worktreeState) noteSubmodule(state string) {
+	if strings.HasPrefix(state, "SC") {
 		s.settled = false
 	}
+}
+
+func (s *worktreeState) change(fields []string) {
+	state, staged, current, blob, path := fields[0], fields[3], fields[4], fields[6], fields[7]
+	isSame := strings.HasSuffix(state, ".")
 
 	if isSame {
 		current = staged

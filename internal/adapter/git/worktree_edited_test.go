@@ -66,37 +66,32 @@ exec "$ATLAS_TEST_GIT" "$@"
 func TestWorktreeFollowsASubmoduleMovedAgain(t *testing.T) {
 	t.Parallel()
 
-	dir := newRepository(t)
-	gitOutput(t, dir, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", newRepository(t), "lib")
-	commitAll(t, dir)
+	for _, isConflicted := range []bool{false, true} {
+		dir := newRepository(t)
+		gitOutput(t, dir, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", newRepository(t), "lib")
+		commitAll(t, dir)
 
-	lib := filepath.Join(dir, "lib")
-	trees := emptyWorktrees(t)
-	// フォルダの時刻は、中のファイルを書き換えても変わらない
-	old := time.Now().Add(-time.Hour)
+		lib := filepath.Join(dir, "lib")
 
-	for _, content := range []string{"package main\n\nvar b = 1\n", "package main\n\nvar c = 1\n"} {
-		commitFile(t, lib, "main.go", content)
-
-		if err := os.Chtimes(lib, old, old); err != nil {
-			t.Fatal(err)
+		if isConflicted {
+			conflictSubmodule(t, dir, lib)
 		}
 
-		taken, err := trees.Take(t.Context(), dir)
-		if err != nil {
-			t.Fatal(err)
-		}
+		trees := emptyWorktrees(t)
+		// フォルダの時刻は、中のファイルを書き換えても変わらない
+		old := time.Now().Add(-time.Hour)
 
-		diff, err := trees.Diff(t.Context(), dir, taken, "lib")
-		if err != nil {
-			t.Fatal(err)
-		}
+		for _, content := range []string{"package main\n\nvar b = 1\n", "package main\n\nvar c = 1\n"} {
+			commitFile(t, lib, "main.go", content)
 
-		lines := diff.Hunks[0].Lines
-		got := textOf(lines[len(lines)-1])
+			if err := os.Chtimes(lib, old, old); err != nil {
+				t.Fatal(err)
+			}
 
-		if want := strings.TrimSpace(gitOutput(t, lib, "rev-parse", "HEAD")); !strings.Contains(got, want) {
-			t.Errorf("lib is at %q, want %s", got, want)
+			want := strings.TrimSpace(gitOutput(t, lib, "rev-parse", "HEAD"))
+			if got := lastLineOf(t, trees, dir, "lib"); !strings.Contains(got, want) {
+				t.Errorf("conflicted %t: lib is at %q, want %s", isConflicted, got, want)
+			}
 		}
 	}
 }
@@ -149,5 +144,47 @@ func TestWorktreeGoneCopyIsMovedEvenWhenUnreadable(t *testing.T) {
 	_, err := trees.Diff(t.Context(), dir, domain.Snapshot{Head: "HEAD", Tree: emptyTree}, "secret.go")
 	if !errors.Is(err, domain.ErrWorktreeMoved) {
 		t.Errorf("err = %v, want %v", err, domain.ErrWorktreeMoved)
+	}
+}
+
+// lastLineOf は、今の作業中の中身の、path の差分の最後の行を返す。
+func lastLineOf(t *testing.T, trees *Worktrees, dir, path string) string {
+	t.Helper()
+
+	taken, err := trees.Take(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	diff, err := trees.Diff(t.Context(), dir, taken, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lines := diff.Hunks[0].Lines
+
+	return textOf(lines[len(lines)-1])
+}
+
+// conflictSubmodule は、両側で lib の指すコミットを変えた merge を、衝突で止める。
+func conflictSubmodule(t *testing.T, dir, lib string) {
+	t.Helper()
+
+	main := strings.TrimSpace(gitOutput(t, dir, "branch", "--show-current"))
+	first := strings.TrimSpace(gitOutput(t, lib, "rev-parse", "HEAD"))
+
+	gitOutput(t, dir, "switch", "-q", "-c", "other")
+	commitFile(t, lib, "other.go", "package main\n")
+	commitAll(t, dir)
+	gitOutput(t, dir, "switch", "-q", main)
+	gitOutput(t, lib, "checkout", "-q", "--detach", first)
+	commitFile(t, lib, "ours.go", "package main\n")
+	commitAll(t, dir)
+
+	// 衝突した merge は 1 で終わる
+	gitOutput(t, dir, "-c", "alias.stopped=!git merge -q other || test -f .git/MERGE_HEAD", "stopped")
+
+	if status := gitOutput(t, dir, "status", "--porcelain", "lib"); !strings.HasPrefix(status, "UU ") {
+		t.Fatalf("status %q, want a conflict", status)
 	}
 }
