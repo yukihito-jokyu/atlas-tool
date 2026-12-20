@@ -24,15 +24,18 @@ func TestChangeReviewListsChangedFunctionsByFile(t *testing.T) {
 	want := []FileFunctions{
 		{File: "a.go", Functions: []ChangedFunction{
 			{Name: "T.New", OldName: "T.Old", Status: ChangeRenamed, Line: 1, OldLine: 1},
-			{Name: "Gone", Status: ChangeDeleted, OldLine: 11},
-			{Name: "Added", Status: ChangeAdded, Line: 20},
-			{Name: "Moved", Status: ChangeModified, OldLine: 21, OtherFile: "b.go"},
+			{ID: 1, Name: "Gone", Status: ChangeDeleted, OldLine: 11},
+			{ID: 2, Name: "Added", Status: ChangeAdded, Line: 20},
+			{ID: 4, Name: "Moved", Status: ChangeModified, OldLine: 21, OtherFile: "b.go"},
 		}},
-		{File: "a_test.go", Functions: []ChangedFunction{{Name: "TestA", Status: ChangeAdded, Test: true, Line: 1}}},
+		{
+			File:      "a_test.go",
+			Functions: []ChangedFunction{{ID: 3, Name: "TestA", Status: ChangeAdded, Test: true, Line: 1}},
+		},
 		{File: "b.go", Functions: []ChangedFunction{
-			{Name: "Moved", Status: ChangeModified, Line: 11, OtherFile: "a.go"},
+			{ID: 4, Name: "Moved", Status: ChangeModified, Line: 11, OtherFile: "a.go"},
 		}},
-		{File: "is.go", Functions: []ChangedFunction{{Name: "W", Status: ChangeModified, Line: 1, OldLine: 1}}},
+		{File: "is.go", Functions: []ChangedFunction{{ID: 5, Name: "W", Status: ChangeModified, Line: 1, OldLine: 1}}},
 	}
 
 	got := ReviewOf(changes, before, after, 0)

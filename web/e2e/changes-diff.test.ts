@@ -181,12 +181,12 @@ test("変更した関数を、足したか、消したか、移したかを付�
       {
         file: "internal/order/price.go",
         functions: [
-          { name: "T.New", oldName: "T.Old", status: "renamed", line: 1, oldLine: 1 },
-          { name: "Gone", status: "deleted", oldLine: 2 },
-          { name: "Added", status: "added", line: 3 },
-          { name: "Out", status: "modified", oldLine: 4, otherFile: "b.go" },
-          { name: "In", status: "modified", line: 5, otherFile: "c.go" },
-          { name: "TestA", status: "modified", line: 6, oldLine: 6, test: true },
+          { id: 0, name: "T.New", oldName: "T.Old", status: "renamed", line: 1, oldLine: 1 },
+          { id: 1, name: "Gone", status: "deleted", oldLine: 2 },
+          { id: 2, name: "Added", status: "added", line: 3 },
+          { id: 3, name: "Out", status: "modified", oldLine: 4, otherFile: "b.go" },
+          { id: 4, name: "In", status: "modified", line: 5, otherFile: "c.go" },
+          { id: 5, name: "TestA", status: "modified", line: 6, oldLine: 6, test: true },
         ],
       },
     ],
@@ -267,7 +267,9 @@ for (const { colorScheme, width, split } of layouts) {
     const more = { oldPath: longFile, status: "renamed", added: 200_000, deleted: 200_000 };
     await answerChanges(page, () => ({
       ...changesOf([madePlace("Use"), ...(sampleChanges.places ?? [])]),
-      functions: [{ file: longFile, functions: [{ name: longName, oldName: longName, status: "renamed", line: 1 }] }],
+      functions: [
+        { file: longFile, functions: [{ id: 0, name: longName, oldName: longName, status: "renamed", line: 1 }] },
+      ],
     }));
     await answerFiles(
       page,

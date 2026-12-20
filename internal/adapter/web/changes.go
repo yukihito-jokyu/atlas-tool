@@ -115,6 +115,8 @@ type FileFunctions struct {
 
 // ChangedFunction は、変更した関数。
 type ChangedFunction struct {
+	// ID は、places の callees が指す番号。移した関数は、両方のファイルに同じ番号で出る。
+	ID   int    `json:"id"`
 	Name string `json:"name"`
 	// OldName は、名前を変えたときの、前の名前。
 	OldName string `json:"oldName,omitempty"`
@@ -142,6 +144,8 @@ type ChangePlace struct {
 	Before bool `json:"before"`
 	// Calls は、1 つ手前の段の関数を呼んでいる所。行の順に、1 つ以上ある。
 	Calls []ChangeCall `json:"calls"`
+	// Callees は、calls で呼ぶ関数の番号（DIF-09）。depth が 1 なら functions の id、ほかなら places の番号。
+	Callees []int `json:"callees"`
 	// Entries は、この関数が受け付ける入口の、entries の番号。
 	Entries []int `json:"entries"`
 }
@@ -243,6 +247,7 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 			Tested:   place.Tested,
 			Before:   place.Before,
 			Calls:    calls,
+			Callees:  append([]int{}, place.Callees...),
 			Entries:  append([]int{}, place.Entries...),
 		})
 	}
@@ -263,7 +268,7 @@ func newFileFunctions(files []domain.FileFunctions) []FileFunctions {
 		functions := make([]ChangedFunction, 0, len(file.Functions))
 		for _, fn := range file.Functions {
 			functions = append(functions, ChangedFunction{
-				Name: fn.Name, OldName: fn.OldName, Status: string(fn.Status), Test: fn.Test,
+				ID: fn.ID, Name: fn.Name, OldName: fn.OldName, Status: string(fn.Status), Test: fn.Test,
 				Line: fn.Line, OldLine: fn.OldLine, OtherFile: fn.OtherFile,
 			})
 		}

@@ -15,7 +15,7 @@ import {
 import { textProblemsIn } from "./overlaps";
 
 const noFiles = { files: 0, goFiles: 0 };
-const addedTest = [{ file: "a_test.go", functions: [{ name: "TestA", status: "added", test: true, line: 3 }] }];
+const addedTest = [{ file: "a_test.go", functions: [{ id: 0, name: "TestA", status: "added", test: true, line: 3 }] }];
 
 const unchanged = [
   {

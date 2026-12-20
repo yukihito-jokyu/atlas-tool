@@ -240,6 +240,7 @@ export type ChangeCounts = {
 };
 
 export type ChangedFunction = {
+  id: number;
   name: string;
   oldName?: string;
   status: string;
@@ -269,6 +270,7 @@ export type ChangePlace = {
   tested: boolean;
   before: boolean;
   calls: ChangeCall[] | null;
+  callees: number[] | null;
   entries: number[] | null;
 };
 

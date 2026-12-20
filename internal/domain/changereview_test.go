@@ -104,7 +104,8 @@ func TestChangeReviewTellsWhereEachPlaceCalls(t *testing.T) {
 	want := []ReviewPlace{
 		{
 			Function: after.Functions[2], Depth: 1, Before: true,
-			Calls: []ReviewCall{{File: "old.go", Line: 5, Callee: "T.A"}},
+			Calls:   []ReviewCall{{File: "old.go", Line: 5, Callee: "T.A"}},
+			Callees: []int{0},
 		},
 		{
 			Function: after.Functions[3], Depth: 1,
@@ -113,6 +114,7 @@ func TestChangeReviewTellsWhereEachPlaceCalls(t *testing.T) {
 				{File: "c.go", Line: 4, Callee: "T.A"},
 				{File: "c.go", Line: 7, Callee: "A2"},
 			},
+			Callees: []int{0, 1},
 		},
 	}
 	if !reflect.DeepEqual(got.Places, want) {

@@ -52,12 +52,18 @@ func TestChangesAPI(t *testing.T) {
 			Changed: 2,
 			Files: []domain.FileFunctions{{File: "a.go", Functions: []domain.ChangedFunction{
 				{Name: "New", OldName: "Old", Status: domain.ChangeRenamed, Line: 2, OldLine: 3},
-				{Name: "TestA", Status: domain.ChangeModified, Test: true, OldLine: 4, OtherFile: "b.go"},
+				{ID: 3, Name: "TestA", Status: domain.ChangeModified, Test: true, OldLine: 4, OtherFile: "b.go"},
 			}}},
 			Places: []domain.ReviewPlace{
 				{
-					Function: place, Depth: 1, Tested: true, Before: true,
-					Calls: []domain.ReviewCall{{File: "order/old.go", Line: 23, Callee: "CalcTotal"}},
+					Function: place,
+					Depth:    1,
+					Tested:   true,
+					Before:   true,
+					Calls: []domain.ReviewCall{
+						{File: "order/old.go", Line: 23, Callee: "CalcTotal"},
+					},
+					Callees: []int{0},
 				},
 				{
 					FullName:  "app.Create",
@@ -65,8 +71,11 @@ func TestChangesAPI(t *testing.T) {
 					File:      "a.go",
 					StartLine: 3,
 					Depth:     2,
-					Calls:     []domain.ReviewCall{{File: "a.go", Line: 4, Callee: "Service.PlaceOrder"}},
-					Entries:   []int{0},
+					Calls: []domain.ReviewCall{
+						{File: "a.go", Line: 4, Callee: "Service.PlaceOrder"},
+					},
+					Callees: []int{0},
+					Entries: []int{0},
 				},
 			},
 			Deeper: 4,
@@ -103,14 +112,15 @@ func TestChangesAPI(t *testing.T) {
 		`"files":5,"goFiles":4,` +
 		`"depth":1,` +
 		`"counts":{"changed":2,"impacts":2,"untested":1,"entries":1},"functions":[{"file":"a.go","functions":[` +
-		`{"name":"New","oldName":"Old","status":"renamed","line":2,"oldLine":3},` +
-		`{"name":"TestA","status":"modified","test":true,"oldLine":4,"otherFile":"b.go"}]}],"deeper":4,"places":[` +
+		`{"id":0,"name":"New","oldName":"Old","status":"renamed","line":2,"oldLine":3},` +
+		`{"id":3,"name":"TestA","status":"modified","test":true,"oldLine":4,"otherFile":"b.go"}]}],` +
+		`"deeper":4,"places":[` +
 		`{"fullName":"(*app/order.Service).PlaceOrder","name":"Service.PlaceOrder","file":"order/service.go",` +
 		`"line":18,"depth":1,"tested":true,"before":true,` +
 		`"calls":[{"file":"order/old.go","line":23,"name":"CalcTotal"}],` +
-		`"entries":[]},` +
+		`"callees":[0],"entries":[]},` +
 		`{"fullName":"app.Create","name":"Create","file":"a.go","line":3,"depth":2,"tested":false,"before":false,` +
-		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"entries":[0]}],` +
+		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"callees":[0],"entries":[0]}],` +
 		`"entries":[{"method":"POST","path":"/orders","file":"main.go","line":18,"before":true}],` +
 		`"unread":["gen_windows.go"],"unreadable":[` +
 		`{"package":"app/broken","end":"before","reason":"syntax","test":true,"file":"broken/a_test.go","line":3},` +

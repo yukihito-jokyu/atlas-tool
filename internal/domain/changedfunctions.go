@@ -13,6 +13,8 @@ type FileFunctions struct {
 
 // ChangedFunction は、変更した関数を、差分の行と合わせて見せるためのもの。
 type ChangedFunction struct {
+	// ID は、ReviewPlace の Callees が指す番号。移した関数は、両方のファイルに同じ番号で出る。
+	ID int
 	// Name は、ShortName。OldName は、名前を変えたときの前の名前で、ほかでは空にする。
 	Name    string
 	OldName string
@@ -37,8 +39,8 @@ func functionsByFile(changes Changes, changed []FunctionChange) []FileFunctions 
 
 	found := map[string][]ChangedFunction{}
 
-	for _, change := range changed {
-		fn := ChangedFunction{Status: change.Status, Test: cmp.Or(change.After, change.Before).IsTest()}
+	for id, change := range changed {
+		fn := ChangedFunction{ID: id, Status: change.Status, Test: cmp.Or(change.After, change.Before).IsTest()}
 
 		var oldFile, newFile string
 
