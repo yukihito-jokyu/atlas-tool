@@ -100,6 +100,11 @@
   overflow-wrap: anywhere;
 }
 
+/* 行がなければ、すぐ下の「変更した関数」の線と重なる */
+.diff-notes:last-child {
+  border-bottom: 0;
+}
+
 .diff-sizer ul {
   margin: 0;
   padding: 0;
