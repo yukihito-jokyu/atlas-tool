@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -34,6 +35,9 @@ const (
 	tempDir      = "tmp"
 	appDir       = "atlas-tool"
 )
+
+// tempPrefixes は、atlas が tempDir の下に作るフォルダの名前の始まり。
+var tempPrefixes = []string{"clone-", "export-", "worktree-"}
 
 var magic = [4]byte{'A', 'T', 'L', 'S'}
 
@@ -100,7 +104,7 @@ func (s *Store) TempDir() string {
 }
 
 // RemoveTemp は、強制終了した atlas が TempDir に残した一時のフォルダを消す。起動したときに呼ぶ。
-// atlas が作る名前（usecase の clone-*、export-*）だけを消す。tmp の下のフォルダを登録した利用者のソースを消さないため。
+// atlas が作る名前（usecase の clone-*、export-*、git の worktree-*）だけを消す。tmp の下のフォルダを登録した利用者のソースを消さないため。
 func (s *Store) RemoveTemp() error {
 	entries, err := os.ReadDir(s.TempDir())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -112,7 +116,7 @@ func (s *Store) RemoveTemp() error {
 	}
 
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), "clone-") && !strings.HasPrefix(e.Name(), "export-") {
+		if !slices.ContainsFunc(tempPrefixes, func(prefix string) bool { return strings.HasPrefix(e.Name(), prefix) }) {
 			continue
 		}
 

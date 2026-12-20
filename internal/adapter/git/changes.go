@@ -52,7 +52,17 @@ func BranchTip(ctx context.Context, dir, branch string) (string, error) {
 // 比べられなければ、ErrNoMergeBase、ErrShallowClone、ErrPartialClone、ErrNoGit のどれかを包んで返す。ほかの理由なら、ほかのエラーを返す。
 // 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
 func BranchChanges(ctx context.Context, dir, base, head string) (domain.Changes, error) {
-	from, files, err := branchFiles(ctx, dir, base, head, "")
+	from, err := mergeBase(ctx, dir, base, head)
+	if err != nil {
+		return domain.Changes{}, gitError(ctx, "merge base", err)
+	}
+
+	return changesOf(ctx, dir, from, head)
+}
+
+// changesOf は、from から to までに変わったファイルを返す。
+func changesOf(ctx context.Context, dir, from, to string) (domain.Changes, error) {
+	files, err := changedFiles(ctx, dir, from, to, "")
 	if err != nil {
 		return domain.Changes{}, err
 	}
@@ -62,22 +72,17 @@ func BranchChanges(ctx context.Context, dir, base, head string) (domain.Changes,
 		changed[i] = file.ChangedFile
 	}
 
-	return domain.Changes{From: from, To: head, Files: changed}, nil
+	return domain.Changes{From: from, To: to, Files: changed}, nil
 }
 
-// branchFiles は、分かれた時点のコミットと、そこから head までに変わったファイルを返す。ShownPath が textOf のファイルには、差分の本文も付ける。
-func branchFiles(ctx context.Context, dir, base, head, textOf string) (string, []diffFile, error) {
-	from, err := mergeBase(ctx, dir, base, head)
-	if err != nil {
-		return "", nil, gitError(ctx, "merge base", err)
-	}
-
+// changedFiles は、from から to までに変わったファイルを返す。ShownPath が textOf のファイルには、差分の本文も付ける。
+func changedFiles(ctx context.Context, dir, from, to, textOf string) ([]diffFile, error) {
 	prefix, err := output(dir, readCommand(ctx, "rev-parse", "--show-prefix"))
 	if err != nil {
-		return "", nil, gitError(ctx, "changes", err)
+		return nil, gitError(ctx, "changes", err)
 	}
 
-	run := diffRun{dir, string(bytes.TrimSuffix(prefix, []byte("\n"))), from, head, textOf}
+	run := diffRun{dir, string(bytes.TrimSuffix(prefix, []byte("\n"))), from, to, textOf}
 
 	files, err := run.files(ctx)
 	if err != nil {
@@ -86,10 +91,10 @@ func branchFiles(ctx context.Context, dir, base, head, textOf string) (string, [
 			err = domain.ErrPartialClone
 		}
 
-		return "", nil, gitError(ctx, "changes", err)
+		return nil, gitError(ctx, "changes", err)
 	}
 
-	return from, files, nil
+	return files, nil
 }
 
 func mergeBase(ctx context.Context, dir, base, head string) (string, error) {

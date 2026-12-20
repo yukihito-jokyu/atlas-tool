@@ -25,8 +25,18 @@ const (
 // BranchDiff は、BranchChanges(base, head) のうち、ShownPath が path のファイルの差分を返す（DIF-04）。
 // 変わったファイルになければ、ErrNotChanged を包んで返す。ほかに返すエラーと、何も変えないことは、BranchChanges と同じ。
 func BranchDiff(ctx context.Context, dir, base, head, path string) (domain.FileDiff, error) {
+	from, err := mergeBase(ctx, dir, base, head)
+	if err != nil {
+		return domain.FileDiff{}, gitError(ctx, "merge base", err)
+	}
+
+	return diffOfFile(ctx, dir, from, head, path)
+}
+
+// diffOfFile は、changesOf(from, to) のうち、ShownPath が path のファイルの差分を返す。
+func diffOfFile(ctx context.Context, dir, from, to, path string) (domain.FileDiff, error) {
 	// 1 つのファイルだけを git に渡すと、名前の変更がほかのファイルと比べられず、一覧と違う差分になることがある
-	_, files, err := branchFiles(ctx, dir, base, head, path)
+	files, err := changedFiles(ctx, dir, from, to, path)
 	if err != nil {
 		return domain.FileDiff{}, err
 	}

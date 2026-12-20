@@ -23,6 +23,22 @@ var (
 	ErrBaseGone   = errors.New("base branch not found")
 )
 
+// 作業中の変更を比べられない理由。
+var (
+	// ErrWorktreeUnreadable は、作業中のフォルダに、読めないファイルがあることを表す。
+	ErrWorktreeUnreadable = errors.New("cannot read a file in the working tree")
+	// ErrWorktreeMoved は、比べた後に作業中のフォルダが変わり、比べたときの中身がもうないことを表す。
+	ErrWorktreeMoved = errors.New("working tree changed since it was compared")
+)
+
+// Snapshot は、ある時点の、作業中のフォルダの中身（DIF-02）。
+type Snapshot struct {
+	// Head は、そのときの今いるコミット。
+	Head string
+	// Tree は、すべての変更と新しいファイルを入れた、リポジトリ全体のツリーの名前。中身が同じなら、同じ名前になる。
+	Tree string
+}
+
 // ErrNotChanged は、差分を読もうとしたファイルが、Changes にないことを表す。
 var ErrNotChanged = errors.New("file not in the changes")
 
@@ -39,7 +55,7 @@ type Branch struct {
 type Changes struct {
 	// From は、変える前のコミット。ブランチ同士では、比べる先の今のコミットでなく、2 つが分かれた時点のコミット。
 	From string
-	// To は、変えた後のコミット。
+	// To は、変えた後のコミット。作業中の変更では、Snapshot の Tree。
 	To    string
 	Files []ChangedFile
 }

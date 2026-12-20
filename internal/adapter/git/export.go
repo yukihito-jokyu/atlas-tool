@@ -55,7 +55,7 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 	return findBranch(ctx, dir, branch)
 }
 
-// Export は、dir があるリポジトリの commit のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
+// Export は、dir があるリポジトリの commit（Worktrees では、写した中身のツリー）のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
 // コミットのオブジェクトをそのまま書くので、.gitattributes のフィルター、改行の変換、export-ignore は使わない。
 // サブモジュールは、初期化していないときと同じく、空のフォルダにする。
 // 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
@@ -66,7 +66,7 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	}
 
 	tree, err := output(dir, readCommand(ctx,
-		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{commit}"))
+		"ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit+"^{tree}"))
 	if err != nil {
 		// commit は BranchCommit が返したものなので、部分 clone で読めないのは、手元にないツリーのため
 		if isPartialClone(ctx, dir) {
@@ -308,6 +308,10 @@ func command(ctx context.Context, args ...string) *exec.Cmd {
 
 		return slices.Contains(repositoryVariables, name)
 	})
+
+	if objects, ok := ctx.Value(copiedObjects{}).(string); ok {
+		cmd.Env = append(cmd.Env, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+quotePath(objects))
+	}
 
 	return cmd
 }
