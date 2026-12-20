@@ -3,6 +3,7 @@ package git
 import (
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -176,6 +177,24 @@ func TestBranchesWithConfusingNames(t *testing.T) {
 		if tip, err := BranchTip(t.Context(), dir, name); err == nil {
 			t.Errorf("BranchTip(%q) = %q, want an error", name, tip)
 		}
+	}
+}
+
+// 2 つのコミットの範囲と同じ名前のファイルがあっても、git がファイルの指定と迷わない
+func TestCommitsBetweenWithAFileNamedLikeTheRange(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	base := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	gitOutput(t, dir, "commit", "-q", "--allow-empty", "-m", "work")
+
+	head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(dir, base+".."+head), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if count, last, err := CommitsBetween(t.Context(), dir, base, head); err != nil || count != 1 || last.IsZero() {
+		t.Errorf("CommitsBetween() = %d, %v, %v, want 1 commit with its time", count, last, err)
 	}
 }
 

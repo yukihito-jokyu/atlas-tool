@@ -78,7 +78,7 @@ func Branches(ctx context.Context, dir, base string) ([]domain.Branch, error) {
 // CommitsBetween は、head にあって base にないコミットの数と、その最後のコミットの日時を返す（DIF-14）。
 // base と head は、BranchTip が返したコミット。1 つもなければ、日時は空にする。
 func CommitsBetween(ctx context.Context, dir, base, head string) (int, time.Time, error) {
-	list, err := output(dir, readCommand(ctx, "rev-list", "--timestamp", "--end-of-options", base+".."+head))
+	list, err := output(dir, readCommand(ctx, "rev-list", "--timestamp", "--end-of-options", base+".."+head, "--"))
 	if err != nil {
 		return 0, time.Time{}, gitError(ctx, "commits", err)
 	}

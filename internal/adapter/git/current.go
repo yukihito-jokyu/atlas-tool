@@ -22,7 +22,7 @@ func CurrentBranch(ctx context.Context, dir string) (string, error) {
 	// --short は、同じ名前のタグがあると heads/ を付けて返すので、使わない
 	head, err := output(dir, readCommand(ctx, "symbolic-ref", "-q", "HEAD"))
 	if err == nil {
-		if branch, ok := strings.CutPrefix(string(bytes.TrimSpace(head)), headsPrefix); ok {
+		if branch, ok := strings.CutPrefix(refName(head), headsPrefix); ok {
 			return branch, nil
 		}
 
@@ -55,7 +55,7 @@ func DefaultBranch(ctx context.Context, dir string) (string, error) {
 	names := []string{"main", "master"}
 
 	head, err := output(dir, readCommand(ctx, "symbolic-ref", "-q", originPrefix+"HEAD"))
-	if branch, ok := strings.CutPrefix(string(bytes.TrimSpace(head)), originPrefix); err == nil && ok {
+	if branch, ok := strings.CutPrefix(refName(head), originPrefix); err == nil && ok {
 		names = append([]string{branch}, names...)
 	}
 
@@ -85,4 +85,9 @@ func Uncommitted(ctx context.Context, dir string) (bool, error) {
 	}
 
 	return len(status) > 0, nil
+}
+
+// refName は、symbolic-ref の出力から名前を返す。名前には ASCII でない空白を使えるので、終わりの改行だけを外す。
+func refName(out []byte) string {
+	return string(bytes.TrimSuffix(out, []byte("\n")))
 }
