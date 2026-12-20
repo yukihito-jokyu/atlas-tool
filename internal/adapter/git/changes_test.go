@@ -278,6 +278,11 @@ func TestBranchChangesIgnoreTheSettingsOfTheUser(t *testing.T) {
 		t.Fatalf("changed files = %+v, want 6", want)
 	}
 
+	var diffs []domain.FileDiff
+	for _, file := range want {
+		diffs = append(diffs, diffOf(t, dir, "base", "work", file.Path))
+	}
+
 	ran := filepath.Join(t.TempDir(), "ran")
 	program := filepath.Join(t.TempDir(), "program")
 	writeFile(t, program, "#!/bin/sh\necho ran >> '"+ran+"'\n")
@@ -302,6 +307,12 @@ func TestBranchChangesIgnoreTheSettingsOfTheUser(t *testing.T) {
 	files := gitFiles(t, dir)
 
 	compareFiles(t, changesBetween(t, dir, "base", "work").Files, want)
+
+	for i, file := range want {
+		if got := diffOf(t, dir, "base", "work", file.Path); !reflect.DeepEqual(got, diffs[i]) {
+			t.Errorf("diff of %s = %+v, want %+v", file.Path, got, diffs[i])
+		}
+	}
 
 	if after := gitFiles(t, dir); after != files {
 		t.Errorf(".git changed\nbefore:\n%s\nafter:\n%s", files, after)

@@ -219,7 +219,7 @@ func writeEntry(root *os.Root, objects objectReader, mode, object, path string) 
 	}
 
 	switch mode {
-	case "120000":
+	case linkMode:
 		err = root.Symlink(string(content), path)
 	case "100755":
 		err = root.WriteFile(path, content, executableMode)

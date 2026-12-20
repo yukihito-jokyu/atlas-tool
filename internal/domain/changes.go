@@ -2,7 +2,9 @@ package domain
 
 import (
 	"errors"
+	"strconv"
 	"time"
+	"unicode/utf8"
 )
 
 // ブランチ同士を比べられない理由。ブランチがないことは ErrBranchNotFound、中身が手元にないことは ErrPartialClone で表す。
@@ -19,6 +21,9 @@ var (
 	ErrBranchGone = errors.New("branch to review not found")
 	ErrBaseGone   = errors.New("base branch not found")
 )
+
+// ErrNotChanged は、差分を読もうとしたファイルが、Changes にないことを表す。
+var ErrNotChanged = errors.New("file not in the changes")
 
 // Branch は、手元か origin にあるブランチ（DIF-01）。
 type Branch struct {
@@ -56,6 +61,25 @@ type ChangedFile struct {
 	Deleted int
 	// Lines は、変えた行。上から順に並べる。前か後が Go のファイルのときだけ入れ、ほかでは空にする（DIF-13）。
 	Lines []LineChange
+}
+
+// ShownPath は、Path を、画面に出し、URL と API で渡せる文字にしたもの。UTF-8 でないバイトがあれば、"\xff.go" のように引用符を付けて書く。
+// バイトを置き換えるだけだと、違うファイルが同じ名前になる。
+func (f ChangedFile) ShownPath() string {
+	return shownPath(f.Path)
+}
+
+// ShownOldPath は、OldPath を ShownPath と同じ文字にしたもの。
+func (f ChangedFile) ShownOldPath() string {
+	return shownPath(f.OldPath)
+}
+
+func shownPath(path string) string {
+	if utf8.ValidString(path) {
+		return path
+	}
+
+	return strconv.Quote(path)
 }
 
 // LineChange は、続けて変えた行。Old の行が New の行に変わったことを表す。
