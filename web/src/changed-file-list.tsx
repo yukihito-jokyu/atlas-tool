@@ -63,7 +63,9 @@ export function ChangedFileList({
   );
   // 「戻る」などで選んだファイルが変わったら、キーボードで動く行もそこへ移す
   const [moved, setMoved] = useState({ selected, path: selected });
-  const active = moved.selected === selected ? moved.path : selected;
+  if (moved.selected !== selected) {
+    setMoved({ selected, path: selected });
+  }
   const select = ({ file }: { file: ChangedFileItem }) => onSelect(file.path);
 
   return (
@@ -71,7 +73,7 @@ export function ChangedFileList({
       label="変更したファイル"
       rows={rows}
       rowHeight={rowHeight}
-      found={files.findIndex(({ path }) => path === active)}
+      found={files.findIndex(({ path }) => path === moved.path)}
       onMove={({ file }) => setMoved({ selected, path: file.path })}
       onEnter={select}
       onPress={select}

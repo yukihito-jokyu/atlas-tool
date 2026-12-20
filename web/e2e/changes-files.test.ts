@@ -99,6 +99,26 @@ test("キーボードだけで、ファイルを選び、差分を送れる", as
   await expect(diffRows(page).last()).toBeInViewport();
 });
 
+test("キーボードで選んだ後に「戻る」と、キーボードで動く行も戻り、一覧の見える所に出す", async ({ page }) => {
+  const paths = Array.from({ length: 12 }, (_, i) => `f${i}.go`);
+  await openChanges(page);
+  await answerFiles(page, () => paths.map((path) => changedFile(path)));
+  await page.reload();
+  await fileRows(page).first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(selectedFile(page)).toContainText("f11.go");
+
+  await page.goBack();
+  const active = fileRows(page).and(page.locator('[aria-selected="true"]'));
+  await expect(selectedFile(page)).toContainText("f0.go");
+  await expect(active).toContainText("f0.go");
+  await expect(active).toBeInViewport();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => hashParams(page).file).toBe("f1.go");
+});
+
 test("ブランチか比べる先を変えると、選んだファイルを外し、新しいブランチの一覧を出す", async ({ page }) => {
   const head = "c".repeat(commitLength);
   await answerChanges(page, (_, { branch }) =>
