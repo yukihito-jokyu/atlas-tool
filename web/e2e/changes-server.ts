@@ -2,7 +2,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import type { BranchesResponse, ChangePlace, ChangesResponse } from "../src/api-types";
+import type { BranchesResponse, ChangePlace, ChangesProgress, ChangesResponse } from "../src/api-types";
 import { answerFiles } from "./diff-server";
 import { answerAll } from "./function-map-helpers";
 
@@ -98,6 +98,12 @@ export function changesIn(state: string, more: Partial<ChangesResponse> = {}): C
   return { ...sampleChanges, state, counts, functions: [], deeper: 0, places: [], entries: [], ...more };
 }
 
+// 解析中の答え。初めは、変える前のコードのファイルを読んでいるところ
+export function changesAnalyzing(progress: Partial<ChangesProgress> = {}): ChangesResponse {
+  const first = { end: "before", last: false, stage: "readFiles", percent: 0, remaining: 0 };
+  return changesIn("analyzing", { progress: { ...first, ...progress } });
+}
+
 // 手で書いた 1 件。呼んでいる行は、関数の次の行
 export function madePlace(name: string, more: Partial<ChangePlace> = {}): ChangePlace {
   return { ...place(name, "m/m.go:1", "2 Changed"), ...more };
@@ -154,7 +160,7 @@ export async function answerChanges(
     const pair = selected.branch + selected.base === "" ? "" : ` ${selected.branch} → ${selected.base}`;
     asked.push(`${isPost ? "POST" : `GET ${depth}`}${pair}`);
     if (isPost) {
-      await route.fulfill({ status: accepted, json: changesIn("analyzing") });
+      await route.fulfill({ status: accepted, json: changesAnalyzing() });
       return;
     }
     const found = await get(depth, selected);

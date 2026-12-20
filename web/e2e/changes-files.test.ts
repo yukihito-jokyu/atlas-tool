@@ -2,7 +2,15 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { answerChanges, branchButton, changesHash, changesIn, openChanges, sampleChanges } from "./changes-server";
+import {
+  answerChanges,
+  branchButton,
+  changesAnalyzing,
+  changesHash,
+  changesIn,
+  openChanges,
+  sampleChanges,
+} from "./changes-server";
 import { answerFiles, changedFile, diffLine, diffPane, diffRows, fileDiff, fileRows, priceTest } from "./diff-server";
 import { hashParams } from "./file-map-helpers";
 
@@ -180,7 +188,7 @@ test("遅れて届いた、前のファイルと前のブランチの答えを�
 });
 
 for (const { name, found } of [
-  { name: "解析中", found: changesIn("analyzing") },
+  { name: "解析中", found: changesAnalyzing() },
   { name: "解析に失敗したとき", found: changesIn("failed", { problem: "noGo" }) },
   { name: "変更した関数がないとき", found: changesIn("analyzed") },
 ]) {
@@ -199,7 +207,7 @@ test("解析の様子を聞き直す間も、一覧と差分を読み直さな�
   let reads = 0;
   const asked = await answerChanges(page, () => {
     reads += 1;
-    return reads > pollsBeforeResult ? sampleChanges : changesIn("analyzing");
+    return reads > pollsBeforeResult ? sampleChanges : changesAnalyzing();
   });
   const files = await answerFiles(page);
   await page.goto(changesHash);

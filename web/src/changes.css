@@ -19,6 +19,12 @@
   gap: var(--space-lg);
 }
 
+.changes-analyzing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
 /* 差分に、画面案の 400px を取っても、右の一覧が 1 行で読める幅 */
 @media (min-width: 1200px) {
   .changes:has(> .changes-diff) {

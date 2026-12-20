@@ -18,8 +18,8 @@ function formatRemaining(seconds: number) {
   return `あと${Math.ceil(seconds / minute)}分ほど`;
 }
 
-// 見積もれないうちは、割合も残り時間も出さない
-export function Estimate({ percent, remaining }: { percent: number; remaining: number }) {
+// 見積もれないうちは、割合も残り時間も出さない。割合だけを見積もれるときは、remaining を undefined にする
+export function Estimate({ percent, remaining }: { percent: number; remaining: number | undefined }) {
   if (percent === 0) {
     return null;
   }
@@ -27,7 +27,7 @@ export function Estimate({ percent, remaining }: { percent: number; remaining: n
     <div className="analyzing-estimate">
       <div className="analyzing-estimate-text">
         <h2>{percent}%</h2>
-        <span className="analyzing-remaining">{formatRemaining(remaining)}</span>
+        {remaining !== undefined && <span className="analyzing-remaining">{formatRemaining(remaining)}</span>}
       </div>
       <progress className="analyzing-bar" value={percent} max={wholePercent} aria-label="解析の進み具合" />
     </div>
