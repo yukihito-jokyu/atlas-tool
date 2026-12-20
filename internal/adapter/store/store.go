@@ -169,15 +169,17 @@ func (s *Store) Unfinished(id string) bool {
 	return err == nil
 }
 
-// RemoveAnalysis は、プロジェクト id の解析結果と、解析を始めた印を消す。なくてもエラーにしない。
+// RemoveAnalysis は、プロジェクト id の解析結果、変更の前と後の解析結果、解析を始めた印を消す。なくてもエラーにしない。
 func (s *Store) RemoveAnalysis(id string) error {
 	path, err := s.analysisPath(id)
 	if err != nil {
 		return err
 	}
 
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("remove analysis of %s: %w", id, err)
+	for _, path := range []string{path, comparedPath(path, domain.EndBefore), comparedPath(path, domain.EndAfter)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove analysis of %s: %w", id, err)
+		}
 	}
 
 	return s.ClearUnfinished(id)
@@ -206,16 +208,12 @@ func (s *Store) Projects() ([]domain.Project, error) {
 
 // SaveAnalysis は、プロジェクト id の解析結果を置き換える。
 func (s *Store) SaveAnalysis(id string, analysis *domain.Analysis) error {
-	if analysis == nil {
-		return errNoAnalysis
-	}
-
 	path, err := s.analysisPath(id)
 	if err != nil {
 		return err
 	}
 
-	return save(path, AnalysisVersion, analysis)
+	return saveAnalysis(path, analysis)
 }
 
 // Analysis は、プロジェクト id の解析結果を返す。
@@ -226,18 +224,27 @@ func (s *Store) Analysis(id string) (*domain.Analysis, error) {
 		return nil, err
 	}
 
-	var analysis domain.Analysis
+	return loadAnalysis(id, path)
+}
 
-	err = load(path, AnalysisVersion, &analysis)
-	if errors.Is(err, errVersion) {
-		return nil, fmt.Errorf("open analysis of %s: %w", id, domain.ErrOutdatedAnalysis)
+// SaveCompared は、プロジェクト id の変更の end の解析結果を置き換える。前と後に 1 つずつだけ保存する。
+func (s *Store) SaveCompared(id string, end domain.ChangeEnd, analysis *domain.Analysis) error {
+	path, err := s.analysisPath(id)
+	if err != nil {
+		return err
 	}
 
+	return saveAnalysis(comparedPath(path, end), analysis)
+}
+
+// Compared は、プロジェクト id の変更の end の解析結果を返す。返すエラーは Analysis と同じ。
+func (s *Store) Compared(id string, end domain.ChangeEnd) (*domain.Analysis, error) {
+	path, err := s.analysisPath(id)
 	if err != nil {
 		return nil, err
 	}
 
-	return &analysis, nil
+	return loadAnalysis(id, comparedPath(path, end))
 }
 
 func (s *Store) analysisPath(id string) (string, error) {
@@ -258,6 +265,34 @@ func (s *Store) unfinishedPath(id string) (string, error) {
 	}
 
 	return strings.TrimSuffix(path, ".gob") + ".unfinished", nil
+}
+
+// comparedPath は、path にプロジェクトの解析結果を保存するときの、変更の end の解析結果の場所を返す。
+func comparedPath(path string, end domain.ChangeEnd) string {
+	return strings.TrimSuffix(path, ".gob") + "." + string(end) + ".gob"
+}
+
+func saveAnalysis(path string, analysis *domain.Analysis) error {
+	if analysis == nil {
+		return errNoAnalysis
+	}
+
+	return save(path, AnalysisVersion, analysis)
+}
+
+func loadAnalysis(id, path string) (*domain.Analysis, error) {
+	var analysis domain.Analysis
+
+	err := load(path, AnalysisVersion, &analysis)
+	if errors.Is(err, errVersion) {
+		return nil, fmt.Errorf("open analysis of %s: %w", id, domain.ErrOutdatedAnalysis)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &analysis, nil
 }
 
 // 同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
