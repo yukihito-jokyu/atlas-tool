@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -161,6 +162,14 @@ func TestBranchesWithConfusingNames(t *testing.T) {
 		if tip, err := BranchTip(t.Context(), dir, name); err != nil || tip != want || !listed[name] {
 			t.Errorf("BranchTip(%q) = %q, %v, listed %v, want %q in the list", name, tip, err, listed[name], want)
 		}
+	}
+
+	// origin だけにある、refs/heads/ で始まる名前も、縮めない
+	gitOutput(t, dir, "update-ref", "refs/remotes/origin/refs/heads/x", "HEAD")
+
+	if got, err := Branches(t.Context(), dir, ""); err != nil ||
+		!slices.ContainsFunc(got, func(branch domain.Branch) bool { return branch.Name == "refs/heads/x" }) {
+		t.Errorf("Branches() = %+v, %v, want refs/heads/x of origin", got, err)
 	}
 
 	for _, name := range []string{"HEAD", "a", "../heads/a/b", "a/b~0", "-", "a/b\x00", "a/b\n"} {

@@ -40,7 +40,7 @@ func Branches(ctx context.Context, dir, base string) ([]domain.Branch, error) {
 			return nil, fmt.Errorf("branches: %w", errBadList)
 		}
 
-		name := strings.TrimPrefix(strings.TrimPrefix(fields[2], originPrefix), headsPrefix)
+		name := branchName(fields[2])
 		// origin の HEAD は、ブランチでなく、origin の既定のブランチを指す名前
 		if name == "HEAD" || seen[name] {
 			continue
@@ -160,6 +160,15 @@ func countReached(parents [][]int, seen []int, from, mark int) int {
 	}
 
 	return count
+}
+
+// branchName は、手元か origin のどちらかを表す初めの部分だけを外す。残りも refs/heads/ で始まる名前がある。
+func branchName(ref string) string {
+	if name, ok := strings.CutPrefix(ref, headsPrefix); ok {
+		return name
+	}
+
+	return strings.TrimPrefix(ref, originPrefix)
 }
 
 func unixTime(seconds string) (time.Time, error) {
