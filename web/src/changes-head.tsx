@@ -8,8 +8,10 @@ import { screenTitles } from "./screens";
 type ChangesHeadProps = { project: string; data: ChangesResponse | undefined; onRetry: () => void };
 
 function Compared({ data }: { data: ChangesResponse }) {
-  const of = data.branch === "" ? "" : `${data.branch} の`;
-  return <p className="changes-commits">{data.worktree ? `${of}最後のコミットと比べています` : commitsText(data)}</p>;
+  const last = `${data.branch === "" ? "" : `${data.branch} の`}最後のコミットと`;
+  // 結果を出した後に編集しても変わらないので、今の中身を見ているとは書かない
+  const compared = data.state === "analyzed" ? "比べた結果です" : "比べています";
+  return <p className="changes-commits">{data.worktree ? `${last}${compared}` : commitsText(data)}</p>;
 }
 
 // 読めないときも、失敗したときも、選び直せるように、メニューを出す

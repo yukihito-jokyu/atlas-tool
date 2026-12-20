@@ -55,9 +55,9 @@ test("メニューのいちばん上から選ぶと、URL と結果が変わり�
   await expect(changeRows(page)).toHaveCount(1);
   await expect(branchButton(page)).toHaveText("作業中の変更");
   await expect(branchButton(page)).toBeFocused();
-  await expect(page.locator(".changes-commits")).toHaveText("feature/bulk-discount の最後のコミットと比べています");
+  await expect(page.locator(".changes-commits")).toHaveText("feature/bulk-discount の最後のコミットと比べた結果です");
   // ほかのブランチ、比べる先、ファイルは、作業中の変更には使わない
-  expect(hashParams(page)).toStrictEqual({ project: "shop-api", worktree: "1" });
+  await expect.poll(() => hashParams(page)).toStrictEqual({ project: "shop-api", worktree: "1" });
   expect(asked.at(-1)).toBe("GET 3 作業中");
   await expect(diffRows(page)).not.toHaveCount(0);
   expect(askedFiles.filter((item) => item.endsWith("作業中"))).toStrictEqual([
@@ -300,7 +300,7 @@ test("ブランチにいなくても、何と比べているかと、ファイ�
   await answerBoth(page, { ...edited, branch: "", base: "", current: false });
   await page.goto(worktreeHash);
 
-  await expect(page.locator(".changes-commits")).toHaveText("最後のコミットと比べています");
+  await expect(page.locator(".changes-commits")).toHaveText("最後のコミットと比べた結果です");
   await expect(fileRows(page).filter({ hasText: "price.go" })).toBeVisible();
 });
 
