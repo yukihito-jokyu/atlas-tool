@@ -5,7 +5,7 @@ import { CallTree } from "./call-tree";
 import { FunctionGraph } from "./function-graph";
 import { FunctionPlaces } from "./function-places";
 import { idOf } from "./function-map-model";
-import { depths, useCallSide, useFunctionView } from "./map-views";
+import { cutOf, useCallSide, useFunctionView } from "./map-views";
 import { ReachedEntries } from "./reached-entries";
 import { setScreenParams, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
@@ -40,9 +40,7 @@ function NoFunction() {
 
 // 選んだ上限の段に関数があり、その先を出していないかもしれないときの、深さの名前
 function cutAt({ functions, depth: limit }: FunctionMapResponse) {
-  // すべてのとき、limit は 0 で、どれにも当たらない
-  const found = depths.find(({ value }) => value === String(limit));
-  return functions?.some(({ depth }) => depth === limit) ? found?.label : undefined;
+  return functions?.some(({ depth }) => depth === limit) ? cutOf(limit) : undefined;
 }
 
 // どこまで出しているか

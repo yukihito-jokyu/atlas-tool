@@ -1,0 +1,182 @@
+/* 画面案 Fin-Diff の右側。広い画面でも、関数の名前とテストの有無を 1 行として読める幅にする */
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-width: 960px;
+}
+
+.changes-branches {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.changes-branches span {
+  color: var(--muted);
+}
+
+.changes-notices {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.changes-notices li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  overflow-wrap: anywhere;
+}
+
+.changes-notices li > span {
+  min-width: 0;
+}
+
+.changes-notices svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.changes-counts .overview-value svg {
+  color: var(--warning);
+}
+
+.changes-entries {
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.changes-entries ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 一覧の中の一覧なので、外側のカードの見た目を消す */
+.overview-totals .changes-entries li {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+
+.changes-entries button {
+  margin-top: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.changes-depth {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 10 行と半分。続きがあることを、切れた行で示す */
+.changes-scroll {
+  max-height: 630px;
+  overflow-y: auto;
+}
+
+.changes-scroll ul {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changes-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 60px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding-right: var(--space-xs);
+}
+
+.changes-row:not([aria-posinset="1"]) {
+  border-top: 1px solid var(--hairline);
+}
+
+.changes-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.changes-text a {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 700;
+  color: inherit;
+}
+
+/* 省くために切り取るので、外に出す線は見えない */
+.changes-text a:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.changes-note {
+  display: flex;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: pre;
+}
+
+.changes-note .map-name {
+  flex: 0 1000 auto;
+  min-width: 0;
+  font-weight: inherit;
+}
+
+.changes-note > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-badge[data-kind="untested"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.call-badge[data-kind="untested"] svg {
+  width: 14px;
+  height: 14px;
+}

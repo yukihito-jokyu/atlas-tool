@@ -29,6 +29,11 @@ export function useDepth() {
   return useScreenParam("depth", "3", (param) => depths.some(({ value }) => value === param));
 }
 
+// API が答えた段の上限の名前。0 は「すべて」で、どれにも当たらない
+export function cutOf(limit: number) {
+  return depths.find(({ value }) => value === String(limit))?.label;
+}
+
 // FUN-02。図と木。どちらも、同じ深さの、同じ答えを見せる
 export function useFunctionView() {
   return useScreenParam("view", "map", (param) => param === "map" || param === "tree");
