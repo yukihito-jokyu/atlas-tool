@@ -246,6 +246,15 @@ func TestFunctionChangesOfMovedFunctions(t *testing.T) {
 			},
 			before: "app/a a/a.go 3-5 A; app/c c/a.go 3-5 A", after: "app/b b/a.go 3-5 A; app/a a/a.go 3-5 A",
 		},
+		"replaced by a function of the same name in a test": {
+			files: []ChangedFile{
+				{Path: "a.go", Status: ChangeModified, Lines: lineChanges(3, 4, 2, 0)},
+				{Path: "a_test.go", Status: ChangeModified, Lines: lineChanges(2, 0, 3, 4)},
+			},
+			before: "app a.go 3-5 T.Run; app a.go 7-9 B; app_test a_test.go 3-5 TestB",
+			after:  "app a.go 3-5 B; app_test a_test.go 3-5 T.Run; app_test a_test.go 7-9 TestB",
+			want:   []string{"deleted T.Run", "added T.Run"},
+		},
 		"tests moved to the external test package": {
 			files: append(
 				modified("a_test.go", 1, 1, 1, 1),

@@ -112,9 +112,7 @@ func pairFunctions(olds, news changeSide) functionPairs {
 	pairs.addUnique(olds.analysis.Functions, news.analysis.Functions,
 		func(fn Function) functionKey { return localKey(olds.pathInOther(fn.File), fn) },
 		func(fn Function) functionKey { return localKey(fn.File, fn) })
-	pairs.addUnique(olds.analysis.Functions, news.analysis.Functions,
-		func(fn Function) functionKey { return localKey(olds.packages[fn.File], fn) },
-		func(fn Function) functionKey { return localKey(news.packages[fn.File], fn) })
+	pairs.addUnique(olds.analysis.Functions, news.analysis.Functions, olds.packageKey, news.packageKey)
 	pairs.addSimilar(olds, news)
 
 	return pairs
@@ -125,6 +123,16 @@ func localKey(place string, fn Function) functionKey {
 	receiver, _, _ := strings.Cut(strings.TrimPrefix(fn.Receiver, "*"), "[")
 
 	return functionKey{place, receiver, fn.Name}
+}
+
+// packageKey は、テストのファイルの関数を、ほかと分ける。本体の関数を消して、外部テストパッケージに同じ名前の関数を足せるから。
+func (s changeSide) packageKey(fn Function) functionKey {
+	place := s.packages[fn.File]
+	if isTestFile(fn.File) {
+		place += " test"
+	}
+
+	return localKey(place, fn)
 }
 
 func (p functionPairs) add(before, after int) {
