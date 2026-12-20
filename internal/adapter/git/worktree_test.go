@@ -287,7 +287,17 @@ func TestWorktreeOfUnusualRepositories(t *testing.T) {
 			writeFile(t, filepath.Join(dir, "new.go"), "package main\n")
 
 			before := everything(t, dir)
-			got := changedPaths(worktreeChanges(t, emptyWorktrees(t), dir))
+			trees := emptyWorktrees(t)
+			got := changedPaths(worktreeChanges(t, trees, dir))
+
+			taken, err := trees.Take(t.Context(), dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err = trees.Diff(t.Context(), dir, taken, "new.go"); err != nil {
+				t.Error(err)
+			}
 
 			if after := everything(t, dir); after != before {
 				t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
@@ -347,9 +357,15 @@ func TestWorktreeOfSubmodules(t *testing.T) {
 	gitOutput(t, dir, "init", "-q", "nested")
 	writeFile(t, filepath.Join(dir, "nested", "nested.go"), "package nested\n")
 
-	// サブモジュールの中の設定のコマンドも、動かさない
+	// サブモジュールの中の設定のコマンドも、動かさない。中身を変えずに触ったファイルを調べると、フィルターが動く
 	ran := filepath.Join(t.TempDir(), "ran")
-	gitOutput(t, filepath.Join(dir, "edited"), "config", "core.fsmonitor", "echo > '"+ran+"'; false")
+	gitOutput(t, filepath.Join(dir, "edited"), "config", "filter.inner.clean", "echo > '"+ran+"'; cat")
+	writeFile(t, filepath.Join(dir, "edited", ".gitattributes"), "*.go filter=inner\n")
+	writeFile(
+		t,
+		filepath.Join(dir, "edited", "sub", "sub.go"),
+		readText(t, filepath.Join(dir, "edited", "sub", "sub.go")),
+	)
 
 	want := []domain.ChangedFile{
 		{Path: "moved", Status: domain.ChangeModified, Submodule: true, Added: 1, Deleted: 1},
