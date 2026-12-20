@@ -197,7 +197,40 @@ func TestComparisonProgressWhileWaitingForAnotherAnalysis(t *testing.T) {
 	})
 }
 
-// 前に頼まれたほかのプロジェクトの比較があるときだけ、待っていると出す。やめた解析の進み具合は、次の解析に残さない。
+// やめた解析の後片付けを待つ間も、待っていると出し、順番が来たら、差分を読む間も待っているとは出さない。
+func TestComparisonProgressUntilItsTurn(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		c, stuck := newStuck(t)
+		u := startComparing(t, c, stuck.load, nil)
+
+		read := u.git.Changes
+		u.git.Changes = func(ctx context.Context, dir, base, head string) (domain.Changes, error) {
+			time.Sleep(2 * time.Second)
+
+			return read(ctx, dir, base, head)
+		}
+
+		startedComparison(t, u)
+		time.Sleep(3 * time.Second)
+
+		started, err := u.Start(t.Context(), "p1", Selection{Branch: "other"})
+		if err != nil || started.Progress.Stage != domain.StageWaiting {
+			t.Errorf("Start() while the stopped one cleans up = %+v, %v, want waiting", started.Progress, err)
+		}
+
+		// 後片付けは 1 秒、差分は 2 秒かかる
+		time.Sleep(2 * time.Second)
+
+		want := ComparisonProgress{End: domain.EndBefore, Stage: domain.StageReadFiles}
+		if got := comparisonOf(t, u, Selection{Branch: "other"}).Progress; got != want {
+			t.Errorf("progress on its turn = %+v, want %+v", got, want)
+		}
+	})
+}
+
+// 前に動いているか待っている比較があるときだけ、待っていると出す。やめた解析の進み具合は、次の解析に残さない。
 func TestComparisonProgressStartsOver(t *testing.T) {
 	t.Parallel()
 
@@ -221,7 +254,7 @@ func TestComparisonProgressStartsOver(t *testing.T) {
 
 		started, err := u.Start(t.Context(), "p1", Selection{Branch: "other"})
 
-		want := ComparisonProgress{End: domain.EndBefore, Stage: domain.StageReadFiles}
+		want := ComparisonProgress{End: domain.EndBefore, Stage: domain.StageWaiting}
 		if err != nil || started.Progress != want {
 			t.Errorf("Start() of another branch = %+v, %v, want %+v", started.Progress, err, want)
 		}
@@ -232,6 +265,7 @@ func TestComparisonProgressStartsOver(t *testing.T) {
 
 		synctest.Wait()
 
+		want.Stage = domain.StageReadFiles
 		if got := comparisonOf(t, u, Selection{Branch: "other"}); got.Progress != want {
 			t.Errorf("progress of another branch = %+v, want %+v", got.Progress, want)
 		}

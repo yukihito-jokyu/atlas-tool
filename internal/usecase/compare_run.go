@@ -109,7 +109,7 @@ func (u *CompareUsecase) request(project domain.Project, found CommitPair) (Comp
 	run.next(domain.EndBefore, bothEnds, u.now())
 
 	// 前に解析があるときだけ、待つと出す。ないときに出すと、Work が取り出すまでの一瞬、待つと出てしまう
-	if len(u.waiting) > 0 || u.current != nil && u.current.project.ID != project.ID {
+	if len(u.waiting) > 0 || u.current != nil {
 		run.progress.Stage = domain.StageWaiting
 	}
 
@@ -171,6 +171,8 @@ func (u *CompareUsecase) next(ctx context.Context) (*comparisonRun, context.Cont
 	u.waiting = u.waiting[1:]
 	u.current = run
 	run.done = make(chan struct{})
+	// 差分を読んで解析する側を決める間も、待っているとは出さない
+	run.next(domain.EndBefore, bothEnds, u.now())
 
 	running, cancel := context.WithCancel(ctx)
 	run.cancel = cancel

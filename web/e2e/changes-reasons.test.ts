@@ -123,6 +123,7 @@ test("変えた後のコードに Go のファイルがなければ、誤りが�
 
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("変更の後のコードに、解析する Go のファイルがありません");
+  await expect(alert).toContainText("//go:build などのビルドの条件で外れています");
   await expect(alert).not.toContainText("go build");
 });
 
