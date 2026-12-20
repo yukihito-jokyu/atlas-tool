@@ -15,6 +15,7 @@ import {
 } from "./changes-map-helpers";
 import { changePlaces, changeRows, changesOf, madePlace, sampleChanges, sampleRows } from "./changes-server";
 import { hashParams } from "./file-map-helpers";
+import { overlapsIn } from "./overlaps";
 
 const secondStep = 2;
 const thirdStep = 3;
@@ -86,7 +87,8 @@ test("多い段は「ほか」にまとめ、押すと、開いた初めの箱�
   await openMap(page, wideChanges);
   const more = moreButton(page, "影響する関数 2 段目");
   await expect(more).toHaveAccessibleName("影響する関数 2 段目 ほか 26 押すと 20 ずつ開く");
-  await expect(changePlaces(page)).toContainText("「ほか」にまとめ");
+  await expect(changePlaces(page)).toContainText("すべての名前は「一覧」で見られます");
+  await expect(changePlaces(page)).not.toContainText("変更した関数は、影響が広がるもの");
 
   await more.focus();
   await page.keyboard.press("Enter");
@@ -182,6 +184,46 @@ test("変更した関数は、どう変えたかを付けて 1 つずつ出し�
   await expect(
     placeBoxes(page).filter({ hasText: "init" }).locator(".map-size").filter({ hasText: "m.go" }),
   ).toHaveText(["m/m.go:1", "m/m.go:9"]);
+});
+
+test("変更した関数だけが多いときは、そのことだけを書く。一覧にはないので、一覧で見られるとは書かない", async ({
+  page,
+}) => {
+  const functions = Array.from({ length: nearCount }, (_, i) => changed(i, `Changed${i}`));
+  await openMap(page, changesOf([madePlace("Use", { callees: [0] })], { functions: [{ file: "a/a.go", functions }] }));
+
+  await expect(changePlaces(page)).toContainText("変更した関数は、影響が広がるものを先に出し");
+  await expect(changePlaces(page)).not.toContainText("すべての名前は「一覧」で見られます");
+});
+
+// 前と後のコードで段の小さいほうを採ると、1 つ手前の段より先の関数を呼ぶことがある
+test("列を飛ばす線も、途中の列の箱と見出しを保ったまま描く", async ({ page }) => {
+  await openMap(
+    page,
+    changesOf([
+      madePlace("near"),
+      madePlace("middle", { depth: secondStep }),
+      madePlace("far", { depth: thirdStep, before: true, callees: [0, 1] }),
+    ]),
+  );
+
+  expect(await drawnMap(page)).toStrictEqual({
+    columns: [
+      { heading: "3 段", names: ["far"] },
+      { heading: "2 段", names: ["middle"] },
+      { heading: "1 段", names: ["near"] },
+      { heading: "変更した関数", names: ["applyDiscount"] },
+    ],
+    lines: [
+      "far > middle map-line-before",
+      "far > near map-line-before",
+      "middle > near map-line-impact",
+      "near > applyDiscount map-line-impact",
+    ],
+  });
+  const { compared, problems } = await overlapsIn(page, ".changes-map");
+  expect(compared).toBeGreaterThan(0);
+  expect(problems).toStrictEqual([]);
 });
 
 test("NAV-06。影響する関数がなければ、図でも理由を出す", async ({ page }) => {

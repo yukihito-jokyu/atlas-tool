@@ -135,11 +135,13 @@ function columnsWith(nodes: ChangeNode[], isCounted: (node: ChangeNode) => boole
 export function ChangesMap({ data }: { data: ChangesResponse }) {
   const graph = useMemo(() => {
     const { nodes, edges } = changeGraph(data);
+    const folded = [...columnsWith(nodes, () => true)].filter(([, count]) => count > slots).map(([column]) => column);
     return {
       nodes,
       edges,
       entries: columnsWith(nodes, ({ target }) => (target?.entries ?? []).length > 0),
-      isFolded: [...columnsWith(nodes, () => true).values()].some((count) => count > slots),
+      foldsChanged: folded.includes(0),
+      foldsPlaces: folded.some((column) => column !== 0),
       hasBefore: nodes.some(({ target }) => target?.before),
       // 初めに出す、変更した関数
       selected:
@@ -170,8 +172,9 @@ export function ChangesMap({ data }: { data: ChangesResponse }) {
       />
       <p className="place-none">
         線は、段を決めた呼び出しです。同じ列どうしと、左へ戻る呼び出しは描いていません。
-        {graph.isFolded &&
-          "1 つの段に多い関数は「ほか」にまとめ、入口を受け付けるものを先に出しています。すべての名前は「一覧」で見られます。"}
+        {graph.foldsPlaces &&
+          "影響する関数が多い段では、入口を受け付けるものを先に出し、残りを「ほか」にまとめています。すべての名前は「一覧」で見られます。"}
+        {graph.foldsChanged && "変更した関数は、影響が広がるものを先に出し、残りを「ほか」にまとめています。"}
       </p>
     </>
   );
