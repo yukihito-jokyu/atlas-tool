@@ -8,7 +8,12 @@ import { setScreenParams, useScreenParam } from "./screens";
 // 「解析しています」と同じ間隔
 const pollMs = 1000;
 
-type Watch = { kind: "loading" } | { kind: "error" } | { kind: "missing" } | { kind: "read"; data: ChangesResponse };
+// justStarted は、data が、今頼んだ解析への答えであること
+type Watch =
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "missing" }
+  | { kind: "read"; data: ChangesResponse; justStarted: boolean };
 
 const anyName = () => true;
 
@@ -62,7 +67,7 @@ export function useChanges(project: string, { branch, base }: SelectedBranches, 
       await settle();
       const data = await fetchChanges(project, selected, depth);
       if (stopped || data === null || visit.asked) {
-        return data;
+        return { data, justStarted: false };
       }
       // ほかのタブが頼んだものも、頼んだこととする。止められたときに頼み直すと、止めたほうの解析をやめさせる
       if (data.state === "analyzing") {
@@ -70,18 +75,18 @@ export function useChanges(project: string, { branch, base }: SelectedBranches, 
       } else if (data.state === "notAnalyzed" || (visit.again && data.state === "failed")) {
         visit.asked = true;
         sent.current = { visit, request: startChanges(project, selected) };
-        return await sent.current.request;
+        return { data: await sent.current.request, justStarted: true };
       }
-      return data;
+      return { data, justStarted: false };
     }
 
     async function poll() {
       try {
-        const data = await read();
+        const { data, justStarted } = await read();
         if (stopped) {
           return;
         }
-        setHeld({ key, watch: data === null ? { kind: "missing" } : { kind: "read", data } });
+        setHeld({ key, watch: data === null ? { kind: "missing" } : { kind: "read", data, justStarted } });
         if (data?.state === "analyzing") {
           timer = setTimeout(() => void poll(), pollMs);
         }

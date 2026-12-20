@@ -19,6 +19,34 @@
   gap: var(--space-lg);
 }
 
+/* 名前と場所は、長くても省かずに折り返す */
+.changes-body .state-view {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.changes-analyzing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+/* 狭い幅では、名前を折り返さずに、今の様子を次の行に送る */
+.changes-analyzing .analyzing-stage {
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-block: var(--space-md);
+}
+
+.changes-analyzing .analyzing-stage-name {
+  flex: 1 0 auto;
+}
+
+.changes-analyzing .analyzing-stage-state {
+  margin-left: auto;
+}
+
 /* 差分に、画面案の 400px を取っても、右の一覧が 1 行で読める幅 */
 @media (min-width: 1200px) {
   .changes:has(> .changes-diff) {
@@ -149,6 +177,7 @@
 
 .changes-notices li > span {
   min-width: 0;
+  white-space: pre-line;
 }
 
 .changes-notices svg {

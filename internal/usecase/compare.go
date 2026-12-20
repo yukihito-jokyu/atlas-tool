@@ -81,7 +81,9 @@ type Comparison struct {
 	Err error
 	// Uncommitted は、解析済みのときに、結果に入っていない、今いるブランチの未コミットの変更か新しいファイルがあること。
 	Uncommitted bool
-	// Review は、解析済みのときの結果。
+	// Progress は、解析中のときの進み具合。
+	Progress ComparisonProgress
+	// Review は、解析済みのときの結果。後のコードで 1 つも読めずに失敗したときは、Unreadable だけを入れる。
 	Review domain.ChangeReview
 }
 
@@ -145,11 +147,12 @@ func (u *CompareUsecase) Start(ctx context.Context, id string, selected Selectio
 		return failedComparison(found, err)
 	}
 
-	if err := u.request(project, found.commits); err != nil {
+	progress, err := u.request(project, found.commits)
+	if err != nil {
 		return Comparison{}, err
 	}
 
-	return u.comparison(ctx, project.Dir, found, domain.ProjectAnalyzing)
+	return u.analyzing(ctx, project.Dir, found, progress)
 }
 
 // Read は、id のプロジェクトの、保存した解析結果から求めた、変更で確かめる場所を返す。解析は始めない。
@@ -166,7 +169,7 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	}
 
 	// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
-	switch state, failed := u.requested(id, found.commits); state {
+	switch state, progress, failed := u.requested(id, found.commits); state {
 	case domain.ProjectFailed:
 		failure := Comparison{
 			State: state, Branch: found.branch, Base: found.base, Current: found.current, Err: failed,
@@ -175,10 +178,14 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 			failure.Compared = found.commits
 		}
 
+		if nothing := (*nothingReadableError)(nil); errors.As(failed, &nothing) {
+			failure.Review.Unreadable = nothing.unreadable
+		}
+
 		return failure, nil
 
 	case domain.ProjectAnalyzing:
-		return u.comparison(ctx, project.Dir, found, state)
+		return u.analyzing(ctx, project.Dir, found, progress)
 	case domain.ProjectAnalyzed, domain.ProjectNotAnalyzed:
 	}
 
@@ -312,6 +319,16 @@ func (u *CompareUsecase) comparison(
 		State: state, Branch: found.branch, Base: found.base, Current: found.current, Commits: count, Last: last,
 		Compared: found.commits,
 	}, nil
+}
+
+// analyzing は、進み具合が progress の、解析中の Comparison を返す。
+func (u *CompareUsecase) analyzing(
+	ctx context.Context, dir string, found tips, progress ComparisonProgress,
+) (Comparison, error) {
+	result, err := u.comparison(ctx, dir, found, domain.ProjectAnalyzing)
+	result.Progress = progress
+
+	return result, err
 }
 
 // saved は、commit を今の条件で解析した、保存した結果を返す。なければ nil を返す。

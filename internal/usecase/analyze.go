@@ -79,6 +79,8 @@ type Git struct {
 
 // AnalysisRun は、この起動で始めたか、前の起動で止められて終わらなかった、プロジェクトの解析の様子。
 type AnalysisRun struct {
+	pace
+
 	// State は、解析中、解析済み、失敗のどれか。止められて終わらなかった解析は失敗にする。
 	// どちらの解析もなければ、保存した結果から、解析済みか未解析にする。
 	State domain.ProjectState
@@ -95,9 +97,6 @@ type AnalysisRun struct {
 	Progress domain.Progress
 	// Estimate は、解析中のときの、終わるまでの見込み。
 	Estimate domain.Estimate
-
-	// began は、ファイルを読み始めた時刻、tracing は、つながりを調べ始めた時刻。
-	began, tracing time.Time
 }
 
 // AnalyzeUsecase は、プロジェクトの解析結果を用意する。解析は、Work で 1 つずつ進める。
@@ -496,16 +495,9 @@ func (u *AnalyzeUsecase) analyze(
 		u.mu.Lock()
 		defer u.mu.Unlock()
 
-		// ほかの解析が終わるのを待った時間を、終わるまでの見込みに入れない
-		if run.Progress.Stage == domain.StageWaiting {
-			run.began = u.now()
-		}
+		run.advance(run.Progress.Stage, progress.Stage, u.now())
 
 		run.Progress = progress
-
-		if progress.Stage == domain.StageTraceCalls {
-			run.tracing = u.now()
-		}
 	}
 
 	report(domain.Progress{Stage: domain.StageReadFiles})
@@ -529,7 +521,7 @@ func (u *AnalyzeUsecase) analyze(
 
 	u.current, u.cancelCurrent, u.done, u.currentID = nil, nil, nil, ""
 
-	run.began, run.tracing = time.Time{}, time.Time{}
+	run.pace = pace{}
 
 	if err == nil {
 		run.State = domain.ProjectAnalyzed

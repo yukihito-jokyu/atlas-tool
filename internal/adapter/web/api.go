@@ -480,7 +480,7 @@ func newAnalysisResponse(run usecase.AnalysisRun) AnalysisResponse {
 		res.Started = run.Started.Format(time.RFC3339)
 		res.Previous = formatTime(run.Previous)
 		res.Percent = run.Estimate.Percent
-		res.Remaining = int((run.Estimate.Remaining + time.Second - 1) / time.Second)
+		res.Remaining = wholeSeconds(run.Estimate.Remaining)
 
 	case domain.ProjectFailed:
 		res.Branch = run.Branch
@@ -514,6 +514,11 @@ func gitProblem(problem usecase.GitProblem) string {
 	}
 
 	return ""
+}
+
+// wholeSeconds は、残りの時間を、切り上げた秒数にする。
+func wholeSeconds(remaining time.Duration) int {
+	return int((remaining + time.Second - 1) / time.Second)
 }
 
 func formatTime(t time.Time) string {

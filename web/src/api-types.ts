@@ -224,6 +224,14 @@ export type SearchResponse = {
   unread: number;
 };
 
+export type ChangesProgress = {
+  end: string;
+  last: boolean;
+  stage: string;
+  percent: number;
+  remaining: number;
+};
+
 export type ChangeCounts = {
   changed: number;
   impacts: number;
@@ -272,6 +280,16 @@ export type ChangeEntry = {
   before: boolean;
 };
 
+export type UnreadablePackage = {
+  package: string;
+  end: string;
+  reason: string;
+  test?: boolean;
+  file?: string;
+  line?: number;
+  cause?: string;
+};
+
 export type ChangesResponse = {
   state: string;
   branch: string;
@@ -282,7 +300,10 @@ export type ChangesResponse = {
   baseCommit: string;
   headCommit: string;
   problem: string;
+  progress?: ChangesProgress;
   uncommitted: boolean;
+  files: number;
+  goFiles: number;
   depth: number;
   counts: ChangeCounts;
   functions: FileFunctions[] | null;
@@ -290,7 +311,7 @@ export type ChangesResponse = {
   places: ChangePlace[] | null;
   entries: ChangeEntry[] | null;
   unread: string[] | null;
-  unreadable: string[] | null;
+  unreadable: UnreadablePackage[] | null;
   missing: string[] | null;
 };
 

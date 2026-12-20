@@ -1,5 +1,6 @@
 // 「変更の確認」で、ブランチを比べられなかった理由。API は理由を名前で返し、文は画面で持つ
-import type { ChangesResponse } from "./api-types";
+import type { ChangesResponse, UnreadablePackage } from "./api-types";
+import { unreadableNames } from "./changes-unreadable";
 import { gitProblemText } from "./git-problems";
 
 export const cannotReview = "変更を確かめられません";
@@ -39,11 +40,6 @@ const failures: Record<string, { title: string; description: string }> = {
     title: "変更の後のコードに、go.mod が見つかりません",
     description: "確かめるブランチのコミットに、プロジェクトのフォルダの go.mod があるかを確かめてください。",
   },
-  nothingReadable: {
-    title: "変更の後のコードに、読めるパッケージがありません",
-    description:
-      "確かめるブランチに切り替え、端末で go build ./... を流して出た誤りを直し、コミットしてから、もう一度読み込んでください。",
-  },
 };
 
 const otherFailure = {
@@ -53,7 +49,24 @@ const otherFailure = {
 
 const reselect = "名前を変えたか、消したのかもしれません。上のメニューから選び直してください。";
 
-export function failureText({ problem, branch, base }: ChangesResponse) {
+function nothingReadableText(unreadable: UnreadablePackage[]) {
+  if (unreadable.length === 0) {
+    return {
+      title: "変更の後のコードに、解析する Go のファイルがありません",
+      description:
+        "確かめるブランチで Go のファイルをすべて消したか、残りが設定の「解析しないフォルダ」に入っているか、//go:build などのビルドの条件で外れています。上のメニューから、ほかのブランチも選べます。",
+    };
+  }
+  return {
+    title: "変更の後のコードに、読めるパッケージがありません",
+    description: `${unreadable.length.toLocaleString()} 件のパッケージを読めませんでした。\n${unreadableNames(unreadable)}\n確かめるブランチに切り替え、端末で go build ./... を流して出た誤りを直し、コミットしてから、もう一度読み込んでください。`,
+  };
+}
+
+export function failureText({ problem, branch, base, unreadable }: ChangesResponse) {
+  if (problem === "nothingReadable") {
+    return nothingReadableText(unreadable ?? []);
+  }
   if (problem === "branchGone") {
     return { title: `確かめるブランチ ${branch} が見つかりません`, description: reselect };
   }

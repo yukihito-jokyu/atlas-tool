@@ -3,11 +3,21 @@ import { ChangedFiles } from "./changed-files";
 import { useChanges, useSelectedBranches } from "./changes-data";
 import { failureText } from "./changes-failures";
 import { ChangesHead } from "./changes-head";
+import { ChangesAnalyzing } from "./changes-progress";
 import { ChangesResult } from "./changes-result";
+import { analyzingText } from "./changes-texts";
 import { useDepth } from "./map-views";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
+
+function Skeleton({ label }: { label: string }) {
+  return (
+    <StateView kind="loading" label={label}>
+      <span className="overview-skeleton" />
+    </StateView>
+  );
+}
 
 function Body({ watch, onRetry, focusRetry }: Retry & { watch: ReturnType<typeof useChanges> }) {
   if (watch.kind === "missing") {
@@ -30,18 +40,14 @@ function Body({ watch, onRetry, focusRetry }: Retry & { watch: ReturnType<typeof
       />
     );
   }
-  if (watch.kind === "loading" || watch.data.state === "analyzing") {
-    const label =
-      watch.kind === "loading"
-        ? "変更を読み込んでいます"
-        : "変える前と後のコードを解析しています。終わると、ここに結果を出します。この画面を離れても、解析は続きます。";
-    return (
-      <StateView kind="loading" label={label}>
-        <span className="overview-skeleton" />
-      </StateView>
-    );
+  if (watch.kind === "loading") {
+    return <Skeleton label="変更を読み込んでいます" />;
   }
   const { data } = watch;
+  if (data.progress) {
+    // 頼んだばかりの解析は、すぐに終わることがある。次に聞いても終わっていなければ、進み具合を出す
+    return watch.justStarted ? <Skeleton label={analyzingText} /> : <ChangesAnalyzing progress={data.progress} />;
+  }
   if (data.state === "analyzed") {
     return <ChangesResult data={data} />;
   }

@@ -150,11 +150,29 @@ func TestChangeReviewEntriesOfTheCodeBefore(t *testing.T) {
 	}
 }
 
+// DIF-15。変更した関数がないときに、何が変わっていないのかを見分けられるようにする。
+func TestChangeReviewCountsChangedFiles(t *testing.T) {
+	t.Parallel()
+
+	changes := Changes{Files: []ChangedFile{
+		{Path: "README.md", Status: ChangeModified},
+		{Path: "a.go", Status: ChangeModified},
+		{Path: "b.txt", OldPath: "b.go", Status: ChangeRenamed},
+		{Path: "lib.go", Status: ChangeAdded, Submodule: true},
+	}}
+
+	if got := ReviewOf(changes, &Analysis{}, &Analysis{}, 0); got.ChangedFiles != 4 || got.GoFiles != 2 {
+		t.Errorf("changed files = %d, Go files = %d, want 4 and 2", got.ChangedFiles, got.GoFiles)
+	}
+}
+
 func TestChangeReviewTellsWhatItCouldNotRead(t *testing.T) {
 	t.Parallel()
 
 	before := analysisOf("app a.go 1-9 A", "")
-	before.Unreadable = []Unreadable{{Package: "app/y"}, {Package: "app/x"}}
+	before.Unreadable = []Unreadable{
+		{Package: "app/x", Reason: ReasonSyntax, File: "x/x.go", Line: 3}, {Package: "app/y"},
+	}
 	before.Missing = []Missing{{Package: "example.com/lib"}, {Package: "example.com/old"}}
 	after := analysisOf("app a.go 1-9 A", "")
 	after.Unreadable = []Unreadable{{Package: "app/x", Test: true}}
@@ -168,8 +186,12 @@ func TestChangeReviewTellsWhatItCouldNotRead(t *testing.T) {
 		t.Errorf("unread = %q, want %q", got.Unread, want)
 	}
 
-	if want := []string{"app/x", "app/y"}; !slices.Equal(got.Unreadable, want) {
-		t.Errorf("unreadable = %q, want %q", got.Unreadable, want)
+	// どちらの側で読めないかで直し方が違うので、同じパッケージも側ごとに分ける
+	want := []UnreadableEnd{
+		{before.Unreadable[0], EndBefore}, {before.Unreadable[1], EndBefore}, {after.Unreadable[0], EndAfter},
+	}
+	if !slices.Equal(got.Unreadable, want) {
+		t.Errorf("unreadable = %+v, want %+v", got.Unreadable, want)
 	}
 
 	if want := []string{"example.com/db", "example.com/lib", "example.com/old"}; !slices.Equal(got.Missing, want) {

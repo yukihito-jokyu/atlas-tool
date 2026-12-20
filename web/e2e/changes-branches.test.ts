@@ -9,6 +9,7 @@ import {
   changePlaces,
   changeRows,
   changesHash,
+  changesAnalyzing,
   changesIn,
   changesOf,
   madePlace,
@@ -195,7 +196,7 @@ for (const { problem, title } of [
 }
 
 for (const { name, found } of [
-  { name: "解析している", found: changesIn("analyzing") },
+  { name: "解析している", found: changesAnalyzing() },
   { name: "0 件の", found: changesIn("analyzed") },
   { name: "ブランチにいない", found: changesIn("failed", { problem: "detached", branch: "", base: "" }) },
   { name: "読み込めない", found: serverError },
@@ -203,7 +204,7 @@ for (const { name, found } of [
   test(`${name}ときも、メニューから選べる`, async ({ page }) => {
     await answerChanges(page, (_, { branch }) => (branch === other ? otherChanges : found));
     await page.goto(changesHash);
-    await expect(page.locator(".state-view, .state-loading-label")).toBeVisible();
+    await expect(page.locator(".state-view, .state-loading-label, .changes-analyzing")).toBeVisible();
 
     await choose(page, other);
 

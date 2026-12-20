@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -276,16 +277,48 @@ func TestComparisonFailsWhenNothingAfterIsReadable(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		c := newComparing(t)
+		broken := domain.Unreadable{Package: "app", Reason: domain.ReasonSyntax, File: "a.go", Line: 3}
 		empty := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
-			return &domain.Analysis{Unreadable: []domain.Unreadable{{Package: "app"}}}, nil
+			return &domain.Analysis{Unreadable: []domain.Unreadable{broken}}, nil
 		}
 		u := startComparing(t, c, empty, func(string, error) {})
 
 		startedComparison(t, u)
 		synctest.Wait()
 
-		if got := comparison(t, u); !errors.Is(got.Err, domain.ErrNothingReadable) {
-			t.Errorf("Read() = %+v, want failed because %v", got, domain.ErrNothingReadable)
+		want := []domain.UnreadableEnd{{Unreadable: broken, End: domain.EndAfter}}
+		if got := comparison(t, u); !errors.Is(got.Err, domain.ErrNothingReadable) ||
+			!slices.Equal(got.Review.Unreadable, want) {
+			t.Errorf("Read() = %+v, want failed because %v with %+v", got, domain.ErrNothingReadable, want)
+		}
+	})
+}
+
+// 変える前のコードだけが読めないのは、ブランチで誤りを直したとき。失敗にせず、変えた後のコードで求める。
+func TestComparisonUsesTheCodeAfterWhenNothingBeforeIsReadable(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		c := newComparing(t)
+		broken := domain.Unreadable{Package: "app", Reason: domain.ReasonType}
+		load := func(
+			ctx context.Context, dir string, skip []string, report func(domain.Progress),
+		) (*domain.Analysis, error) {
+			if filepath.Base(dir) == forked {
+				return &domain.Analysis{Unreadable: []domain.Unreadable{broken}}, nil
+			}
+
+			return c.load(ctx, dir, skip, report)
+		}
+		u := startComparing(t, c, load, nil)
+
+		startedComparison(t, u)
+		synctest.Wait()
+
+		want := []domain.UnreadableEnd{{Unreadable: broken, End: domain.EndBefore}}
+		if got := comparison(t, u); got.State != domain.ProjectAnalyzed || got.Review.Changed != 1 ||
+			len(got.Review.Places) != 1 || !slices.Equal(got.Review.Unreadable, want) {
+			t.Errorf("Read() = %+v, want A reached from the changed B, and %+v", got, want)
 		}
 	})
 }
