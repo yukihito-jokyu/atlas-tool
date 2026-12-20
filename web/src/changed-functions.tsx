@@ -40,10 +40,11 @@ export function ChangedFunctions({
   const tests = functions.filter(({ test }) => test);
   const counted = functions.filter(({ test }) => !test);
   let none = "変更した関数はありません。";
-  if (![file.path, file.oldPath].some((path) => path.endsWith(".go"))) {
-    none = "Go のファイルではないので、影響は調べていません。";
-  } else if (data.unread?.includes(file.path)) {
+  // UTF-8 でない名前は引用符で終わるので、.go で終わるかより先に見る
+  if (data.unread?.includes(file.path)) {
     none = "解析に入っていないので、変更した関数はわかりません。";
+  } else if (![file.path, file.oldPath].some((path) => path.endsWith(".go"))) {
+    none = "Go のファイルではないので、影響は調べていません。";
   }
   return (
     <div className="diff-foot">

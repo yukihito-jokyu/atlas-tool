@@ -46,8 +46,7 @@ function Chosen({ project, data, file }: { project: string; data: ChangesRespons
   return (
     <>
       <Head file={file} />
-      {/* 前のファイルの送りと、失敗の後の様子を引き継がない */}
-      <ReloadableWith key={file.path} view={FileDiff} args={{ project, baseCommit, headCommit, file, functions }} />
+      <ReloadableWith view={FileDiff} args={{ project, baseCommit, headCommit, file, functions }} />
       <ChangedFunctions file={file} functions={functions} data={data} />
     </>
   );
@@ -115,11 +114,7 @@ export function ChangedFiles({ project, data }: { project: string; data: Changes
   }
   return (
     <section className="changes-diff" aria-label="変更の差分">
-      {data === undefined ? (
-        <FilesLoading />
-      ) : (
-        <ReloadableWith key={`${data.baseCommit} ${data.headCommit}`} view={Content} args={{ project, data }} />
-      )}
+      {data === undefined ? <FilesLoading /> : <ReloadableWith view={Content} args={{ project, data }} />}
     </section>
   );
 }

@@ -211,6 +211,12 @@ for (const { name, file, unread, text } of [
     unread: ["x.go"],
     text: "解析に入っていないので、変更した関数はわかりません。",
   },
+  {
+    name: "UTF-8 でない名前の、解析に入っていないファイル",
+    file: '"\\xff.go"',
+    unread: ['"\\xff.go"'],
+    text: "解析に入っていないので、変更した関数はわかりません。",
+  },
 ]) {
   test(`DIF-13。${name}では、変更した関数の代わりに理由を出す`, async ({ page }) => {
     await answerChanges(page, () => changesIn("analyzed", { unread }));

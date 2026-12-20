@@ -54,6 +54,8 @@ test("DIF-04。押したファイルの差分を出して URL に入れ、戻る
   await page.goto(changesHash);
   await expect(diffRows(page).first()).toBeVisible();
 
+  // 初めから出ているファイルを押しても、履歴に積まない
+  await fileRows(page).first().click();
   await fileRows(page).nth(1).click();
   await expect(diffPane(page).getByRole("heading", { name: "internal / order / price_test.go" })).toBeVisible();
   await expect(diffPane(page).getByText("変更したテスト TestBulkDiscount（追加）。数には入れていません")).toBeVisible();
@@ -117,6 +119,11 @@ test("ブランチか比べる先を変えると、選んだファイルを外�
   // 1 回戻るだけで、ブランチもファイルも戻る
   await page.goBack();
   await expect(diffRows(page)).toContainText("of b.go");
+
+  await branchButton(page).click();
+  await page.getByRole("menuitem", { name: /比べる先/u }).click();
+  await page.getByRole("menuitem").filter({ hasText: other }).first().click();
+  await expect.poll(() => hashParams(page)).toStrictEqual({ project: "shop-api", base: other });
 });
 
 test("遅れて届いた、前のファイルと前のブランチの答えを出さない", async ({ page }) => {
