@@ -219,8 +219,16 @@ function queryOf(params: Record<string, string>) {
 }
 
 // DIF-07、DIF-08。解析は始めない。登録していないプロジェクトは null を返す
-export async function fetchChanges(project: string, { worktree, ...names }: SelectedBranches, depth: string) {
-  return await requestChanges(project, "GET", queryOf({ depth, ...names, worktree: worktreeQuery(worktree) }));
+// 作業中の変更では、taken を渡すと、今の中身でなく、そのとき比べた中身の結果を読む
+export async function fetchChanges(
+  project: string,
+  { worktree, ...names }: SelectedBranches,
+  depth: string,
+  taken?: ComparedCommits,
+) {
+  const { baseCommit = "", headCommit = "" } = taken ?? {};
+  const query = queryOf({ depth, ...names, worktree: worktreeQuery(worktree), baseCommit, headCommit });
+  return await requestChanges(project, "GET", query);
 }
 
 // 変える前と後のコードの解析を頼む。登録していないプロジェクトは null を返す

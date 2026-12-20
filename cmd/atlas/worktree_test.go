@@ -7,11 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/gosource"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -50,14 +52,7 @@ func TestRunShowsTheWorktreeChanges(t *testing.T) {
 		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
 	}
 
-	if got := postJSON(t, site+"/api/projects/shop-api/changes?worktree=1", ""); got != http.StatusAccepted {
-		t.Fatalf("POST changes = %d, want %d", got, http.StatusAccepted)
-	}
-
-	got := readChanges(t, site, "?worktree=1")
-	for ; got.State == string(domain.ProjectAnalyzing); got = readChanges(t, site, "?worktree=1") {
-		time.Sleep(50 * time.Millisecond)
-	}
+	got := analyzedWorktree(t, site)
 
 	wantFunctions := []web.FileFunctions{
 		{File: "extra.go", Functions: []web.ChangedFunction{{Name: "extra", Status: "added", Line: 3}}},
@@ -110,6 +105,125 @@ func TestRunShowsTheWorktreeChanges(t *testing.T) {
 	if left, err := os.ReadDir(filepath.Join(dir, "tmp")); err != nil || len(left) != 0 {
 		t.Errorf("copies after removing the project = %v, %v, want none", left, err)
 	}
+}
+
+// 調べ直すまで、結果は調べたときのままにする。編集して、メニューの数を何度読んでも、深さを変えた結果と差分は、調べたときの中身になる。
+func TestRunKeepsTheWorktreeResultAfterEdits(t *testing.T) {
+	t.Parallel()
+
+	repo, dir := editedRepository(t), t.TempDir()
+	site, _, stop := startRunWith(t, dir, freeAddress(t), nil, gosource.LoadWithProgress)
+
+	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
+		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
+	}
+
+	first := analyzedWorktree(t, site)
+	commits := "?worktree=1&baseCommit=" + first.BaseCommit + "&headCommit=" + first.HeadCommit
+	readDiff := func(site string) web.FileDiffResponse {
+		var diff web.FileDiffResponse
+
+		readJSON(t, site+"/api/projects/shop-api/changes/diff"+commits+"&file=price.go", &diff)
+
+		return diff
+	}
+	firstDiff := readDiff(site)
+
+	extras := []string{"a.go", "b.go", "c.go"}
+
+	var counts []int
+
+	for _, extra := range extras {
+		write(t, repo, extra, "package shop\n")
+
+		var count web.WorktreeFilesResponse
+
+		readJSON(t, site+"/api/projects/shop-api/changes/worktree", &count)
+
+		counts = append(counts, count.Files)
+	}
+
+	if want := []int{2, 3, 4}; !slices.Equal(counts, want) {
+		t.Errorf("GET changes/worktree = %v files, want %v", counts, want)
+	}
+
+	before := everyFile(t, repo)
+
+	if got := readDiff(site); len(firstDiff.Hunks) != 1 || !reflect.DeepEqual(got, firstDiff) {
+		t.Errorf("GET changes/diff after edits = %+v, want %+v", got, firstDiff)
+	}
+
+	if got := readChanges(t, site, commits); !reflect.DeepEqual(got, first) {
+		t.Errorf("GET changes of the contents compared = %+v, want %+v", got, first)
+	}
+
+	one := readChanges(t, site, commits+"&depth=1")
+	if one.Depth != 1 || one.HeadCommit != first.HeadCommit || !reflect.DeepEqual(one.Functions, first.Functions) {
+		t.Errorf("GET changes with another depth = %+v, want the contents compared", one)
+	}
+
+	if got := readChanges(t, site, "?worktree=1"); got.State != string(domain.ProjectNotAnalyzed) {
+		t.Errorf("GET changes = %+v, want the contents of now, which are not analyzed", got)
+	}
+
+	if after := everyFile(t, repo); after != before {
+		t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+
+	// 起動し直すと写しは消え、保存した結果だけが残る
+	stop()
+
+	site, _ = startRunIn(t, dir, freeAddress(t), nil)
+
+	if got := readChanges(t, site, commits); got.Problem != "worktreeMoved" {
+		t.Errorf("GET changes of contents that are gone = %+v, want worktreeMoved", got)
+	}
+
+	for _, extra := range extras {
+		if err := os.Remove(filepath.Join(repo, extra)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got := readChanges(t, site, commits); !reflect.DeepEqual(got, first) {
+		t.Errorf("GET changes after undoing the edits = %+v, want %+v", got, first)
+	}
+}
+
+// editedRepository は、コミットした Price を変えて、まだコミットしていないリポジトリを作る。
+func editedRepository(t *testing.T) string {
+	t.Helper()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	const edited = "package shop\n\nfunc Price() int { return 2 }\n\nfunc Total() int { return Price() }\n"
+
+	write(t, repo, "go.mod", "module shop-api\n\ngo 1.24\n")
+	write(t, repo, "price.go", strings.Replace(edited, "2", "1", 1))
+	runGit(t, repo, "init", "-q", "-b", "main")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "first")
+	write(t, repo, "price.go", edited)
+
+	return repo
+}
+
+func analyzedWorktree(t *testing.T, site string) web.ChangesResponse {
+	t.Helper()
+
+	if got := postJSON(t, site+"/api/projects/shop-api/changes?worktree=1", ""); got != http.StatusAccepted {
+		t.Fatalf("POST changes = %d, want %d", got, http.StatusAccepted)
+	}
+
+	got := readChanges(t, site, "?worktree=1")
+	for ; got.State == string(domain.ProjectAnalyzing); got = readChanges(t, site, "?worktree=1") {
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	return got
 }
 
 func readFile(t *testing.T, path string) string {

@@ -35,7 +35,7 @@ export function ChangesHead({ project, data, onRetry }: ChangesHeadProps) {
       />
       {data && data.state !== "failed" && <Compared data={data} />}
       {/* ファイルを直しても、結果はひとりでに変わらない */}
-      {worktree && data?.state === "analyzed" && (
+      {worktree && (data?.state === "analyzed" || data?.problem === "worktreeMoved") && (
         <button type="button" className="changes-again" onClick={onRetry}>
           調べ直す
         </button>

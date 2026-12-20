@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -29,7 +28,8 @@ type Changes interface {
 
 // ChangesResponse は、GET /api/projects/{id}/changes?branch=<ブランチ>&base=<比べる先>&depth=<深さ> と、
 // POST /api/projects/{id}/changes?branch=<ブランチ>&base=<比べる先> の応答（DIF-07、DIF-08）。
-// 作業中の変更（DIF-02）は、branch と base の代わりに worktree=1 で選ぶ。
+// 作業中の変更（DIF-02）は、branch と base の代わりに worktree=1 で選ぶ。GET に、前の応答の baseCommit と headCommit も付けると、
+// 今の中身でなく、そのときの中身の結果を返す。もうなければ、problem を worktreeMoved にする。
 // branch がなければ今いるブランチ、base がなければ既定のブランチにする。深さは、function-map と同じ。結果は、state が analyzed のときだけ入れ、ほかでは 0 と空にする。
 type ChangesResponse struct {
 	// State は、domain.ProjectState の値。notAnalyzed なら、POST で前と後のコードの解析を始める。
@@ -184,19 +184,17 @@ func handleChanges(
 		limit := depthLimit(query)
 		selected := usecase.Selection{
 			Worktree: isWorktree(query), Branch: query.Get("branch"), Base: query.Get("base"),
+			Taken: domain.Snapshot{Head: query.Get("baseCommit"), Tree: query.Get("headCommit")},
 		}
-		found, err := read(r.Context(), r.PathValue("id"), selected, limit)
 
-		switch {
-		// 画面を離れたか、atlas を止めたので、答える相手がいない
-		case err != nil && r.Context().Err() != nil:
-		case errors.Is(err, usecase.ErrProjectNotFound):
-			http.NotFound(w, r)
-		case err != nil:
-			fail(w, r, logger, err)
-		default:
-			writeJSON(w, r, logger, status, newChangesResponse(found, limit))
+		found, err := read(r.Context(), r.PathValue("id"), selected, limit)
+		if err != nil {
+			failChanges(w, r, logger, err)
+
+			return
 		}
+
+		writeJSON(w, r, logger, status, newChangesResponse(found, limit))
 	}
 }
 

@@ -77,6 +77,8 @@ type WorktreeGit interface {
 type Selection struct {
 	// Worktree は、ブランチの代わりに、作業中の変更を確かめること（DIF-02）。今いるコミットと比べるので、Branch と Base は使わない。
 	Worktree bool
+	// Taken は、Worktree のときに、今の中身の代わりに読む、前に比べた中身。空なら、今の中身にする。Read だけが使う。
+	Taken domain.Snapshot
 	// Branch は、確かめるブランチ。空なら、今いるブランチにする。
 	Branch string
 	// Base は、比べる先のブランチ。空なら、リポジトリの既定のブランチにする。
@@ -169,6 +171,8 @@ func (u *CompareUsecase) Start(ctx context.Context, id string, selected Selectio
 		return Comparison{}, err
 	}
 
+	selected.Taken = domain.Snapshot{}
+
 	found, err := u.findTips(ctx, project.Dir, selected)
 	if err != nil {
 		return failedComparison(found, err)
@@ -184,6 +188,7 @@ func (u *CompareUsecase) Start(ctx context.Context, id string, selected Selectio
 
 // Read は、id のプロジェクトの、保存した解析結果から求めた、変更で確かめる場所を返す。解析は始めない。
 // limit は、影響をたどる段の上限で、0 ならすべてたどる。登録していなければ ErrProjectNotFound を返す。
+// selected の Taken の結果がもうなければ、domain.ErrWorktreeMoved の失敗にする。Taken がコミットの名前の形でなければ ErrBadCommit を返す。
 func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection, limit int) (Comparison, error) {
 	project, err := findProject(u.store.Projects, id)
 	if err != nil {
@@ -215,7 +220,10 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 		before, after = u.saved(project, domain.EndBefore, changes.From), u.saved(project, domain.EndAfter, changes.To)
 	}
 
-	if before == nil || after == nil {
+	switch isSaved := before != nil && after != nil; {
+	case !isSaved && found.worktree && selected.Taken != domain.Snapshot{}:
+		return failedComparison(found, domain.ErrWorktreeMoved)
+	case !isSaved:
 		return u.comparison(ctx, project.Dir, found, domain.ProjectNotAnalyzed)
 	}
 
@@ -277,7 +285,7 @@ func (u *CompareUsecase) Branches(ctx context.Context, id, base string) (BranchL
 // findTips は、失敗したときも、それまでに見つけたものを返す。
 func (u *CompareUsecase) findTips(ctx context.Context, dir string, selected Selection) (tips, error) {
 	if selected.Worktree {
-		selected = Selection{Worktree: true}
+		selected = Selection{Worktree: true, Taken: selected.Taken}
 	}
 
 	found := tips{worktree: selected.Worktree, branch: selected.Branch, base: selected.Base}
@@ -293,7 +301,7 @@ func (u *CompareUsecase) findTips(ctx context.Context, dir string, selected Sele
 
 		var taken domain.Snapshot
 
-		taken, err = u.git.Worktree.Take(ctx, dir)
+		taken, err = u.take(ctx, dir, selected.Taken)
 		found.commits = CommitPair{Base: taken.Head, Head: taken.Tree, Worktree: true}
 
 		return found, err
@@ -321,6 +329,18 @@ func (u *CompareUsecase) findTips(ctx context.Context, dir string, selected Sele
 	}
 
 	return found, err
+}
+
+// take は、taken が空なら、今の作業中の中身を写す。
+func (u *CompareUsecase) take(ctx context.Context, dir string, taken domain.Snapshot) (domain.Snapshot, error) {
+	switch {
+	case taken == domain.Snapshot{}:
+		return u.git.Worktree.Take(ctx, dir)
+	case !isCommitName(taken.Head) || !isCommitName(taken.Tree):
+		return domain.Snapshot{}, ErrBadCommit
+	}
+
+	return taken, nil
 }
 
 func (u *CompareUsecase) findHead(ctx context.Context, dir string, found tips) (string, error) {

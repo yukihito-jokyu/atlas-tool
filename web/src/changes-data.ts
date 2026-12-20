@@ -33,7 +33,8 @@ export function useSelectedBranches() {
 }
 
 // 1 つのブランチを選んでいる間のこと。asked は、その解析を頼んだか、ほかのタブが頼んだこと
-type Visit = { key: string; again: boolean; asked: boolean };
+// taken は、作業中の変更の、出した結果。編集した後に深さを変えても、この中身の結果を読む
+type Visit = { key: string; again: boolean; asked: boolean; taken?: ChangesResponse };
 
 // 深さを変えている間は、前の答えを出したままにする。ブランチを変えたら、前のブランチの答えは出さない。
 // 解析は、ブランチを選ぶたびに 1 回だけ頼む。聞き直すたびに頼むと、別のブランチを見るタブどうしが、互いの解析をやめ合う。
@@ -69,7 +70,12 @@ export function useChanges(project: string, chosen: SelectedBranches, depth: str
 
     async function read() {
       await settle();
-      const data = await fetchChanges(project, selected, depth);
+      const { taken } = visit;
+      const data = await fetchChanges(project, selected, depth, taken);
+      if (taken) {
+        // API は今いるブランチを返すので、比べた後に切り替えていると、違う名前になる
+        return { data: data && { ...data, branch: taken.branch, current: taken.current }, justStarted: false };
+      }
       if (stopped || data === null || visit.asked) {
         return { data, justStarted: false };
       }
@@ -89,6 +95,9 @@ export function useChanges(project: string, chosen: SelectedBranches, depth: str
         const { data, justStarted } = await read();
         if (stopped) {
           return;
+        }
+        if (worktree && data?.state === "analyzed") {
+          visit.taken = data;
         }
         setHeld({ key, watch: data === null ? { kind: "missing" } : { kind: "read", data, justStarted } });
         if (data?.state === "analyzing") {

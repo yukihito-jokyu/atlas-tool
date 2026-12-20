@@ -93,6 +93,49 @@ func TestEditingWhileAnalyzingDoesNotShowTheOldResult(t *testing.T) {
 	})
 }
 
+// 調べ直すまで、深さを変えても、結果は比べたときの中身のままにする。保存した結果がもうなければ、今の中身の結果に替えず、理由を返す。
+func TestWorktreeResultOfTheContentsTaken(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		c := newComparing(t)
+		c.head, c.tree = strings.Repeat("a", 40), strings.Repeat("b", 40)
+		u := startComparing(t, c, c.load, nil)
+		now := Selection{Worktree: true}
+		want := analyzedComparison(t, u, now)
+		taken := Selection{Worktree: true, Taken: domain.Snapshot{Head: c.head, Tree: c.tree}}
+
+		c.tree = strings.Repeat("c", 40)
+
+		if got := comparisonOf(t, u, taken); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("Read() of the contents taken after an edit = %+v, want %+v", got, want)
+		}
+
+		if got := comparisonOf(t, u, now); got.State != domain.ProjectNotAnalyzed {
+			t.Errorf("Read() after an edit = %+v, want not analyzed", got)
+		}
+
+		// 解析は、いつも今の中身で始める
+		if got, err := u.Start(t.Context(), "p1", taken); err != nil || got.Compared.Head != c.tree {
+			t.Errorf("Start() = %+v, %v, want the contents of now", got, err)
+		}
+
+		synctest.Wait()
+
+		if got := comparisonOf(t, u, taken); got.State != domain.ProjectFailed ||
+			!errors.Is(got.Err, domain.ErrWorktreeMoved) {
+			t.Errorf("Read() of contents whose result is gone = %+v, want %v", got, domain.ErrWorktreeMoved)
+		}
+
+		for _, bad := range []domain.Snapshot{{Head: "--all", Tree: c.tree}, {Head: c.head}} {
+			_, err := u.Read(t.Context(), "p1", Selection{Worktree: true, Taken: bad}, 0)
+			if !errors.Is(err, ErrBadCommit) {
+				t.Errorf("Read(%+v) error = %v, want %v", bad, err, ErrBadCommit)
+			}
+		}
+	})
+}
+
 func TestWorktreeFiles(t *testing.T) {
 	t.Parallel()
 

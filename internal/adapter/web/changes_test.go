@@ -253,9 +253,11 @@ func TestChangesAPIPassesTheSelectedBranches(t *testing.T) {
 	get(t, base+"/api/projects/app/changes?worktree=1")
 	post(t, base+"/api/projects/app/changes?worktree=1", "", nil)
 	get(t, base+"/api/projects/app/changes?branch=worktree")
+	get(t, base+"/api/projects/app/changes?worktree=1&baseCommit=b1&headCommit=t1")
 
 	selected, worktree := usecase.Selection{Branch: "-a#b&c+%日", Base: "team/main"}, usecase.Selection{Worktree: true}
-	want := []usecase.Selection{selected, selected, {}, worktree, worktree, {Branch: "worktree"}}
+	taken := usecase.Selection{Worktree: true, Taken: domain.Snapshot{Head: "b1", Tree: "t1"}}
+	want := []usecase.Selection{selected, selected, {}, worktree, worktree, {Branch: "worktree"}, taken}
 
 	if !slices.Equal(changes.selected, want) {
 		t.Errorf("selected %+v, want %+v", changes.selected, want)
@@ -322,6 +324,12 @@ func TestChangesAPIFailure(t *testing.T) {
 
 	if status, _, _ := get(t, base+"/api/projects/app/changes"); status != http.StatusNotFound {
 		t.Errorf("GET changes of an unknown project = %d, want 404", status)
+	}
+
+	changes.err = fmt.Errorf("compare: %w", usecase.ErrBadCommit)
+
+	if status, _, _ := get(t, base+"/api/projects/app/changes"); status != http.StatusBadRequest {
+		t.Errorf("GET changes of a name that is not a commit = %d, want 400", status)
 	}
 }
 

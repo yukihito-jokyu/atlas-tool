@@ -17,6 +17,7 @@ import {
   sampleChanges,
   sampleRows,
   worktreeChanges,
+  worktreeHash,
 } from "./changes-server";
 import { answerFiles, diffPane, diffRows, fileRows, priceTest, sampleDiffs, sampleFiles } from "./diff-server";
 import { hashParams } from "./file-map-helpers";
@@ -26,7 +27,6 @@ const serverError = 500;
 const touchMin = 44;
 const other = "fix/quote-rounding";
 const edited = worktreeChanges(changesOf([madePlace("OfWorktree")]));
-const worktreeHash = `${changesHash}&worktree=1`;
 
 function items(page: Page) {
   return page.getByRole("menuitem");
@@ -230,7 +230,7 @@ test("比べたときの中身がもうなければ、差分の代わりに、�
 
   await fileRows(page).filter({ hasText: "price_test.go" }).click();
 
-  const title = diffPane(page).getByRole("heading", { name: "比べた後に、作業中のフォルダが変わりました" });
+  const title = diffPane(page).getByRole("heading", { name: "比べたときの中身が、もう残っていません" });
   await expect(title).toBeVisible();
   await expect(diffRows(page)).toHaveCount(0);
 });

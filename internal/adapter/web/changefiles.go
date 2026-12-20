@@ -91,7 +91,7 @@ func handleChangedFiles(logger *slog.Logger, changes Changes) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		found, err := changes.Files(r.Context(), r.PathValue("id"), comparedCommits(r))
 		if err != nil {
-			failChangedFiles(w, r, logger, err)
+			failChanges(w, r, logger, err)
 
 			return
 		}
@@ -116,7 +116,7 @@ func handleWorktreeFiles(logger *slog.Logger, changes Changes) http.HandlerFunc 
 	return func(w http.ResponseWriter, r *http.Request) {
 		found, err := changes.WorktreeFiles(r.Context(), r.PathValue("id"))
 		if err != nil {
-			failChangedFiles(w, r, logger, err)
+			failChanges(w, r, logger, err)
 
 			return
 		}
@@ -140,7 +140,7 @@ func handleFileDiff(logger *slog.Logger, changes Changes) http.HandlerFunc {
 		}
 
 		if err != nil {
-			failChangedFiles(w, r, logger, err)
+			failChanges(w, r, logger, err)
 
 			return
 		}
@@ -149,7 +149,7 @@ func handleFileDiff(logger *slog.Logger, changes Changes) http.HandlerFunc {
 	}
 }
 
-func failChangedFiles(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+func failChanges(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
 	switch {
 	// 画面を離れたか、atlas を止めたので、答える相手がいない
 	case r.Context().Err() != nil:
