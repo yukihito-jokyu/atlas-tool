@@ -300,6 +300,28 @@ func TestBranchDiffStopsAtTheLimits(t *testing.T) {
 	}
 }
 
+// 上限にちょうど届いた後のまとまりは、行を 1 つも出せないので、残さない。残すと、画面が続きの間の行の数を出す。
+func TestBranchDiffLeavesNoEmptyHunkAtTheLimit(t *testing.T) {
+	t.Parallel()
+
+	// 足した行の後に、変わっていない 3 行が付く
+	const added = maxDiffLines - 3
+
+	dir := newRepository(t)
+	writeFile(t, filepath.Join(dir, "a.txt"), strings.Repeat("k\n", 10)+"old\n")
+	commitAll(t, dir)
+	gitOutput(t, dir, "branch", "base")
+	gitOutput(t, dir, "switch", "-q", "-c", "work")
+	writeFile(t, filepath.Join(dir, "a.txt"), strings.Repeat("a\n", added)+strings.Repeat("k\n", 10)+"new\n")
+	commitAll(t, dir)
+
+	// 後のまとまりは、変わっていない 3 行と、消した行と、足した行
+	diff := diffOf(t, dir, "base", "work", "a.txt")
+	if len(diff.Hunks) != 1 || len(diff.Hunks[0].Lines) != maxDiffLines || diff.Omitted != 5 {
+		t.Errorf("%d hunks, omitted %d, want 1 hunk and 5 lines", len(diff.Hunks), diff.Omitted)
+	}
+}
+
 // randomChanges は、base のファイルを乱数で書き換え、移し、消した work を作る。
 func randomChanges(t *testing.T, random *rand.Rand) string {
 	t.Helper()

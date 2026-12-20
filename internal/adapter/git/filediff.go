@@ -127,9 +127,13 @@ type diffText struct {
 }
 
 func (t *diffText) startHunk(before, after int) {
-	if t != nil && t.omitted == 0 {
+	if t != nil && !t.isFull() {
 		t.hunks = append(t.hunks, domain.DiffHunk{Old: before, New: after})
 	}
+}
+
+func (t *diffText) isFull() bool {
+	return t.lines == maxDiffLines || t.size > maxDiffBytes
 }
 
 // add は、diff-tree の 1 行をためる。cut は、line に入っていないバイトの数。
@@ -140,7 +144,7 @@ func (t *diffText) add(line []byte, cut int) {
 
 	isMark := line[0] == '\\'
 
-	if t.omitted > 0 || (!isMark && (t.lines == maxDiffLines || t.size > maxDiffBytes)) {
+	if t.omitted > 0 || (!isMark && t.isFull()) {
 		if !isMark {
 			t.omitted++
 		}
