@@ -14,6 +14,9 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
+// noIndex は、ないファイル。索引として渡すと、git は空の索引とみなす。
+const noIndex = os.DevNull + ".none"
+
 // git が、どのリポジトリにもあるものとして扱う、空のツリーの名前
 const (
 	emptyTree       = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -141,6 +144,7 @@ func (d diffRun) files(ctx context.Context) ([]diffFile, error) {
 // run は、git diff-tree を 1 回動かして読む。
 // diff-tree は、git diff と違い、利用者の diff.* の設定の多くと、外の差分のプログラムを使わない。使う設定は、ここで git の初めの値に戻す。
 // 属性は、Export と同じく使わない。GIT_ATTR_SOURCE は git 2.41 から効く。
+// 索引を読ませると、索引と同じファイルは作業中のフォルダから読むことがあり、改行が違うと行も違ってくる。
 // 行だけなら --unified=0 で足りるが、まれに git diff と違う行になるので、git diff の初めの値にそろえる。
 func (d diffRun) run(ctx context.Context, options ...string) ([]diffFile, error) {
 	cmd := readCommand(ctx, slices.Concat([]string{
@@ -156,7 +160,8 @@ func (d diffRun) run(ctx context.Context, options ...string) ([]diffFile, error)
 		tree = emptyTreeSHA256
 	}
 
-	cmd.Env = append(cmd.Env, "GIT_ATTR_SOURCE="+tree, "GIT_ATTR_NOSYSTEM=1", "GIT_DIFF_OPTS=")
+	cmd.Env = append(cmd.Env,
+		"GIT_ATTR_SOURCE="+tree, "GIT_ATTR_NOSYSTEM=1", "GIT_DIFF_OPTS=", "GIT_INDEX_FILE="+noIndex)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
