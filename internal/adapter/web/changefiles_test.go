@@ -103,13 +103,11 @@ func TestChangedFilesAPIFailures(t *testing.T) {
 		{usecase.ErrBadCommit, http.StatusBadRequest, false},
 		{errors.New("git broke"), http.StatusInternalServerError, true},
 	} {
-		var record bytes.Buffer
-
-		changes := &comparisons{err: fmt.Errorf("read: %w", tc.err)}
-		base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{changes: changes})
-
 		for _, path := range []string{"files", "diff"} {
-			record.Reset()
+			var record bytes.Buffer
+
+			changes := &comparisons{err: fmt.Errorf("read: %w", tc.err)}
+			base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{changes: changes})
 
 			status, _, body := get(t, base+"/api/projects/app/changes/"+path)
 			if status != tc.status || strings.Contains(body, "git broke") ||
