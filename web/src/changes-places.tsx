@@ -139,6 +139,11 @@ export function ChangePlaces({ data }: { data: ChangesResponse }) {
           「変える前は」の行は、変える前のコードで見つけた場所です。今は呼んでいないことがあります。
         </p>
       )}
+      {!data.current && places.length > 0 && (
+        <p className="place-none">
+          名前から開く「つながり」は、作業中のフォルダを解析した結果です。{data.branch} のコードとは違うことがあります。
+        </p>
+      )}
       {places.length === 0 ? (
         <p className="place-none">変更した関数を呼んでいるほかの関数は、見つかりませんでした。</p>
       ) : (

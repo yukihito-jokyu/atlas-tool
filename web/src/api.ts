@@ -3,6 +3,7 @@ import type {
   AddProjectRequest,
   AddProjectResponse,
   AnalysisResponse,
+  BranchesResponse,
   ChangesResponse,
   CodeProblem,
   CodeResponse,
@@ -203,14 +204,36 @@ async function requestChanges(project: string, method: "GET" | "POST", query = "
   return response.json();
 }
 
+// 比べるブランチの選び方。空なら、今いるブランチと既定のブランチにする
+export type SelectedBranches = { branch: string; base: string };
+
+// 選んでいないものは付けない
+function queryOf(params: Record<string, string>) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== "")).toString();
+  return query === "" ? "" : `?${query}`;
+}
+
 // DIF-07、DIF-08。解析は始めない。登録していないプロジェクトは null を返す
-export async function fetchChanges(project: string, depth: string) {
-  return await requestChanges(project, "GET", `?${new URLSearchParams({ depth }).toString()}`);
+export async function fetchChanges(project: string, { branch, base }: SelectedBranches, depth: string) {
+  return await requestChanges(project, "GET", queryOf({ depth, branch, base }));
 }
 
 // 変える前と後のコードの解析を頼む。登録していないプロジェクトは null を返す
-export async function startChanges(project: string) {
-  return await requestChanges(project, "POST");
+export async function startChanges(project: string, { branch, base }: SelectedBranches) {
+  return await requestChanges(project, "POST", queryOf({ branch, base }));
+}
+
+// DIF-01。base と比べた数を付けて返す。登録していないプロジェクトは null を返す
+export async function fetchBranches(project: string, base: string): Promise<BranchesResponse | null> {
+  const path = `/api/projects/${encodeURIComponent(project)}/branches${queryOf({ base })}`;
+  const response = await fetch(path);
+  if (response.status === notFound) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
 }
 
 // 登録できない理由は 422 で返るので、投げずに返す。ほかの失敗は投げる

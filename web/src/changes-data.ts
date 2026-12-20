@@ -1,34 +1,61 @@
 import { useEffect, useRef, useState } from "react";
 
 import { fetchChanges, startChanges } from "./api";
+import type { SelectedBranches } from "./api";
 import type { ChangesResponse } from "./api-types";
+import { useScreenParam } from "./screens";
 
 // 「解析しています」と同じ間隔
 const pollMs = 1000;
 
 type Watch = { kind: "loading" } | { kind: "error" } | { kind: "missing" } | { kind: "read"; data: ChangesResponse };
 
-// 深さを変えている間は、前の答えを出したままにする。
-// 解析は、開いてから 1 回だけ頼む。聞き直すたびに頼むと、別のブランチを見るタブどうしが、互いの解析をやめ合う。
-// again は、ボタンで読み直したこと。失敗は頼み直すまで残るので、このときは失敗していても頼む
-export function useChanges(project: string, depth: string, again: boolean): Watch {
-  const [watch, setWatch] = useState<Watch>({ kind: "loading" });
-  const started = useRef<ReturnType<typeof startChanges>>(undefined);
+const anyName = () => true;
+
+// DIF-01、NAV-03。URL で選んだブランチ。選んでいなければ空
+export function useSelectedBranches() {
+  const [branch, setBranch] = useScreenParam("branch", "", anyName);
+  const [base, setBase] = useScreenParam("base", "", anyName);
+  return { selected: { branch, base }, setBranch, setBase };
+}
+
+type Started = { key: string; request: ReturnType<typeof startChanges> };
+
+// 深さを変えている間は、前の答えを出したままにする。ブランチを変えたら、前のブランチの答えは出さない。
+// 解析は、ブランチを選ぶたびに 1 回だけ頼む。聞き直すたびに頼むと、別のブランチを見るタブどうしが、互いの解析をやめ合う。
+// again は、ボタンで読み直したこと。失敗は頼み直すまで残るので、読み直したブランチが失敗していても頼む
+export function useChanges(project: string, { branch, base }: SelectedBranches, depth: string, again: boolean): Watch {
+  const key = JSON.stringify([project, branch, base]);
+  const [held, setHeld] = useState<{ key: string; watch: Watch }>();
+  const started = useRef<Started>(undefined);
+  const retried = useRef(again ? key : undefined);
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const selected = { branch, base };
+
+    // 頼んだものが届く前に読むと、まだ未解析と返る。前のブランチの分が後から届くと、新しいブランチの解析がやめられる
+    async function settle() {
+      const last = started.current;
+      try {
+        await last?.request;
+      } catch (error) {
+        if (last?.key === key) {
+          throw error;
+        }
+      }
+    }
 
     async function read() {
-      // 頼んだものが届く前に読むと、まだ未解析と返る
-      await started.current;
-      const data = await fetchChanges(project, depth);
-      const startable = data?.state === "notAnalyzed" || (again && data?.state === "failed");
-      if (stopped || !startable || started.current !== undefined) {
+      await settle();
+      const data = await fetchChanges(project, selected, depth);
+      const startable = data?.state === "notAnalyzed" || (retried.current === key && data?.state === "failed");
+      if (stopped || !startable || started.current?.key === key) {
         return data;
       }
-      started.current = startChanges(project);
-      return await started.current;
+      started.current = { key, request: startChanges(project, selected) };
+      return await started.current.request;
     }
 
     async function poll() {
@@ -37,13 +64,13 @@ export function useChanges(project: string, depth: string, again: boolean): Watc
         if (stopped) {
           return;
         }
-        setWatch(data === null ? { kind: "missing" } : { kind: "read", data });
+        setHeld({ key, watch: data === null ? { kind: "missing" } : { kind: "read", data } });
         if (data?.state === "analyzing") {
           timer = setTimeout(() => void poll(), pollMs);
         }
       } catch {
         if (!stopped) {
-          setWatch({ kind: "error" });
+          setHeld({ key, watch: { kind: "error" } });
         }
       }
     }
@@ -53,7 +80,7 @@ export function useChanges(project: string, depth: string, again: boolean): Watc
       stopped = true;
       clearTimeout(timer);
     };
-  }, [project, depth, again]);
+  }, [key, project, branch, base, depth]);
 
-  return watch;
+  return held?.key === key ? held.watch : { kind: "loading" };
 }

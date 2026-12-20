@@ -1,14 +1,13 @@
 // 画面案 Fin-Diff の右側。左の差分は #87 で足す
-import type { ReactNode } from "react";
-
 import type { ChangesResponse } from "./api-types";
 import { ChangeCounts } from "./changes-counts";
-import { useChanges } from "./changes-data";
+import { useChanges, useSelectedBranches } from "./changes-data";
 import { failureText } from "./changes-failures";
+import { ChangesHead } from "./changes-head";
 import { ChangePlaces } from "./changes-places";
 import { WarningIcon } from "./icons";
 import { useDepth } from "./map-views";
-import { screenTitles, useScreenParam } from "./screens";
+import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
@@ -56,8 +55,8 @@ function Result({ data }: { data: ChangesResponse }) {
     return (
       <StateView
         kind="empty"
-        title={`今いるブランチが、比べる先の ${data.base} です`}
-        description="変更を確かめるブランチに切り替えてから、この画面を開き直してください。"
+        title={`確かめるブランチと比べる先が、どちらも ${data.base} です`}
+        description="上のメニューから、変更を確かめるブランチを選んでください。"
       />
     );
   }
@@ -121,37 +120,25 @@ function Body({ watch, onRetry, focusRetry }: Retry & { watch: ReturnType<typeof
   }
   const text =
     data.state === "failed"
-      ? failureText(data.problem)
+      ? failureText(data)
       : {
           title: "解析が途中で止まりました",
-          description: "ブランチかコミットが変わったか、atlas を起動し直しました。もう一度読み込むと、解析し直します。",
+          description:
+            "ブランチが動いたか、別のタブでほかのブランチを確かめたか、atlas を起動し直しました。もう一度読み込むと、解析し直します。",
         };
   return <StateView kind="error" {...text} onRetry={onRetry} focusRetry={focusRetry} />;
 }
 
-function Branches({ data: { branch, base } }: { data: ChangesResponse }): ReactNode {
-  return (
-    branch !== "" && (
-      <p className="changes-branches">
-        {branch}
-        {base !== "" && <span> → {base}</span>}
-      </p>
-    )
-  );
-}
-
 export function Changes({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
+  const { selected } = useSelectedBranches();
   const [depth] = useDepth();
-  const watch = useChanges(project, depth, focusRetry);
+  const watch = useChanges(project, selected, depth, focusRetry);
   const data = watch.kind === "read" ? watch.data : undefined;
 
   return (
     <section className="changes" aria-labelledby="changes-title">
-      <div className="connections-head">
-        <h1 id="changes-title">{screenTitles.diff}</h1>
-        {data && <Branches data={data} />}
-      </div>
+      <ChangesHead project={project} data={data} />
       {/* 解析は長くかかることがあるので、終わったことを支援技術に知らせる */}
       <output className="visually-hidden">
         {data?.state === "analyzed" && `影響する関数は ${data.counts.impacts.toLocaleString()} 件です`}

@@ -5,6 +5,7 @@ import type { Route } from "@playwright/test";
 import type { ChangesResponse } from "../src/api-types";
 import {
   answerChanges,
+  branchButton,
   changeCounts,
   changeRows,
   changesHash,
@@ -33,7 +34,7 @@ test("解析していなければ 1 回だけ頼み、終わるまで聞き直�
   await page.goto(changesHash);
 
   await expect(page.getByRole("status").filter({ hasText: analyzingText })).toBeVisible();
-  await expect(page.locator(".changes-branches")).toHaveText("feature/bulk-discount → main");
+  await expect(branchButton(page)).toHaveText("feature/bulk-discount → main");
   await expect(changeCounts(page)).toHaveCount(0);
   state.answer = changesIn("analyzing");
   const before = asked.length;
