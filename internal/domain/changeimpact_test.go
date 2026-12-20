@@ -93,6 +93,23 @@ func TestFunctionChangesImpactsOfTheNameBefore(t *testing.T) {
 	}
 }
 
+// init は同じ名前がいくつもあり、モジュールの名前を変えると FullName も変わる。
+func TestFunctionChangesImpactsOfAnInitInAnUnchangedFile(t *testing.T) {
+	t.Parallel()
+
+	before := analysisOf("old a.go 3-5 A; old i.go 3-5 init; old i.go 7-9 init", "")
+	before.Calls = []Call{{Caller: "old.init", Callee: "old.A", File: "i.go", Line: 4, Kind: CallDirect}}
+	after := analysisOf("new a.go 3-5 A2; new i.go 3-5 init; new i.go 7-9 init", "")
+	after.Calls = []Call{{Caller: "new.init", Callee: "new.A2", File: "i.go", Line: 4, Kind: CallDirect}}
+
+	got := FunctionChangesOf(Changes{Files: modified("a.go", 3, 1, 3, 1)}, before, after, 0)
+
+	want := []ChangeImpact{{Target: after.Functions[1], Depth: 1, Links: after.Calls}}
+	if !reflect.DeepEqual(got.Impacts, want) {
+		t.Errorf("impacts = %+v, want %+v", got.Impacts, want)
+	}
+}
+
 func describeImpacts(impacts []ChangeImpact) []string {
 	var lines []string
 

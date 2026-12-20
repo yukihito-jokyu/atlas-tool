@@ -20,6 +20,7 @@ type changedSide struct {
 	// other は、もう片側の Path。もう片側に Go のファイルがなければ空にする。
 	other  string
 	ranges []LineRange
+	lines  []LineChange
 }
 
 func sidesOf(changes Changes, before, after *Analysis) (changeSide, changeSide) {
@@ -34,11 +35,11 @@ func sidesOf(changes Changes, before, after *Analysis) (changeSide, changeSide) 
 		}
 
 		if oldPath != "" {
-			olds.files[oldPath] = newChangedSide(newPath, oldRanges)
+			olds.files[oldPath] = newChangedSide(newPath, oldRanges, file.Lines)
 		}
 
 		if newPath != "" {
-			news.files[newPath] = newChangedSide(oldPath, newRanges)
+			news.files[newPath] = newChangedSide(oldPath, newRanges, file.Lines)
 		}
 	}
 
@@ -70,8 +71,8 @@ func newChangeSide(a *Analysis) changeSide {
 }
 
 // 行のない範囲は除く。その所で変えた行は、もう片側にある。
-func newChangedSide(other string, ranges []LineRange) changedSide {
-	return changedSide{other, slices.DeleteFunc(ranges, func(r LineRange) bool { return r.Count == 0 })}
+func newChangedSide(other string, ranges []LineRange, lines []LineChange) changedSide {
+	return changedSide{other, slices.DeleteFunc(ranges, func(r LineRange) bool { return r.Count == 0 }), lines}
 }
 
 // unreadFiles は、実行できるかだけを変えたファイルを除く。

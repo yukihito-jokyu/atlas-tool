@@ -97,7 +97,27 @@ func TestFunctionChangesFindFunctionsWithChangedLines(t *testing.T) {
 func TestFunctionChangesTellAddedDeletedAndRenamed(t *testing.T) {
 	t.Parallel()
 
+	const two = "app a.go 3-6 A; app a.go 8-11 B"
+
 	runFunctionChanges(t, map[string]functionChangesCase{
+		"commented out": {
+			files:  modified("a.go", 2, 0, 3, 1, 6, 0, 8, 1),
+			before: two,
+			after:  "app a.go 10-13 B",
+			want:   []string{"deleted A"},
+		},
+		"no longer commented out": {
+			files:  modified("a.go", 3, 1, 2, 0, 8, 1, 6, 0),
+			before: "app a.go 10-13 B",
+			after:  two,
+			want:   []string{"added A"},
+		},
+		"one of several init, with many lines added": {
+			files:  modified("a.go", 4, 0, 5, 9),
+			before: "app a.go 3-5 init; app a.go 7-9 init",
+			after:  "app a.go 3-14 init; app a.go 16-18 init",
+			want:   []string{"deleted init", "added init"},
+		},
 		"added and deleted": {
 			files:  modified("a.go", 3, 4, 2, 0, 12, 0, 9, 4),
 			before: "app a.go 3-5 A; app a.go 7-9 B", after: "app a.go 3-5 B; app a.go 9-11 C",

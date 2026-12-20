@@ -1,27 +1,25 @@
 package domain
 
-import (
-	"cmp"
-	"sort"
-)
+import "sort"
 
-// addSimilar は、変わったファイルの、まだ組になっていない関数のうち、変えていない行が、長いほうの関数の半分より多いものを組にする。
-// 半分より多いので、同じ行に 2 つの関数がなければ、相手は 1 つしかない。
-func (p functionPairs) addSimilar(changes Changes, before, after []Function) {
+// addSimilar は、まだ組になっていない関数のうち、同じファイルにあり、変えていない行が、長いほうの関数の半分より多いものを組にする。
+// 半分より多いので、同じ行に 2 つの関数がなければ、相手は 1 つしかない。変えていないファイルにも、いくつもある init が残っている。
+func (p functionPairs) addSimilar(olds, news changeSide) {
+	before, after := olds.analysis.Functions, news.analysis.Functions
 	byFile := func(fn Function) string { return fn.File }
-	olds, news := groupAlone(before, p.toAfter, byFile), groupAlone(after, p.toBefore, byFile)
+	remaining := groupAlone(after, p.toBefore, byFile)
 
-	for _, file := range changes.Files {
+	for path, indexes := range groupAlone(before, p.toAfter, byFile) {
 		owners := map[int]int{}
 
-		for _, j := range news[file.Path] {
+		for _, j := range remaining[olds.pathInOther(path)] {
 			for line := after[j].StartLine; line <= after[j].EndLine; line++ {
 				owners[line] = j
 			}
 		}
 
-		for _, i := range olds[cmp.Or(file.OldPath, file.Path)] {
-			for j, count := range sharedLines(file.Lines, before[i], owners) {
+		for _, i := range indexes {
+			for j, count := range sharedLines(olds.files[path].lines, before[i], owners) {
 				if 2*count > max(before[i].lineCount(), after[j].lineCount()) {
 					p.add(i, j)
 				}

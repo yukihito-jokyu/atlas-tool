@@ -41,10 +41,10 @@ type functionKey [3]string
 // FunctionChangesOf は、changes の変更した関数と、limit の段までの影響を返す。limit の意味は ImpactOfFunctions と同じ。
 // before と after は、changes の From と To のコミットを、同じフォルダで解析したもの。
 //
-// 変更した関数は、func から閉じ括弧までの行に、足した行か消した行がある関数。中身は読まないので、空白やコメントだけの変更も数える。
+// 変更した関数は、func から閉じ括弧までの行に、足した行か消した行がある関数と、前か後にしかない関数。中身は読まないので、空白やコメントだけの変更も数える。
 func FunctionChangesOf(changes Changes, before, after *Analysis, limit int) FunctionChanges {
 	olds, news := sidesOf(changes, before, after)
-	pairs := pairFunctions(changes, olds, news)
+	pairs := pairFunctions(olds, news)
 
 	functions := changedFunctions(olds, news, pairs)
 
@@ -73,12 +73,15 @@ func changedFunctions(olds, news changeSide, pairs functionPairs) []FunctionChan
 		}
 	}
 
-	changed = slices.DeleteFunc(changed, func(c FunctionChange) bool {
-		return !olds.isChanged(c.Before) && !news.isChanged(c.After)
-	})
 	for i := range changed {
 		changed[i].Status = statusOf(changed[i], olds, news)
 	}
+
+	// コメントで囲むと、関数の行は変えずに、関数を足すことも削除することもできる
+	changed = slices.DeleteFunc(changed, func(c FunctionChange) bool {
+		return c.Status != ChangeAdded && c.Status != ChangeDeleted && !olds.isChanged(c.Before) &&
+			!news.isChanged(c.After)
+	})
 
 	slices.SortStableFunc(changed, func(x, y FunctionChange) int {
 		return comparePlaces(*cmp.Or(x.After, x.Before), *cmp.Or(y.After, y.Before))
@@ -103,7 +106,7 @@ func statusOf(c FunctionChange, olds, news changeSide) ChangeStatus {
 
 // pairFunctions は、前と後の関数を、同じファイルの同じ名前、同じパッケージの同じ名前、同じファイルで変えていない行が多いもの、の順に組にする。
 // 名前を先に見るのは、呼ぶ側は名前で呼び、行が同じでも名前が違えば別の関数を呼ぶから。
-func pairFunctions(changes Changes, olds, news changeSide) functionPairs {
+func pairFunctions(olds, news changeSide) functionPairs {
 	pairs := functionPairs{map[int]int{}, map[int]int{}}
 
 	pairs.addUnique(olds.analysis.Functions, news.analysis.Functions,
@@ -112,7 +115,7 @@ func pairFunctions(changes Changes, olds, news changeSide) functionPairs {
 	pairs.addUnique(olds.analysis.Functions, news.analysis.Functions,
 		func(fn Function) functionKey { return localKey(olds.packages[fn.File], fn) },
 		func(fn Function) functionKey { return localKey(news.packages[fn.File], fn) })
-	pairs.addSimilar(changes, olds.analysis.Functions, news.analysis.Functions)
+	pairs.addSimilar(olds, news)
 
 	return pairs
 }
