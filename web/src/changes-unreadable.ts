@@ -5,7 +5,7 @@ import type { ChangesResponse, UnreadablePackage } from "./api-types";
 const shownNames = 3;
 
 export function namesOf(names: string[]) {
-  const more = names.length > shownNames ? ` ほか ${names.length - shownNames}` : "";
+  const more = names.length > shownNames ? ` ほか ${(names.length - shownNames).toLocaleString()} 件` : "";
   return `${names.slice(0, shownNames).join("、")}${more}`;
 }
 
