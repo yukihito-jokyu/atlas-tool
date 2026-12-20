@@ -85,7 +85,7 @@ func unreadFiles(changes Changes, olds, news changeSide) []string {
 		}
 
 		if oldPath, newPath := goPaths(file); !olds.isRead(oldPath) || !news.isRead(newPath) {
-			unread = append(unread, file.Path)
+			unread = append(unread, file.ShownPath())
 		}
 	}
 

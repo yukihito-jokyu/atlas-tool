@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { BranchesResponse, ChangePlace, ChangesResponse } from "../src/api-types";
+import { answerFiles } from "./diff-server";
 import { answerAll } from "./function-map-helpers";
 
 const accepted = 202;
@@ -140,6 +141,7 @@ export async function answerChanges(
 ) {
   await answerAll(page);
   await answerBranches(page);
+  await answerFiles(page);
   // 今年でない日付には年を付けるので、年が変わっても同じになるようにする
   await page.clock.setFixedTime("2026-12-20T12:00:00Z");
   const asked: string[] = [];

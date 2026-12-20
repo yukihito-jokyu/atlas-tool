@@ -69,8 +69,8 @@ export function StateView(props: StateViewProps) {
 
 export type Retry = { onRetry: () => void; focusRetry: boolean };
 
-// 読み込む部品を view で受け取り、「もう一度読み込む」で作り直して、読み込みを初めからやり直す
-export function Reloadable({ view: View }: { view: ComponentType<Retry> }) {
+// 読み込む部品を view で、その部品に渡すものを args で受け取り、「もう一度読み込む」で作り直して、読み込みを初めからやり直す
+export function ReloadableWith<T extends object>({ view: View, args }: { view: ComponentType<Retry & T>; args: T }) {
   const [attempt, setAttempt] = useState(0);
   // 作り直すとボタンが消えるので、フォーカスを外側に預けて BODY に落とさない。読めた後もここに残る
   const holderRef = useRef<HTMLDivElement>(null);
@@ -82,7 +82,11 @@ export function Reloadable({ view: View }: { view: ComponentType<Retry> }) {
 
   return (
     <div ref={holderRef} className="reload-holder" tabIndex={-1}>
-      <View key={attempt} onRetry={retry} focusRetry={attempt > 0} />
+      <View key={attempt} {...args} onRetry={retry} focusRetry={attempt > 0} />
     </div>
   );
+}
+
+export function Reloadable({ view }: { view: ComponentType<Retry> }) {
+  return <ReloadableWith view={view} args={{}} />;
 }

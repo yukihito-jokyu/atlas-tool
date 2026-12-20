@@ -4,9 +4,11 @@ import type {
   AddProjectResponse,
   AnalysisResponse,
   BranchesResponse,
+  ChangedFilesResponse,
   ChangesResponse,
   CodeProblem,
   CodeResponse,
+  FileDiffResponse,
   FileItem,
   FileMapResponse,
   FilesResponse,
@@ -221,6 +223,36 @@ export async function fetchChanges(project: string, { branch, base }: SelectedBr
 // 変える前と後のコードの解析を頼む。登録していないプロジェクトは null を返す
 export async function startChanges(project: string, { branch, base }: SelectedBranches) {
   return await requestChanges(project, "POST", queryOf({ branch, base }));
+}
+
+// changes の応答の、比べた 2 つのコミット
+type ComparedCommits = { baseCommit: string; headCommit: string };
+
+// DIF-04。解析していなくても読める
+export async function fetchChangedFiles(project: string, commits: ComparedCommits): Promise<ChangedFilesResponse> {
+  const path = `/api/projects/${encodeURIComponent(project)}/changes/files${queryOf(commits)}`;
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
+}
+
+// file は、fetchChangedFiles の path。変更にないファイルは null を返す
+export async function fetchFileDiff(
+  project: string,
+  commits: ComparedCommits,
+  file: string,
+): Promise<FileDiffResponse | null> {
+  const path = `/api/projects/${encodeURIComponent(project)}/changes/diff${queryOf({ ...commits, file })}`;
+  const response = await fetch(path);
+  if (response.status === notFound) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
 }
 
 // DIF-01。base と比べた数を付けて返す。登録していないプロジェクトは null を返す

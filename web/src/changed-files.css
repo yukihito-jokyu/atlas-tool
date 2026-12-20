@@ -1,0 +1,161 @@
+/* DIF-04。画面案 Fin-Diff の左側 */
+.changes-diff {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.changes-diff .state-view {
+  border: 0;
+}
+
+/* ファイルを選び直すたびに欄が縮んで、下にあるものが大きく動かないようにする */
+.changes-diff .state-loading {
+  display: block;
+  min-height: 320px;
+}
+
+.changed-list {
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.changed-list h2,
+.changed-list p {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* 6 行と半分。続きがあることを、切れた行で示し、差分を同じ画面に残す */
+.changed-list .tree {
+  margin: 0;
+  max-height: 234px;
+}
+
+.changed-row {
+  height: 36px;
+  padding-left: var(--space-sm);
+}
+
+.changed-row[aria-current="true"] {
+  font-weight: 700;
+}
+
+.changed-path {
+  flex: 1;
+  min-width: 0;
+}
+
+.changed-path .map-name {
+  font-weight: inherit;
+}
+
+/* 親のフォルダの側から省く */
+.changed-path .map-parent {
+  flex: 0 1000 auto;
+}
+
+.changed-badge {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.changed-size {
+  flex: none;
+  display: flex;
+  gap: var(--space-sm);
+  font-size: 13px;
+}
+
+.changed-size [data-kind="added"],
+.code-line[data-kind="added"] .diff-sign {
+  color: var(--success);
+}
+
+.changed-size [data-kind="deleted"],
+.code-line[data-kind="deleted"] .diff-sign {
+  color: var(--danger);
+}
+
+.diff-notes {
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.diff-sizer ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-line[data-kind="added"] {
+  background: var(--success-soft);
+}
+
+.code-line[data-kind="deleted"] {
+  background: var(--danger-soft);
+}
+
+.code-line[data-kind="between"] {
+  background: var(--ground);
+}
+
+/* 横に送っても、省いたことが見えるようにする */
+.diff-between {
+  position: sticky;
+  left: var(--space-lg);
+  color: var(--muted);
+}
+
+.diff-sign {
+  flex: 0 0 2ch;
+  user-select: none;
+}
+
+/* 写したコードに、支援技術だけに伝える文字を混ぜない */
+.code-line .visually-hidden,
+.diff-mark {
+  user-select: none;
+}
+
+.diff-mark {
+  margin: 0 var(--space-lg);
+  color: var(--muted);
+}
+
+.diff-foot {
+  max-height: 120px;
+  overflow-y: auto;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.diff-foot p {
+  margin: 0;
+}
+
+.diff-foot b {
+  color: var(--ink);
+}
