@@ -19,7 +19,8 @@ export function useSelectedBranches() {
   return { selected: { branch, base }, setBranch, setBase };
 }
 
-type Started = { key: string; request: ReturnType<typeof startChanges> };
+// 1 つのブランチを選んでいる間のこと。asked は、その解析を頼んだか、ほかのタブが頼んだこと
+type Visit = { key: string; again: boolean; asked: boolean };
 
 // 深さを変えている間は、前の答えを出したままにする。ブランチを変えたら、前のブランチの答えは出さない。
 // 解析は、ブランチを選ぶたびに 1 回だけ頼む。聞き直すたびに頼むと、別のブランチを見るタブどうしが、互いの解析をやめ合う。
@@ -27,21 +28,26 @@ type Started = { key: string; request: ReturnType<typeof startChanges> };
 export function useChanges(project: string, { branch, base }: SelectedBranches, depth: string, again: boolean): Watch {
   const key = JSON.stringify([project, branch, base]);
   const [held, setHeld] = useState<{ key: string; watch: Watch }>();
-  const started = useRef<Started>(undefined);
-  const retried = useRef(again ? key : undefined);
+  const visiting = useRef<Visit>({ key, again, asked: false });
+  const sent = useRef<{ visit: Visit; request: ReturnType<typeof startChanges> }>(undefined);
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const selected = { branch, base };
+    // 戻ってきたときも新しくする。離れている間に、結果がなくなっていることがある
+    if (visiting.current.key !== key) {
+      visiting.current = { key, again: false, asked: false };
+    }
+    const visit = visiting.current;
 
     // 頼んだものが届く前に読むと、まだ未解析と返る。前のブランチの分が後から届くと、新しいブランチの解析がやめられる
     async function settle() {
-      const last = started.current;
+      const last = sent.current;
       try {
         await last?.request;
       } catch (error) {
-        if (last?.key === key) {
+        if (last?.visit === visit) {
           throw error;
         }
       }
@@ -50,15 +56,16 @@ export function useChanges(project: string, { branch, base }: SelectedBranches, 
     async function read() {
       await settle();
       const data = await fetchChanges(project, selected, depth);
-      if (stopped || data === null || started.current?.key === key) {
+      if (stopped || data === null || visit.asked) {
         return data;
       }
       // ほかのタブが頼んだものも、頼んだこととする。止められたときに頼み直すと、止めたほうの解析をやめさせる
       if (data.state === "analyzing") {
-        started.current = { key, request: Promise.resolve(data) };
-      } else if (data.state === "notAnalyzed" || (retried.current === key && data.state === "failed")) {
-        started.current = { key, request: startChanges(project, selected) };
-        return await started.current.request;
+        visit.asked = true;
+      } else if (data.state === "notAnalyzed" || (visit.again && data.state === "failed")) {
+        visit.asked = true;
+        sent.current = { visit, request: startChanges(project, selected) };
+        return await sent.current.request;
       }
       return data;
     }
