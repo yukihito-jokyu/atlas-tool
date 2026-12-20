@@ -17,7 +17,7 @@ import (
 const (
 	// keptSnapshots は、フォルダごとに残す写しの数。解析している間や、差分を見ている間に、次の写しを作っても読めるように、1 つ前も残す
 	keptSnapshots = 2
-	// takeAttempts は、読む間にファイルが消えるなどして失敗したときに、読む回数
+	// takeAttempts は、読む間にファイルが変わるか消えたときに、読む回数
 	takeAttempts = 3
 	// racyTime は、変えた時刻が細かくないファイルシステムで、同じ時刻のまま中身が変わりうる長さ
 	racyTime = 2 * time.Second
@@ -53,6 +53,7 @@ type takenSnapshot struct {
 }
 
 // NewWorktrees は、写しを temp の下に置く Worktrees を返す。temp は、まだ作っていなくてもよい。
+// temp の親は atlas の保存先で、リポジトリの中にあれば、作業中の変更に入れない。
 func NewWorktrees(temp string) *Worktrees {
 	return &Worktrees{temp: temp, folders: map[string]*takenFolder{}}
 }
@@ -152,11 +153,11 @@ func (w *Worktrees) read(ctx context.Context, dir, tree string) (context.Context
 	i := slices.IndexFunc(folder.snapshots, func(s *takenSnapshot) bool { return s.Tree == tree })
 	if i < 0 {
 		taken, err := w.latest(ctx, dir, folder)
-		if err != nil {
+		if err != nil && !errors.Is(err, domain.ErrWorktreeUnreadable) {
 			return nil, nil, err
 		}
 
-		if taken.Tree != tree {
+		if err != nil || taken.Tree != tree {
 			return nil, nil, fmt.Errorf("read working tree: %w", domain.ErrWorktreeMoved)
 		}
 
@@ -173,13 +174,14 @@ func (w *Worktrees) read(ctx context.Context, dir, tree string) (context.Context
 func (w *Worktrees) latest(ctx context.Context, dir string, folder *takenFolder) (*takenSnapshot, error) {
 	var err error
 
-	for range takeAttempts {
+	for attempt := range takeAttempts {
 		var taken *takenSnapshot
-		if taken, err = w.copy(ctx, dir, folder); err == nil {
+		// 記録を書き続けるプログラムなどで変わり続けるときは、最後に読んだものを使う
+		if taken, err = w.copy(ctx, dir, folder, attempt == takeAttempts-1); err == nil {
 			return taken, nil
 		}
 
-		if ctx.Err() != nil || !errors.Is(err, domain.ErrWorktreeUnreadable) {
+		if ctx.Err() != nil || (!errors.Is(err, domain.ErrWorktreeUnreadable) && !errors.Is(err, errEdited)) {
 			break
 		}
 	}
@@ -187,8 +189,11 @@ func (w *Worktrees) latest(ctx context.Context, dir string, folder *takenFolder)
 	return nil, gitError(ctx, "read working tree", err)
 }
 
-func (w *Worktrees) copy(ctx context.Context, dir string, folder *takenFolder) (*takenSnapshot, error) {
-	seen, err := readState(ctx, dir)
+// copy は、写している間に変わったら、anyway でなければ errEdited を返す。
+func (w *Worktrees) copy(ctx context.Context, dir string, folder *takenFolder, anyway bool) (*takenSnapshot, error) {
+	own := filepath.Dir(w.temp)
+
+	seen, err := readState(ctx, dir, own)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +214,15 @@ func (w *Worktrees) copy(ctx context.Context, dir string, folder *takenFolder) (
 	taken := &takenSnapshot{root: root, seen: seen}
 
 	if taken.Snapshot, err = seen.copyInto(ctx, root); err != nil {
+		return nil, errors.Join(err, os.RemoveAll(root))
+	}
+
+	now, err := readState(ctx, dir, own)
+	if err == nil && !anyway && !now.looksSame(seen) {
+		err = errEdited
+	}
+
+	if err != nil {
 		return nil, errors.Join(err, os.RemoveAll(root))
 	}
 

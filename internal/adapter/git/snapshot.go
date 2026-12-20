@@ -24,7 +24,11 @@ const (
 	emptyVariable = "ATLAS_EMPTY"
 )
 
-var errBadStatus = errors.New("unexpected output of git status")
+var (
+	errBadStatus = errors.New("unexpected output of git status")
+	// errEdited は、写している間に、作業中のフォルダが変わったことを表す。
+	errEdited = errors.New("working tree changed while copying")
+)
 
 // worktreeState は、今いるコミットと違うファイルと、そのときの大きさや時刻。
 type worktreeState struct {
@@ -33,8 +37,8 @@ type worktreeState struct {
 	head string
 	// settings は、リポジトリの設定にあるフィルターのコマンドを動かさないための、git の引数。
 	settings []string
-	// status は、git status の出力。
-	status []byte
+	// status は、git status の出力のうち、読んだもの。
+	status bytes.Buffer
 	// staged は、update-index --index-info に渡す、索引の中身と、消したファイル。
 	staged bytes.Buffer
 	// blobs は、索引の中身のうち、変えたファイルの前の中身。改行をそろえるかどうかを、git がこれで決める。
@@ -42,13 +46,14 @@ type worktreeState struct {
 	// edited は、作業中の中身を読むファイルの、top からのパス。infos は、その大きさや時刻で、読めなければ nil にする。
 	edited []string
 	infos  []fs.FileInfo
-	// settled は、同じ時刻のまま中身が変わることのないほど、どのファイルも前に変えたものであること。
+	// settled は、status と infos が同じなら、中身も同じといえること。
 	settled bool
 }
 
 // readState は、git status で、今いるコミットと違うファイルを調べる。新しいファイルも入れ、git が無視するものは入れない。
 // サブモジュールは、指すコミットが違うものだけを入れる。中を調べると、その設定のコマンドが動く。
-func readState(ctx context.Context, dir string) (*worktreeState, error) {
+// own は atlas の保存先で、リポジトリの中にあれば、その下の新しいファイルを入れない。入れると、写しが前の写しを取り込む。
+func readState(ctx context.Context, dir, own string) (*worktreeState, error) {
 	top, err := output(dir, readCommand(ctx, "rev-parse", "--show-toplevel"))
 	if err != nil {
 		return nil, fmt.Errorf("find work tree: %w", err)
@@ -67,12 +72,21 @@ func readState(ctx context.Context, dir string) (*worktreeState, error) {
 		return nil, err
 	}
 
-	state.status, err = output(state.top, cmd)
+	status, err := output(state.top, cmd)
 	if err = errors.Join(err, restore()); err != nil {
 		return nil, fmt.Errorf("status: %w", err)
 	}
 
-	for record := range bytes.SplitSeq(bytes.TrimSuffix(state.status, []byte{0}), []byte{0}) {
+	now := time.Now()
+	state.settled = true
+
+	for record := range bytes.SplitSeq(bytes.TrimSuffix(status, []byte{0}), []byte{0}) {
+		if path, ok := strings.CutPrefix(string(record), "? "); ok && isInside(state.top, own, path) {
+			continue
+		}
+
+		state.status.Write(append(record, 0))
+
 		if err := state.add(string(record)); err != nil {
 			return nil, err
 		}
@@ -81,9 +95,6 @@ func readState(ctx context.Context, dir string) (*worktreeState, error) {
 	if state.head == "" {
 		return nil, fmt.Errorf("status: %w", domain.ErrBranchNotFound)
 	}
-
-	now := time.Now()
-	state.settled = true
 
 	for _, path := range state.edited {
 		info, err := os.Lstat(filepath.Join(state.top, filepath.FromSlash(path)))
@@ -96,6 +107,14 @@ func readState(ctx context.Context, dir string) (*worktreeState, error) {
 	}
 
 	return state, nil
+}
+
+// isInside は、top の中に folder があり、top からの path がその下にあるかを返す。
+func isInside(top, folder, path string) bool {
+	inside, err := filepath.Rel(top, folder)
+
+	return err == nil && filepath.IsLocal(inside) && inside != "." &&
+		strings.HasPrefix(path, filepath.ToSlash(inside)+"/")
 }
 
 // keepSharedIndexes は、分けた索引（split index）の共有の側の更新時刻を覚え、元に戻すものを返す。
@@ -217,8 +236,13 @@ func (s *worktreeState) add(record string) error {
 }
 
 func (s *worktreeState) change(fields []string) {
-	state, staged, current, blob, path := fields[0], fields[3], fields[4], fields[6], fields[7]
+	state, submodule, staged, current, blob, path := fields[0], fields[1], fields[3], fields[4], fields[6], fields[7]
 	isSame := strings.HasSuffix(state, ".")
+
+	// サブモジュールの今のコミットは、git status にも、フォルダの時刻にも出ない
+	if strings.HasPrefix(submodule, "SC") {
+		s.settled = false
+	}
 
 	if isSame {
 		current = staged
@@ -247,8 +271,17 @@ func (s *worktreeState) needBlob(mode, blob string) {
 
 // isSame は、s を写したものを、other を写す代わりに使えるかを返す。
 func (s *worktreeState) isSame(other *worktreeState) bool {
-	return s.settled && other.settled && bytes.Equal(s.status, other.status) &&
+	return s.settled && other.settled && s.looksSame(other)
+}
+
+// looksSame は、git status と、ファイルの大きさや時刻が、other と同じかを返す。
+func (s *worktreeState) looksSame(other *worktreeState) bool {
+	return bytes.Equal(s.status.Bytes(), other.status.Bytes()) &&
 		slices.EqualFunc(s.infos, other.infos, func(a, b fs.FileInfo) bool {
+			if a == nil || b == nil {
+				return a == nil && b == nil
+			}
+
 			return os.SameFile(a, b) && a.Size() == b.Size() && a.Mode() == b.Mode() && a.ModTime().Equal(b.ModTime())
 		})
 }
