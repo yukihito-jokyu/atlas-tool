@@ -112,6 +112,7 @@ test("入口が別の段にもあれば、その段の見出しと、受け付�
   );
 
   await expect(placeBox(page, "zHandle").locator(".map-mark")).toHaveText("入口 GET /a ほか 1");
+  await expect(placeBox(page, "zHandle")).toHaveAccessibleName("1 段 入口 GET /a、GET /b zHandle テストなし m/m.go:1");
   const { columns } = await drawnMap(page);
   expect(columns.map(({ heading }) => heading)).toStrictEqual(["3 段 · 入口", "2 段", "1 段 · 入口", "変更した関数"]);
 });
@@ -184,6 +185,23 @@ test("変更した関数は、どう変えたかを付けて 1 つずつ出し�
   await expect(
     placeBoxes(page).filter({ hasText: "init" }).locator(".map-size").filter({ hasText: "m.go" }),
   ).toHaveText(["m/m.go:1", "m/m.go:9"]);
+});
+
+// 本体の関数をテストのファイルへ移すと、変える前の本体から呼んでいた
+test("影響する関数が呼んでいたものは、テストに変わっていても、箱と線を出す", async ({ page }) => {
+  const otherFile = "a/save.go";
+  await openMap(
+    page,
+    changesOf([madePlace("Use", { before: true, callees: [1] })], {
+      functions: [
+        { file: "a/a.go", functions: [changed(0, "Version")] },
+        { file: "a/save_test.go", functions: [changed(1, "Store.Save", { test: true, otherFile })] },
+      ],
+    }),
+  );
+
+  await expect(changedBoxes(page)).toHaveCount(secondStep);
+  expect((await drawnMap(page)).lines).toStrictEqual(["Use > Store.Save map-line-before"]);
 });
 
 test("変更した関数だけが多いときは、そのことだけを書く。一覧にはないので、一覧で見られるとは書かない", async ({

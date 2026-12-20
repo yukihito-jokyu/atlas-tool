@@ -48,7 +48,7 @@ type ReviewPlace struct {
 	// Calls は、1 つ手前の段の関数を呼んでいる所。行の順に並べ、同じ行の同じ相手は 1 つにする。
 	Calls []ReviewCall
 	// Callees は、Calls で呼ぶ関数の番号を、小さい順に 1 つずつ並べたもの。Depth が 1 なら変更した関数の ID、ほかなら ChangeReview の Places の番号。
-	// どれも Depth はこの関数より小さい。テスト以外の関数からテストの関数へはたどらないので、テストの関数は入らない。
+	// どれも Depth はこの関数より小さい。本体からテストのファイルへ移した関数は、前のコードの本体から呼んでいれば入る。
 	Callees []int
 	// Entries は、この関数が受け付ける入口の、ChangeReview の Entries の番号。
 	Entries []int

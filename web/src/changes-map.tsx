@@ -48,7 +48,7 @@ function Texts({ node }: { node: ChangeNode }) {
 }
 
 function ChangeBox({ node, box }: { node: ChangeNode; box: Box }) {
-  const { target, column, mark, name } = node;
+  const { target, column, fullMark, name } = node;
   const common = { className: "map-box changes-box", "data-path": node.id, "data-mark": markOf(node) };
 
   // 画面案のとおり、変更した関数は押せない。「つながり」には、足した関数も、削除した関数もないことがある
@@ -65,7 +65,7 @@ function ChangeBox({ node, box }: { node: ChangeNode; box: Box }) {
     );
   }
   const { file, fullName, line } = target;
-  const label = [`${-column} 段`, mark, name, testedText(node), `${file}:${line}`].filter(Boolean).join(" ");
+  const label = [`${-column} 段`, fullMark, name, testedText(node), `${file}:${line}`].filter(Boolean).join(" ");
   return (
     <a
       {...common}
