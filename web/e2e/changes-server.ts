@@ -2,7 +2,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import type { ChangePlace, ChangesResponse } from "../src/api-types";
+import type { BranchesResponse, ChangePlace, ChangesResponse } from "../src/api-types";
 import { answerAll } from "./function-map-helpers";
 
 const accepted = 202;
@@ -31,6 +31,9 @@ export const sampleChanges: ChangesResponse = {
   state: "analyzed",
   branch: "feature/bulk-discount",
   base: "main",
+  current: true,
+  commits: 3,
+  last: "2026-12-07T12:00:00Z",
   problem: "",
   uncommitted: false,
   depth: 3,
@@ -93,22 +96,53 @@ export function changesOf(places: ChangePlace[], more: Partial<ChangesResponse> 
   return { ...sampleChanges, counts, deeper: 0, places, entries, ...more };
 }
 
+// 画面案 Fin-BranchMenu と同じブランチ
+export const sampleBranches: BranchesResponse = {
+  current: "feature/bulk-discount",
+  base: "main",
+  branches: [
+    { name: "feature/bulk-discount", commits: 3, last: "2026-12-07T12:00:00Z" },
+    { name: "fix/quote-rounding", commits: 1, last: "2026-12-04T12:00:00Z" },
+    { name: "main", commits: 0, last: "2025-12-01T12:00:00Z" },
+  ],
+};
+
 type Answer = ChangesResponse | number;
 
+// 頼まれた比べる先を記録する
+export async function answerBranches(page: Page, found: BranchesResponse | number = sampleBranches) {
+  const bases: string[] = [];
+  await page.route("/api/projects/*/branches*", async (route) => {
+    bases.push(new URL(route.request().url()).searchParams.get("base") ?? "");
+    await route.fulfill(typeof found === "number" ? { status: found } : { json: found });
+  });
+  return bases;
+}
+
 // 本物の atlas には解析させない。GET には get の答えを、POST には解析中と返し、頼まれた順を記録する
-export async function answerChanges(page: Page, get: (depth: string) => Answer | Promise<Answer>) {
+// 選んだブランチと比べる先があれば、「GET 3 work → main」のように記録する
+export async function answerChanges(
+  page: Page,
+  get: (depth: string, selected: { branch: string; base: string }) => Answer | Promise<Answer>,
+) {
   await answerAll(page);
+  await answerBranches(page);
+  // 今年でない日付には年を付けるので、年が変わっても同じになるようにする
+  await page.clock.setFixedTime("2026-12-20T12:00:00Z");
   const asked: string[] = [];
   await page.route("/api/projects/*/git", (route) => route.fulfill({ json: { problem: "" } }));
   await page.route("/api/projects/*/changes*", async (route) => {
-    const depth = new URL(route.request().url()).searchParams.get("depth") ?? "";
+    const query = new URL(route.request().url()).searchParams;
+    const depth = query.get("depth") ?? "";
+    const selected = { branch: query.get("branch") ?? "", base: query.get("base") ?? "" };
     const isPost = route.request().method() === "POST";
-    asked.push(isPost ? "POST" : `GET ${depth}`);
+    const pair = selected.branch + selected.base === "" ? "" : ` ${selected.branch} → ${selected.base}`;
+    asked.push(`${isPost ? "POST" : `GET ${depth}`}${pair}`);
     if (isPost) {
       await route.fulfill({ status: accepted, json: changesIn("analyzing") });
       return;
     }
-    const found = await get(depth);
+    const found = await get(depth, selected);
     await route.fulfill(typeof found === "number" ? { status: found } : { json: found });
   });
   return asked;
@@ -135,4 +169,8 @@ export function changeRows(page: Page) {
 
 export function changeCounts(page: Page) {
   return page.getByRole("list", { name: "変更の数" });
+}
+
+export function branchButton(page: Page) {
+  return page.getByRole("button", { name: /^比べるブランチ /u });
 }

@@ -14,12 +14,15 @@ import (
 )
 
 const (
-	tipMain = "main-tip"
-	tipWork = "work-tip"
-	forked  = "fork"
+	tipMain  = "main-tip"
+	tipWork  = "work-tip"
+	tipOther = "other-tip"
+	forked   = "fork"
 )
 
-// comparing は、main から分かれて b.go の B を変えた、work ブランチのリポジトリ。
+var lastCommit = time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+
+// comparing は、main から分かれて b.go の B を変えた、work と other のブランチがあるリポジトリ。今いるのは work。
 type comparing struct {
 	*repository
 
@@ -27,8 +30,12 @@ type comparing struct {
 	compared map[domain.ChangeEnd]*domain.Analysis
 	branch   string
 	head     string
-	gitErr   error
-	files    []domain.ChangedFile
+	// currentErr は、今いるブランチがわからない理由。defaultErr は、既定のブランチがわからない理由。
+	currentErr, defaultErr error
+	// tips は、Tip が見つけるブランチのコミット。
+	tips   map[string]string
+	gitErr error
+	files  []domain.ChangedFile
 	// noFolder は、プロジェクトのフォルダがないコミット。
 	noFolder string
 	// loads は、解析したコミット。loadErrs は、コミットごとの解析の失敗。
@@ -50,6 +57,7 @@ func newComparing(t *testing.T) *comparing {
 		compared:   map[domain.ChangeEnd]*domain.Analysis{domain.EndBefore: nil, domain.EndAfter: nil},
 		branch:     "work",
 		head:       tipWork,
+		tips:       map[string]string{"main": tipMain, "develop": "develop-tip", "other": tipOther, "work": tipWork},
 		loadErrs:   map[string]error{},
 		files: []domain.ChangedFile{
 			{
@@ -87,12 +95,39 @@ func (c *comparing) SaveCompared(_ string, end domain.ChangeEnd, analysis *domai
 
 func (c *comparing) comparisonGit() ComparisonGit {
 	return ComparisonGit{
-		Current: func(context.Context, string) (string, error) { return c.branch, nil },
-		Default: func(context.Context, string) (string, error) { return "main", nil },
-		Head:    func(context.Context, string, string) (string, error) { return c.head, nil },
-		Tip:     func(context.Context, string, string) (string, error) { return tipMain, nil },
-		Changes: func(_ context.Context, _, _, head string) (domain.Changes, error) {
-			return domain.Changes{From: forked, To: head, Files: c.files}, c.gitErr
+		Current: func(context.Context, string) (string, error) {
+			if c.currentErr != nil {
+				return "", c.currentErr
+			}
+
+			return c.branch, nil
+		},
+		Default: func(context.Context, string) (string, error) {
+			if c.defaultErr != nil {
+				return "", c.defaultErr
+			}
+
+			return "main", nil
+		},
+		Head: func(context.Context, string, string) (string, error) { return c.head, nil },
+		Tip: func(_ context.Context, _, branch string) (string, error) {
+			if tip := c.tips[branch]; tip != "" {
+				return tip, nil
+			}
+
+			return "", domain.ErrBranchNotFound
+		},
+		Branches: func(_ context.Context, _, base string) ([]domain.Branch, error) {
+			return []domain.Branch{{Name: "counted against " + base}}, nil
+		},
+		Commits: func(context.Context, string, string, string) (int, time.Time, error) { return 3, lastCommit, nil },
+		Changes: func(_ context.Context, _, base, head string) (domain.Changes, error) {
+			from := forked
+			if base != tipMain {
+				from = "fork of " + base
+			}
+
+			return domain.Changes{From: from, To: head, Files: c.files}, c.gitErr
 		},
 		Uncommitted: func(context.Context, string) (bool, error) { return c.dirty, nil },
 		Export: func(_ context.Context, _, commit, into string) (string, error) {
@@ -156,7 +191,7 @@ func startComparing(t *testing.T, c *comparing, load LoadFunc, failed func(id st
 func startedComparison(t *testing.T, u *CompareUsecase) {
 	t.Helper()
 
-	got, err := u.Start(t.Context(), "p1")
+	got, err := u.Start(t.Context(), "p1", Selection{})
 	if err != nil || got.State != domain.ProjectAnalyzing || got.Branch != "work" || got.Base != "main" {
 		t.Fatalf("Start() = %+v, %v, want analyzing work against main", got, err)
 	}
@@ -165,7 +200,13 @@ func startedComparison(t *testing.T, u *CompareUsecase) {
 func comparison(t *testing.T, u *CompareUsecase) Comparison {
 	t.Helper()
 
-	got, err := u.Read(t.Context(), "p1", 0)
+	return comparisonOf(t, u, Selection{})
+}
+
+func comparisonOf(t *testing.T, u *CompareUsecase, selected Selection) Comparison {
+	t.Helper()
+
+	got, err := u.Read(t.Context(), "p1", selected, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

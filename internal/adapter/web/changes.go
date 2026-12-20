@@ -9,25 +9,34 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
-// Changes は、今いるブランチの変更で確かめる場所を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
+// Changes は、選んだブランチの変更で確かめる場所と、選べるブランチを返す。どれも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
 type Changes interface {
 	// Start は、変更の前と後のコードの解析を始めて、終わるのを待たずに返る。
-	Start(ctx context.Context, id string) (usecase.Comparison, error)
+	Start(ctx context.Context, id string, selected usecase.Selection) (usecase.Comparison, error)
 	// Read は、解析を始めずに、今の様子か結果を返す。limit は、影響をたどる段の上限で、0 ならすべてたどる。
-	Read(ctx context.Context, id string, limit int) (usecase.Comparison, error)
+	Read(ctx context.Context, id string, selected usecase.Selection, limit int) (usecase.Comparison, error)
+	// Branches は、選べるブランチを、base と比べたコミットの数を付けて返す。base が空なら、既定のブランチと比べる。
+	Branches(ctx context.Context, id, base string) (usecase.BranchList, error)
 }
 
-// ChangesResponse は、GET /api/projects/{id}/changes?depth=<深さ> と、POST /api/projects/{id}/changes の応答（DIF-07、DIF-08）。
-// 深さは、function-map と同じ。結果は、state が analyzed のときだけ入れ、ほかでは 0 と空にする。
+// ChangesResponse は、GET /api/projects/{id}/changes?branch=<ブランチ>&base=<比べる先>&depth=<深さ> と、
+// POST /api/projects/{id}/changes?branch=<ブランチ>&base=<比べる先> の応答（DIF-07、DIF-08）。
+// branch がなければ今いるブランチ、base がなければ既定のブランチにする。深さは、function-map と同じ。結果は、state が analyzed のときだけ入れ、ほかでは 0 と空にする。
 type ChangesResponse struct {
 	// State は、domain.ProjectState の値。notAnalyzed なら、POST で前と後のコードの解析を始める。
 	State string `json:"state"`
-	// Branch は、確かめるブランチ。Base は、比べる先のブランチ。見つかる前に失敗したら、空にする。
+	// Branch は、確かめるブランチ。Base は、比べる先のブランチ。選んでいないものが見つかる前に失敗したら、空にする。
 	Branch string `json:"branch"`
 	Base   string `json:"base"`
+	// Current は、Branch が今いるブランチであること。違えば、作業中のフォルダのコードは、Branch のコードと違うことがある。
+	Current bool `json:"current"`
+	// Commits は、Base にない Branch のコミットの数。Last は、その最後のコミットの日時を RFC 3339 で書いたもので、1 つもなければ空にする（DIF-14）。
+	// failed のときは、0 と空にする。
+	Commits int    `json:"commits"`
+	Last    string `json:"last"`
 	// Problem は、failed のときの理由で、failureReasons の名前か other。ほかでは空にする。
 	Problem string `json:"problem"`
-	// Uncommitted は、結果に入っていない、未コミットの変更か新しいファイルがあること。
+	// Uncommitted は、結果に入っていない、今いるブランチの未コミットの変更か新しいファイルがあること。
 	Uncommitted bool `json:"uncommitted"`
 	// Depth は、places を出した段の上限。0 なら、すべて。
 	Depth  int          `json:"depth"`
@@ -89,11 +98,15 @@ type ChangeEntry struct {
 }
 
 func handleChanges(
-	logger *slog.Logger, status int, read func(ctx context.Context, id string, limit int) (usecase.Comparison, error),
+	logger *slog.Logger,
+	status int,
+	read func(ctx context.Context, id string, selected usecase.Selection, limit int) (usecase.Comparison, error),
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		limit := depthLimit(r.URL.Query())
-		found, err := read(r.Context(), r.PathValue("id"), limit)
+		query := r.URL.Query()
+		limit := depthLimit(query)
+		selected := usecase.Selection{Branch: query.Get("branch"), Base: query.Get("base")}
+		found, err := read(r.Context(), r.PathValue("id"), selected, limit)
 
 		switch {
 		// 画面を離れたか、atlas を止めたので、答える相手がいない
@@ -114,6 +127,9 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 		State:       string(found.State),
 		Branch:      found.Branch,
 		Base:        found.Base,
+		Current:     found.Current,
+		Commits:     found.Commits,
+		Last:        formatTime(found.Last),
 		Uncommitted: found.Uncommitted,
 		Depth:       limit,
 		Counts: ChangeCounts{

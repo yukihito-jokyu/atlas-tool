@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, MouseEvent } from "react";
 
+// メニューの項目と、その上の絞り込む欄
 function itemsOf(menu: HTMLElement | null) {
-  return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+  return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem], input") ?? [])];
 }
 
 // WAI-ARIA のメニューボタン。項目は矢印のほかに Tab でもたどれ、フォーカスがメニューの外へ出たら、ボタンへ戻るときも閉じる
@@ -15,7 +16,8 @@ export function useMenuButton() {
   useEffect(() => {
     if (open !== "closed") {
       const items = itemsOf(menuRef.current);
-      (open === "first" ? items.at(0) : items.at(-1))?.focus();
+      // 項目を読み込んでいる間は、メニューに置く。ボタンに残すと、外へ出ても閉じない
+      ((open === "first" ? items.at(0) : items.at(-1)) ?? menuRef.current)?.focus();
     }
   }, [open]);
 
@@ -47,12 +49,17 @@ export function useMenuButton() {
   function onMenuKey(event: KeyboardEvent) {
     const all = itemsOf(menuRef.current);
     const at = all.indexOf(document.activeElement as HTMLElement);
-    const moves: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 };
+    const moves: Record<string, number> = {
+      ArrowDown: at + 1,
+      ArrowUp: at - 1,
+      Home: 0,
+      End: all.length - 1,
+    };
     const next = moves[event.key];
     if (event.key === "Escape") {
       event.preventDefault();
       close();
-    } else if (next !== undefined) {
+    } else if (next !== undefined && all.length > 0) {
       event.preventDefault();
       all.at((next + all.length) % all.length)?.focus();
     }

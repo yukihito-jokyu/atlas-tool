@@ -63,7 +63,7 @@ type API struct {
 	Names Names
 	// CodeSearcher は、/api/projects/{id}/search で、コードの中から探す。
 	CodeSearcher CodeSearcher
-	// Changes は、/api/projects/{id}/changes で、変更で確かめる場所を返す。
+	// Changes は、/api/projects/{id}/changes で、変更で確かめる場所を、branches で、比べるブランチの候補を返す。
 	Changes Changes
 }
 
@@ -225,6 +225,8 @@ var failureReasons = []struct {
 	{domain.ErrNoGo, "noGo"},
 	{domain.ErrNoGit, noGit},
 	{domain.ErrBranchNotFound, "noBranch"},
+	{domain.ErrBranchGone, "branchGone"},
+	{domain.ErrBaseGone, "baseGone"},
 	{domain.ErrPartialClone, "partialClone"},
 	{domain.ErrNothingReadable, "nothingReadable"},
 	{domain.ErrRepoUnreachable, "unreachable"},

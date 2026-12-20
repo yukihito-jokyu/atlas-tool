@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,7 +82,8 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	}
 
 	want := web.ChangesResponse{
-		State: string(domain.ProjectAnalyzed), Branch: "feature/bulk-discount", Base: "main", Depth: 3,
+		State: string(domain.ProjectAnalyzed), Branch: "feature/bulk-discount", Base: "main", Current: true, Depth: 3,
+		Commits: 1, Last: committed(t, repo, "feature/bulk-discount"),
 		Counts: web.ChangeCounts{Changed: 1, Impacts: 5, Untested: 3, Entries: 2},
 		// 4 段目の RegisterRoutes と、5 段目の main
 		Deeper: 2,
@@ -130,6 +132,31 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 		t.Errorf("GET changes?depth=all = %+v, want 7 impacts and none deeper", got)
 	}
 
+	// DIF-01。数と日付は、メニューの中でも同じになる
+	var branches web.BranchesResponse
+
+	readJSON(t, site+"/api/projects/shop-api/branches", &branches)
+
+	wantBranches := web.BranchesResponse{
+		Current: "feature/bulk-discount", Base: "main", Branches: []web.BranchItem{
+			{
+				Name:    "feature/bulk-discount",
+				Commits: 1,
+				Last:    want.Last,
+			},
+			{Name: "main", Last: committed(t, repo, "main")},
+		},
+	}
+	if !reflect.DeepEqual(branches, wantBranches) {
+		t.Errorf("GET branches = %+v, want %+v", branches, wantBranches)
+	}
+
+	// 逆に比べると、main には足したコミットがない
+	if got := readChanges(t, site, "?branch=main&base=feature%2Fbulk-discount"); got.Branch != "main" || got.Current ||
+		got.Base != "feature/bulk-discount" || got.Commits != 0 || got.Last != "" || got.Counts.Changed != 0 {
+		t.Errorf("GET changes of main against the branch = %+v, want nothing changed", got)
+	}
+
 	// 変更の前と後の解析は、プロジェクトの解析とは別のもの
 	if got := listProjects(t, site); got[0].State != string(domain.ProjectNotAnalyzed) {
 		t.Errorf("GET /api/projects = %+v, want the project itself not analyzed", got)
@@ -173,6 +200,18 @@ func readChanges(t *testing.T, site, query string) web.ChangesResponse {
 	readJSON(t, site+"/api/projects/shop-api/changes"+query, &got)
 
 	return got
+}
+
+// committed は、branch の最後のコミットの日時を、API の書き方で返す。
+func committed(t *testing.T, repo, branch string) string {
+	t.Helper()
+
+	seconds, err := strconv.ParseInt(strings.TrimSpace(runGit(t, repo, "log", "-1", "--format=%ct", branch)), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return time.Unix(seconds, 0).Format(time.RFC3339)
 }
 
 func waitCompared(t *testing.T, site string) {

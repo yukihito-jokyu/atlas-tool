@@ -261,6 +261,9 @@ export type ChangesResponse = {
   state: string;
   branch: string;
   base: string;
+  current: boolean;
+  commits: number;
+  last: string;
   problem: string;
   uncommitted: boolean;
   depth: number;
@@ -271,4 +274,16 @@ export type ChangesResponse = {
   unread: string[] | null;
   unreadable: string[] | null;
   missing: string[] | null;
+};
+
+export type BranchItem = {
+  name: string;
+  commits: number;
+  last: string;
+};
+
+export type BranchesResponse = {
+  current: string;
+  base: string;
+  branches: BranchItem[] | null;
 };

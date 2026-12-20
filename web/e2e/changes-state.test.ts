@@ -5,6 +5,7 @@ import type { Route } from "@playwright/test";
 import type { ChangesResponse } from "../src/api-types";
 import {
   answerChanges,
+  branchButton,
   changeCounts,
   changeRows,
   changesHash,
@@ -33,7 +34,7 @@ test("解析していなければ 1 回だけ頼み、終わるまで聞き直�
   await page.goto(changesHash);
 
   await expect(page.getByRole("status").filter({ hasText: analyzingText })).toBeVisible();
-  await expect(page.locator(".changes-branches")).toHaveText("feature/bulk-discount → main");
+  await expect(branchButton(page)).toHaveText("feature/bulk-discount → main");
   await expect(changeCounts(page)).toHaveCount(0);
   state.answer = changesIn("analyzing");
   const before = asked.length;
@@ -64,6 +65,60 @@ test("頼んだ後に未解析に戻っても、自分からは頼み直さず�
   expect(asked.filter((item) => item === "POST")).toStrictEqual(["POST", "POST"]);
   state.answer = sampleChanges;
   await expect(changeRows(page)).toHaveCount(sampleRows);
+});
+
+test("ほかのタブが頼んだ解析が止められても、自分からは頼み直さない", async ({ page }) => {
+  const state = { answer: changesIn("analyzing") };
+  const asked = await answerChanges(page, () => state.answer);
+  await page.goto(changesHash);
+  await expect(page.getByRole("status").filter({ hasText: analyzingText })).toBeVisible();
+  state.answer = changesIn("notAnalyzed");
+
+  await expect(page.getByRole("heading", { name: "解析が途中で止まりました", level: 2 })).toBeVisible();
+  expect(asked).not.toContain("POST");
+});
+
+for (const { name, status } of [
+  { name: "頼んだ解析の結果がなくなっていれば、頼み直す", status: 202 },
+  { name: "頼むのに失敗していても、読み直して頼む", status: serverError },
+]) {
+  test(`ほかのブランチを見て戻ったとき、${name}`, async ({ page }) => {
+    const asked = await answerChanges(page, (_, { branch }) =>
+      branch === "main" ? changesIn("analyzed", { branch: "main" }) : changesIn("notAnalyzed"),
+    );
+    await page.route("/api/projects/*/changes", (route) => route.fulfill({ status, json: changesIn("analyzing") }), {
+      times: 1,
+    });
+    await page.goto(changesHash);
+    const stopped = status === serverError ? "変更を読み込めませんでした" : "解析が途中で止まりました";
+    await expect(page.getByRole("heading", { name: stopped, level: 2 })).toBeVisible();
+
+    await branchButton(page).click();
+    await page.getByRole("menuitem", { name: /^main/u }).click();
+    await expect(page.getByRole("heading", { name: /どちらも main です/u })).toBeVisible();
+    await page.goBack();
+
+    await expect.poll(() => asked.filter((item) => item === "POST")).toHaveLength(1);
+  });
+}
+
+test("ほかのブランチを見て戻っただけでは、失敗した解析を頼み直さない", async ({ page }) => {
+  const asked = await answerChanges(page, (_, { branch }) =>
+    branch === "main" ? changesIn("analyzed", { branch: "main" }) : changesIn("failed", { problem: "other" }),
+  );
+  await page.goto(changesHash);
+  const failed = page.getByRole("heading", { name: "ブランチの変更を解析できませんでした", level: 2 });
+  await page.getByRole("button", { name: "もう一度読み込む" }).click();
+  await expect.poll(() => asked.filter((item) => item === "POST")).toHaveLength(1);
+  await expect(failed).toBeVisible();
+
+  await branchButton(page).click();
+  await page.getByRole("menuitem", { name: /^main/u }).click();
+  await expect(page.getByRole("heading", { name: /どちらも main です/u })).toBeVisible();
+  await page.goBack();
+
+  await expect(failed).toBeVisible();
+  expect(asked.filter((item) => item === "POST")).toHaveLength(1);
 });
 
 test("頼んだものが届く前に深さを変えても、届くのを待って読み、止まったとは出さない", async ({ page }) => {

@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import {
+  branchButton,
   changeCounts,
   changePlaces,
   changeRows,
@@ -27,7 +28,8 @@ const firstEntries = 5;
 test("DIF-07、DIF-08。比べたブランチ、4 つの数、確認する場所を、画面案と同じに出す", async ({ page }) => {
   await openChanges(page);
 
-  await expect(page.locator(".changes-branches")).toHaveText("feature/bulk-discount → main");
+  await expect(branchButton(page)).toHaveText("feature/bulk-discount → main");
+  await expect(page.locator(".changes-commits")).toHaveText("3件のコミット · 12月7日(月)");
   await expect(changeCounts(page).locator(":scope > li")).toHaveText([
     "変更した関数1",
     "影響する関数53 段まで",
@@ -133,7 +135,7 @@ const zeros = [
   {
     name: "比べる先のブランチにいるとき",
     found: changesIn("analyzed", { branch: "main" }),
-    title: "今いるブランチが、比べる先の main です",
+    title: "確かめるブランチと比べる先が、どちらも main です",
   },
   { name: "関数を変えていないとき", found: changesIn("analyzed"), title: "変更した関数は 0 件です" },
 ];

@@ -178,15 +178,15 @@ func TestComparisonTellsWhyItCannotCompare(t *testing.T) {
 	c.gitErr = errors.New("git broke")
 	u := startComparing(t, c, c.load, nil)
 
-	if got, err := u.Read(t.Context(), "p1", 0); !errors.Is(err, c.gitErr) {
+	if got, err := u.Read(t.Context(), "p1", Selection{}, 0); !errors.Is(err, c.gitErr) {
 		t.Errorf("Read() = %+v, %v, want the error itself", got, err)
 	}
 
-	if _, err := u.Start(t.Context(), "p2"); !errors.Is(err, ErrProjectNotFound) {
+	if _, err := u.Start(t.Context(), "p2", Selection{}); !errors.Is(err, ErrProjectNotFound) {
 		t.Errorf("Start(p2) error = %v, want %v", err, ErrProjectNotFound)
 	}
 
-	if _, err := u.Read(t.Context(), "p2", 0); !errors.Is(err, ErrProjectNotFound) {
+	if _, err := u.Read(t.Context(), "p2", Selection{}, 0); !errors.Is(err, ErrProjectNotFound) {
 		t.Errorf("Read(p2) error = %v, want %v", err, ErrProjectNotFound)
 	}
 }

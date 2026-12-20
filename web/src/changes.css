@@ -6,14 +6,90 @@
   max-width: 960px;
 }
 
-.changes-branches {
+.branch-switch {
   min-width: 0;
-  margin: 0;
-  font-size: 14px;
+}
+
+/* 長い名前は、省かずに折り返す。どのブランチの結果かを、ここでしか確かめられない */
+.project-button.branch-button {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--touch-min);
+  padding-block: var(--space-xs);
+  border-color: var(--muted);
+  white-space: normal;
+  text-align: left;
+}
+
+.branch-names {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.changes-branches span {
+.branch-names span {
+  color: var(--muted);
+}
+
+.branch-button svg {
+  flex: none;
+}
+
+/* 画面案 Fin-BranchMenu の幅 */
+.project-menu.branch-menu {
+  width: 372px;
+  max-width: 100vw;
+}
+
+.branch-note,
+.branch-empty:not(:empty) {
+  display: block;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.branch-filter {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-min);
+  margin-bottom: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+/* メニューの外へ線を出さない */
+.branch-filter:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+/* 多くても、比べる先が画面の外へ出ないよう、ブランチの部分だけを送る */
+.branch-list {
+  max-height: min(336px, 50vh);
+  overflow-y: auto;
+}
+
+.branch-base {
+  position: relative;
+  margin-top: 13px;
+}
+
+.branch-base::before {
+  content: "";
+  position: absolute;
+  inset: -7px 4px auto;
+  border-top: 1px solid var(--hairline);
+}
+
+.changes-commits {
+  margin: 0 0 0 auto;
+  font-size: 13px;
   color: var(--muted);
 }
 

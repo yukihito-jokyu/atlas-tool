@@ -27,6 +27,26 @@ func TestCurrentBranch(t *testing.T) {
 	}
 }
 
+// git は、ASCII でない空白で終わる名前を許す。落とすと、別のブランチになる
+func TestBranchNamesKeepTheirLastSpace(t *testing.T) {
+	t.Parallel()
+
+	const name = "release\u00a0"
+
+	dir := newRepository(t)
+	gitOutput(t, dir, "switch", "-q", "-c", name)
+	gitOutput(t, dir, "update-ref", "refs/remotes/origin/"+name, "HEAD")
+	gitOutput(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/"+name)
+
+	if got, err := CurrentBranch(t.Context(), dir); err != nil || got != name {
+		t.Errorf("CurrentBranch() = %q, %v, want %q", got, err, name)
+	}
+
+	if got, err := DefaultBranch(t.Context(), dir); err != nil || got != name {
+		t.Errorf("DefaultBranch() = %q, %v, want %q", got, err, name)
+	}
+}
+
 func TestCurrentBranchOutsideGit(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
