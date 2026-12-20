@@ -174,6 +174,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		logger.WarnContext(ctx, "could not restore stopped analyses", "error", err)
 	}
 
+	worktrees := git.NewWorktrees(at.saved.TempDir())
 	changes := usecase.NewCompareUsecase(
 		at.saved,
 		load,
@@ -181,6 +182,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 			Current: git.CurrentBranch, Default: git.DefaultBranch, Head: git.CurrentTip, Tip: git.BranchTip,
 			Branches: git.Branches, Commits: git.CommitsBetween,
 			Changes: git.BranchChanges, Diff: git.BranchDiff, Uncommitted: git.Uncommitted, Export: git.Export,
+			Worktree: worktrees,
 		},
 		analyzer,
 		time.Now,
@@ -216,6 +218,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 
 	stop()
 	worked.Wait()
+	worktrees.Close()
 
 	return served
 }

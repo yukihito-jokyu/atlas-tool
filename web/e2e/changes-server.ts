@@ -40,6 +40,7 @@ const commitLength = 40;
 // testdata/sample の applyDiscount を変えたときの答え。cmd/atlas/changes_test.go で、本物の API の答えと確かめたものと同じ
 export const sampleChanges: ChangesResponse = {
   state: "analyzed",
+  worktree: false,
   branch: "feature/bulk-discount",
   base: "main",
   current: true,
@@ -139,6 +140,7 @@ export function changesOf(places: ChangePlace[], more: Partial<ChangesResponse> 
 export const sampleBranches: BranchesResponse = {
   current: "feature/bulk-discount",
   base: "main",
+  worktree: true,
   branches: [
     { name: "feature/bulk-discount", commits: 3, last: "2026-12-07T12:00:00Z" },
     { name: "fix/quote-rounding", commits: 1, last: "2026-12-04T12:00:00Z" },

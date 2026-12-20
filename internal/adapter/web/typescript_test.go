@@ -50,6 +50,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[ChangesResponse](),
 		reflect.TypeFor[BranchesResponse](),
 		reflect.TypeFor[ChangedFilesResponse](),
+		reflect.TypeFor[WorktreeFilesResponse](),
 		reflect.TypeFor[FileDiffResponse](),
 	)
 	if err != nil {

@@ -107,7 +107,7 @@ func TestChangesAPI(t *testing.T) {
 	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
 
 	status, contentType, body := get(t, base+"/api/projects/app/changes?depth=1")
-	want := `{"state":"analyzed","branch":"feature/a","base":"main","current":true,"commits":3,` +
+	want := `{"state":"analyzed","worktree":false,"branch":"feature/a","base":"main","current":true,"commits":3,` +
 		`"last":"2026-12-07T14:32:00Z","baseCommit":"b1","headCommit":"h1","problem":"","uncommitted":true,` +
 		`"files":5,"goFiles":4,` +
 		`"depth":1,` +
@@ -170,12 +170,16 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 			progress = `"progress":{"end":"before","last":false,"stage":"readFiles","percent":0,"remaining":0},`
 		}
 
-		return fmt.Sprintf(`{"state":%q,"branch":"work","base":"main","current":false,"commits":0,"last":"",`+
-			`"baseCommit":"","headCommit":"","problem":%q,`+progress+
-			`"uncommitted":false,"files":0,"goFiles":0,"depth":3,`+
-			`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"functions":[],`+
-			`"deeper":0,"places":[],"entries":[],`+
-			`"unread":[],"unreadable":[],"missing":[]}`+"\n", state, problem)
+		return fmt.Sprintf(
+			`{"state":%q,"worktree":false,"branch":"work","base":"main","current":false,"commits":0,"last":"",`+
+				`"baseCommit":"","headCommit":"","problem":%q,`+progress+
+				`"uncommitted":false,"files":0,"goFiles":0,"depth":3,`+
+				`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"functions":[],`+
+				`"deeper":0,"places":[],"entries":[],`+
+				`"unread":[],"unreadable":[],"missing":[]}`+"\n",
+			state,
+			problem,
+		)
 	}
 
 	for _, tc := range []struct {
@@ -198,6 +202,8 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 		{domain.ProjectFailed, domain.ErrNoGo, "noGo"},
 		{domain.ProjectFailed, domain.ErrNoGoMod, "noGoMod"},
 		{domain.ProjectFailed, domain.ErrNothingReadable, "nothingReadable"},
+		{domain.ProjectFailed, domain.ErrWorktreeUnreadable, "worktreeUnreadable"},
+		{domain.ProjectFailed, domain.ErrWorktreeMoved, "worktreeMoved"},
 		{domain.ProjectFailed, errors.New("broken"), "other"},
 	} {
 		found := usecase.Comparison{State: tc.state, Branch: "work", Base: "main"}
@@ -226,7 +232,7 @@ func TestStartChangesAPI(t *testing.T) {
 
 	status, _, body := post(t, base+"/api/projects/app/changes", "", nil)
 	if status != http.StatusAccepted ||
-		!strings.HasPrefix(body, `{"state":"analyzing","branch":"work","base":"main"`) ||
+		!strings.HasPrefix(body, `{"state":"analyzing","worktree":false,"branch":"work","base":"main"`) ||
 		!slices.Equal(changes.starts, []string{"app"}) {
 		t.Errorf("POST changes = %d %s after starting %q, want 202 analyzing", status, body, changes.starts)
 	}
@@ -243,10 +249,16 @@ func TestChangesAPIPassesTheSelectedBranches(t *testing.T) {
 	get(t, base+"/api/projects/app/changes"+query)
 	post(t, base+"/api/projects/app/changes"+query, "", nil)
 	get(t, base+"/api/projects/app/changes")
+	// DIF-02。worktree という名前のブランチとは、取り違えない
+	get(t, base+"/api/projects/app/changes?worktree=1")
+	post(t, base+"/api/projects/app/changes?worktree=1", "", nil)
+	get(t, base+"/api/projects/app/changes?branch=worktree")
 
-	want := usecase.Selection{Branch: "-a#b&c+%日", Base: "team/main"}
-	if !slices.Equal(changes.selected, []usecase.Selection{want, want, {}}) {
-		t.Errorf("selected %+v, want %+v twice and nothing", changes.selected, want)
+	selected, worktree := usecase.Selection{Branch: "-a#b&c+%日", Base: "team/main"}, usecase.Selection{Worktree: true}
+	want := []usecase.Selection{selected, selected, {}, worktree, worktree, {Branch: "worktree"}}
+
+	if !slices.Equal(changes.selected, want) {
+		t.Errorf("selected %+v, want %+v", changes.selected, want)
 	}
 }
 
@@ -254,13 +266,14 @@ func TestChangesAPIPassesTheSelectedBranches(t *testing.T) {
 func TestBranchesAPI(t *testing.T) {
 	t.Parallel()
 
-	changes := &comparisons{list: usecase.BranchList{Current: "work", Base: "main", Branches: []domain.Branch{
-		{Name: "a#b", Commits: 3, Last: time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)},
-	}}}
+	last := time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
+	changes := &comparisons{list: usecase.BranchList{
+		Current: "work", Base: "main", Worktree: true, Branches: []domain.Branch{{Name: "a#b", Commits: 3, Last: last}},
+	}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
 
-	want := `{"current":"work","base":"main","branches":[{"name":"a#b","commits":3,"last":"2026-12-07T14:32:00Z"}]}` +
-		"\n"
+	want := `{"current":"work","base":"main","worktree":true,` +
+		`"branches":[{"name":"a#b","commits":3,"last":"2026-12-07T14:32:00Z"}]}` + "\n"
 	if status, _, body := get(t, base+"/api/projects/app/branches?base=a%23b"); status != http.StatusOK ||
 		body != want || changes.base != "a#b" {
 		t.Errorf("GET branches against %q = %d %s, want 200 %s", changes.base, status, body, want)
@@ -268,7 +281,8 @@ func TestBranchesAPI(t *testing.T) {
 
 	changes.list = usecase.BranchList{}
 
-	if _, _, body := get(t, base+"/api/projects/app/branches"); body != `{"current":"","base":"","branches":[]}`+"\n" {
+	want = `{"current":"","base":"","worktree":false,"branches":[]}` + "\n"
+	if _, _, body := get(t, base+"/api/projects/app/branches"); body != want {
 		t.Errorf("GET branches = %s, want no branches", body)
 	}
 
@@ -355,10 +369,14 @@ func (c *comparisons) Branches(_ context.Context, _, base string) (usecase.Branc
 	return c.list, c.err
 }
 
+func (c *comparisons) WorktreeFiles(context.Context, string) (usecase.ChangedFiles, error) {
+	return c.files, c.err
+}
+
 func (c *comparisons) Files(
 	_ context.Context, id string, commits usecase.CommitPair,
 ) (usecase.ChangedFiles, error) {
-	c.asked = append(c.asked, strings.Join([]string{id, commits.Base, commits.Head}, " "))
+	c.asked = append(c.asked, id+" "+commitsText(commits))
 
 	return c.files, c.err
 }
@@ -366,7 +384,16 @@ func (c *comparisons) Files(
 func (c *comparisons) Diff(
 	_ context.Context, id string, commits usecase.CommitPair, path string,
 ) (domain.FileDiff, error) {
-	c.asked = append(c.asked, strings.Join([]string{id, commits.Base, commits.Head, path}, " "))
+	c.asked = append(c.asked, strings.Join([]string{id, commitsText(commits), path}, " "))
 
 	return c.diff, c.err
+}
+
+func commitsText(commits usecase.CommitPair) string {
+	text := commits.Base + " " + commits.Head
+	if commits.Worktree {
+		text += " worktree"
+	}
+
+	return text
 }

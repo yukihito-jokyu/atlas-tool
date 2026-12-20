@@ -32,13 +32,38 @@ func (u *CompareUsecase) Files(ctx context.Context, id string, commits CommitPai
 		return ChangedFiles{}, err
 	}
 
-	changes, err := u.git.Changes(ctx, project.Dir, commits.Base, commits.Head)
+	return u.changedFiles(ctx, project, commits)
+}
+
+// WorktreeFiles は、id のプロジェクトの、作業中の変更で変わったファイルを返す。返すエラーは Files と同じ。
+func (u *CompareUsecase) WorktreeFiles(ctx context.Context, id string) (ChangedFiles, error) {
+	project, err := findProject(u.store.Projects, id)
+	if err != nil {
+		return ChangedFiles{}, err
+	}
+
+	found, err := u.findTips(ctx, project.Dir, Selection{Worktree: true})
 
 	switch {
 	case isIncomparable(err):
 		return ChangedFiles{Err: err}, nil
 	case err != nil:
-		return ChangedFiles{}, fmt.Errorf("list changed files of %s: %w", id, err)
+		return ChangedFiles{}, fmt.Errorf("list uncommitted files of %s: %w", id, err)
+	}
+
+	return u.changedFiles(ctx, project, found.commits)
+}
+
+func (u *CompareUsecase) changedFiles(
+	ctx context.Context, project domain.Project, commits CommitPair,
+) (ChangedFiles, error) {
+	changes, err := u.changes(ctx, project.Dir, commits)
+
+	switch {
+	case isIncomparable(err):
+		return ChangedFiles{Err: err}, nil
+	case err != nil:
+		return ChangedFiles{}, fmt.Errorf("list changed files of %s: %w", project.ID, err)
 	}
 
 	return ChangedFiles{Files: changes.Files}, nil
@@ -56,7 +81,14 @@ func (u *CompareUsecase) Diff(
 		return domain.FileDiff{}, err
 	}
 
-	diff, err := u.git.Diff(ctx, project.Dir, commits.Base, commits.Head, path)
+	var diff domain.FileDiff
+
+	if commits.Worktree {
+		diff, err = u.git.Worktree.Diff(ctx, project.Dir, commits.snapshot(), path)
+	} else {
+		diff, err = u.git.Diff(ctx, project.Dir, commits.Base, commits.Head, path)
+	}
+
 	if err != nil {
 		return domain.FileDiff{}, fmt.Errorf("read diff in %s: %w", id, err)
 	}

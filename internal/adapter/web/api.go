@@ -238,6 +238,8 @@ var failureReasons = []struct {
 	{domain.ErrNoDefaultBranch, "noBase"},
 	{domain.ErrNoMergeBase, "noMergeBase"},
 	{domain.ErrShallowClone, "shallowClone"},
+	{domain.ErrWorktreeUnreadable, "worktreeUnreadable"},
+	{domain.ErrWorktreeMoved, "worktreeMoved"},
 }
 
 var addProblems = []struct {

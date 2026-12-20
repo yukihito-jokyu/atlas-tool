@@ -15,7 +15,7 @@ import (
 var cannotCompare = []error{
 	domain.ErrNoGit, domain.ErrNotRepository, domain.ErrDetachedHead, domain.ErrBranchNotFound,
 	domain.ErrBranchGone, domain.ErrBaseGone, domain.ErrNoDefaultBranch, domain.ErrNoMergeBase,
-	domain.ErrShallowClone, domain.ErrPartialClone,
+	domain.ErrShallowClone, domain.ErrPartialClone, domain.ErrWorktreeUnreadable, domain.ErrWorktreeMoved,
 }
 
 // ComparisonStore は、登録したプロジェクトとその解析結果を読み、変更の前と後の解析結果を保存する。
@@ -53,10 +53,28 @@ type ComparisonGit struct {
 	// Uncommitted は、未コミットの変更か新しいファイルがあるかを返す。
 	Uncommitted func(ctx context.Context, dir string) (bool, error)
 	Export      ExportFunc
+	Worktree    WorktreeGit
+}
+
+// WorktreeGit は、作業中のフォルダの中身を、リポジトリの外に写して、今いるコミットと比べる（DIF-02）。
+// Take が返した中身がもうなければ、ほかのものは domain.ErrWorktreeMoved を返す。
+type WorktreeGit interface {
+	// Take は、今の作業中の中身を写す。まだコミットがなければ domain.ErrBranchNotFound を返す。
+	Take(ctx context.Context, dir string) (domain.Snapshot, error)
+	// Changes は、taken の Head から Tree までに変わったファイルを返す。
+	Changes(ctx context.Context, dir string, taken domain.Snapshot) (domain.Changes, error)
+	// Diff は、Changes が返すファイルのうち、ShownPath が path のものの差分を返す。なければ domain.ErrNotChanged を返す。
+	Diff(ctx context.Context, dir string, taken domain.Snapshot, path string) (domain.FileDiff, error)
+	// Export は、Take が返した Tree を、ExportFunc と同じく書き出す。
+	Export(ctx context.Context, dir, tree, into string) (string, error)
+	// Forget は、dir の写しを消す。
+	Forget(dir string)
 }
 
 // Selection は、比べるブランチの選び方（DIF-01）。
 type Selection struct {
+	// Worktree は、ブランチの代わりに、作業中の変更を確かめること（DIF-02）。今いるコミットと比べるので、Branch と Base は使わない。
+	Worktree bool
 	// Branch は、確かめるブランチ。空なら、今いるブランチにする。
 	Branch string
 	// Base は、比べる先のブランチ。空なら、リポジトリの既定のブランチにする。
@@ -67,12 +85,14 @@ type Selection struct {
 type Comparison struct {
 	// State は、結果があれば解析済み、前と後のコードを解析していれば解析中、解析していなければ未解析、比べられないか解析できなければ失敗。
 	State domain.ProjectState
+	// Worktree は、ブランチでなく、作業中の変更を確かめていること。Branch は今いるブランチで、ブランチにいなければ空、Base はいつも空にする。
+	Worktree bool
 	// Branch は、確かめるブランチ。Base は、比べる先のブランチ。選んでいないものが見つかる前に失敗したら、空にする。
 	Branch string
 	Base   string
 	// Current は、Branch が今いるブランチであること。
 	Current bool
-	// Commits は、Base にない Branch のコミットの数。Last は、その最後のコミットの日時で、1 つもなければ空にする。失敗のときは、どちらも空にする。
+	// Commits は、Base にない Branch のコミットの数。Last は、その最後のコミットの日時で、1 つもなければ空にする。失敗のときと、作業中の変更では、どちらも空にする。
 	Commits int
 	Last    time.Time
 	// Compared は、比べた 2 つのコミット。これで読む変更したファイルと差分は、ブランチが動いても、この結果と同じ範囲になる。比べられないときは空にする。
@@ -92,20 +112,25 @@ type BranchList struct {
 	// Current は、今いるブランチ。ブランチにいなければ、空にする。
 	Current string
 	// Base は、コミットを数えた比べる先。見つからなければ空にし、Branches の Commits は数えない。
-	Base     string
+	Base string
+	// Worktree は、作業中の変更を選べること。GitHub から取得したフォルダは、atlas だけが使い、利用者の変更はない。
+	Worktree bool
 	Branches []domain.Branch
 }
 
 // tips は、比べる 2 つのブランチと、そのコミット。
 type tips struct {
+	worktree     bool
 	branch, base string
 	current      bool
 	commits      CommitPair
 }
 
 // CommitPair は、比べる先と、確かめるブランチのコミット。比べる範囲は、2 つが分かれた時点から Head まで。
+// Worktree なら、Base は今いるコミット、Head は作業中の中身のツリーで、範囲は Base から Head まで。
 type CommitPair struct {
 	Base, Head string
+	Worktree   bool
 }
 
 // CompareUsecase は、ブランチの変更で確かめる場所を返す。変更の前と後のコードの解析は、Work で 1 つずつ進める。
@@ -171,25 +196,13 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
 	switch state, progress, failed := u.requested(id, found.commits); state {
 	case domain.ProjectFailed:
-		failure := Comparison{
-			State: state, Branch: found.branch, Base: found.base, Current: found.current, Err: failed,
-		}
-		if !isIncomparable(failed) {
-			failure.Compared = found.commits
-		}
-
-		if nothing := (*nothingReadableError)(nil); errors.As(failed, &nothing) {
-			failure.Review.Unreadable = nothing.unreadable
-		}
-
-		return failure, nil
-
+		return failedAnalysis(found, failed), nil
 	case domain.ProjectAnalyzing:
 		return u.analyzing(ctx, project.Dir, found, progress)
 	case domain.ProjectAnalyzed, domain.ProjectNotAnalyzed:
 	}
 
-	changes, err := u.git.Changes(ctx, project.Dir, found.commits.Base, found.commits.Head)
+	changes, err := u.changes(ctx, project.Dir, found.commits)
 	if err != nil {
 		return failedComparison(found, err)
 	}
@@ -210,7 +223,7 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	}
 
 	// 未コミットの変更は作業中のフォルダのもので、ほかのブランチの結果には関わらない
-	if found.current {
+	if found.current && !found.worktree {
 		if result.Uncommitted, err = u.git.Uncommitted(ctx, project.Dir); err != nil {
 			return Comparison{}, fmt.Errorf("compare %s: %w", id, err)
 		}
@@ -256,16 +269,31 @@ func (u *CompareUsecase) Branches(ctx context.Context, id, base string) (BranchL
 		return BranchList{}, fmt.Errorf("list branches: %w", err)
 	}
 
-	return BranchList{Current: current, Base: base, Branches: branches}, nil
+	return BranchList{Current: current, Base: base, Worktree: project.URL == "", Branches: branches}, nil
 }
 
 // findTips は、失敗したときも、それまでに見つけたものを返す。
 func (u *CompareUsecase) findTips(ctx context.Context, dir string, selected Selection) (tips, error) {
-	found := tips{branch: selected.Branch, base: selected.Base}
+	if selected.Worktree {
+		selected = Selection{Worktree: true}
+	}
+
+	found := tips{worktree: selected.Worktree, branch: selected.Branch, base: selected.Base}
 
 	current, err := u.git.Current(ctx, dir)
-	// 確かめるブランチを選んであれば、ブランチにいなくても比べられる
-	if err != nil && (selected.Branch == "" || !errors.Is(err, domain.ErrDetachedHead)) {
+	// 確かめるブランチか、作業中の変更を選んであれば、ブランチにいなくても比べられる
+	if err != nil && (selected.Branch == "" && !selected.Worktree || !errors.Is(err, domain.ErrDetachedHead)) {
+		return found, err
+	}
+
+	if selected.Worktree {
+		found.branch, found.current = current, current != ""
+
+		var taken domain.Snapshot
+
+		taken, err = u.git.Worktree.Take(ctx, dir)
+		found.commits = CommitPair{Base: taken.Head, Head: taken.Tree, Worktree: true}
+
 		return found, err
 	}
 
@@ -310,15 +338,37 @@ func (u *CompareUsecase) findHead(ctx context.Context, dir string, found tips) (
 func (u *CompareUsecase) comparison(
 	ctx context.Context, dir string, found tips, state domain.ProjectState,
 ) (Comparison, error) {
-	count, last, err := u.git.Commits(ctx, dir, found.commits.Base, found.commits.Head)
-	if err != nil {
+	result := found.comparison(state)
+	result.Compared = found.commits
+
+	if found.worktree {
+		return result, nil
+	}
+
+	var err error
+	if result.Commits, result.Last, err = u.git.Commits(ctx, dir, found.commits.Base, found.commits.Head); err != nil {
 		return Comparison{}, fmt.Errorf("compare branches: %w", err)
 	}
 
-	return Comparison{
-		State: state, Branch: found.branch, Base: found.base, Current: found.current, Commits: count, Last: last,
-		Compared: found.commits,
-	}, nil
+	return result, nil
+}
+
+// comparison は、比べているものだけを入れた、state の Comparison を返す。
+func (t tips) comparison(state domain.ProjectState) Comparison {
+	return Comparison{State: state, Worktree: t.worktree, Branch: t.branch, Base: t.base, Current: t.current}
+}
+
+// changes は、commits の範囲で変わったファイルを返す。
+func (u *CompareUsecase) changes(ctx context.Context, dir string, commits CommitPair) (domain.Changes, error) {
+	if commits.Worktree {
+		return u.git.Worktree.Changes(ctx, dir, commits.snapshot())
+	}
+
+	return u.git.Changes(ctx, dir, commits.Base, commits.Head)
+}
+
+func (p CommitPair) snapshot() domain.Snapshot {
+	return domain.Snapshot{Head: p.Base, Tree: p.Head}
 }
 
 // analyzing は、進み具合が progress の、解析中の Comparison を返す。
@@ -329,6 +379,22 @@ func (u *CompareUsecase) analyzing(
 	result.Progress = progress
 
 	return result, err
+}
+
+// failedAnalysis は、比べられたか、比べてから failed で失敗した Comparison を返す。
+func failedAnalysis(found tips, failed error) Comparison {
+	failure := found.comparison(domain.ProjectFailed)
+	failure.Err = failed
+
+	if !isIncomparable(failed) {
+		failure.Compared = found.commits
+	}
+
+	if nothing := (*nothingReadableError)(nil); errors.As(failed, &nothing) {
+		failure.Review.Unreadable = nothing.unreadable
+	}
+
+	return failure
 }
 
 // saved は、commit を今の条件で解析した、保存した結果を返す。なければ nil を返す。
@@ -352,9 +418,10 @@ func failedComparison(found tips, err error) (Comparison, error) {
 		return Comparison{}, fmt.Errorf("compare branches: %w", err)
 	}
 
-	return Comparison{
-		State: domain.ProjectFailed, Branch: found.branch, Base: found.base, Current: found.current, Err: err,
-	}, nil
+	failure := found.comparison(domain.ProjectFailed)
+	failure.Err = err
+
+	return failure, nil
 }
 
 func isIncomparable(err error) bool {

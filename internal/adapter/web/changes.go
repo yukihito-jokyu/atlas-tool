@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
@@ -18,6 +19,8 @@ type Changes interface {
 	Read(ctx context.Context, id string, selected usecase.Selection, limit int) (usecase.Comparison, error)
 	// Branches は、選べるブランチを、base と比べたコミットの数を付けて返す。base が空なら、既定のブランチと比べる。
 	Branches(ctx context.Context, id, base string) (usecase.BranchList, error)
+	// WorktreeFiles は、まだコミットしていない変更で変わったファイルを返す。
+	WorktreeFiles(ctx context.Context, id string) (usecase.ChangedFiles, error)
 	// Files は、usecase.Comparison の Compared の間で変わったファイルを返す。
 	Files(ctx context.Context, id string, commits usecase.CommitPair) (usecase.ChangedFiles, error)
 	// Diff は、Files の path のファイルの差分を返す。なければ domain.ErrNotChanged を返す。
@@ -26,20 +29,24 @@ type Changes interface {
 
 // ChangesResponse は、GET /api/projects/{id}/changes?branch=<ブランチ>&base=<比べる先>&depth=<深さ> と、
 // POST /api/projects/{id}/changes?branch=<ブランチ>&base=<比べる先> の応答（DIF-07、DIF-08）。
+// 作業中の変更（DIF-02）は、branch と base の代わりに worktree=1 で選ぶ。
 // branch がなければ今いるブランチ、base がなければ既定のブランチにする。深さは、function-map と同じ。結果は、state が analyzed のときだけ入れ、ほかでは 0 と空にする。
 type ChangesResponse struct {
 	// State は、domain.ProjectState の値。notAnalyzed なら、POST で前と後のコードの解析を始める。
 	State string `json:"state"`
+	// Worktree は、作業中の変更を、今いるコミットと比べていること。Branch は今いるブランチで、ブランチにいなければ空、Base はいつも空にする。
+	Worktree bool `json:"worktree"`
 	// Branch は、確かめるブランチ。Base は、比べる先のブランチ。選んでいないものが見つかる前に失敗したら、空にする。
 	Branch string `json:"branch"`
 	Base   string `json:"base"`
 	// Current は、Branch が今いるブランチであること。違えば、作業中のフォルダのコードは、Branch のコードと違うことがある。
 	Current bool `json:"current"`
 	// Commits は、Base にない Branch のコミットの数。Last は、その最後のコミットの日時を RFC 3339 で書いたもので、1 つもなければ空にする（DIF-14）。
-	// failed のときは、0 と空にする。
+	// failed のときと、作業中の変更では、0 と空にする。
 	Commits int    `json:"commits"`
 	Last    string `json:"last"`
-	// BaseCommit と HeadCommit は、比べた 2 つのコミット。changes/files と changes/diff に渡す。比べられないときは空にする。
+	// BaseCommit と HeadCommit は、比べた 2 つのコミット。作業中の変更の HeadCommit は、中身のツリー。
+	// Worktree と一緒に、changes/files と changes/diff に渡す。比べられないときは空にする。
 	BaseCommit string `json:"baseCommit"`
 	HeadCommit string `json:"headCommit"`
 	// Problem は、failed のときの理由で、failureReasons の名前か other。ほかでは空にする。
@@ -175,7 +182,9 @@ func handleChanges(
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		limit := depthLimit(query)
-		selected := usecase.Selection{Branch: query.Get("branch"), Base: query.Get("base")}
+		selected := usecase.Selection{
+			Worktree: isWorktree(query), Branch: query.Get("branch"), Base: query.Get("base"),
+		}
 		found, err := read(r.Context(), r.PathValue("id"), selected, limit)
 
 		switch {
@@ -191,10 +200,15 @@ func handleChanges(
 	}
 }
 
+func isWorktree(query url.Values) bool {
+	return query.Get("worktree") == "1"
+}
+
 func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 	review := found.Review
 	res := ChangesResponse{
 		State:       string(found.State),
+		Worktree:    found.Worktree,
 		Branch:      found.Branch,
 		Base:        found.Base,
 		Current:     found.Current,

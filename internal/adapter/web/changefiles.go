@@ -11,7 +11,8 @@ import (
 )
 
 // ChangedFilesResponse は、GET /api/projects/{id}/changes/files?baseCommit=<コミット>&headCommit=<コミット> の応答（DIF-04）。
-// コミットは、changes の応答の baseCommit と headCommit。ブランチの名前で選ばないので、ブランチが動いても、changes の結果と同じ範囲になる。
+// コミットは、changes の応答の baseCommit と headCommit。応答の worktree が true なら、worktree=1 も付ける。
+// ブランチの名前で選ばないので、ブランチが動いても、changes の結果と同じ範囲になる。
 type ChangedFilesResponse struct {
 	// Problem は、比べられない理由で、changes の problem と同じ名前。比べられれば空にする。
 	Problem string `json:"problem"`
@@ -35,9 +36,19 @@ type ChangedFileItem struct {
 	Deleted   int  `json:"deleted"`
 }
 
+// WorktreeFilesResponse は、GET /api/projects/{id}/changes/worktree の応答で、まだコミットしていない変更（DIF-02）で変わったファイルの数。
+type WorktreeFilesResponse struct {
+	// Problem は、比べられない理由で、changes の problem と同じ名前。比べられれば空にする。
+	Problem string `json:"problem"`
+	// Files は、changes/files が返すファイルの数。
+	Files int `json:"files"`
+}
+
 // FileDiffResponse は、GET /api/projects/{id}/changes/diff?baseCommit=<コミット>&headCommit=<コミット>&file=<path> の応答（DIF-04）。
 // file は、changes/files の path。そこにないファイルは、あっても 404 にする。
 type FileDiffResponse struct {
+	// Problem は、作業中の変更の、比べたときの中身がもうないときだけ、worktreeMoved にして入れる。ほかのものは空にする。
+	Problem string `json:"problem,omitempty"`
 	// Before と After は、前と後のファイルの種類で、file、executable、symlink、submodule のどれか。その側にファイルがなければ空にする。
 	Before string `json:"before"`
 	After  string `json:"after"`
@@ -73,7 +84,7 @@ type DiffLine struct {
 func comparedCommits(r *http.Request) usecase.CommitPair {
 	query := r.URL.Query()
 
-	return usecase.CommitPair{Base: query.Get("baseCommit"), Head: query.Get("headCommit")}
+	return usecase.CommitPair{Base: query.Get("baseCommit"), Head: query.Get("headCommit"), Worktree: isWorktree(query)}
 }
 
 func handleChangedFiles(logger *slog.Logger, changes Changes) http.HandlerFunc {
@@ -101,9 +112,33 @@ func handleChangedFiles(logger *slog.Logger, changes Changes) http.HandlerFunc {
 	}
 }
 
+func handleWorktreeFiles(logger *slog.Logger, changes Changes) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		found, err := changes.WorktreeFiles(r.Context(), r.PathValue("id"))
+		if err != nil {
+			failChangedFiles(w, r, logger, err)
+
+			return
+		}
+
+		res := WorktreeFilesResponse{Files: len(found.Files)}
+		if found.Err != nil {
+			res.Problem = failureReason(found.Err)
+		}
+
+		writeJSON(w, r, logger, http.StatusOK, res)
+	}
+}
+
 func handleFileDiff(logger *slog.Logger, changes Changes) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		diff, err := changes.Diff(r.Context(), r.PathValue("id"), comparedCommits(r), r.URL.Query().Get("file"))
+		if errors.Is(err, domain.ErrWorktreeMoved) {
+			writeJSON(w, r, logger, http.StatusOK, FileDiffResponse{Problem: failureReason(err), Hunks: []DiffHunk{}})
+
+			return
+		}
+
 		if err != nil {
 			failChangedFiles(w, r, logger, err)
 
