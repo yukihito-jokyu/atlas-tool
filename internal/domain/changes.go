@@ -1,6 +1,9 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // ブランチ同士を比べられない理由。ブランチがないことは ErrBranchNotFound、中身が手元にないことは ErrPartialClone で表す。
 var (
@@ -13,6 +16,15 @@ var (
 	// ErrNoDefaultBranch は、リポジトリの既定のブランチが見つからないことを表す。
 	ErrNoDefaultBranch = errors.New("default branch not found")
 )
+
+// Branch は、手元か origin にあるブランチ（DIF-01）。
+type Branch struct {
+	Name string
+	// Commits は、比べる先にないコミットの数（DIF-14）。git rev-list --count <比べる先>..<ブランチ> と同じ。
+	Commits int
+	// Last は、ブランチの最後のコミットの日時。
+	Last time.Time
+}
 
 // Changes は、From から To までに変わったファイル（DIF-03）。
 type Changes struct {
