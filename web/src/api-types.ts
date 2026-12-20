@@ -231,6 +231,21 @@ export type ChangeCounts = {
   entries: number;
 };
 
+export type ChangedFunction = {
+  name: string;
+  oldName?: string;
+  status: string;
+  test?: boolean;
+  line?: number;
+  oldLine?: number;
+  otherFile?: string;
+};
+
+export type FileFunctions = {
+  file: string;
+  functions: ChangedFunction[] | null;
+};
+
 export type ChangeCall = {
   file: string;
   line: number;
@@ -264,10 +279,13 @@ export type ChangesResponse = {
   current: boolean;
   commits: number;
   last: string;
+  baseCommit: string;
+  headCommit: string;
   problem: string;
   uncommitted: boolean;
   depth: number;
   counts: ChangeCounts;
+  functions: FileFunctions[] | null;
   deeper: number;
   places: ChangePlace[] | null;
   entries: ChangeEntry[] | null;
@@ -286,4 +304,41 @@ export type BranchesResponse = {
   current: string;
   base: string;
   branches: BranchItem[] | null;
+};
+
+export type ChangedFileItem = {
+  path: string;
+  oldPath: string;
+  status: string;
+  binary: boolean;
+  submodule: boolean;
+  added: number;
+  deleted: number;
+};
+
+export type ChangedFilesResponse = {
+  problem: string;
+  files: ChangedFileItem[] | null;
+};
+
+export type DiffLine = {
+  kind: string;
+  tokens: CodeToken[] | null;
+  cut?: number;
+  cr?: boolean;
+  noNewline?: boolean;
+};
+
+export type DiffHunk = {
+  old: number;
+  new: number;
+  lines: DiffLine[] | null;
+};
+
+export type FileDiffResponse = {
+  before: string;
+  after: string;
+  hunks: DiffHunk[] | null;
+  omitted: number;
+  replaced: boolean;
 };

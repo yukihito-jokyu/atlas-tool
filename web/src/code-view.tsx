@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import type { CodeDefinition, CodeToken } from "./api-types";
 import { onLeavePlace, rememberedPlace, rememberPlace } from "./code-place";
+import { rulerOf } from "./code-ruler";
 import { screenParamsHref, setScreenParams } from "./screens";
 import { usePlacement, useWindow } from "./virtual-rows";
 
@@ -11,27 +12,6 @@ const lineHeight = 22;
 const overscan = 8;
 // 選んだ関数の上に、前の数行を見せる
 const contextLines = 3;
-// 幅を測るのに並べる行の数。見積もりがフォントでずれても、最も長い行がこの中に入るよう多めにする
-const rulerLines = 32;
-
-// 並べる行を選ぶためだけの見積もり。幅はブラウザに測らせる
-const tabWidth = 4;
-const wideWidth = 2;
-// これより後ろの文字は、全角か絵文字として見積もる
-const firstWide = 0x11_00;
-
-function estimateWidth(text: string) {
-  let width = 0;
-  for (const char of text) {
-    if (char === "\t") {
-      width += tabWidth;
-    } else {
-      width += (char.codePointAt(0) ?? 0) >= firstWide ? wideWidth : 1;
-    }
-  }
-  return width;
-}
-
 export type LineRange = { start: number; end: number };
 
 export type CodeViewProps = {
@@ -149,19 +129,7 @@ export function CodeView({
   foot,
 }: CodeViewProps) {
   const { element, setElement, first, last, onScroll, visible } = useWindow(lines.length, lineHeight, overscan);
-  // 見えている行だけを描くと横の幅が行ごとに変わるので、長そうな行を見えない所に並べ、最も長い行に幅を合わせる。
-  // すべての行を並べると、上限に近いファイルで開くときに画面が止まる
-  const ruler = useMemo(
-    () =>
-      lines
-        .map((tokens) => (tokens ?? []).map(({ text }) => text).join(""))
-        .map((text) => ({ text, width: estimateWidth(text) }))
-        .toSorted((a, b) => b.width - a.width)
-        .slice(0, rulerLines)
-        .map(({ text }) => text)
-        .join("\n"),
-    [lines],
-  );
+  const ruler = useMemo(() => rulerOf(lines.map((tokens) => (tokens ?? []).map(({ text }) => text).join(""))), [lines]);
   const hasRefs = definitions.length > 0;
   function lineParams(definition: number) {
     const found = definitions[definition];

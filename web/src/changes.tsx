@@ -1,81 +1,13 @@
-// 画面案 Fin-Diff の右側。左の差分は #87 で足す
-import type { ChangesResponse } from "./api-types";
-import { ChangeCounts } from "./changes-counts";
+// 画面案 Fin-Diff。左に変更したファイルと差分、右に影響を出す
+import { ChangedFiles } from "./changed-files";
 import { useChanges, useSelectedBranches } from "./changes-data";
 import { failureText } from "./changes-failures";
 import { ChangesHead } from "./changes-head";
-import { ChangePlaces } from "./changes-places";
-import { WarningIcon } from "./icons";
+import { ChangesResult } from "./changes-result";
 import { useDepth } from "./map-views";
 import { useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
-
-// 名前を並べるのは、この数まで
-const shownNames = 3;
-
-function namesOf(names: string[]) {
-  const more = names.length > shownNames ? ` ほか ${names.length - shownNames}` : "";
-  return `${names.slice(0, shownNames).join("、")}${more}`;
-}
-
-// NAV-06。結果が途中までのときに、その数をすべてと思わせない
-function Notices({ data }: { data: ChangesResponse }) {
-  const lacks = [
-    { names: data.unread ?? [], what: "解析に入っていない Go のファイル", missed: "変更した関数" },
-    { names: data.unreadable ?? [], what: "読めなかったパッケージ", missed: "影響" },
-    { names: data.missing ?? [], what: "取得できなかった依存のパッケージ", missed: "影響" },
-  ].filter(({ names }) => names.length > 0);
-
-  if (!data.uncommitted && lacks.length === 0) {
-    return null;
-  }
-  return (
-    <ul className="changes-notices" aria-label="結果に入っていないもの">
-      {data.uncommitted && (
-        <li>
-          <WarningIcon />
-          <span>まだコミットしていない変更は、結果に入っていません。</span>
-        </li>
-      )}
-      {lacks.map(({ names, what, missed }) => (
-        <li key={what}>
-          <WarningIcon />
-          <span>
-            {`${what}が ${names.length.toLocaleString()} 件あり、${missed}を見落としているかもしれません（${namesOf(names)}）。`}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Result({ data }: { data: ChangesResponse }) {
-  if (data.branch === data.base) {
-    return (
-      <StateView
-        kind="empty"
-        title={`確かめるブランチと比べる先が、どちらも ${data.base} です`}
-        description="上のメニューから、変更を確かめるブランチを選んでください。"
-      />
-    );
-  }
-  if (data.counts.changed === 0) {
-    return (
-      <StateView
-        kind="empty"
-        title="変更した関数は 0 件です"
-        description={`${data.base} から分かれた後のコミットに、Go の関数の変更がありません。テスト、型、変数だけの変更は数えません。`}
-      />
-    );
-  }
-  return (
-    <>
-      <ChangeCounts data={data} />
-      <ChangePlaces data={data} />
-    </>
-  );
-}
 
 function Body({ watch, onRetry, focusRetry }: Retry & { watch: ReturnType<typeof useChanges> }) {
   if (watch.kind === "missing") {
@@ -111,12 +43,7 @@ function Body({ watch, onRetry, focusRetry }: Retry & { watch: ReturnType<typeof
   }
   const { data } = watch;
   if (data.state === "analyzed") {
-    return (
-      <>
-        <Notices data={data} />
-        <Result data={data} />
-      </>
-    );
+    return <ChangesResult data={data} />;
   }
   const text =
     data.state === "failed"
@@ -143,7 +70,10 @@ export function Changes({ onRetry, focusRetry }: Retry) {
       <output className="visually-hidden">
         {data?.state === "analyzed" && `影響する関数は ${data.counts.impacts.toLocaleString()} 件です`}
       </output>
-      <Body watch={watch} onRetry={onRetry} focusRetry={focusRetry} />
+      {(watch.kind === "loading" || watch.kind === "read") && <ChangedFiles project={project} data={data} />}
+      <div className="changes-body">
+        <Body watch={watch} onRetry={onRetry} focusRetry={focusRetry} />
+      </div>
     </section>
   );
 }

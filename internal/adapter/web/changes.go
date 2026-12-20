@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
@@ -17,6 +18,10 @@ type Changes interface {
 	Read(ctx context.Context, id string, selected usecase.Selection, limit int) (usecase.Comparison, error)
 	// Branches は、選べるブランチを、base と比べたコミットの数を付けて返す。base が空なら、既定のブランチと比べる。
 	Branches(ctx context.Context, id, base string) (usecase.BranchList, error)
+	// Files は、usecase.Comparison の Compared の間で変わったファイルを返す。
+	Files(ctx context.Context, id string, commits usecase.CommitPair) (usecase.ChangedFiles, error)
+	// Diff は、Files の path のファイルの差分を返す。なければ domain.ErrNotChanged を返す。
+	Diff(ctx context.Context, id string, commits usecase.CommitPair, path string) (domain.FileDiff, error)
 }
 
 // ChangesResponse は、GET /api/projects/{id}/changes?branch=<ブランチ>&base=<比べる先>&depth=<深さ> と、
@@ -34,6 +39,9 @@ type ChangesResponse struct {
 	// failed のときは、0 と空にする。
 	Commits int    `json:"commits"`
 	Last    string `json:"last"`
+	// BaseCommit と HeadCommit は、比べた 2 つのコミット。changes/files と changes/diff に渡す。比べられないときは空にする。
+	BaseCommit string `json:"baseCommit"`
+	HeadCommit string `json:"headCommit"`
 	// Problem は、failed のときの理由で、failureReasons の名前か other。ほかでは空にする。
 	Problem string `json:"problem"`
 	// Uncommitted は、結果に入っていない、今いるブランチの未コミットの変更か新しいファイルがあること。
@@ -41,6 +49,8 @@ type ChangesResponse struct {
 	// Depth は、places を出した段の上限。0 なら、すべて。
 	Depth  int          `json:"depth"`
 	Counts ChangeCounts `json:"counts"`
+	// Functions は、差分のファイルごとの、変更した関数。counts の changed に数えないテストの関数も、印を付けて入れる。
+	Functions []FileFunctions `json:"functions"`
 	// Deeper は、depth の段より先で影響を受ける関数の数。0 でなければ、places と、counts の impacts と untested は途中までである。
 	Deeper int `json:"deeper"`
 	// Places は、確認する場所。影響を受けるテスト以外の関数を、段の順に並べる。
@@ -60,6 +70,27 @@ type ChangeCounts struct {
 	Impacts  int `json:"impacts"`
 	Untested int `json:"untested"`
 	Entries  int `json:"entries"`
+}
+
+// FileFunctions は、file の差分にある、変更した関数。file は、changes/files の path。
+type FileFunctions struct {
+	File      string            `json:"file"`
+	Functions []ChangedFunction `json:"functions"`
+}
+
+// ChangedFunction は、変更した関数。
+type ChangedFunction struct {
+	Name string `json:"name"`
+	// OldName は、名前を変えたときの、前の名前。
+	OldName string `json:"oldName,omitempty"`
+	// Status は、added、deleted、modified、renamed のどれか。
+	Status string `json:"status"`
+	Test   bool   `json:"test,omitempty"`
+	// Line と OldLine は、file の、後と前の始まる行。その側になければ入れない。
+	Line    int `json:"line,omitempty"`
+	OldLine int `json:"oldLine,omitempty"`
+	// OtherFile は、別のファイルへ移したときの、もう片側のファイル。
+	OtherFile string `json:"otherFile,omitempty"`
 }
 
 // ChangePlace は、確認する場所の 1 つの関数。
@@ -130,6 +161,8 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 		Current:     found.Current,
 		Commits:     found.Commits,
 		Last:        formatTime(found.Last),
+		BaseCommit:  found.Compared.Base,
+		HeadCommit:  found.Compared.Head,
 		Uncommitted: found.Uncommitted,
 		Depth:       limit,
 		Counts: ChangeCounts{
@@ -138,6 +171,7 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 			Untested: review.Untested(),
 			Entries:  len(review.Entries),
 		},
+		Functions:  newFileFunctions(review.Files),
 		Deeper:     review.Deeper,
 		Places:     make([]ChangePlace, 0, len(review.Places)),
 		Entries:    make([]ChangeEntry, 0, len(review.Entries)),
@@ -176,4 +210,22 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 	}
 
 	return res
+}
+
+func newFileFunctions(files []domain.FileFunctions) []FileFunctions {
+	found := make([]FileFunctions, 0, len(files))
+
+	for _, file := range files {
+		functions := make([]ChangedFunction, 0, len(file.Functions))
+		for _, fn := range file.Functions {
+			functions = append(functions, ChangedFunction{
+				Name: fn.Name, OldName: fn.OldName, Status: string(fn.Status), Test: fn.Test,
+				Line: fn.Line, OldLine: fn.OldLine, OtherFile: fn.OtherFile,
+			})
+		}
+
+		found = append(found, FileFunctions{File: file.File, Functions: functions})
+	}
+
+	return found
 }

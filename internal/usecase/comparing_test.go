@@ -129,6 +129,13 @@ func (c *comparing) comparisonGit() ComparisonGit {
 
 			return domain.Changes{From: from, To: head, Files: c.files}, c.gitErr
 		},
+		Diff: func(_ context.Context, _, base, head, path string) (domain.FileDiff, error) {
+			if path != "b.go" {
+				return domain.FileDiff{}, domain.ErrNotChanged
+			}
+
+			return domain.FileDiff{File: c.files[0], Hunks: []domain.DiffHunk{{Old: len(base), New: len(head)}}}, nil
+		},
 		Uncommitted: func(context.Context, string) (bool, error) { return c.dirty, nil },
 		Export: func(_ context.Context, _, commit, into string) (string, error) {
 			dir := filepath.Join(into, commit)

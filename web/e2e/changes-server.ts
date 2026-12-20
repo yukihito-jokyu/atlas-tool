@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { BranchesResponse, ChangePlace, ChangesResponse } from "../src/api-types";
+import { answerFiles } from "./diff-server";
 import { answerAll } from "./function-map-helpers";
 
 const accepted = 202;
@@ -25,6 +26,7 @@ function place(name: string, at: string, call: string): ChangePlace {
 }
 
 const deeper = 2;
+const commitLength = 40;
 
 // testdata/sample の applyDiscount を変えたときの答え。cmd/atlas/changes_test.go で、本物の API の答えと確かめたものと同じ
 export const sampleChanges: ChangesResponse = {
@@ -34,10 +36,22 @@ export const sampleChanges: ChangesResponse = {
   current: true,
   commits: 3,
   last: "2026-12-07T12:00:00Z",
+  baseCommit: "b".repeat(commitLength),
+  headCommit: "a".repeat(commitLength),
   problem: "",
   uncommitted: false,
   depth: 3,
   counts: { changed: 1, impacts: 5, untested: 3, entries: 2 },
+  functions: [
+    {
+      file: "internal/order/price.go",
+      functions: [{ name: "applyDiscount", status: "modified", line: 16, oldLine: 16 }],
+    },
+    {
+      file: "internal/order/price_test.go",
+      functions: [{ name: "TestBulkDiscount", status: "added", test: true, line: 32 }],
+    },
+  ],
   deeper,
   places: [
     {
@@ -81,7 +95,7 @@ export const sampleChanges: ChangesResponse = {
 // 結果のない答え
 export function changesIn(state: string, more: Partial<ChangesResponse> = {}): ChangesResponse {
   const counts = { changed: 0, impacts: 0, untested: 0, entries: 0 };
-  return { ...sampleChanges, state, counts, deeper: 0, places: [], entries: [], ...more };
+  return { ...sampleChanges, state, counts, functions: [], deeper: 0, places: [], entries: [], ...more };
 }
 
 // 手で書いた 1 件。呼んでいる行は、関数の次の行
@@ -127,6 +141,7 @@ export async function answerChanges(
 ) {
   await answerAll(page);
   await answerBranches(page);
+  await answerFiles(page);
   // 今年でない日付には年を付けるので、年が変わっても同じになるようにする
   await page.clock.setFixedTime("2026-12-20T12:00:00Z");
   const asked: string[] = [];

@@ -13,7 +13,7 @@ type FunctionChanges struct {
 	// Impacts は、Functions を除いた、影響する関数。テストの関数も入れる。並びは ImpactOfFunctions と同じ。
 	Impacts []ChangeImpact
 	// Unread は、前か後の Analysis にないので、変更した関数を見落としているかもしれない Go のファイル。
-	// Changes の Path で、並びも同じ。コンパイルできないもの、ビルドから外れるもの、解析しないフォルダの中、解析するフォルダの外がある。
+	// Changes の ShownPath で、並びも同じ。コンパイルできないもの、ビルドから外れるもの、解析しないフォルダの中、解析するフォルダの外がある。
 	Unread []string
 }
 

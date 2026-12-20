@@ -1,9 +1,42 @@
-/* 画面案 Fin-Diff の右側。広い画面でも、関数の名前とテストの有無を 1 行として読める幅にする */
+/* 画面案 Fin-Diff。右は、広い画面でも、関数の名前とテストの有無を 1 行として読める幅にし、余った幅は左の差分に使う */
 .changes {
+  display: grid;
+  grid-template-columns: minmax(0, 960px);
+  align-items: start;
+  gap: var(--space-lg) var(--space-2xl);
+}
+
+/* file-tree.css の、つながりの並べ方を使わない */
+.changes > .connections-head {
+  grid-area: auto;
+  min-width: 0;
+}
+
+.changes-body {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-  max-width: 960px;
+}
+
+/* 差分に、画面案の 400px を取っても、右の一覧が 1 行で読める幅 */
+@media (min-width: 1200px) {
+  .changes:has(> .changes-diff) {
+    grid-template-columns: minmax(400px, 1fr) minmax(0, 960px);
+    grid-template-rows: auto 1fr;
+  }
+
+  .changes:has(> .changes-diff) > .connections-head {
+    grid-area: 1 / 2;
+  }
+
+  .changes:has(> .changes-diff) > .changes-body {
+    grid-area: 2 / 2;
+  }
+
+  .changes-diff {
+    grid-area: 1 / 1 / span 2;
+  }
 }
 
 .branch-switch {

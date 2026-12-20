@@ -14,6 +14,7 @@ import (
 
 const (
 	submoduleMode = "160000"
+	linkMode      = "120000"
 	// ふつうのファイルのモードは 100644 か 100755
 	regularPrefix = "100"
 )
@@ -34,10 +35,14 @@ var (
 // パスは一覧から取る。差分の見出しのパスは、名前によって引用符が付き、どこで切れるかも決まらないからである。
 type diffReader struct {
 	*bufio.Reader
+
+	// folder は、パスを数えるフォルダの、リポジトリの一番上からのパス。
+	folder string
 }
 
-func readDiff(stdout io.Reader) ([]diffFile, error) {
-	r := diffReader{bufio.NewReader(stdout)}
+// readDiff は、パスを folder から数える。ShownPath が textOf のファイルだけ、差分の本文を残す。
+func readDiff(stdout io.Reader, folder, textOf string) ([]diffFile, error) {
+	r := diffReader{bufio.NewReaderSize(stdout, maxLineBytes+1), folder}
 
 	files, err := r.files()
 	if err != nil {
@@ -45,6 +50,10 @@ func readDiff(stdout io.Reader) ([]diffFile, error) {
 	}
 
 	for i := range files {
+		if textOf != "" && files[i].ShownPath() == textOf {
+			files[i].text = &diffText{}
+		}
+
 		if err := r.patch(&files[i]); err != nil {
 			return nil, fmt.Errorf("%s: %w", files[i].Path, err)
 		}
@@ -104,9 +113,9 @@ func (r diffReader) file(record string) (diffFile, error) {
 	}
 
 	return diffFile{
-		Path: path, OldPath: oldPath, Status: status,
+		Path: relativePath(r.folder, path), OldPath: relativePath(r.folder, oldPath), Status: status,
 		Submodule: fields[0] == submoduleMode || fields[1] == submoduleMode,
-		oldMode:   fields[0], newMode: fields[1],
+		oldMode:   fields[0], newMode: fields[1], oldBlob: fields[2], newBlob: fields[3],
 	}, nil
 }
 
@@ -139,13 +148,17 @@ func (r diffReader) patch(file *diffFile) error {
 
 	if file.Binary {
 		file.Added, file.Deleted, file.Lines = 0, 0, nil
+
+		if file.text != nil {
+			file.text = &diffText{}
+		}
 	}
 
 	return nil
 }
 
 func (r diffReader) section(file *diffFile, keepLines bool) error {
-	header, err := r.line()
+	header, _, err := r.line()
 	if err != nil {
 		return err
 	}
@@ -155,7 +168,7 @@ func (r diffReader) section(file *diffFile, keepLines bool) error {
 	}
 
 	for r.inSection() {
-		line, err := r.line()
+		line, _, err := r.line()
 		if err != nil {
 			return err
 		}
@@ -197,11 +210,15 @@ func (r diffReader) hunk(file *diffFile, header []byte, keepLines bool) error {
 		change.New = domain.LineRange{Start: change.New.Start + change.New.Count}
 	}
 
+	file.text.startHunk(before.Start, after.Start)
+
 	for before.Count > 0 || after.Count > 0 {
-		line, err := r.line()
+		line, cut, err := r.line()
 		if err != nil {
 			return err
 		}
+
+		file.text.add(line, cut)
 
 		switch line[0] {
 		case '-':
@@ -230,25 +247,59 @@ func (r diffReader) hunk(file *diffFile, header []byte, keepLines bool) error {
 
 	flush()
 
+	return r.lastMark(file)
+}
+
+// lastMark は、まとまりの最後の行に付いた、終わりに改行がないことの印を読む。行の数には入らないので、hunk は読み残す。
+func (r diffReader) lastMark(file *diffFile) error {
+	next, _ := r.Peek(1) //nolint:errcheck // 読めなければ next が空になり、次に読む所で同じ失敗になる
+	if len(next) == 0 || next[0] != '\\' {
+		return nil
+	}
+
+	line, cut, err := r.line()
+	if err != nil {
+		return err
+	}
+
+	file.text.add(line, cut)
+
 	return nil
 }
 
-// line は、次の行を読む。返すのは長くてもバッファの大きさまでで、残りは捨てる。次に読むまでしか使えない。
-func (r diffReader) line() ([]byte, error) {
+// line は、次の行と、捨てたバイトの数を返す。長い行は、バッファの大きさまでの中身と改行だけを返し、間を捨てる。次に読むまでしか使えない。
+func (r diffReader) line() ([]byte, int, error) {
 	line, err := r.ReadSlice('\n')
+	cut := 0
+
 	if errors.Is(err, bufio.ErrBufferFull) {
 		line = bytes.Clone(line)
 
+		var tail []byte
+
 		for errors.Is(err, bufio.ErrBufferFull) {
-			_, err = r.ReadSlice('\n')
+			var rest []byte
+
+			rest, err = r.ReadSlice('\n')
+			cut += len(rest)
+			tail = append(tail, rest...)
+			tail = tail[max(0, len(tail)-len("\r\n")):]
 		}
+
+		ending := []byte("\n")
+		if bytes.Equal(tail, []byte("\r\n")) {
+			ending = tail
+		}
+
+		line = append(line, ending...)
+		cut -= len(ending)
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("read diff-tree: %w", err)
+		return nil, 0, fmt.Errorf("read diff-tree: %w", err)
 	}
 
-	return line, nil
+	return line, cut, nil
 }
 
 // hunkRanges は、「@@ -前の行,数 +後の行,数 @@」の前と後を読む。

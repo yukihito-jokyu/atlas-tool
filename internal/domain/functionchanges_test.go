@@ -280,7 +280,8 @@ func TestFunctionChangesDoNotHideUnreadFiles(t *testing.T) {
 			files: modified("a.go", 4, 1, 4, 1), after: "app a.go 3-5 A; app a.go 7-9 B",
 			want: []string{"modified  > A"}, unread: []string{"a.go"},
 		},
-		"both": {files: modified("vendor/a.go", 4, 1, 4, 1), unread: []string{"vendor/a.go"}},
+		"both":                     {files: modified("vendor/a.go", 4, 1, 4, 1), unread: []string{"vendor/a.go"}},
+		"a name that is not UTF-8": {files: modified("\xff.go", 4, 1, 4, 1), unread: []string{`"\xff.go"`}},
 		"deleted file": {
 			files:  []ChangedFile{{Path: "a.go", Status: ChangeDeleted, Lines: lineChanges(1, 5, 0, 0)}},
 			unread: []string{"a.go"},

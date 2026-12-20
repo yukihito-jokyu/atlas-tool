@@ -5,10 +5,12 @@ import (
 	"slices"
 )
 
-// ChangeReview は、変更で確かめる場所と、その数（DIF-07、DIF-08）。テストの関数は、どの数にも入れない。
+// ChangeReview は、変更で確かめる場所と、その数（DIF-07、DIF-08）。テストの関数は、Files のほかには入れない。
 type ChangeReview struct {
 	// Changed は、変更した関数の数。追加、削除、名前の変更も 1 つと数える。
 	Changed int
+	// Files は、差分のファイルごとの、変更した関数。テストの関数も、印を付けて入れる。
+	Files []FileFunctions
 	// Places は、影響する関数。変更した関数は入れない。並びは ImpactOfFunctions と同じ。
 	Places []ReviewPlace
 	// Deeper は、Places の段の上限より先で、影響を受ける関数の数。
@@ -80,6 +82,7 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 	// 先にいくつあるかを数えるために、最後までたどってから limit で切る
 	found := FunctionChangesOf(changes, before, after, 0)
 	review := ChangeReview{
+		Files:   functionsByFile(changes, found.Functions),
 		Entries: reviewEntries(before, after, found.Functions),
 		Unread:  found.Unread,
 		Unreadable: pathsOf(

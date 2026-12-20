@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchChanges, startChanges } from "./api";
 import type { SelectedBranches } from "./api";
 import type { ChangesResponse } from "./api-types";
-import { useScreenParam } from "./screens";
+import { setScreenParams, useScreenParam } from "./screens";
 
 // 「解析しています」と同じ間隔
 const pollMs = 1000;
@@ -14,9 +14,14 @@ const anyName = () => true;
 
 // DIF-01、NAV-03。URL で選んだブランチ。選んでいなければ空
 export function useSelectedBranches() {
-  const [branch, setBranch] = useScreenParam("branch", "", anyName);
-  const [base, setBase] = useScreenParam("base", "", anyName);
-  return { selected: { branch, base }, setBranch, setBase };
+  const [branch] = useScreenParam("branch", "", anyName);
+  const [base] = useScreenParam("base", "", anyName);
+  return {
+    selected: { branch, base },
+    // 前の変更で選んだファイルは、次の変更にあるとは限らない
+    setBranch: (name: string) => setScreenParams({ branch: name, file: "" }),
+    setBase: (name: string) => setScreenParams({ base: name, file: "" }),
+  };
 }
 
 // 1 つのブランチを選んでいる間のこと。asked は、その解析を頼んだか、ほかのタブが頼んだこと

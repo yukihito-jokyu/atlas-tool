@@ -92,7 +92,8 @@ func codeLines(src []byte, refs map[token.Position]*Definition) [][]Token {
 // lineTokens は、src[start:end] の行を Token に分ける。next は、この行より前で終わっていない最初の span。
 func lineTokens(src []byte, start, end int, spans []span, next *int) []Token {
 	stop := end
-	if stop > start && src[stop-1] == '\r' {
+	// 改行のない最後の行の \r は、改行の一部ではない
+	if end < len(src) && stop > start && src[stop-1] == '\r' {
 		stop--
 	}
 

@@ -32,7 +32,7 @@ func (r ProjectRuns) Forget(id string) error {
 // comparisonRun は、変更の前と後の解析。失敗したものは、次に始めるまで理由を持つ。
 type comparisonRun struct {
 	project domain.Project
-	commits ends
+	commits CommitPair
 	// failed は、失敗した理由。解析中なら nil にする。
 	failed error
 	// cancel は、動いている解析を止める。done は、後片付けを終えると閉じる。どちらも、まだ動いていなければ nil にする。
@@ -69,7 +69,7 @@ func (u *CompareUsecase) Work(ctx context.Context, failed func(id string, err er
 	}
 }
 
-func (u *CompareUsecase) request(project domain.Project, found ends) error {
+func (u *CompareUsecase) request(project domain.Project, found CommitPair) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -97,7 +97,7 @@ func (u *CompareUsecase) request(project domain.Project, found ends) error {
 }
 
 // requested は、found の解析が動いているか待っていれば解析中を、失敗していれば失敗と理由を返す。どちらでもなければ空を返す。
-func (u *CompareUsecase) requested(id string, found ends) (domain.ProjectState, error) {
+func (u *CompareUsecase) requested(id string, found CommitPair) (domain.ProjectState, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -167,7 +167,7 @@ func (u *CompareUsecase) finish(run *comparisonRun, err error) {
 }
 
 func (u *CompareUsecase) analyzeBoth(ctx context.Context, run *comparisonRun) error {
-	changes, err := u.git.Changes(ctx, run.project.Dir, run.commits.base, run.commits.head)
+	changes, err := u.git.Changes(ctx, run.project.Dir, run.commits.Base, run.commits.Head)
 	if err != nil || !changes.HasGo() {
 		return err
 	}

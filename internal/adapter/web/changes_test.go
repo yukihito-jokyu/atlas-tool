@@ -27,6 +27,10 @@ type comparisons struct {
 	selected []usecase.Selection
 	list     usecase.BranchList
 	base     string
+	files    usecase.ChangedFiles
+	diff     domain.FileDiff
+	// asked は、Files と Diff が受け取った条件。
+	asked []string
 }
 
 // DIF-07、DIF-08
@@ -43,8 +47,13 @@ func TestChangesAPI(t *testing.T) {
 	changes := &comparisons{found: usecase.Comparison{
 		State: domain.ProjectAnalyzed, Branch: "feature/a", Base: "main", Current: true,
 		Commits: 3, Last: time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC), Uncommitted: true,
+		Compared: usecase.CommitPair{Base: "b1", Head: "h1"},
 		Review: domain.ChangeReview{
 			Changed: 2,
+			Files: []domain.FileFunctions{{File: "a.go", Functions: []domain.ChangedFunction{
+				{Name: "New", OldName: "Old", Status: domain.ChangeRenamed, Line: 2, OldLine: 3},
+				{Name: "TestA", Status: domain.ChangeModified, Test: true, OldLine: 4, OtherFile: "b.go"},
+			}}},
 			Places: []domain.ReviewPlace{
 				{
 					Function: place, Depth: 1, Tested: true, Before: true,
@@ -82,8 +91,10 @@ func TestChangesAPI(t *testing.T) {
 
 	status, contentType, body := get(t, base+"/api/projects/app/changes?depth=1")
 	want := `{"state":"analyzed","branch":"feature/a","base":"main","current":true,"commits":3,` +
-		`"last":"2026-12-07T14:32:00Z","problem":"","uncommitted":true,"depth":1,` +
-		`"counts":{"changed":2,"impacts":2,"untested":1,"entries":1},"deeper":4,"places":[` +
+		`"last":"2026-12-07T14:32:00Z","baseCommit":"b1","headCommit":"h1","problem":"","uncommitted":true,"depth":1,` +
+		`"counts":{"changed":2,"impacts":2,"untested":1,"entries":1},"functions":[{"file":"a.go","functions":[` +
+		`{"name":"New","oldName":"Old","status":"renamed","line":2,"oldLine":3},` +
+		`{"name":"TestA","status":"modified","test":true,"oldLine":4,"otherFile":"b.go"}]}],"deeper":4,"places":[` +
 		`{"fullName":"(*app/order.Service).PlaceOrder","name":"Service.PlaceOrder","file":"order/service.go",` +
 		`"line":18,"depth":1,"tested":true,"before":true,` +
 		`"calls":[{"file":"order/old.go","line":23,"name":"CalcTotal"}],` +
@@ -111,8 +122,9 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 
 	empty := func(state, problem string) string {
 		return fmt.Sprintf(`{"state":%q,"branch":"work","base":"main","current":false,"commits":0,"last":"",`+
-			`"problem":%q,"uncommitted":false,"depth":3,`+
-			`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"deeper":0,"places":[],"entries":[],`+
+			`"baseCommit":"","headCommit":"","problem":%q,"uncommitted":false,"depth":3,`+
+			`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"functions":[],`+
+			`"deeper":0,"places":[],"entries":[],`+
 			`"unread":[],"unreadable":[],"missing":[]}`+"\n", state, problem)
 	}
 
@@ -287,4 +299,20 @@ func (c *comparisons) Branches(_ context.Context, _, base string) (usecase.Branc
 	c.base = base
 
 	return c.list, c.err
+}
+
+func (c *comparisons) Files(
+	_ context.Context, id string, commits usecase.CommitPair,
+) (usecase.ChangedFiles, error) {
+	c.asked = append(c.asked, strings.Join([]string{id, commits.Base, commits.Head}, " "))
+
+	return c.files, c.err
+}
+
+func (c *comparisons) Diff(
+	_ context.Context, id string, commits usecase.CommitPair, path string,
+) (domain.FileDiff, error) {
+	c.asked = append(c.asked, strings.Join([]string{id, commits.Base, commits.Head, path}, " "))
+
+	return c.diff, c.err
 }
