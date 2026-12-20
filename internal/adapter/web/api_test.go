@@ -732,6 +732,7 @@ type projectList struct {
 	// searching を決めると、SearchCode は、要求がやめられるまで返らない
 	searching     chan struct{}
 	searchStopped chan struct{}
+	changes       *comparisons
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {

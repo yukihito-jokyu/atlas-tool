@@ -1,0 +1,163 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
+)
+
+// Changes は、今いるブランチの変更で確かめる場所を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
+type Changes interface {
+	// Start は、変更の前と後のコードの解析を始めて、終わるのを待たずに返る。
+	Start(ctx context.Context, id string) (usecase.Comparison, error)
+	// Read は、解析を始めずに、今の様子か結果を返す。limit は、影響をたどる段の上限で、0 ならすべてたどる。
+	Read(ctx context.Context, id string, limit int) (usecase.Comparison, error)
+}
+
+// ChangesResponse は、GET /api/projects/{id}/changes?depth=<深さ> と、POST /api/projects/{id}/changes の応答（DIF-07、DIF-08）。
+// 深さは、function-map と同じ。結果は、state が analyzed のときだけ入れ、ほかでは 0 と空にする。
+type ChangesResponse struct {
+	// State は、domain.ProjectState の値。notAnalyzed なら、POST で前と後のコードの解析を始める。
+	State string `json:"state"`
+	// Branch は、確かめるブランチ。Base は、比べる先のブランチ。見つかる前に失敗したら、空にする。
+	Branch string `json:"branch"`
+	Base   string `json:"base"`
+	// Problem は、failed のときの理由で、failureReasons の名前か other。ほかでは空にする。
+	Problem string `json:"problem"`
+	// Uncommitted は、結果に入っていない、未コミットの変更か新しいファイルがあること。
+	Uncommitted bool `json:"uncommitted"`
+	// Depth は、places を出した段の上限。0 なら、すべて。
+	Depth  int          `json:"depth"`
+	Counts ChangeCounts `json:"counts"`
+	// Deeper は、depth の段より先で影響を受ける関数の数。0 でなければ、places と、counts の impacts と untested は途中までである。
+	Deeper int `json:"deeper"`
+	// Places は、確認する場所。影響を受けるテスト以外の関数を、段の順に並べる。
+	Places []ChangePlace `json:"places"`
+	// Entries は、変更した関数から届く入口。depth の段より先にあるものも入れる。
+	Entries []ChangeEntry `json:"entries"`
+	// Unread は、読めなかったので、変更した関数を見落としているかもしれない Go のファイル。
+	Unread []string `json:"unread"`
+	// Unreadable は、前か後のコードで読めなかったパッケージ。Missing は、取得できなかった依存のパッケージ。どちらかがあれば、影響も見落としているかもしれない。
+	Unreadable []string `json:"unreadable"`
+	Missing    []string `json:"missing"`
+}
+
+// ChangeCounts は、変更した関数、影響する関数、そのうちのテストがない関数、届く入口の数。どれにも、テストの関数を入れない。
+type ChangeCounts struct {
+	Changed  int `json:"changed"`
+	Impacts  int `json:"impacts"`
+	Untested int `json:"untested"`
+	Entries  int `json:"entries"`
+}
+
+// ChangePlace は、確認する場所の 1 つの関数。
+type ChangePlace struct {
+	// FullName、File、Line は、つながりの条件の function、file、line にそのまま使う。
+	FullName string `json:"fullName"`
+	Name     string `json:"name"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Depth    int    `json:"depth"`
+	// Tested は、名前でじかに呼ぶテストがあること。
+	Tested bool `json:"tested"`
+	// Before は、変える前のコードで見つけたこと。calls は変える前の行で、今は呼んでいないかもしれない。
+	Before bool `json:"before"`
+	// Calls は、1 つ手前の段の関数を呼んでいる所。行の順に、1 つ以上ある。
+	Calls []ChangeCall `json:"calls"`
+	// Entries は、この関数が受け付ける入口の、entries の番号。
+	Entries []int `json:"entries"`
+}
+
+// ChangeCall は、file の line 行目で、name の関数を呼ぶこと。
+type ChangeCall struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Name string `json:"name"`
+}
+
+// ChangeEntry は、届く入口。method と path は、コードから読み取れないと空になる。file と line は、登録を書いた場所。
+// before は、変える前のコードにだけある登録であること。
+type ChangeEntry struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Before bool   `json:"before"`
+}
+
+func handleChanges(
+	logger *slog.Logger, status int, read func(ctx context.Context, id string, limit int) (usecase.Comparison, error),
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		limit := depthLimit(r.URL.Query())
+		found, err := read(r.Context(), r.PathValue("id"), limit)
+
+		switch {
+		// 画面を離れたか、atlas を止めたので、答える相手がいない
+		case err != nil && r.Context().Err() != nil:
+		case errors.Is(err, usecase.ErrProjectNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			fail(w, r, logger, err)
+		default:
+			writeJSON(w, r, logger, status, newChangesResponse(found, limit))
+		}
+	}
+}
+
+func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
+	review := found.Review
+	res := ChangesResponse{
+		State:       string(found.State),
+		Branch:      found.Branch,
+		Base:        found.Base,
+		Uncommitted: found.Uncommitted,
+		Depth:       limit,
+		Counts: ChangeCounts{
+			Changed:  review.Changed,
+			Impacts:  len(review.Places),
+			Untested: review.Untested(),
+			Entries:  len(review.Entries),
+		},
+		Deeper:     review.Deeper,
+		Places:     make([]ChangePlace, 0, len(review.Places)),
+		Entries:    make([]ChangeEntry, 0, len(review.Entries)),
+		Unread:     append([]string{}, review.Unread...),
+		Unreadable: append([]string{}, review.Unreadable...),
+		Missing:    append([]string{}, review.Missing...),
+	}
+
+	if found.Err != nil {
+		res.Problem = failureReason(found.Err)
+	}
+
+	for _, place := range review.Places {
+		calls := make([]ChangeCall, 0, len(place.Calls))
+		for _, call := range place.Calls {
+			calls = append(calls, ChangeCall{File: call.File, Line: call.Line, Name: call.Callee})
+		}
+
+		res.Places = append(res.Places, ChangePlace{
+			FullName: place.FullName,
+			Name:     place.ShortName(),
+			File:     place.File,
+			Line:     place.StartLine,
+			Depth:    place.Depth,
+			Tested:   place.Tested,
+			Before:   place.Before,
+			Calls:    calls,
+			Entries:  append([]int{}, place.Entries...),
+		})
+	}
+
+	for _, entry := range review.Entries {
+		res.Entries = append(res.Entries, ChangeEntry{
+			Method: entry.Method, Path: entry.Path, File: entry.File, Line: entry.Line, Before: entry.Before,
+		})
+	}
+
+	return res
+}

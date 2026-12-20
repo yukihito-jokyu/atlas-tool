@@ -14,8 +14,11 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
-// noGit は、PATH に git がないことを表す、応答の理由の名前。
-const noGit = "noGit"
+// 応答の理由の名前。noGit は PATH に git がないこと、outsideGit は git で管理していないフォルダであることを表す。
+const (
+	noGit      = "noGit"
+	outsideGit = "outsideGit"
+)
 
 // 場所、ブランチと、解析しないフォルダの数行には十分で、間違えて送った大きなものを読み切らない大きさ
 const maxAddRequest = 64 << 10
@@ -60,6 +63,8 @@ type API struct {
 	Names Names
 	// CodeSearcher は、/api/projects/{id}/search で、コードの中から探す。
 	CodeSearcher CodeSearcher
+	// Changes は、/api/projects/{id}/changes で、変更で確かめる場所を返す。
+	Changes Changes
 }
 
 // Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
@@ -210,7 +215,7 @@ type PackageImpact struct {
 // domain.Stage の順に並べる。
 var stageNames = [...]string{"waiting", "readFiles", "findFunctions", "traceCalls", "matchTests"}
 
-// 失敗の理由。どれにも当たらなければ other とし、詳しい理由は記録にだけ出す。
+// 解析と、変更の確認の、失敗の理由。どれにも当たらなければ other とし、詳しい理由は記録にだけ出す。
 var failureReasons = []struct {
 	err    error
 	reason string
@@ -226,6 +231,11 @@ var failureReasons = []struct {
 	{domain.ErrOffline, "offline"},
 	{usecase.ErrFetchTimeout, "timeout"},
 	{domain.ErrFetchFailed, "fetchFailed"},
+	{domain.ErrNotRepository, outsideGit},
+	{domain.ErrDetachedHead, "detached"},
+	{domain.ErrNoDefaultBranch, "noBase"},
+	{domain.ErrNoMergeBase, "noMergeBase"},
+	{domain.ErrShallowClone, "shallowClone"},
 }
 
 var addProblems = []struct {
@@ -497,7 +507,7 @@ func gitProblem(problem usecase.GitProblem) string {
 	case usecase.GitMissing:
 		return noGit
 	case usecase.GitOutside:
-		return "outsideGit"
+		return outsideGit
 	case usecase.GitUsable:
 	}
 

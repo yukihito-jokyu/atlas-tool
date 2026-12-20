@@ -1,0 +1,218 @@
+package main
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+// 画面案の変更。price.go は +3 −3、price_test.go は +12 行。
+const bulkDiscount = `--- a/internal/order/price.go
++++ b/internal/order/price.go
+@@ -12,10 +12,10 @@
+ 	return sum * 110 / 100
+ }
+ 
+-// applyDiscount は5点以上で5%引きにする。
++// applyDiscount は10点以上で10%引きにする。
+ func applyDiscount(sum, n int) int {
+-	if n >= 5 {
+-		return sum * 95 / 100
++	if n >= 10 {
++		return sum * 90 / 100
+ 	}
+ 	return sum
+ }
+--- a/internal/order/price_test.go
++++ b/internal/order/price_test.go
+@@ -28,3 +28,15 @@
+ 		})
+ 	}
+ }
++
++func TestBulkDiscount(t *testing.T) {
++	items := make([]model.Item, 10)
++	for i := range items {
++		items[i] = model.Item{Price: 100, Qty: 1}
++	}
++
++	got := CalcTotal(items)
++	if got != 990 {
++		t.Errorf("got %d, want 990", got)
++	}
++}
+`
+
+// DIF-07、DIF-08。testdata/sample の写しで、画面案と同じ変更をすると、数も一覧も画面案と同じになる。
+// 画面案と違うのは名前の出し方だけで、ほかの画面と同じく、Service.PlaceOrder のように型を付ける。
+func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	changeSample(t, repo)
+
+	before := repositoryState(t, repo)
+	dir := t.TempDir()
+	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+
+	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
+		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
+	}
+
+	if got := readChanges(t, site, ""); got.State != string(domain.ProjectNotAnalyzed) {
+		t.Errorf("GET changes before analyzing = %+v, want not analyzed", got)
+	}
+
+	if got := postJSON(t, site+"/api/projects/shop-api/changes", ""); got != http.StatusAccepted {
+		t.Fatalf("POST changes = %d, want %d", got, http.StatusAccepted)
+	}
+
+	waitCompared(t, site)
+
+	call := func(file string, line int, name string) []web.ChangeCall {
+		return []web.ChangeCall{{File: file, Line: line, Name: name}}
+	}
+
+	want := web.ChangesResponse{
+		State: string(domain.ProjectAnalyzed), Branch: "feature/bulk-discount", Base: "main", Depth: 3,
+		Counts: web.ChangeCounts{Changed: 1, Impacts: 5, Untested: 3, Entries: 2},
+		// 4 段目の RegisterRoutes と、5 段目の main
+		Deeper: 2,
+		Places: []web.ChangePlace{
+			{
+				FullName: "shop-api/internal/order.CalcTotal",
+				Name:     "CalcTotal",
+				File:     "internal/order/price.go",
+				Line:     6,
+				Depth:    1,
+				Tested:   true,
+				Calls:    call("internal/order/price.go", 11, "applyDiscount"),
+				Entries:  []int{},
+			},
+			{
+				FullName: "(*shop-api/internal/order.Service).PlaceOrder", Name: "Service.PlaceOrder",
+				File: "internal/order/service.go", Line: 18,
+				Depth: 2, Tested: true, Calls: call("internal/order/service.go", 23, "CalcTotal"), Entries: []int{},
+			},
+			{
+				FullName: "shop-api/internal/order.Quote", Name: "Quote", File: "internal/order/quote.go", Line: 38,
+				Depth: 2, Calls: call("internal/order/quote.go", 41, "CalcTotal"), Entries: []int{},
+			},
+			{
+				FullName: "(*shop-api/internal/handler.OrderHandler).Create", Name: "OrderHandler.Create",
+				File: "internal/handler/order.go", Line: 14,
+				Depth: 3, Calls: call("internal/handler/order.go", 20, "Service.PlaceOrder"), Entries: []int{0},
+			},
+			{
+				FullName: "(*shop-api/internal/handler.QuoteHandler).Get", Name: "QuoteHandler.Get",
+				File: "internal/handler/quote.go", Line: 12,
+				Depth: 3, Calls: call("internal/handler/quote.go", 22, "Quote"), Entries: []int{1},
+			},
+		},
+		Entries: []web.ChangeEntry{
+			{Method: "POST", Path: "/orders", File: "cmd/api/main.go", Line: 18},
+			{Method: "GET", Path: "/quotes", File: "cmd/api/main.go", Line: 19},
+		},
+		Unread: []string{}, Unreadable: []string{}, Missing: []string{},
+	}
+	if got := readChanges(t, site, ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("GET changes =\n%+v\nwant\n%+v", got, want)
+	}
+
+	if got := readChanges(t, site, "?depth=all"); got.Counts.Impacts != 7 || got.Deeper != 0 {
+		t.Errorf("GET changes?depth=all = %+v, want 7 impacts and none deeper", got)
+	}
+
+	// 変更の前と後の解析は、プロジェクトの解析とは別のもの
+	if got := listProjects(t, site); got[0].State != string(domain.ProjectNotAnalyzed) {
+		t.Errorf("GET /api/projects = %+v, want the project itself not analyzed", got)
+	}
+
+	if after := repositoryState(t, repo); after != before {
+		t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+
+	assertOnlyComparedFiles(t, dir)
+	removeProject(t, site)
+
+	if left, err := os.ReadDir(filepath.Join(dir, "analyses")); err != nil || len(left) != 0 {
+		t.Errorf("analyses after removing the project = %v, %v, want none", left, err)
+	}
+}
+
+func changeSample(t *testing.T, repo string) {
+	t.Helper()
+
+	if err := os.CopyFS(repo, os.DirFS("../../testdata/sample")); err != nil {
+		t.Fatal(err)
+	}
+
+	runGit(t, repo, "init", "-q", "-b", "main")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "first")
+	runGit(t, repo, "switch", "-q", "-c", "feature/bulk-discount")
+
+	patch := t.TempDir()
+	write(t, patch, "bulk.patch", bulkDiscount)
+	runGit(t, repo, "apply", filepath.Join(patch, "bulk.patch"))
+	runGit(t, repo, "commit", "-q", "-a", "-m", "bulk discount")
+}
+
+func readChanges(t *testing.T, site, query string) web.ChangesResponse {
+	t.Helper()
+
+	var got web.ChangesResponse
+
+	readJSON(t, site+"/api/projects/shop-api/changes"+query, &got)
+
+	return got
+}
+
+func waitCompared(t *testing.T, site string) {
+	t.Helper()
+
+	// 混んだ PC で遅くても、go test の上限まで待つ
+	for readChanges(t, site, "").State == string(domain.ProjectAnalyzing) {
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func assertOnlyComparedFiles(t *testing.T, dir string) {
+	t.Helper()
+
+	if left, err := os.ReadDir(filepath.Join(dir, "tmp")); err != nil || len(left) != 0 {
+		t.Errorf("temporary folders = %v, %v, want none", left, err)
+	}
+
+	if saved, err := os.ReadDir(filepath.Join(dir, "analyses")); err != nil || len(saved) != 2 {
+		t.Errorf("saved analyses = %v, %v, want the code before and after", saved, err)
+	}
+}
+
+func removeProject(t *testing.T, site string) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(
+		t.Context(), http.MethodDelete, site+"/api/projects/shop-api", http.NoBody,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusNoContent {
+		t.Errorf("DELETE project = %d, want %d", res.StatusCode, http.StatusNoContent)
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 
@@ -159,11 +160,12 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		logger.WarnContext(ctx, "could not remove temporary folder", "error", err)
 	}
 
+	load, analyzer := usecase.OneAtATime(at.load), gosource.Version()
 	analyses := usecase.NewAnalyzeUsecase(
 		at.saved,
-		at.load,
+		load,
 		usecase.Git{Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update},
-		gosource.Version(),
+		analyzer,
 		time.Now,
 	)
 
@@ -172,32 +174,47 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		logger.WarnContext(ctx, "could not restore stopped analyses", "error", err)
 	}
 
+	changes := usecase.NewCompareUsecase(
+		at.saved,
+		load,
+		usecase.ComparisonGit{
+			Current: git.CurrentBranch, Default: git.DefaultBranch, Tip: git.BranchTip,
+			Changes: git.BranchChanges, Uncommitted: git.Uncommitted, Export: git.Export,
+		},
+		analyzer,
+		time.Now,
+	)
+
 	projects := usecase.NewProjectsUsecase(
 		at.saved,
 		gosource.FindGoMod,
 		usecase.ProjectGit{Clone: git.Clone, CheckRepository: git.CheckRepository},
 		userHome(),
-		analyses,
+		usecase.ProjectRuns{AnalysisRuns: analyses, Comparisons: changes},
 	)
 
 	// 解析の git も端末から切り離して動かすので、止めるときは、解析を止めて一時のフォルダを消し終えるまで待つ
 	working, stop := context.WithCancel(ctx)
-	worked := make(chan struct{})
 
-	go func() {
-		defer close(worked)
+	var worked sync.WaitGroup
 
+	worked.Go(func() {
 		analyses.Work(working, func(id string, err error) {
 			logger.ErrorContext(ctx, "analysis failed", "project", id, "error", err)
 		})
-	}()
+	})
+	worked.Go(func() {
+		changes.Work(working, func(id string, err error) {
+			logger.ErrorContext(ctx, "comparison failed", "project", id, "error", err)
+		})
+	})
 
 	served := web.Serve(working, logger, ln, token, web.API{
-		Projects: projects, Analyses: analyses, Names: projects, CodeSearcher: projects,
+		Projects: projects, Analyses: analyses, Names: projects, CodeSearcher: projects, Changes: changes,
 	})
 
 	stop()
-	<-worked
+	worked.Wait()
 
 	return served
 }

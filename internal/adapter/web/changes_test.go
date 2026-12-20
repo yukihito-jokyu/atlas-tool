@@ -1,0 +1,194 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
+)
+
+// comparisons は、決めておいた答えを返す Changes。
+type comparisons struct {
+	found  usecase.Comparison
+	err    error
+	starts []string
+	limits []int
+}
+
+// DIF-07、DIF-08
+func TestChangesAPI(t *testing.T) {
+	t.Parallel()
+
+	place := domain.Function{
+		FullName:  "(*app/order.Service).PlaceOrder",
+		Name:      "PlaceOrder",
+		Receiver:  "*Service",
+		File:      "order/service.go",
+		StartLine: 18,
+	}
+	changes := &comparisons{found: usecase.Comparison{
+		State: domain.ProjectAnalyzed, Branch: "feature/a", Base: "main", Uncommitted: true,
+		Review: domain.ChangeReview{
+			Changed: 2,
+			Places: []domain.ReviewPlace{
+				{
+					Function: place, Depth: 1, Tested: true, Before: true,
+					Calls: []domain.ReviewCall{{File: "order/old.go", Line: 23, Callee: "CalcTotal"}},
+				},
+				{
+					FullName:  "app.Create",
+					Name:      "Create",
+					File:      "a.go",
+					StartLine: 3,
+					Depth:     2,
+					Calls:     []domain.ReviewCall{{File: "a.go", Line: 4, Callee: "Service.PlaceOrder"}},
+					Entries:   []int{0},
+				},
+			},
+			Deeper: 4,
+			Entries: []domain.ReviewEntry{
+				{
+					Method:  "POST",
+					Path:    "/orders",
+					Handler: "app.Create",
+					File:    "main.go",
+					Line:    18,
+					Before:  true,
+				},
+			},
+			Unread: []string{
+				"gen_windows.go",
+			},
+			Unreadable: []string{"app/broken"},
+			Missing:    []string{"example.com/lib"},
+		},
+	}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
+
+	status, contentType, body := get(t, base+"/api/projects/app/changes?depth=1")
+	want := `{"state":"analyzed","branch":"feature/a","base":"main","problem":"","uncommitted":true,"depth":1,` +
+		`"counts":{"changed":2,"impacts":2,"untested":1,"entries":1},"deeper":4,"places":[` +
+		`{"fullName":"(*app/order.Service).PlaceOrder","name":"Service.PlaceOrder","file":"order/service.go",` +
+		`"line":18,"depth":1,"tested":true,"before":true,` +
+		`"calls":[{"file":"order/old.go","line":23,"name":"CalcTotal"}],` +
+		`"entries":[]},` +
+		`{"fullName":"app.Create","name":"Create","file":"a.go","line":3,"depth":2,"tested":false,"before":false,` +
+		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"entries":[0]}],` +
+		`"entries":[{"method":"POST","path":"/orders","file":"main.go","line":18,"before":true}],` +
+		`"unread":["gen_windows.go"],"unreadable":["app/broken"],"missing":["example.com/lib"]}` + "\n"
+
+	if status != http.StatusOK || contentType != "application/json" || body != want {
+		t.Errorf("GET changes = %d %s\n%s\nwant\n%s", status, contentType, body, want)
+	}
+
+	get(t, base+"/api/projects/app/changes")
+	get(t, base+"/api/projects/app/changes?depth=all")
+
+	if want := []int{1, 3, 0}; !slices.Equal(changes.limits, want) || len(changes.starts) != 0 {
+		t.Errorf("asked for limits %v and started %q, want %v and no start", changes.limits, changes.starts, want)
+	}
+}
+
+// 結果がないときも、配列を null にしない。理由は、画面が見分けられる名前で返す。
+func TestChangesAPIWithoutResult(t *testing.T) {
+	t.Parallel()
+
+	empty := func(state, problem string) string {
+		return fmt.Sprintf(`{"state":%q,"branch":"work","base":"main","problem":%q,"uncommitted":false,"depth":3,`+
+			`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"deeper":0,"places":[],"entries":[],`+
+			`"unread":[],"unreadable":[],"missing":[]}`+"\n", state, problem)
+	}
+
+	for _, tc := range []struct {
+		state   domain.ProjectState
+		err     error
+		problem string
+	}{
+		{domain.ProjectNotAnalyzed, nil, ""},
+		{domain.ProjectAnalyzing, nil, ""},
+		{domain.ProjectFailed, domain.ErrNoGit, "noGit"},
+		{domain.ProjectFailed, domain.ErrNotRepository, "outsideGit"},
+		{domain.ProjectFailed, domain.ErrDetachedHead, "detached"},
+		{domain.ProjectFailed, domain.ErrBranchNotFound, "noBranch"},
+		{domain.ProjectFailed, domain.ErrNoDefaultBranch, "noBase"},
+		{domain.ProjectFailed, domain.ErrNoMergeBase, "noMergeBase"},
+		{domain.ProjectFailed, domain.ErrShallowClone, "shallowClone"},
+		{domain.ProjectFailed, domain.ErrPartialClone, "partialClone"},
+		{domain.ProjectFailed, domain.ErrNoGo, "noGo"},
+		{domain.ProjectFailed, domain.ErrNoGoMod, "noGoMod"},
+		{domain.ProjectFailed, domain.ErrNothingReadable, "nothingReadable"},
+		{domain.ProjectFailed, errors.New("broken"), "other"},
+	} {
+		found := usecase.Comparison{State: tc.state, Branch: "work", Base: "main"}
+		if tc.err != nil {
+			found.Err = fmt.Errorf("compare: %w", tc.err)
+		}
+
+		base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: &comparisons{found: found}})
+
+		want := empty(string(tc.state), tc.problem)
+		if status, _, body := get(t, base+"/api/projects/app/changes"); status != http.StatusOK || body != want {
+			t.Errorf("%s %v: GET changes = %d\n%s\nwant\n%s", tc.state, tc.err, status, body, want)
+		}
+	}
+}
+
+func TestStartChangesAPI(t *testing.T) {
+	t.Parallel()
+
+	changes := &comparisons{found: usecase.Comparison{State: domain.ProjectAnalyzing, Branch: "work", Base: "main"}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
+
+	status, _, body := post(t, base+"/api/projects/app/changes", "", nil)
+	if status != http.StatusAccepted ||
+		!strings.HasPrefix(body, `{"state":"analyzing","branch":"work","base":"main"`) ||
+		!slices.Equal(changes.starts, []string{"app"}) {
+		t.Errorf("POST changes = %d %s after starting %q, want 202 analyzing", status, body, changes.starts)
+	}
+}
+
+func TestChangesAPIFailure(t *testing.T) {
+	t.Parallel()
+
+	var record bytes.Buffer
+
+	changes := &comparisons{err: errors.New("git broke")}
+	base := startServerWith(t, slog.New(slog.NewTextHandler(&record, nil)), &projectList{changes: changes})
+
+	status, _, body := get(t, base+"/api/projects/app/changes")
+	if status != http.StatusInternalServerError || strings.Contains(body, "git broke") ||
+		!strings.Contains(record.String(), "git broke") {
+		t.Errorf(
+			"GET changes = %d %q, record %q, want 500 with the reason only in the record",
+			status,
+			body,
+			record.String(),
+		)
+	}
+
+	changes.err = fmt.Errorf("compare: %w", usecase.ErrProjectNotFound)
+
+	if status, _, _ := get(t, base+"/api/projects/app/changes"); status != http.StatusNotFound {
+		t.Errorf("GET changes of an unknown project = %d, want 404", status)
+	}
+}
+
+func (c *comparisons) Start(_ context.Context, id string) (usecase.Comparison, error) {
+	c.starts = append(c.starts, id)
+
+	return c.found, c.err
+}
+
+func (c *comparisons) Read(_ context.Context, _ string, limit int) (usecase.Comparison, error) {
+	c.limits = append(c.limits, limit)
+
+	return c.found, c.err
+}
