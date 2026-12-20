@@ -67,6 +67,17 @@ test("頼んだ後に未解析に戻っても、自分からは頼み直さず�
   await expect(changeRows(page)).toHaveCount(sampleRows);
 });
 
+test("ほかのタブが頼んだ解析が止められても、自分からは頼み直さない", async ({ page }) => {
+  const state = { answer: changesIn("analyzing") };
+  const asked = await answerChanges(page, () => state.answer);
+  await page.goto(changesHash);
+  await expect(page.getByRole("status").filter({ hasText: analyzingText })).toBeVisible();
+  state.answer = changesIn("notAnalyzed");
+
+  await expect(page.getByRole("heading", { name: "解析が途中で止まりました", level: 2 })).toBeVisible();
+  expect(asked).not.toContain("POST");
+});
+
 test("頼んだものが届く前に深さを変えても、届くのを待って読み、止まったとは出さない", async ({ page }) => {
   const asked = await answerChanges(page, () => (asked.includes("POST") ? sampleChanges : changesIn("notAnalyzed")));
   const held: Route[] = [];

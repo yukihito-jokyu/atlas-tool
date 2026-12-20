@@ -50,12 +50,17 @@ export function useChanges(project: string, { branch, base }: SelectedBranches, 
     async function read() {
       await settle();
       const data = await fetchChanges(project, selected, depth);
-      const startable = data?.state === "notAnalyzed" || (retried.current === key && data?.state === "failed");
-      if (stopped || !startable || started.current?.key === key) {
+      if (stopped || data === null || started.current?.key === key) {
         return data;
       }
-      started.current = { key, request: startChanges(project, selected) };
-      return await started.current.request;
+      // ほかのタブが頼んだものも、頼んだこととする。止められたときに頼み直すと、止めたほうの解析をやめさせる
+      if (data.state === "analyzing") {
+        started.current = { key, request: Promise.resolve(data) };
+      } else if (data.state === "notAnalyzed" || (retried.current === key && data.state === "failed")) {
+        started.current = { key, request: startChanges(project, selected) };
+        return await started.current.request;
+      }
+      return data;
     }
 
     async function poll() {
