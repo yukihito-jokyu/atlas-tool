@@ -92,7 +92,10 @@ test("呼んでいる行が多ければ、初めの 1 行と残りの数を出�
   await openChanges(page, changesOf([madePlace("Use", { calls })]));
 
   await expect(changeRows(page)).toContainText("m/m.go:2 で Changed を呼ぶ ほか 29 行");
-  await expect(changeRows(page)).toHaveAttribute("title", /m\/m\.go:2 で Changed、.*m\/m\.go:31 で Changed$/u);
+  const all = /m\/m\.go:2 で Changed、.*m\/m\.go:31 で Changed$/u;
+  await expect(changeRows(page)).toHaveAttribute("title", all);
+  // 支援技術には、名前の説明として伝える
+  await expect(changeRows(page).getByRole("link")).toHaveAccessibleDescription(all);
 });
 
 test("変える前のコードで見つけた場所と入口は、今のものと見分けられるように出す", async ({ page }) => {

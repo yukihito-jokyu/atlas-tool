@@ -49,11 +49,16 @@ function titleOf(place: ChangePlace, entries: ChangeEntry[]) {
 
 function Row({ place, entries, onFocus }: { place: ChangePlace; entries: ChangeEntry[]; onFocus: () => void }) {
   const { at, rest } = noteOf(place, entries);
+  const title = titleOf(place, entries);
   const { file, fullName, line, name, depth, tested } = place;
   return (
     <>
       <span className="changes-text">
-        <a href={graphHref({ unit: "function", file, function: fullName, line: String(line) })} onFocus={onFocus}>
+        <a
+          href={graphHref({ unit: "function", file, function: fullName, line: String(line) })}
+          title={title}
+          onFocus={onFocus}
+        >
           {name}
         </a>
         <span className="changes-note">
