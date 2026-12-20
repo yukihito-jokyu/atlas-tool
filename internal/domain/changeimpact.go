@@ -18,7 +18,7 @@ type ChangeImpact struct {
 // impactsOfChanges は、変更した関数の影響を返す。
 // 前のコードでもたどるのは、呼ぶ側を変えなくても、呼ばなくなることがあるから。
 // 消したメソッドの代わりに埋め込んだ型のものを呼ぶときや、レシーバをポインタに変えて interface を満たさなくなったときなど。
-// current は、前の関数の、後の関数。
+// current は、FunctionChanges の current。
 // 両方で見つかれば段の小さいほうを、同じなら後のコードのものを使う。
 func impactsOfChanges(
 	before, after *Analysis, changed []FunctionChange, current map[Function]Function, limit int,

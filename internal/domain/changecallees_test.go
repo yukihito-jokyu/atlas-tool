@@ -102,6 +102,36 @@ func TestChangeReviewNumbersChangedFunctions(t *testing.T) {
 	}
 }
 
+// 中身を変えずに本体の関数をテストのファイルへ移しても、変える前の本体では、影響する関数だった。
+func TestChangeReviewKeepsFunctionsMovedToTests(t *testing.T) {
+	t.Parallel()
+
+	before := analysisOf("p x.go 3-5 X; p b.go 3-5 Fake; p a.go 3-5 Use", "")
+	before.Calls = []Call{
+		{Caller: "p.Fake", Callee: "p.X", File: "b.go", Line: 4, Kind: CallDirect},
+		{Caller: "p.Use", Callee: "p.Fake", File: "a.go", Line: 4, Kind: CallInterface},
+	}
+	after := analysisOf("p x.go 3-5 X; p b_test.go 3-5 Fake; p a.go 3-5 Use", "")
+	after.Calls = []Call{{Caller: "p.Fake", Callee: "p.X", File: "b_test.go", Line: 4, Kind: CallDirect}}
+
+	review := ReviewOf(Changes{Files: append(modified("x.go", 4, 1, 4, 1),
+		ChangedFile{Path: "b_test.go", OldPath: "b.go", Status: ChangeRenamed})}, before, after, 0)
+
+	if places := describePlaces(review); !slices.Equal(places, []string{"1 p.Fake before", "2 p.Use before"}) {
+		t.Fatalf("places = %q", places)
+	}
+
+	if review.Places[0].File != "b.go" {
+		t.Errorf("Fake is in %s, want the file before the move", review.Places[0].File)
+	}
+
+	for i, place := range review.Places {
+		if !slices.Equal(place.Callees, []int{0}) {
+			t.Errorf("callees of place %d = %v, want the only one a step nearer", i, place.Callees)
+		}
+	}
+}
+
 func oneIf(is bool) int {
 	if is {
 		return 1
