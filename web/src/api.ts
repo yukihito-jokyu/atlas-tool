@@ -22,6 +22,7 @@ import type {
   ProjectsResponse,
   SearchResponse,
   VersionResponse,
+  WorktreeFilesResponse,
 } from "./api-types";
 
 export async function fetchVersion(): Promise<VersionResponse> {
@@ -206,8 +207,10 @@ async function requestChanges(project: string, method: "GET" | "POST", query = "
   return response.json();
 }
 
-// 比べるブランチの選び方。空なら、今いるブランチと既定のブランチにする
-export type SelectedBranches = { branch: string; base: string };
+// 比べるブランチの選び方。空なら、今いるブランチと既定のブランチにする。worktree なら、作業中の変更を確かめ、ほかは使わない
+export type SelectedBranches = { branch: string; base: string; worktree: boolean };
+
+const worktreeQuery = (worktree: boolean) => (worktree ? "1" : "");
 
 // 選んでいないものは付けない
 function queryOf(params: Record<string, string>) {
@@ -216,21 +219,43 @@ function queryOf(params: Record<string, string>) {
 }
 
 // DIF-07、DIF-08。解析は始めない。登録していないプロジェクトは null を返す
-export async function fetchChanges(project: string, { branch, base }: SelectedBranches, depth: string) {
-  return await requestChanges(project, "GET", queryOf({ depth, branch, base }));
+// 作業中の変更では、taken を渡すと、今の中身でなく、そのとき比べた中身の結果を読む
+export async function fetchChanges(
+  project: string,
+  { worktree, ...names }: SelectedBranches,
+  depth: string,
+  taken?: ComparedCommits,
+) {
+  const { baseCommit = "", headCommit = "" } = taken ?? {};
+  const query = queryOf({ depth, ...names, worktree: worktreeQuery(worktree), baseCommit, headCommit });
+  return await requestChanges(project, "GET", query);
 }
 
 // 変える前と後のコードの解析を頼む。登録していないプロジェクトは null を返す
-export async function startChanges(project: string, { branch, base }: SelectedBranches) {
-  return await requestChanges(project, "POST", queryOf({ branch, base }));
+export async function startChanges(project: string, { worktree, ...names }: SelectedBranches) {
+  return await requestChanges(project, "POST", queryOf({ ...names, worktree: worktreeQuery(worktree) }));
 }
 
 // changes の応答の、比べた 2 つのコミット
-type ComparedCommits = { baseCommit: string; headCommit: string };
+export type ComparedCommits = { baseCommit: string; headCommit: string; worktree: boolean };
+
+// DIF-02。まだコミットしていない変更で変わったファイルの数
+export async function fetchWorktreeFiles(project: string): Promise<WorktreeFilesResponse> {
+  const path = `/api/projects/${encodeURIComponent(project)}/changes/worktree`;
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  return response.json();
+}
 
 // DIF-04。解析していなくても読める
-export async function fetchChangedFiles(project: string, commits: ComparedCommits): Promise<ChangedFilesResponse> {
-  const path = `/api/projects/${encodeURIComponent(project)}/changes/files${queryOf(commits)}`;
+export async function fetchChangedFiles(
+  project: string,
+  { worktree, ...commits }: ComparedCommits,
+): Promise<ChangedFilesResponse> {
+  const query = queryOf({ ...commits, worktree: worktreeQuery(worktree) });
+  const path = `/api/projects/${encodeURIComponent(project)}/changes/files${query}`;
   const response = await fetch(path);
   if (!response.ok) {
     throw new Error(`GET ${path}: ${response.status}`);
@@ -241,10 +266,11 @@ export async function fetchChangedFiles(project: string, commits: ComparedCommit
 // file は、fetchChangedFiles の path。変更にないファイルは null を返す
 export async function fetchFileDiff(
   project: string,
-  commits: ComparedCommits,
+  { worktree, ...commits }: ComparedCommits,
   file: string,
 ): Promise<FileDiffResponse | null> {
-  const path = `/api/projects/${encodeURIComponent(project)}/changes/diff${queryOf({ ...commits, file })}`;
+  const query = queryOf({ ...commits, worktree: worktreeQuery(worktree), file });
+  const path = `/api/projects/${encodeURIComponent(project)}/changes/diff${query}`;
   const response = await fetch(path);
   if (response.status === notFound) {
     return null;

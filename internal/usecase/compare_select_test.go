@@ -145,7 +145,7 @@ func TestBranchesToSelect(t *testing.T) {
 	t.Parallel()
 
 	list := func(current, base, baseHead string) BranchList {
-		return BranchList{current, base, []domain.Branch{{Name: "counted against " + baseHead}}}
+		return BranchList{current, base, true, []domain.Branch{{Name: "counted against " + baseHead}}}
 	}
 
 	for name, tc := range map[string]struct {
@@ -171,6 +171,13 @@ func TestBranchesToSelect(t *testing.T) {
 
 	c := newComparing(t)
 	u := NewCompareUsecase(c, c.load, c.comparisonGit(), analyzer, time.Now)
+
+	// GitHub から取得したフォルダは atlas だけが使うので、作業中の変更は選べない
+	c.projects[0].URL = "https://github.com/example/app"
+
+	if got, err := u.Branches(t.Context(), "p1", ""); err != nil || got.Worktree {
+		t.Errorf("Branches() of a fetched project = %+v, %v, want no working tree", got, err)
+	}
 
 	if _, err := u.Branches(t.Context(), "p2", ""); !errors.Is(err, ErrProjectNotFound) {
 		t.Errorf("Branches(p2) error = %v, want %v", err, ErrProjectNotFound)

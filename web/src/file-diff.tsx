@@ -3,7 +3,9 @@ import { useCallback, useMemo } from "react";
 import type { CSSProperties } from "react";
 
 import { fetchFileDiff } from "./api";
+import type { ComparedCommits } from "./api";
 import type { ChangedFileItem, ChangedFunction, CodeToken, FileDiffResponse } from "./api-types";
+import { worktreeMoved } from "./changes-failures";
 import { rulerOf } from "./code-ruler";
 import { marksLineEnds, namesByLine, notesOf, rowsOf, splitName, textOf } from "./diff-rows";
 import type { DiffRow } from "./diff-rows";
@@ -154,24 +156,24 @@ export function Missing({ path }: { path: string }) {
     <StateView
       kind="empty"
       title={`${path} は、この変更にありません`}
-      description="名前が違うか、ブランチが動いて、変更から外れました。上の一覧から選んでください。"
+      description="名前が違うか、変更から外れました。上の一覧から選んでください。"
     />
   );
 }
 
-type FileDiffProps = Retry & {
-  project: string;
-  baseCommit: string;
-  headCommit: string;
-  file: ChangedFileItem;
-  functions: ChangedFunction[];
-};
+type FileDiffProps = Retry &
+  ComparedCommits & {
+    project: string;
+    file: ChangedFileItem;
+    functions: ChangedFunction[];
+  };
 
-export function FileDiff({ project, baseCommit, headCommit, file, functions, onRetry, focusRetry }: FileDiffProps) {
+export function FileDiff({ project, file, functions, onRetry, focusRetry, ...commits }: FileDiffProps) {
   const { path } = file;
+  const { baseCommit, headCommit, worktree } = commits;
   const load = useCallback(
-    async () => await fetchFileDiff(project, { baseCommit, headCommit }, path),
-    [project, baseCommit, headCommit, path],
+    async () => await fetchFileDiff(project, { baseCommit, headCommit, worktree }, path),
+    [project, baseCommit, headCommit, worktree, path],
   );
   const state = useLoaded(load);
 
@@ -193,9 +195,11 @@ export function FileDiff({ project, baseCommit, headCommit, file, functions, onR
       />
     );
   }
-  return state.value === null ? (
-    <Missing path={path} />
-  ) : (
-    <Loaded file={file} diff={state.value} functions={functions} />
-  );
+  if (state.value === null) {
+    return <Missing path={path} />;
+  }
+  if (state.value.problem) {
+    return <StateView kind="empty" {...worktreeMoved} />;
+  }
+  return <Loaded file={file} diff={state.value} functions={functions} />;
 }

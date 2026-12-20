@@ -24,6 +24,8 @@ import { textProblemsIn } from "./overlaps";
 const serverError = 500;
 const manyBranches = 1000;
 const shownAtOnce = 6;
+// 「作業中の変更」と「比べる先」
+const fixedItems = 2;
 const other = "fix/quote-rounding";
 const otherChanges = changesOf([madePlace("OfOther")], { branch: other, current: false, commits: 1 });
 
@@ -47,6 +49,7 @@ test("画面案のとおり、ブランチごとにコミットの数と最後�
   await branchButton(page).click();
 
   await expect(items(page)).toHaveText([
+    "作業中の変更まだコミットしていない 2ファイル",
     "feature/bulk-discount3件のコミット · 12月7日(月)",
     "fix/quote-rounding1件のコミット · 12月4日(金)",
     "main0件のコミット",
@@ -218,6 +221,7 @@ test("比べる先が見つからなければ、数の代わりに最後のコ�
   await branchButton(page).click();
 
   await expect(items(page)).toContainText([
+    "作業中の変更",
     "最後のコミット 12月7日(月)",
     "最後のコミット 12月4日(金)",
     "最後のコミット 2025年12月1日(月)",
@@ -256,7 +260,7 @@ test("キーボードだけで、多いブランチを絞り込み、比べる�
   await branchButton(page).focus();
   await page.keyboard.press("Enter");
   await expect(filter).toBeFocused();
-  await expect(items(page)).toHaveCount(manyBranches + 1);
+  await expect(items(page)).toHaveCount(manyBranches + fixedItems);
   await page.keyboard.press("ArrowUp");
   await expect(items(page).last()).toBeFocused();
   await page.keyboard.press("Enter");
@@ -286,7 +290,7 @@ test("狭い画面でも、長い名前を折り返し、メニューの文字�
   await openChanges(page, { ...sampleChanges, branch: `${name}-0`, base: `${name}-1` });
   await answerBranches(page, { ...sampleBranches, branches });
   await branchButton(page).click();
-  await expect(items(page)).toHaveCount(branches.length + 1);
+  await expect(items(page)).toHaveCount(branches.length + fixedItems);
 
   const menu = page.locator(".branch-menu");
   await expect(menu).toBeInViewport({ ratio: 1 });

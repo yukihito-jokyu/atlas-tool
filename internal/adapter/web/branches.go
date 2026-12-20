@@ -14,6 +14,8 @@ type BranchesResponse struct {
 	Current string `json:"current"`
 	// Base は、コミットを数えた比べる先。見つからなければ空にし、branches の commits は 0 にする。
 	Base string `json:"base"`
+	// Worktree は、作業中の変更を選べること。GitHub から取得したプロジェクトのフォルダは、atlas だけが使うので、選べない。
+	Worktree bool `json:"worktree"`
 	// Branches は、手元と origin のブランチ。最後のコミットの新しい順に並べる。
 	Branches []BranchItem `json:"branches"`
 }
@@ -38,7 +40,10 @@ func handleBranches(logger *slog.Logger, changes Changes) http.HandlerFunc {
 			fail(w, r, logger, err)
 		default:
 			res := BranchesResponse{
-				Current: found.Current, Base: found.Base, Branches: make([]BranchItem, 0, len(found.Branches)),
+				Current:  found.Current,
+				Base:     found.Base,
+				Worktree: found.Worktree,
+				Branches: make([]BranchItem, 0, len(found.Branches)),
 			}
 			for _, branch := range found.Branches {
 				res.Branches = append(res.Branches, BranchItem{

@@ -67,8 +67,8 @@ export function useScreen() {
 const mapParams = new Set(["unit", "file", "package"]);
 // 関数の単位では、同じファイルの別の関数でも、別の図になる
 const functionMapParams = new Set([...mapParams, "function", "line"]);
-// 「変更の確認」の図は、比べるブランチで決まる。file は、左に出す差分のファイルなので、図は変わらない
-const changesMapParams = new Set(["branch", "base"]);
+// 「変更の確認」の図は、比べるブランチか、作業中の変更かで決まる。file は、左に出す差分のファイルなので、図は変わらない
+const changesMapParams = new Set(["branch", "base", "worktree"]);
 
 function paramsOfMap(unit: string | null) {
   if (readScreen() === "diff") {

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -440,6 +441,32 @@ func TestBranchChangesTellWhyTheyCannotCompare(t *testing.T) {
 
 	if _, err := BranchChanges(t.Context(), remote, base, work); !errors.Is(err, domain.ErrNoGit) {
 		t.Errorf("BranchChanges() without git = %v, want %v", err, domain.ErrNoGit)
+	}
+}
+
+// コミットした中身と、作業中のファイルの改行が違っていても、コミットした中身で比べる。
+func TestBranchChangesAreNotReadFromTheWorkingTree(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+	writeFile(t, filepath.Join(dir, ".gitattributes"), "*.txt text\n")
+	commitFile(t, dir, "a.txt", "one\r\ntwo\r\nthree\r\n")
+	gitOutput(t, dir, "branch", "before")
+
+	writeFile(t, filepath.Join(dir, "a.txt"), "one\r\nTWO\r\nthree\r\n")
+
+	// 索引と作業中のファイルが同じだと、git が時刻だけでわかるようにする
+	earlier := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "a.txt"), earlier, earlier); err != nil {
+		t.Fatal(err)
+	}
+
+	commitAll(t, dir)
+	gitOutput(t, dir, "branch", "after")
+
+	files := changesBetween(t, dir, "before", "after").Files
+	if len(files) != 1 || files[0].Added != 1 || files[0].Deleted != 1 {
+		t.Errorf("changed %+v, want only the second line", files)
 	}
 }
 

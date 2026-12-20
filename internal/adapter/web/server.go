@@ -50,6 +50,7 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 		func(ctx context.Context, id string, selected usecase.Selection, _ int) (usecase.Comparison, error) {
 			return api.Changes.Start(ctx, id, selected)
 		}))
+	mux.HandleFunc("GET /api/projects/{id}/changes/worktree", handleWorktreeFiles(logger, api.Changes))
 	mux.HandleFunc("GET /api/projects/{id}/changes/files", handleChangedFiles(logger, api.Changes))
 	mux.HandleFunc("GET /api/projects/{id}/changes/diff", handleFileDiff(logger, api.Changes))
 	mux.HandleFunc("GET /api/projects/{id}/branches", handleBranches(logger, api.Changes))

@@ -35,11 +35,12 @@ function place(name: string, at: string, call: string): ChangePlace {
 const deeper = 2;
 // sampleChanges の places の Quote の番号
 const quoteIndex = 2;
-const commitLength = 40;
+export const commitLength = 40;
 
 // testdata/sample の applyDiscount を変えたときの答え。cmd/atlas/changes_test.go で、本物の API の答えと確かめたものと同じ
 export const sampleChanges: ChangesResponse = {
   state: "analyzed",
+  worktree: false,
   branch: "feature/bulk-discount",
   base: "main",
   current: true,
@@ -105,6 +106,11 @@ export const sampleChanges: ChangesResponse = {
   missing: [],
 };
 
+// 今のブランチを変えた上に、まだコミットしていない変更だけを、最後のコミットと比べた答え
+export function worktreeChanges(more: Partial<ChangesResponse> = {}): ChangesResponse {
+  return { ...sampleChanges, ...more, worktree: true, base: "", commits: 0, last: "" };
+}
+
 // 結果のない答え
 export function changesIn(state: string, more: Partial<ChangesResponse> = {}): ChangesResponse {
   const counts = { changed: 0, impacts: 0, untested: 0, entries: 0 };
@@ -139,6 +145,7 @@ export function changesOf(places: ChangePlace[], more: Partial<ChangesResponse> 
 export const sampleBranches: BranchesResponse = {
   current: "feature/bulk-discount",
   base: "main",
+  worktree: true,
   branches: [
     { name: "feature/bulk-discount", commits: 3, last: "2026-12-07T12:00:00Z" },
     { name: "fix/quote-rounding", commits: 1, last: "2026-12-04T12:00:00Z" },
@@ -158,11 +165,17 @@ export async function answerBranches(page: Page, found: BranchesResponse | numbe
   return bases;
 }
 
+function selectedIn(query: URLSearchParams) {
+  const of = (name: string) => query.get(name) ?? "";
+  return { branch: of("branch"), base: of("base"), worktree: of("worktree") === "1", head: of("headCommit") };
+}
+
 // 本物の atlas には解析させない。GET には get の答えを、POST には解析中と返し、頼まれた順を記録する
-// 選んだブランチと比べる先があれば、「GET 3 work → main」のように記録する
+// 選んだブランチと比べる先があれば「GET 3 work → main」、作業中の変更なら「GET 3 作業中」のように記録する
+// 前に比べた中身を読むときは、「GET 3 作業中 b a」のように、2 つのコミットの初めの 1 文字を付ける
 export async function answerChanges(
   page: Page,
-  get: (depth: string, selected: { branch: string; base: string }) => Answer | Promise<Answer>,
+  get: (depth: string, selected: ReturnType<typeof selectedIn>) => Answer | Promise<Answer>,
 ) {
   await answerAll(page);
   await answerBranches(page);
@@ -174,10 +187,12 @@ export async function answerChanges(
   await page.route("/api/projects/*/changes*", async (route) => {
     const query = new URL(route.request().url()).searchParams;
     const depth = query.get("depth") ?? "";
-    const selected = { branch: query.get("branch") ?? "", base: query.get("base") ?? "" };
+    const selected = selectedIn(query);
+    const { worktree, head } = selected;
+    const taken = head === "" ? "" : ` ${query.get("baseCommit")?.charAt(0)} ${head.charAt(0)}`;
     const isPost = route.request().method() === "POST";
     const pair = selected.branch + selected.base === "" ? "" : ` ${selected.branch} → ${selected.base}`;
-    asked.push(`${isPost ? "POST" : `GET ${depth}`}${pair}`);
+    asked.push(`${isPost ? "POST" : `GET ${depth}`}${pair}${worktree ? " 作業中" : ""}${taken}`);
     if (isPost) {
       await route.fulfill({ status: accepted, json: changesAnalyzing() });
       return;
@@ -189,6 +204,7 @@ export async function answerChanges(
 }
 
 export const changesHash = "/#/diff?project=shop-api";
+export const worktreeHash = `${changesHash}&worktree=1`;
 
 export async function openChanges(page: Page, found: ChangesResponse = sampleChanges) {
   const asked = await answerChanges(page, () => found);

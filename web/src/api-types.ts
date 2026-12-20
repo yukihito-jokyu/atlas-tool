@@ -294,6 +294,7 @@ export type UnreadablePackage = {
 
 export type ChangesResponse = {
   state: string;
+  worktree: boolean;
   branch: string;
   base: string;
   current: boolean;
@@ -326,6 +327,7 @@ export type BranchItem = {
 export type BranchesResponse = {
   current: string;
   base: string;
+  worktree: boolean;
   branches: BranchItem[] | null;
 };
 
@@ -344,6 +346,11 @@ export type ChangedFilesResponse = {
   files: ChangedFileItem[] | null;
 };
 
+export type WorktreeFilesResponse = {
+  problem: string;
+  files: number;
+};
+
 export type DiffLine = {
   kind: string;
   tokens: CodeToken[] | null;
@@ -359,6 +366,7 @@ export type DiffHunk = {
 };
 
 export type FileDiffResponse = {
+  problem?: string;
   before: string;
   after: string;
   hunks: DiffHunk[] | null;

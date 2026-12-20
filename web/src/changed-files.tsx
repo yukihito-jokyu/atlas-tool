@@ -42,11 +42,11 @@ function Head({ file }: { file: ChangedFileItem }) {
 
 function Chosen({ project, data, file }: { project: string; data: ChangesResponse; file: ChangedFileItem }) {
   const functions = data.functions?.find((found) => found.file === file.path)?.functions ?? noFunctions;
-  const { baseCommit, headCommit } = data;
+  const { baseCommit, headCommit, worktree } = data;
   return (
     <>
       <Head file={file} />
-      <ReloadableWith view={FileDiff} args={{ project, baseCommit, headCommit, file, functions }} />
+      <ReloadableWith view={FileDiff} args={{ project, baseCommit, headCommit, worktree, file, functions }} />
       <ChangedFunctions file={file} functions={functions} data={data} />
     </>
   );
@@ -62,7 +62,7 @@ function Listed({ project, data, files }: { project: string; data: ChangesRespon
       <div className="changed-list">
         <h2>変更したファイル {files.length.toLocaleString()}</h2>
         {files.length === 0 ? (
-          <p>{data.base} から分かれた後に変わったファイルはありません。</p>
+          <p>{data.worktree ? "最後のコミットの" : `${data.base} から分かれた`}後に変わったファイルはありません。</p>
         ) : (
           <ChangedFileList
             files={files}
@@ -78,10 +78,10 @@ function Listed({ project, data, files }: { project: string; data: ChangesRespon
 }
 
 function Content({ project, data, onRetry, focusRetry }: Retry & { project: string; data: ChangesResponse }) {
-  const { baseCommit, headCommit } = data;
+  const { baseCommit, headCommit, worktree } = data;
   const load = useCallback(
-    async () => await fetchChangedFiles(project, { baseCommit, headCommit }),
-    [project, baseCommit, headCommit],
+    async () => await fetchChangedFiles(project, { baseCommit, headCommit, worktree }),
+    [project, baseCommit, headCommit, worktree],
   );
   const state = useLoaded(load);
 
@@ -109,7 +109,7 @@ function Content({ project, data, onRetry, focusRetry }: Retry & { project: stri
 
 // data は、まだ読んでいなければ undefined。比べられないときと、同じブランチを比べたときは、右の理由だけを出す
 export function ChangedFiles({ project, data }: { project: string; data: ChangesResponse | undefined }) {
-  if (data !== undefined && (data.baseCommit === "" || data.branch === data.base)) {
+  if (data !== undefined && (data.baseCommit === "" || (!data.worktree && data.branch === data.base))) {
     return null;
   }
   return (

@@ -90,6 +90,43 @@ func TestFileDiffAPI(t *testing.T) {
 	}
 }
 
+// DIF-02。比べたときの中身がなくなっていれば、変更にないファイルと見分けて返す。
+func TestWorktreeFilesAPI(t *testing.T) {
+	t.Parallel()
+
+	changes := &comparisons{files: usecase.ChangedFiles{Files: make([]domain.ChangedFile, 2)}}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes}) +
+		"/api/projects/app/changes/"
+	commits := "?baseCommit=b1&headCommit=t1&worktree=1"
+
+	check := func(path, want string) {
+		t.Helper()
+
+		if status, _, body := get(t, base+path); status != http.StatusOK || body != want+"\n" {
+			t.Errorf("GET changes/%s = %d %s, want 200 %s", path, status, body, want)
+		}
+	}
+
+	check("worktree", `{"problem":"","files":2}`)
+
+	changes.files = usecase.ChangedFiles{Err: domain.ErrWorktreeUnreadable}
+
+	check("worktree", `{"problem":"worktreeUnreadable","files":0}`)
+
+	changes.files = usecase.ChangedFiles{Err: domain.ErrWorktreeMoved}
+
+	check("files"+commits, `{"problem":"worktreeMoved","files":[]}`)
+
+	changes.err = fmt.Errorf("read: %w", domain.ErrWorktreeMoved)
+
+	check("diff"+commits+"&file=a.go",
+		`{"problem":"worktreeMoved","before":"","after":"","hunks":[],"omitted":0,"replaced":false}`)
+
+	if want := []string{"app b1 t1 worktree", "app b1 t1 worktree a.go"}; !slices.Equal(changes.asked, want) {
+		t.Errorf("asked for %q, want %q", changes.asked, want)
+	}
+}
+
 func TestChangedFilesAPIFailures(t *testing.T) {
 	t.Parallel()
 
@@ -103,7 +140,7 @@ func TestChangedFilesAPIFailures(t *testing.T) {
 		{usecase.ErrBadCommit, http.StatusBadRequest, false},
 		{errors.New("git broke"), http.StatusInternalServerError, true},
 	} {
-		for _, path := range []string{"files", "diff"} {
+		for _, path := range []string{"files", "diff", "worktree"} {
 			var record bytes.Buffer
 
 			changes := &comparisons{err: fmt.Errorf("read: %w", tc.err)}

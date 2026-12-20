@@ -75,16 +75,20 @@ export async function answerFiles(
   diff: (file: string, head: string) => Diff | Promise<Diff> = (file) => sampleDiffs[file] ?? notFound,
 ) {
   const asked: string[] = [];
-  await page.route("/api/projects/*/changes/*", async (route) => {
+  await page.route("/api/projects/*/changes/worktree", (route) =>
+    route.fulfill({ json: { problem: "", files: sampleFiles.length } }),
+  );
+  await page.route(/\/api\/projects\/[^/]+\/changes\/(?:files|diff)\?/u, async (route) => {
     const url = new URL(route.request().url());
     const head = url.searchParams.get("headCommit") ?? "";
+    const worktree = url.searchParams.get("worktree") === "1" ? " 作業中" : "";
     let found: Files | Diff = notFound;
     if (url.pathname.endsWith("/files")) {
-      asked.push(`files ${url.searchParams.get("baseCommit")?.charAt(0)} ${head.charAt(0)}`);
+      asked.push(`files ${url.searchParams.get("baseCommit")?.charAt(0)} ${head.charAt(0)}${worktree}`);
       found = await files(head);
     } else {
       const file = url.searchParams.get("file") ?? "";
-      asked.push(`diff ${file}`);
+      asked.push(`diff ${file}${worktree}`);
       found = await diff(file, head);
     }
     if (typeof found === "number") {

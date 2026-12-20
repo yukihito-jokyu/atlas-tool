@@ -331,13 +331,15 @@ func TestRemoveTempRemovesLeftoversAndKeepsTheSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leftover := filepath.Join(s.TempDir(), "export-1", "app")
-	if err := os.MkdirAll(leftover, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	for _, name := range []string{"clone-1", "export-1", "worktree-1"} {
+		leftover := filepath.Join(s.TempDir(), name, "app")
+		if err := os.MkdirAll(leftover, 0o700); err != nil {
+			t.Fatal(err)
+		}
 
-	if err := os.WriteFile(filepath.Join(leftover, "main.go"), []byte("package main\n"), 0o600); err != nil {
-		t.Fatal(err)
+		if err := os.WriteFile(filepath.Join(leftover, "main.go"), []byte("package main\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	for range 2 {
@@ -346,8 +348,8 @@ func TestRemoveTempRemovesLeftoversAndKeepsTheSaved(t *testing.T) {
 		}
 	}
 
-	if _, err := os.Stat(filepath.Join(s.TempDir(), "export-1")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("leftover after RemoveTemp() = %v, want removed", err)
+	if left, err := os.ReadDir(s.TempDir()); err != nil || len(left) != 0 {
+		t.Errorf("left %v, %v after RemoveTemp(), want none", left, err)
 	}
 
 	if projects, err := s.Projects(); err != nil || len(projects) != 1 {

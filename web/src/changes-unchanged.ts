@@ -1,8 +1,18 @@
 // DIF-15。変更した関数がないときに、何が変わっていないのかを出す文
 import type { ChangesResponse } from "./api-types";
 
-export function unchangedText(data: ChangesResponse) {
-  const { branch, base, commits, files, goFiles } = data;
+// 比べる範囲に、確かめるものがないとき
+function nothingText({ branch, base, commits, files, worktree }: ChangesResponse) {
+  if (worktree) {
+    if (files > 0) {
+      return null;
+    }
+    return {
+      title: "まだコミットしていない変更はありません",
+      description:
+        "作業中のフォルダは、最後のコミットと同じです。コミットした変更は、上のメニューからブランチを選ぶと確かめられます。",
+    };
+  }
   if (branch === base) {
     return {
       title: `確かめるブランチと比べる先が、どちらも ${base} です`,
@@ -14,6 +24,15 @@ export function unchangedText(data: ChangesResponse) {
       title: `${base} にないコミットはありません`,
       description: `${branch} は、もう ${base} に取り込まれたか、${base} から分かれた後に、まだコミットしていません。`,
     };
+  }
+  return null;
+}
+
+export function unchangedText(data: ChangesResponse) {
+  const { base, commits, files, goFiles } = data;
+  const nothing = nothingText(data);
+  if (nothing !== null) {
+    return nothing;
   }
   if (files === 0) {
     return {

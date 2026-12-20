@@ -18,6 +18,8 @@ const (
 	tipWork  = "work-tip"
 	tipOther = "other-tip"
 	forked   = "fork"
+	// treeEdited は、コミットしていない変更を入れた中身
+	treeEdited = "edited-tree"
 )
 
 var lastCommit = time.Date(2026, time.December, 7, 14, 32, 0, 0, time.UTC)
@@ -43,7 +45,14 @@ type comparing struct {
 	loadErrs map[string]error
 	missing  []domain.Missing
 	dirty    bool
+	// tree は、作業中の中身。forgotten は、写しを消したフォルダ。
+	tree      string
+	treeErr   error
+	forgotten []string
 }
+
+// comparingTree は、comparing の作業中のフォルダ。
+type comparingTree struct{ c *comparing }
 
 func newComparing(t *testing.T) *comparing {
 	t.Helper()
@@ -57,6 +66,7 @@ func newComparing(t *testing.T) *comparing {
 		compared:   map[domain.ChangeEnd]*domain.Analysis{domain.EndBefore: nil, domain.EndAfter: nil},
 		branch:     "work",
 		head:       tipWork,
+		tree:       treeEdited,
 		tips:       map[string]string{"main": tipMain, "develop": "develop-tip", "other": tipOther, "work": tipWork},
 		loadErrs:   map[string]error{},
 		files: []domain.ChangedFile{
@@ -145,8 +155,37 @@ func (c *comparing) comparisonGit() ComparisonGit {
 
 			return dir, os.Mkdir(dir, 0o700)
 		},
+		Worktree: comparingTree{c},
 	}
 }
+
+func (w comparingTree) Take(context.Context, string) (domain.Snapshot, error) {
+	if w.c.treeErr != nil {
+		return domain.Snapshot{}, w.c.treeErr
+	}
+
+	return domain.Snapshot{Head: w.c.head, Tree: w.c.tree}, nil
+}
+
+func (w comparingTree) ChangesNow(context.Context, string) (domain.Changes, error) {
+	return domain.Changes{From: w.c.head, To: w.c.tree, Files: w.c.files}, w.c.treeErr
+}
+
+func (w comparingTree) Changes(_ context.Context, _ string, taken domain.Snapshot) (domain.Changes, error) {
+	return domain.Changes{From: taken.Head, To: taken.Tree, Files: w.c.files}, w.c.gitErr
+}
+
+func (comparingTree) Diff(_ context.Context, _ string, taken domain.Snapshot, _ string) (domain.FileDiff, error) {
+	return domain.FileDiff{File: domain.ChangedFile{Path: taken.Head + ".." + taken.Tree}}, nil
+}
+
+func (comparingTree) Export(_ context.Context, _, tree, into string) (string, error) {
+	dir := filepath.Join(into, "working "+tree)
+
+	return dir, os.MkdirAll(dir, 0o700) //nolint:wrapcheck // テストの中だけで使う
+}
+
+func (w comparingTree) Forget(dir string) { w.c.forgotten = append(w.c.forgotten, dir) }
 
 // load は、A が B を呼ぶコードの解析結果を返す。
 func (c *comparing) load(

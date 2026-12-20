@@ -161,7 +161,7 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	readJSON(t, site+"/api/projects/shop-api/branches", &branches)
 
 	wantBranches := web.BranchesResponse{
-		Current: "feature/bulk-discount", Base: "main", Branches: []web.BranchItem{
+		Current: "feature/bulk-discount", Base: "main", Worktree: true, Branches: []web.BranchItem{
 			{
 				Name:    "feature/bulk-discount",
 				Commits: 1,

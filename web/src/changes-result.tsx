@@ -1,6 +1,7 @@
 // 「変更の確認」の、解析の結果
 import type { ChangesResponse } from "./api-types";
 import { ChangeCounts } from "./changes-counts";
+import { useSelectedBranches } from "./changes-data";
 import { ChangePlaces } from "./changes-places";
 import { unchangedText } from "./changes-unchanged";
 import { namesOf, unreadableNotices } from "./changes-unreadable";
@@ -18,19 +19,35 @@ function lackText(names: string[] | null, what: string, missed: string) {
 
 // NAV-06。結果が途中までのときに、その数をすべてと思わせない
 function Notices({ data }: { data: ChangesResponse }) {
+  const { setWorktree } = useSelectedBranches();
   const lacks = [
     ...lackText(data.unread, "解析に入っていない Go のファイル", "変更した関数"),
     ...unreadableNotices(data),
     ...lackText(data.missing, "取得できなかった依存のパッケージ", "影響"),
   ];
-  if (data.uncommitted) {
-    lacks.unshift("まだコミットしていない変更は、結果に入っていません。");
-  }
-  if (lacks.length === 0) {
+  if (lacks.length === 0 && !data.uncommitted) {
     return null;
   }
   return (
     <ul className="changes-notices" aria-label="結果に入っていないもの">
+      {data.uncommitted && (
+        <li>
+          <WarningIcon />
+          <span>
+            まだコミットしていない変更は、結果に入っていません。
+            <button
+              type="button"
+              onClick={() => {
+                // このボタンは消えるので、メニューから選んだときと同じ所へ、先にフォーカスを移す
+                document.querySelector<HTMLElement>(".branch-button")?.focus();
+                setWorktree();
+              }}
+            >
+              作業中の変更を確かめる
+            </button>
+          </span>
+        </li>
+      )}
       {lacks.map((text) => (
         <li key={text}>
           <WarningIcon />

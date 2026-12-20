@@ -21,7 +21,7 @@ type ProjectRuns struct {
 	Comparisons interface{ Forget(id string) }
 }
 
-// changeSide は、変更の前か後の側と、そのコミット。
+// changeSide は、変更の前か後の側と、そのコミット。作業中の変更の後の側では、中身のツリー。
 type changeSide struct {
 	end    domain.ChangeEnd
 	commit string
@@ -60,13 +60,17 @@ type comparisonRun struct {
 	done   chan struct{}
 }
 
-// Forget は、id のプロジェクトの解析をやめ、後片付けを終えるまで待つ。一覧から外すときに呼ぶ。
+// Forget は、id のプロジェクトの解析をやめ、後片付けを終えるまで待ち、作業中の中身の写しを消す。一覧から外すときに呼ぶ。
 func (u *CompareUsecase) Forget(id string) {
 	u.mu.Lock()
 	done := u.drop(id)
 	u.mu.Unlock()
 
 	<-done
+
+	if project, err := findProject(u.store.Projects, id); err == nil {
+		u.git.Worktree.Forget(project.Dir)
+	}
 }
 
 // Work は、ctx が切れるまで、Start で頼まれた解析を、頼まれた順に 1 つずつ進める。返り方と failed は、AnalyzeUsecase の Work と同じ。
@@ -197,7 +201,7 @@ func (u *CompareUsecase) finish(run *comparisonRun, err error) {
 }
 
 func (u *CompareUsecase) analyzeBoth(ctx context.Context, run *comparisonRun) error {
-	changes, err := u.git.Changes(ctx, run.project.Dir, run.commits.Base, run.commits.Head)
+	changes, err := u.changes(ctx, run.project.Dir, run.commits)
 	if err != nil || !changes.HasGo() {
 		return err
 	}
@@ -259,7 +263,7 @@ func (u *CompareUsecase) reuse(project domain.Project, side changeSide) (bool, e
 
 // analyzeEnd は、side を解析し、結果を保存する。
 func (u *CompareUsecase) analyzeEnd(ctx context.Context, run *comparisonRun, side changeSide) error {
-	analysis, err := u.loadEnd(ctx, run.project, side, func(progress domain.Progress) {
+	analysis, err := u.loadEnd(ctx, run, side, func(progress domain.Progress) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 
@@ -285,7 +289,7 @@ func (u *CompareUsecase) saveEnd(project domain.Project, side changeSide, analys
 }
 
 func (u *CompareUsecase) loadEnd(
-	ctx context.Context, project domain.Project, side changeSide, report func(domain.Progress),
+	ctx context.Context, run *comparisonRun, side changeSide, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	load := func(
 		ctx context.Context, dir string, skip []string, report func(domain.Progress),
@@ -298,8 +302,12 @@ func (u *CompareUsecase) loadEnd(
 		return u.load(ctx, dir, skip, report)
 	}
 
-	analysis, err := commitLoader{u.store.TempDir(), u.git.Export, load}.
-		loadCommit(ctx, project, side.commit, report)
+	export := u.git.Export
+	if run.commits.Worktree && side.end == domain.EndAfter {
+		export = u.git.Worktree.Export
+	}
+
+	analysis, err := commitLoader{u.store.TempDir(), export, load}.loadCommit(ctx, run.project, side.commit, report)
 
 	switch {
 	// Go のコードをこのブランチで足し始めたときも、足した関数を出せるように、前のコードは空とする
