@@ -15,8 +15,9 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
-// 止めた後に、子のプロセスの出力を閉じるまで待つ長さ。プロセスグループごと止めるので、ふつうは待たない
-const waitAfterStop = 5 * time.Second
+// 止めるように頼んでから、子が自分で終わるのを待つ長さ。ふつうはすぐに終わる。
+// 子の中の gocommand は、go が割り込みで終わらなければ 5 秒で強く止めるので、それより長くする
+const waitAfterStop = 7 * time.Second
 
 // 子のプロセスから、errors.Is で見分けられるように渡すエラー。親と子は同じ実行ファイルなので、番号で渡す
 var passedErrors = []error{domain.ErrNoGoMod, domain.ErrNoGo, fs.ErrNotExist}
@@ -63,7 +64,7 @@ func LoadApart(name string, args ...string) func(
 	return func(
 		ctx context.Context, dir string, skip []string, report func(domain.Progress),
 	) (*domain.Analysis, error) {
-		// 子は止めるときに SIGKILL で止めるので、子が作る一時のファイル（go.work、go のビルド）は、親が消す
+		// 子が自分で終わらなければ SIGKILL で止めるので、子が作る一時のファイル（go.work、go のビルド）は、親が消す
 		temp, err := os.MkdirTemp("", "atlas-apart-")
 		if err != nil {
 			return nil, fmt.Errorf("start analysis process: %w", err)
@@ -82,6 +83,9 @@ func LoadApart(name string, args ...string) func(
 			return nil, fmt.Errorf("start analysis process: %w", err)
 		}
 
+		// go は別のプロセスグループで動き、子を SIGKILL で止めると残るので、子に go を止めさせる（ServeApart）
+		cmd.Cancel = in.Close
+
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			return nil, fmt.Errorf("start analysis process: %w", err)
@@ -95,6 +99,10 @@ func LoadApart(name string, args ...string) func(
 		in.Close()
 
 		waitErr := cmd.Wait()
+
+		if ctx.Err() != nil {
+			killGroup(cmd)
+		}
 
 		switch failure := (*apartError)(nil); {
 		case ctx.Err() != nil:

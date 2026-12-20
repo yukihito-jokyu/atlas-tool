@@ -128,18 +128,11 @@ func TestLoadApartStopsTheProcessWhenCanceled(t *testing.T) {
 			t.Errorf("LoadApart() error = %v, want %v", err, context.Canceled)
 		}
 
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("LoadApart() did not return after being stopped")
 	}
 
-	out, err := exec.CommandContext(t.Context(), "ps", "-A", "-o", "command=").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if strings.Contains(string(out), mark) {
-		t.Error("the analysis processes are left after being stopped")
-	}
+	assertNoProcess(t, mark)
 }
 
 // ANA-20、ANA-21。複数モジュールの解析を、go が動いている間に止めても、一時のフォルダ（go.work など）を残さない。
@@ -190,6 +183,22 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 
 	if left, err := os.ReadDir(temp); err != nil || len(left) != 0 {
 		t.Errorf("temp folder after LoadApart() was canceled = %v, %v, want empty", left, err)
+	}
+
+	// go は子と別のプロセスグループで動くので、子のグループを止めるだけでは残り、消した一時のフォルダも作り直す
+	assertNoProcess(t, compiler)
+}
+
+func assertNoProcess(t *testing.T, mark string) {
+	t.Helper()
+
+	out, err := exec.CommandContext(t.Context(), "ps", "-A", "-ww", "-o", "command=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(out), mark) {
+		t.Errorf("processes with %s are left after being stopped", mark)
 	}
 }
 
