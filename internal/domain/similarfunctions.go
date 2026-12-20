@@ -6,7 +6,7 @@ import (
 )
 
 // addSimilar は、変わったファイルの、まだ組になっていない関数のうち、変えていない行が、長いほうの関数の半分より多いものを組にする。
-// 半分より多いので、1 つの関数に相手は 1 つしかない。
+// 半分より多いので、同じ行に 2 つの関数がなければ、相手は 1 つしかない。
 func (p functionPairs) addSimilar(changes Changes, before, after []Function) {
 	byFile := func(fn Function) string { return fn.File }
 	olds, news := groupAlone(before, p.toAfter, byFile), groupAlone(after, p.toBefore, byFile)

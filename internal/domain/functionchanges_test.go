@@ -227,8 +227,14 @@ func TestFunctionChangesOfMovedFunctions(t *testing.T) {
 			before: "app/a a/a.go 3-5 A; app/c c/a.go 3-5 A", after: "app/b b/a.go 3-5 A; app/a a/a.go 3-5 A",
 		},
 		"tests moved to the external test package": {
-			files:  modified("a_test.go", 1, 1, 1, 1),
-			before: "app a_test.go 3-5 TestA", after: "app a_test.go 3-5 TestA",
+			files: append(
+				modified("a_test.go", 1, 1, 1, 1),
+				ChangedFile{Path: "b_test.go", Status: ChangeDeleted, Lines: lineChanges(1, 5, 0, 0)},
+				ChangedFile{Path: "c_test.go", Status: ChangeAdded, Lines: lineChanges(0, 0, 1, 5)},
+			),
+			before: "app a_test.go 3-5 TestA; app b_test.go 3-5 TestB",
+			after:  "app_test a_test.go 3-5 TestA; app_test c_test.go 3-5 TestB",
+			want:   []string{"modified TestB"},
 		},
 	})
 }
@@ -329,7 +335,7 @@ func analysisOf(functions, only string) *Analysis {
 
 		a.Functions = append(a.Functions, fn)
 
-		if file := (File{Path: fn.File, Package: pkg}); !slices.Contains(a.Files, file) {
+		if file := (File{Path: fn.File, Package: strings.TrimSuffix(pkg, "_test")}); !slices.Contains(a.Files, file) {
 			a.Files = append(a.Files, file)
 		}
 	}
