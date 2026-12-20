@@ -18,14 +18,17 @@ const reasons: Record<string, string> = {
 // 直す所がわかるように、理由と場所を付ける。使っているパッケージが壊れているときは、そちらを直す
 function unreadableText({ package: name, reason, test, file, line, cause }: UnreadablePackage) {
   if (cause) {
-    return `${name}：${cause} を読めないため`;
+    return `${name}（${cause} を読めないため）`;
   }
   const place = file ? `、${file}:${line}` : "";
-  return `${name}：${test ? "テストの" : ""}${reasons[reason] ?? "理由はわからない"}${place}`;
+  return `${name}（${test ? "テストの" : ""}${reasons[reason] ?? "理由はわからない"}${place}）`;
 }
 
+// 名前が長いので、1 行に 1 つずつ書く
 export function unreadableNames(unreadable: UnreadablePackage[]) {
-  return namesOf(unreadable.map((item) => unreadableText(item)));
+  const names = unreadable.slice(0, shownNames).map((item) => unreadableText(item));
+  const more = unreadable.length - shownNames;
+  return [...names, ...(more > 0 ? [`ほか ${more.toLocaleString()} 件`] : [])].join("\n");
 }
 
 function isIn(side: UnreadablePackage[], item: UnreadablePackage) {
@@ -49,6 +52,6 @@ export function unreadableNotices({ unreadable }: ChangesResponse) {
     .filter(({ items }) => items.length > 0)
     .map(
       ({ where, items, missed }) =>
-        `${where}、読めなかったパッケージが ${items.length.toLocaleString()} 件あり、${missed}（${unreadableNames(items)}）。`,
+        `${where}、読めなかったパッケージが ${items.length.toLocaleString()} 件あり、${missed}。\n${unreadableNames(items)}`,
     );
 }

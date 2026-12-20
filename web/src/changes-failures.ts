@@ -59,7 +59,7 @@ function nothingReadableText(unreadable: UnreadablePackage[]) {
   }
   return {
     title: "変更の後のコードに、読めるパッケージがありません",
-    description: `${unreadable.length.toLocaleString()} 件のパッケージに誤りがあります（${unreadableNames(unreadable)}）。確かめるブランチに切り替え、端末で go build ./... を流して出た誤りを直し、コミットしてから、もう一度読み込んでください。`,
+    description: `${unreadable.length.toLocaleString()} 件のパッケージを読めませんでした。\n${unreadableNames(unreadable)}\n確かめるブランチに切り替え、端末で go build ./... を流して出た誤りを直し、コミットしてから、もう一度読み込んでください。`,
   };
 }
 

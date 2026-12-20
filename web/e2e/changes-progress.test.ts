@@ -167,7 +167,18 @@ for (const [name, width] of Object.entries(widths)) {
     await page.setViewportSize({ width, height: 900 });
     await openChanges(page, changesAnalyzing({ stage: "waiting", percent: 50 }));
     await expect(bar(page)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
 
+    const lines = await sides(page)
+      .locator(".analyzing-stage-name")
+      .evaluateAll((names) =>
+        names.map((label) => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return range.getClientRects().length;
+        }),
+      );
+    expect(lines).toStrictEqual([1, 1]);
     const { compared, problems } = await textProblemsIn(page, ".changes-body");
     expect(compared).toBeGreaterThan(0);
     expect(problems).toStrictEqual([]);

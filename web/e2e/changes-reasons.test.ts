@@ -91,9 +91,9 @@ test("読めなかったパッケージを、変える前、変えた後、両�
   });
 
   await expect(notices(page)).toHaveText([
-    "変える前と後のどちらのコードでも、読めなかったパッケージが 1 件あり、影響を見落としているかもしれません。誤りを直してコミットすると、結果に入ります（shop-api/internal/broken：構文の誤り、internal/broken/a.go:20）。",
-    "変えた後のコードで、読めなかったパッケージが 2 件あり、影響を見落としているかもしれません。誤りを直してコミットすると、結果に入ります（m/a：m/b を読めないため、m/b：テストの型の誤り、internal/broken/a.go:12）。",
-    "変える前のコードで、読めなかったパッケージが 1 件あり、消した関数とその影響を見落としているかもしれません（m/old：go がパッケージとして扱えない）。",
+    "変える前と後のどちらのコードでも、読めなかったパッケージが 1 件あり、影響を見落としているかもしれません。誤りを直してコミットすると、結果に入ります。 shop-api/internal/broken（構文の誤り、internal/broken/a.go:20）",
+    "変えた後のコードで、読めなかったパッケージが 2 件あり、影響を見落としているかもしれません。誤りを直してコミットすると、結果に入ります。 m/a（m/b を読めないため） m/b（テストの型の誤り、internal/broken/a.go:12）",
+    "変える前のコードで、読めなかったパッケージが 1 件あり、消した関数とその影響を見落としているかもしれません。 m/old（go がパッケージとして扱えない）",
   ]);
   await expect(changeRows(page)).toHaveCount(sampleRows);
 });
@@ -110,10 +110,9 @@ test("変えた後のコードをすべて読めなければ、どのパッケ�
 
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("変更の後のコードに、読めるパッケージがありません");
-  await expect(alert).toContainText(
-    "4 件のパッケージに誤りがあります（m/a：構文の誤り、internal/broken/a.go:12、m/b：",
-  );
-  await expect(alert).toContainText("ほか 1");
+  await expect(alert).toContainText("4 件のパッケージを読めませんでした");
+  await expect(alert).toContainText("m/a（構文の誤り、internal/broken/a.go:12） m/b（");
+  await expect(alert).toContainText("ほか 1 件");
   await expect(alert).not.toContainText("m/d");
   await expect(alert).toContainText("go build ./...");
   await expect(changeCounts(page)).toHaveCount(0);
