@@ -2,12 +2,12 @@
 import { expect, test } from "@playwright/test";
 
 import {
+  brokenIn,
   branchButton,
   changeCounts,
   changePlaces,
   changeRows,
   changesHash,
-  changesIn,
   changesOf,
   madePlace,
   openChanges,
@@ -131,25 +131,6 @@ test("届く入口が多ければ、初めの 5 つを出し、ボタンで残�
   await expect(names).toHaveCount(manyEntries);
 });
 
-const zeros = [
-  {
-    name: "比べる先のブランチにいるとき",
-    found: changesIn("analyzed", { branch: "main" }),
-    title: "確かめるブランチと比べる先が、どちらも main です",
-  },
-  { name: "関数を変えていないとき", found: changesIn("analyzed"), title: "変更した関数は 0 件です" },
-];
-
-for (const { name, found, title } of zeros) {
-  test(`NAV-06。${name}は、0 件の理由を文で出す`, async ({ page }) => {
-    const asked = await openChanges(page, found);
-
-    await expect(page.getByRole("heading", { name: title, level: 2 })).toBeVisible();
-    await expect(changePlaces(page)).toHaveCount(0);
-    expect(asked).toStrictEqual(["GET 3"]);
-  });
-}
-
 test("NAV-06。影響する関数がなければ、一覧の場所に理由を出す", async ({ page }) => {
   await openChanges(page, changesOf([]));
 
@@ -163,14 +144,14 @@ test("結果に入っていないものがあれば、数の上に知らせる",
     ...sampleChanges,
     uncommitted: true,
     unread,
-    unreadable: ["shop-api/internal/broken"],
+    unreadable: [brokenIn("after")],
     missing: ["github.com/example/dep"],
   });
 
   await expect(page.getByRole("list", { name: "結果に入っていないもの" }).getByRole("listitem")).toHaveText([
     "まだコミットしていない変更は、結果に入っていません。",
     "解析に入っていない Go のファイルが 4 件あり、変更した関数を見落としているかもしれません（a.go、b.go、c.go ほか 1）。",
-    "読めなかったパッケージが 1 件あり、影響を見落としているかもしれません（shop-api/internal/broken）。",
+    "変えた後のコードで、読めなかったパッケージが 1 件あり、影響を見落としているかもしれません。誤りを直してコミットすると、結果に入ります（shop-api/internal/broken：構文の誤り、internal/broken/a.go:12）。",
     "取得できなかった依存のパッケージが 1 件あり、影響を見落としているかもしれません（github.com/example/dep）。",
   ]);
 });

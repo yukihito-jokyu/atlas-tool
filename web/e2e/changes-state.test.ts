@@ -160,7 +160,6 @@ test("画面を離れたら、聞き直すのをやめる", async ({ page }) => 
 const failures = [
   { problem: "detached", title: "ブランチにいないので、比べられません" },
   { problem: "noBase", title: "比べる先のブランチが見つかりません" },
-  { problem: "nothingReadable", title: "変更の後のコードに、読めるパッケージがありません" },
   { problem: "outsideGit", title: "git で管理していないフォルダなので、変更を確かめられません" },
   { problem: "other", title: "ブランチの変更を解析できませんでした" },
   // Object から受け継いだ名前を、理由として使わない

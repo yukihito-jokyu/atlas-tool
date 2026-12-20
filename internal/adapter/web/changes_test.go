@@ -83,15 +83,25 @@ func TestChangesAPI(t *testing.T) {
 			Unread: []string{
 				"gen_windows.go",
 			},
-			Unreadable: []string{"app/broken"},
-			Missing:    []string{"example.com/lib"},
+			Unreadable: []domain.UnreadableEnd{
+				{
+					Package: "app/broken", Test: true, Reason: domain.ReasonSyntax, File: "broken/a_test.go", Line: 3,
+					End: domain.EndBefore,
+				},
+				{Package: "app/use", Reason: domain.ReasonType, Cause: "app/broken", End: domain.EndAfter},
+			},
+			ChangedFiles: 5,
+			GoFiles:      4,
+			Missing:      []string{"example.com/lib"},
 		},
 	}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
 
 	status, contentType, body := get(t, base+"/api/projects/app/changes?depth=1")
 	want := `{"state":"analyzed","branch":"feature/a","base":"main","current":true,"commits":3,` +
-		`"last":"2026-12-07T14:32:00Z","baseCommit":"b1","headCommit":"h1","problem":"","uncommitted":true,"depth":1,` +
+		`"last":"2026-12-07T14:32:00Z","baseCommit":"b1","headCommit":"h1","problem":"","uncommitted":true,` +
+		`"files":5,"goFiles":4,` +
+		`"depth":1,` +
 		`"counts":{"changed":2,"impacts":2,"untested":1,"entries":1},"functions":[{"file":"a.go","functions":[` +
 		`{"name":"New","oldName":"Old","status":"renamed","line":2,"oldLine":3},` +
 		`{"name":"TestA","status":"modified","test":true,"oldLine":4,"otherFile":"b.go"}]}],"deeper":4,"places":[` +
@@ -102,7 +112,10 @@ func TestChangesAPI(t *testing.T) {
 		`{"fullName":"app.Create","name":"Create","file":"a.go","line":3,"depth":2,"tested":false,"before":false,` +
 		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"entries":[0]}],` +
 		`"entries":[{"method":"POST","path":"/orders","file":"main.go","line":18,"before":true}],` +
-		`"unread":["gen_windows.go"],"unreadable":["app/broken"],"missing":["example.com/lib"]}` + "\n"
+		`"unread":["gen_windows.go"],"unreadable":[` +
+		`{"package":"app/broken","end":"before","reason":"syntax","test":true,"file":"broken/a_test.go","line":3},` +
+		`{"package":"app/use","end":"after","reason":"type","cause":"app/broken"}],` +
+		`"missing":["example.com/lib"]}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET changes = %d %s\n%s\nwant\n%s", status, contentType, body, want)
@@ -148,7 +161,8 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 		}
 
 		return fmt.Sprintf(`{"state":%q,"branch":"work","base":"main","current":false,"commits":0,"last":"",`+
-			`"baseCommit":"","headCommit":"","problem":%q,`+progress+`"uncommitted":false,"depth":3,`+
+			`"baseCommit":"","headCommit":"","problem":%q,`+progress+
+			`"uncommitted":false,"files":0,"goFiles":0,"depth":3,`+
 			`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"functions":[],`+
 			`"deeper":0,"places":[],"entries":[],`+
 			`"unread":[],"unreadable":[],"missing":[]}`+"\n", state, problem)

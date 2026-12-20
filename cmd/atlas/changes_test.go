@@ -95,6 +95,7 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 				{Name: "TestBulkDiscount", Status: "added", Test: true, Line: 32},
 			}},
 		},
+		Files: 2, GoFiles: 2,
 		// 4 段目の RegisterRoutes と、5 段目の main
 		Deeper: 2,
 		Places: []web.ChangePlace{
@@ -132,7 +133,7 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 			{Method: "POST", Path: "/orders", File: "cmd/api/main.go", Line: 18},
 			{Method: "GET", Path: "/quotes", File: "cmd/api/main.go", Line: 19},
 		},
-		Unread: []string{}, Unreadable: []string{}, Missing: []string{},
+		Unread: []string{}, Unreadable: []web.UnreadablePackage{}, Missing: []string{},
 	}
 	if got := readChanges(t, site, ""); !reflect.DeepEqual(got, want) {
 		t.Errorf("GET changes =\n%+v\nwant\n%+v", got, want)

@@ -2,7 +2,13 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import type { BranchesResponse, ChangePlace, ChangesProgress, ChangesResponse } from "../src/api-types";
+import type {
+  BranchesResponse,
+  ChangePlace,
+  ChangesProgress,
+  ChangesResponse,
+  UnreadablePackage,
+} from "../src/api-types";
 import { answerFiles } from "./diff-server";
 import { answerAll } from "./function-map-helpers";
 
@@ -40,6 +46,8 @@ export const sampleChanges: ChangesResponse = {
   headCommit: "a".repeat(commitLength),
   problem: "",
   uncommitted: false,
+  files: 2,
+  goFiles: 2,
   depth: 3,
   counts: { changed: 1, impacts: 5, untested: 3, entries: 2 },
   functions: [
@@ -102,6 +110,12 @@ export function changesIn(state: string, more: Partial<ChangesResponse> = {}): C
 export function changesAnalyzing(progress: Partial<ChangesProgress> = {}): ChangesResponse {
   const first = { end: "before", last: false, stage: "readFiles", percent: 0, remaining: 0 };
   return changesIn("analyzing", { progress: { ...first, ...progress } });
+}
+
+// コンパイルできないパッケージ
+export function brokenIn(end: string, more: Partial<UnreadablePackage> = {}): UnreadablePackage {
+  const at = { file: "internal/broken/a.go", line: 12 };
+  return { package: "shop-api/internal/broken", end, reason: "syntax", ...at, ...more };
 }
 
 // 手で書いた 1 件。呼んでいる行は、関数の次の行

@@ -83,7 +83,7 @@ type Comparison struct {
 	Uncommitted bool
 	// Progress は、解析中のときの進み具合。
 	Progress ComparisonProgress
-	// Review は、解析済みのときの結果。
+	// Review は、解析済みのときの結果。後のコードで 1 つも読めずに失敗したときは、Unreadable だけを入れる。
 	Review domain.ChangeReview
 }
 
@@ -176,6 +176,10 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 		}
 		if !isIncomparable(failed) {
 			failure.Compared = found.commits
+		}
+
+		if nothing := (*nothingReadableError)(nil); errors.As(failed, &nothing) {
+			failure.Review.Unreadable = nothing.unreadable
 		}
 
 		return failure, nil

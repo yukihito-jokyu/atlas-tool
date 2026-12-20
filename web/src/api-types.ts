@@ -280,6 +280,16 @@ export type ChangeEntry = {
   before: boolean;
 };
 
+export type UnreadablePackage = {
+  package: string;
+  end: string;
+  reason: string;
+  test?: boolean;
+  file?: string;
+  line?: number;
+  cause?: string;
+};
+
 export type ChangesResponse = {
   state: string;
   branch: string;
@@ -292,6 +302,8 @@ export type ChangesResponse = {
   problem: string;
   progress?: ChangesProgress;
   uncommitted: boolean;
+  files: number;
+  goFiles: number;
   depth: number;
   counts: ChangeCounts;
   functions: FileFunctions[] | null;
@@ -299,7 +311,7 @@ export type ChangesResponse = {
   places: ChangePlace[] | null;
   entries: ChangeEntry[] | null;
   unread: string[] | null;
-  unreadable: string[] | null;
+  unreadable: UnreadablePackage[] | null;
   missing: string[] | null;
 };
 

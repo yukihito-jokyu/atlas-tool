@@ -48,6 +48,9 @@ type ChangesResponse struct {
 	Progress *ChangesProgress `json:"progress,omitempty"`
 	// Uncommitted は、結果に入っていない、今いるブランチの未コミットの変更か新しいファイルがあること。
 	Uncommitted bool `json:"uncommitted"`
+	// Files は、変わったファイルの数。GoFiles は、そのうち Go のファイルの数。変更した関数がないときに、何が変わっていないのかを見分ける（DIF-15）。
+	Files   int `json:"files"`
+	GoFiles int `json:"goFiles"`
 	// Depth は、places を出した段の上限。0 なら、すべて。
 	Depth  int          `json:"depth"`
 	Counts ChangeCounts `json:"counts"`
@@ -61,9 +64,26 @@ type ChangesResponse struct {
 	Entries []ChangeEntry `json:"entries"`
 	// Unread は、読めなかったので、変更した関数を見落としているかもしれない Go のファイル。
 	Unread []string `json:"unread"`
-	// Unreadable は、前か後のコードで読めなかったパッケージ。Missing は、取得できなかった依存のパッケージ。どちらかがあれば、影響も見落としているかもしれない。
-	Unreadable []string `json:"unreadable"`
-	Missing    []string `json:"missing"`
+	// Unreadable は、読めなかったパッケージ。before のもの、after のもの、の順に並べる。Missing は、取得できなかった依存のパッケージ。
+	// どちらかがあれば、影響も見落としているかもしれない。Unreadable は、nothingReadable で failed のときも入れる。
+	Unreadable []UnreadablePackage `json:"unreadable"`
+	Missing    []string            `json:"missing"`
+}
+
+// UnreadablePackage は、読めなかったパッケージと、その理由。コードの中身と、go の出した文は入れない。
+type UnreadablePackage struct {
+	Package string `json:"package"`
+	// End は、読めなかった側で、before か after。
+	End string `json:"end"`
+	// Reason は、domain.Reason の値。
+	Reason string `json:"reason"`
+	// Test は、読めなかったのがテストだけであること。
+	Test bool `json:"test,omitempty"`
+	// File と Line は、誤りの場所。わからなければ入れない。
+	File string `json:"file,omitempty"`
+	Line int    `json:"line,omitempty"`
+	// Cause は、このパッケージが使っている、壊れたパッケージ。なければ入れない。
+	Cause string `json:"cause,omitempty"`
 }
 
 // ChangesProgress は、変更の前と後のコードの解析を合わせた進み具合。
@@ -179,6 +199,8 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 		BaseCommit:  found.Compared.Base,
 		HeadCommit:  found.Compared.Head,
 		Uncommitted: found.Uncommitted,
+		Files:       review.ChangedFiles,
+		GoFiles:     review.GoFiles,
 		Depth:       limit,
 		Counts: ChangeCounts{
 			Changed:  review.Changed,
@@ -191,7 +213,7 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 		Places:     make([]ChangePlace, 0, len(review.Places)),
 		Entries:    make([]ChangeEntry, 0, len(review.Entries)),
 		Unread:     append([]string{}, review.Unread...),
-		Unreadable: append([]string{}, review.Unreadable...),
+		Unreadable: newUnreadable(review.Unreadable),
 		Missing:    append([]string{}, review.Missing...),
 	}
 
@@ -247,6 +269,18 @@ func newFileFunctions(files []domain.FileFunctions) []FileFunctions {
 		}
 
 		found = append(found, FileFunctions{File: file.File, Functions: functions})
+	}
+
+	return found
+}
+
+func newUnreadable(unreadable []domain.UnreadableEnd) []UnreadablePackage {
+	found := make([]UnreadablePackage, 0, len(unreadable))
+	for _, u := range unreadable {
+		found = append(found, UnreadablePackage{
+			Package: u.Package, End: string(u.End), Reason: string(u.Reason), Test: u.Test,
+			File: u.File, Line: u.Line, Cause: u.Cause,
+		})
 	}
 
 	return found

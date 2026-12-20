@@ -27,6 +27,15 @@ type changeSide struct {
 	commit string
 }
 
+// nothingReadableError は、domain.ErrNothingReadable に、読めなかったパッケージを付けたもの。
+type nothingReadableError struct {
+	unreadable []domain.UnreadableEnd
+}
+
+func (*nothingReadableError) Error() string { return domain.ErrNothingReadable.Error() }
+
+func (*nothingReadableError) Unwrap() error { return domain.ErrNothingReadable }
+
 // Forget は、どちらの解析もやめ、止まるのを待つ。
 func (r ProjectRuns) Forget(id string) error {
 	r.Comparisons.Forget(id)
@@ -297,7 +306,7 @@ func (u *CompareUsecase) loadEnd(
 	case err != nil:
 		return nil, err
 	case side.end == domain.EndAfter && len(analysis.Files) == 0:
-		return nil, domain.ErrNothingReadable
+		return nil, &nothingReadableError{domain.UnreadableAt(side.end, analysis)}
 	}
 
 	return analysis, nil

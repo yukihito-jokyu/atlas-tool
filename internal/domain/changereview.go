@@ -20,9 +20,20 @@ type ChangeReview struct {
 	Entries []ReviewEntry
 	// Unread は、FunctionChanges の Unread。
 	Unread []string
-	// Unreadable と Missing は、前か後のコードで読めなかったパッケージと、取得できなかった依存のパッケージ。Path の順に並べる。
-	Unreadable []string
-	Missing    []string
+	// Unreadable は、読めなかったパッケージ。前のコードのもの、後のコードのもの、の順に並べる。
+	Unreadable []UnreadableEnd
+	// Missing は、前か後のコードで、取得できなかった依存のパッケージ。Path の順に並べる。
+	Missing []string
+	// ChangedFiles は、変わったファイルの数。GoFiles は、そのうち、前か後が Go のファイルの数。
+	ChangedFiles int
+	GoFiles      int
+}
+
+// UnreadableEnd は、変更の End の側のコードで、読めなかったパッケージ。
+type UnreadableEnd struct {
+	Unreadable
+
+	End ChangeEnd
 }
 
 // ReviewPlace は、確かめる場所の 1 つの関数。
@@ -54,6 +65,16 @@ type ReviewEntry struct {
 	Before bool
 }
 
+// UnreadableAt は、変更の end の側の a で、読めなかったパッケージを返す。
+func UnreadableAt(end ChangeEnd, a *Analysis) []UnreadableEnd {
+	found := make([]UnreadableEnd, 0, len(a.Unreadable))
+	for _, u := range a.Unreadable {
+		found = append(found, UnreadableEnd{u, end})
+	}
+
+	return found
+}
+
 // Untested は、Places のうち、テストがない関数の数。
 func (r ChangeReview) Untested() int {
 	count := 0
@@ -69,11 +90,19 @@ func (r ChangeReview) Untested() int {
 
 // HasGo は、変わったファイルに、前か後が Go のファイルがあるかを返す。なければ、ReviewOf はいつも 0 件になる。
 func (c Changes) HasGo() bool {
-	return slices.ContainsFunc(c.Files, func(file ChangedFile) bool {
-		oldPath, newPath := goPaths(file)
+	return c.goFiles() > 0
+}
 
-		return oldPath != "" || newPath != ""
-	})
+func (c Changes) goFiles() int {
+	count := 0
+
+	for _, file := range c.Files {
+		if oldPath, newPath := goPaths(file); oldPath != "" || newPath != "" {
+			count++
+		}
+	}
+
+	return count
 }
 
 // ReviewOf は、changes で確かめる場所を返す。Places は limit の段までにし、0 ならすべてにする。
@@ -82,14 +111,16 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 	// 先にいくつあるかを数えるために、最後までたどってから limit で切る
 	found := FunctionChangesOf(changes, before, after, 0)
 	review := ChangeReview{
-		Files:   functionsByFile(changes, found.Functions),
-		Entries: reviewEntries(before, after, found.Functions),
-		Unread:  found.Unread,
-		Unreadable: pathsOf(
-			slices.Concat(before.Unreadable, after.Unreadable),
-			func(u Unreadable) string { return u.Package },
+		Files:        functionsByFile(changes, found.Functions),
+		Entries:      reviewEntries(before, after, found.Functions),
+		Unread:       found.Unread,
+		Unreadable:   slices.Concat(UnreadableAt(EndBefore, before), UnreadableAt(EndAfter, after)),
+		ChangedFiles: len(changes.Files),
+		GoFiles:      changes.goFiles(),
+		Missing: pathsOf(
+			slices.Concat(before.Missing, after.Missing),
+			func(m Missing) string { return m.Package },
 		),
-		Missing: pathsOf(slices.Concat(before.Missing, after.Missing), func(m Missing) string { return m.Package }),
 	}
 
 	for _, change := range found.Functions {
