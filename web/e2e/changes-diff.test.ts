@@ -192,6 +192,12 @@ test("変更した関数を、足したか、消したか、移したかを付�
     ],
   });
 
+  // 消した行では、前の名前を太字にする
+  await answerFiles(page, undefined, () =>
+    fileDiff([diffLine("-func (t *T) Old() {"), diffLine("+func (t *T) New() {"), diffLine("+func New() {")]),
+  );
+  await page.reload();
+  await expect(diffRows(page).locator("b")).toHaveText(["Old", "New"]);
   await expect(diffPane(page).locator(".diff-foot p")).toHaveText([
     "変更した関数 T.New（T.Old から変更）、Gone（削除）、Added（追加）、Out（b.go へ移した）、In（c.go から移した）",
     "変更したテスト TestA。数には入れていません",
