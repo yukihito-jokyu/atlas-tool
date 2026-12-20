@@ -49,23 +49,52 @@ const otherFailure = {
 
 const reselect = "名前を変えたか、消したのかもしれません。上のメニューから選び直してください。";
 
-function nothingReadableText(unreadable: UnreadablePackage[]) {
+// 結果を出した後に atlas を起動し直すなどで、比べたときの中身がなくなり、今の中身とも違うとき
+export const worktreeMoved = {
+  title: "比べた後に、作業中のフォルダが変わりました",
+  description: "比べたときの中身は、もう残っていません。「調べ直す」を押すと、今の中身で比べます。",
+};
+
+// 作業中の変更では、コミットしなくても、直せば確かめられる
+const worktreeFailures: typeof failures = {
+  noBranch: {
+    title: "まだコミットがないので、比べられません",
+    description: "作業中の変更は、最後のコミットと比べます。一度コミットすると、その後の変更を確かめられます。",
+  },
+  noGoMod: {
+    title: "作業中のフォルダに、go.mod が見つかりません",
+    description: "プロジェクトのフォルダに go.mod があるかを確かめてから、もう一度読み込んでください。",
+  },
+  worktreeUnreadable: {
+    title: "作業中のファイルを読めませんでした",
+    description: "読む権限のないファイルがあるか、読んでいる間に消えました。確かめてから、もう一度読み込んでください。",
+  },
+  worktreeMoved,
+  other: {
+    title: "作業中の変更を解析できませんでした",
+    description: otherFailure.description,
+  },
+};
+
+function nothingReadableText(unreadable: UnreadablePackage[], worktree: boolean) {
   if (unreadable.length === 0) {
     return {
       title: "変更の後のコードに、解析する Go のファイルがありません",
-      description:
-        "確かめるブランチで Go のファイルをすべて消したか、残りが設定の「解析しないフォルダ」に入っているか、//go:build などのビルドの条件で外れています。上のメニューから、ほかのブランチも選べます。",
+      description: `${worktree ? "" : "確かめるブランチで "}Go のファイルをすべて消したか、残りが設定の「解析しないフォルダ」に入っているか、//go:build などのビルドの条件で外れています。上のメニューから、${worktree ? "" : "ほかの"}ブランチも選べます。`,
     };
   }
+  const fix = worktree
+    ? "端末で go build ./... を流して出た誤りを直してから、もう一度読み込んでください。"
+    : "確かめるブランチに切り替え、端末で go build ./... を流して出た誤りを直し、コミットしてから、もう一度読み込んでください。";
   return {
     title: "変更の後のコードに、読めるパッケージがありません",
-    description: `${unreadable.length.toLocaleString()} 件のパッケージを読めませんでした。\n${unreadableNames(unreadable)}\n確かめるブランチに切り替え、端末で go build ./... を流して出た誤りを直し、コミットしてから、もう一度読み込んでください。`,
+    description: `${unreadable.length.toLocaleString()} 件のパッケージを読めませんでした。\n${unreadableNames(unreadable)}\n${fix}`,
   };
 }
 
-export function failureText({ problem, branch, base, unreadable }: ChangesResponse) {
+export function failureText({ problem, branch, base, unreadable, worktree }: ChangesResponse) {
   if (problem === "nothingReadable") {
-    return nothingReadableText(unreadable ?? []);
+    return nothingReadableText(unreadable ?? [], worktree);
   }
   if (problem === "branchGone") {
     return { title: `確かめるブランチ ${branch} が見つかりません`, description: reselect };
@@ -73,6 +102,10 @@ export function failureText({ problem, branch, base, unreadable }: ChangesRespon
   if (problem === "baseGone") {
     return { title: `比べる先のブランチ ${base} が見つかりません`, description: reselect };
   }
-  const known = Object.hasOwn(failures, problem) ? failures[problem] : undefined;
-  return known ?? gitProblemText(problem, cannotReview) ?? otherFailure;
+  const known = worktree ? { ...failures, ...worktreeFailures } : failures;
+  return (
+    (Object.hasOwn(known, problem) ? known[problem] : undefined) ??
+    gitProblemText(problem, cannotReview) ??
+    otherFailure
+  );
 }

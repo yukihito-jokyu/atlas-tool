@@ -36,10 +36,10 @@ function isIn(side: UnreadablePackage[], item: UnreadablePackage) {
 }
 
 // 前から読めないものは、このブランチの誤りではないので、後だけで読めないものと分ける。場所は、直す側の、後のコードのものにする
-export function unreadableNotices({ unreadable }: ChangesResponse) {
+export function unreadableNotices({ unreadable, worktree }: ChangesResponse) {
   const before = (unreadable ?? []).filter(({ end }) => end === "before");
   const after = (unreadable ?? []).filter(({ end }) => end === "after");
-  const fix = "影響を見落としているかもしれません。誤りを直してコミットすると、結果に入ります";
+  const fix = `影響を見落としているかもしれません。誤りを直して${worktree ? "調べ直す" : "コミットする"}と、結果に入ります`;
   return [
     { where: "変える前と後のどちらのコードでも", items: after.filter((item) => isIn(before, item)), missed: fix },
     { where: "変えた後のコードで", items: after.filter((item) => !isIn(before, item)), missed: fix },

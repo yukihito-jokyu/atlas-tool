@@ -18,7 +18,12 @@ function Cautions({ data, view }: { data: ChangesResponse; view: string }) {
           は、変える前のコードで見つけた場所です。今は呼んでいないことがあります。
         </p>
       )}
-      {!data.current && (
+      {data.worktree && (
+        <p className="place-none">
+          名前から開く「つながり」は、最後にプロジェクトを解析したときの結果です。その後に変えたところは、ヘッダーの「解析する」を押すと入ります。
+        </p>
+      )}
+      {!data.worktree && !data.current && (
         <p className="place-none">
           名前から開く「つながり」は、作業中のフォルダを解析した結果です。{data.branch} のコードとは違うことがあります。
         </p>

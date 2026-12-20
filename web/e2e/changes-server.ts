@@ -106,6 +106,11 @@ export const sampleChanges: ChangesResponse = {
   missing: [],
 };
 
+// 今のブランチを変えた上に、まだコミットしていない変更だけを、最後のコミットと比べた答え
+export function worktreeChanges(more: Partial<ChangesResponse> = {}): ChangesResponse {
+  return { ...sampleChanges, ...more, worktree: true, base: "", commits: 0, last: "" };
+}
+
 // 結果のない答え
 export function changesIn(state: string, more: Partial<ChangesResponse> = {}): ChangesResponse {
   const counts = { changed: 0, impacts: 0, untested: 0, entries: 0 };
@@ -161,10 +166,10 @@ export async function answerBranches(page: Page, found: BranchesResponse | numbe
 }
 
 // 本物の atlas には解析させない。GET には get の答えを、POST には解析中と返し、頼まれた順を記録する
-// 選んだブランチと比べる先があれば、「GET 3 work → main」のように記録する
+// 選んだブランチと比べる先があれば「GET 3 work → main」、作業中の変更なら「GET 3 作業中」のように記録する
 export async function answerChanges(
   page: Page,
-  get: (depth: string, selected: { branch: string; base: string }) => Answer | Promise<Answer>,
+  get: (depth: string, selected: { branch: string; base: string; worktree: boolean }) => Answer | Promise<Answer>,
 ) {
   await answerAll(page);
   await answerBranches(page);
@@ -176,10 +181,11 @@ export async function answerChanges(
   await page.route("/api/projects/*/changes*", async (route) => {
     const query = new URL(route.request().url()).searchParams;
     const depth = query.get("depth") ?? "";
-    const selected = { branch: query.get("branch") ?? "", base: query.get("base") ?? "" };
+    const worktree = query.get("worktree") === "1";
+    const selected = { branch: query.get("branch") ?? "", base: query.get("base") ?? "", worktree };
     const isPost = route.request().method() === "POST";
     const pair = selected.branch + selected.base === "" ? "" : ` ${selected.branch} → ${selected.base}`;
-    asked.push(`${isPost ? "POST" : `GET ${depth}`}${pair}`);
+    asked.push(`${isPost ? "POST" : `GET ${depth}`}${pair}${worktree ? " 作業中" : ""}`);
     if (isPost) {
       await route.fulfill({ status: accepted, json: changesAnalyzing() });
       return;

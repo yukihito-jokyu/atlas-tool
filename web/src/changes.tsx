@@ -51,13 +51,13 @@ function Body({ watch, onRetry, focusRetry }: Retry & { watch: ReturnType<typeof
   if (data.state === "analyzed") {
     return <ChangesResult data={data} />;
   }
+  const moved = data.worktree ? "作業中のフォルダが変わったか" : "ブランチが動いたか";
   const text =
     data.state === "failed"
       ? failureText(data)
       : {
           title: "解析が途中で止まりました",
-          description:
-            "ブランチが動いたか、別のタブでほかのブランチを確かめたか、atlas を起動し直しました。もう一度読み込むと、解析し直します。",
+          description: `${moved}、別のタブでほかのブランチを確かめたか、atlas を起動し直しました。もう一度読み込むと、解析し直します。`,
         };
   return <StateView kind="error" {...text} onRetry={onRetry} focusRetry={focusRetry} />;
 }
@@ -71,7 +71,7 @@ export function Changes({ onRetry, focusRetry }: Retry) {
 
   return (
     <section className="changes" aria-labelledby="changes-title">
-      <ChangesHead project={project} data={data} />
+      <ChangesHead project={project} data={data} onRetry={onRetry} />
       {/* 解析は長くかかることがあるので、終わったことを支援技術に知らせる */}
       <output className="visually-hidden">
         {data?.state === "analyzed" && `影響する関数は ${data.counts.impacts.toLocaleString()} 件です`}

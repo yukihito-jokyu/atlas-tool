@@ -1,14 +1,18 @@
-// DIF-01、DIF-14。画面案 Fin-BranchMenu。「作業中の変更」は #90 で足す
-import { useEffect, useRef, useState } from "react";
+// DIF-01、DIF-02、DIF-14。画面案 Fin-BranchMenu
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
-import { fetchBranches } from "./api";
+import { fetchBranches, fetchWorktreeFiles } from "./api";
 import type { BranchesResponse, BranchItem } from "./api-types";
 import { commitsText, lastText } from "./branch-texts";
 import { CheckIcon, ChevronIcon } from "./icons";
+import { useLoaded } from "./loaded";
 import { useMenuButton } from "./menu-button";
 
 // これより多いと、送らないと見えないブランチが出るので、絞り込む欄を出す
 const shownAtOnce = 6;
+
+const worktreeLabel = "作業中の変更";
 
 type Listed = "loading" | "error" | BranchesResponse;
 
@@ -40,6 +44,33 @@ function useBranches(project: string, base: string) {
   return listed;
 }
 
+// 大きいファイルがあると時間がかかるので、数はメニューを出した後に読む。わからなければ出さない
+function WorktreeItem({ project, checked, onChoose }: { project: string; checked: boolean; onChoose: () => void }) {
+  const load = useCallback(async () => await fetchWorktreeFiles(project), [project]);
+  const state = useLoaded(load);
+  let hint = "まだコミットしていない変更";
+  if (state.kind === "done" && state.value.problem === "") {
+    const { files } = state.value;
+    hint = files === 0 ? `${hint}はありません` : `まだコミットしていない ${files.toLocaleString()}ファイル`;
+  }
+
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="project-menu-item switch-item"
+      aria-current={checked ? "true" : undefined}
+      onClick={onChoose}
+    >
+      <span className="switch-name">
+        {worktreeLabel}
+        <span className="project-menu-hint">{hint}</span>
+      </span>
+      {checked && <CheckIcon />}
+    </button>
+  );
+}
+
 type ItemsProps = {
   label: string;
   branches: BranchItem[];
@@ -48,9 +79,11 @@ type ItemsProps = {
   onChoose: (name: string) => void;
   onPickBase?: () => void;
   base?: string;
+  // メニューの上に置く、ブランチでない項目。絞り込む間は、名前が合うときだけ出す
+  worktreeItem?: ReactNode;
 };
 
-function Items({ label, branches, checked, hintOf, onChoose, onPickBase, base }: ItemsProps) {
+function Items({ label, branches, checked, hintOf, onChoose, onPickBase, base, worktreeItem }: ItemsProps) {
   const [text, setText] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const wanted = text.trim().toLowerCase();
@@ -63,7 +96,7 @@ function Items({ label, branches, checked, hintOf, onChoose, onPickBase, base }:
 
   return (
     <div ref={ref} className="branch-choices">
-      {onPickBase === undefined && <p className="branch-note">{label}</p>}
+      {base === undefined && <p className="branch-note">{label}</p>}
       {branches.length > shownAtOnce && (
         <input
           type="search"
@@ -84,6 +117,7 @@ function Items({ label, branches, checked, hintOf, onChoose, onPickBase, base }:
         {shown.length === 0 && (branches.length === 0 ? "ブランチがありません" : "当てはまるブランチがありません")}
       </output>
       <div role="menu" aria-label={label}>
+        {worktreeItem && worktreeLabel.includes(wanted) && <div className="branch-worktree">{worktreeItem}</div>}
         <div className="branch-list">
           {shown.map((branch) => (
             <button
@@ -119,11 +153,41 @@ type BranchMenuProps = {
   branch: string;
   base: string;
   selectedBase: string;
+  worktree: boolean;
   onBranch: (name: string) => void;
   onBase: (name: string) => void;
+  onWorktree: () => void;
 };
 
-function Choices({ project, branch, base, selectedBase, onBranch, onBase }: BranchMenuProps) {
+function ToReview({
+  listed,
+  onPickBase,
+  ...props
+}: BranchMenuProps & { listed: BranchesResponse; onPickBase: () => void }) {
+  const { project, branch, base, worktree, onBranch, onWorktree } = props;
+  return (
+    <>
+      <Items
+        key="branch"
+        label="確かめるブランチ"
+        branches={listed.branches ?? []}
+        checked={worktree ? "" : branch || listed.current}
+        // 比べる先がなければ、数えられない
+        hintOf={listed.base === "" ? lastText : commitsText}
+        onChoose={onBranch}
+        onPickBase={worktree ? undefined : onPickBase}
+        base={base || listed.base}
+        worktreeItem={
+          (listed.worktree || worktree) && <WorktreeItem project={project} checked={worktree} onChoose={onWorktree} />
+        }
+      />
+      {worktree && <p className="branch-note">作業中の変更は、今のブランチの最後のコミットと比べます</p>}
+    </>
+  );
+}
+
+function Choices(props: BranchMenuProps) {
+  const { project, base, selectedBase, onBase } = props;
   const listed = useBranches(project, selectedBase);
   const [picksBase, setPicksBase] = useState(false);
 
@@ -137,38 +201,25 @@ function Choices({ project, branch, base, selectedBase, onBranch, onBase }: Bran
       </p>
     );
   }
-  const branches = listed.branches ?? [];
   if (picksBase) {
     return (
       <Items
         key="base"
         label="比べる先のブランチ"
-        branches={branches}
+        branches={listed.branches ?? []}
         checked={base || listed.base}
         hintOf={lastText}
         onChoose={onBase}
       />
     );
   }
-  return (
-    <Items
-      key="branch"
-      label="確かめるブランチ"
-      branches={branches}
-      checked={branch || listed.current}
-      // 比べる先がなければ、数えられない
-      hintOf={listed.base === "" ? lastText : commitsText}
-      onChoose={onBranch}
-      onPickBase={() => setPicksBase(true)}
-      base={base || listed.base}
-    />
-  );
+  return <ToReview {...props} listed={listed} onPickBase={() => setPicksBase(true)} />;
 }
 
-export function BranchMenu({ onBranch, onBase, ...shown }: BranchMenuProps) {
+export function BranchMenu({ onBranch, onBase, onWorktree, ...shown }: BranchMenuProps) {
   const menu = useMenuButton();
-  const { branch, base } = shown;
-  const label = branch === "" ? "ブランチを選ぶ" : branch;
+  const base = shown.worktree ? "" : shown.base;
+  const label = shown.worktree ? worktreeLabel : shown.branch || "ブランチを選ぶ";
 
   return (
     <span className="switch branch-switch">
@@ -196,6 +247,10 @@ export function BranchMenu({ onBranch, onBase, ...shown }: BranchMenuProps) {
             onBase={(name) => {
               menu.close();
               onBase(name);
+            }}
+            onWorktree={() => {
+              menu.close();
+              onWorktree();
             }}
           />
         </div>

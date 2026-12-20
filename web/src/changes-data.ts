@@ -17,15 +17,18 @@ type Watch =
 
 const anyName = () => true;
 
-// DIF-01、NAV-03。URL で選んだブランチ。選んでいなければ空
+// DIF-01、DIF-02、NAV-03。URL で選んだブランチ。選んでいなければ空
+// 作業中の変更は、どんな名前のブランチとも取り違えないように、branch と別の条件にする
 export function useSelectedBranches() {
   const [branch] = useScreenParam("branch", "", anyName);
   const [base] = useScreenParam("base", "", anyName);
+  const [worktree] = useScreenParam("worktree", "", (value) => value === "1");
   return {
-    selected: { branch, base },
+    selected: worktree === "" ? { branch, base, worktree: false } : { branch: "", base: "", worktree: true },
     // 前の変更で選んだファイルは、次の変更にあるとは限らない
-    setBranch: (name: string) => setScreenParams({ branch: name, file: "" }),
+    setBranch: (name: string) => setScreenParams({ branch: name, worktree: "", file: "" }),
     setBase: (name: string) => setScreenParams({ base: name, file: "" }),
+    setWorktree: () => setScreenParams({ worktree: "1", branch: "", base: "", file: "" }),
   };
 }
 
@@ -35,8 +38,9 @@ type Visit = { key: string; again: boolean; asked: boolean };
 // 深さを変えている間は、前の答えを出したままにする。ブランチを変えたら、前のブランチの答えは出さない。
 // 解析は、ブランチを選ぶたびに 1 回だけ頼む。聞き直すたびに頼むと、別のブランチを見るタブどうしが、互いの解析をやめ合う。
 // again は、ボタンで読み直したこと。失敗は頼み直すまで残るので、読み直したブランチが失敗していても頼む
-export function useChanges(project: string, { branch, base }: SelectedBranches, depth: string, again: boolean): Watch {
-  const key = JSON.stringify([project, branch, base]);
+export function useChanges(project: string, chosen: SelectedBranches, depth: string, again: boolean): Watch {
+  const { branch, base, worktree } = chosen;
+  const key = JSON.stringify([project, branch, base, worktree]);
   const [held, setHeld] = useState<{ key: string; watch: Watch }>();
   const visiting = useRef<Visit>({ key, again, asked: false });
   const sent = useRef<{ visit: Visit; request: ReturnType<typeof startChanges> }>(undefined);
@@ -44,7 +48,7 @@ export function useChanges(project: string, { branch, base }: SelectedBranches, 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const selected = { branch, base };
+    const selected = { branch, base, worktree };
     // 戻ってきたときも新しくする。離れている間に、結果がなくなっていることがある
     if (visiting.current.key !== key) {
       visiting.current = { key, again: false, asked: false };
@@ -102,7 +106,7 @@ export function useChanges(project: string, { branch, base }: SelectedBranches, 
       stopped = true;
       clearTimeout(timer);
     };
-  }, [key, project, branch, base, depth]);
+  }, [key, project, branch, base, worktree, depth]);
 
   return held?.key === key ? held.watch : { kind: "loading" };
 }

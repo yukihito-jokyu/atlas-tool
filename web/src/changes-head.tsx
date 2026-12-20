@@ -5,10 +5,19 @@ import { commitsText } from "./branch-texts";
 import { useSelectedBranches } from "./changes-data";
 import { screenTitles } from "./screens";
 
+type ChangesHeadProps = { project: string; data: ChangesResponse | undefined; onRetry: () => void };
+
+function Compared({ data }: { data: ChangesResponse }) {
+  const of = data.branch === "" ? "" : `${data.branch} の`;
+  return <p className="changes-commits">{data.worktree ? `${of}最後のコミットと比べています` : commitsText(data)}</p>;
+}
+
 // 読めないときも、失敗したときも、選び直せるように、メニューを出す
-export function ChangesHead({ project, data }: { project: string; data: ChangesResponse | undefined }) {
-  const { selected, setBranch, setBase } = useSelectedBranches();
-  const shown = { branch: selected.branch || (data?.branch ?? ""), base: selected.base || (data?.base ?? "") };
+export function ChangesHead({ project, data, onRetry }: ChangesHeadProps) {
+  const { selected, setBranch, setBase, setWorktree } = useSelectedBranches();
+  const { worktree } = selected;
+  const found = { branch: "", base: "", ...data };
+  const shown = { branch: selected.branch || found.branch, base: selected.base || found.base, worktree };
 
   return (
     <div className="connections-head">
@@ -18,10 +27,17 @@ export function ChangesHead({ project, data }: { project: string; data: ChangesR
         {...shown}
         selectedBase={selected.base}
         // 選んでいなくても、もう出ているものなら、履歴に積まない
-        onBranch={(name) => name !== shown.branch && setBranch(name)}
+        onBranch={(name) => (worktree || name !== shown.branch) && setBranch(name)}
         onBase={(name) => name !== shown.base && setBase(name)}
+        onWorktree={() => !worktree && setWorktree()}
       />
-      {data && data.state !== "failed" && <p className="changes-commits">{commitsText(data)}</p>}
+      {data && data.state !== "failed" && <Compared data={data} />}
+      {/* ファイルを直しても、結果はひとりでに変わらない */}
+      {worktree && data?.state === "analyzed" && (
+        <button type="button" className="changes-again" onClick={onRetry}>
+          調べ直す
+        </button>
+      )}
     </div>
   );
 }
