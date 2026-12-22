@@ -165,6 +165,7 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 		},
 		TestCommand: "cd " + repo +
 			" && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
+		TestRun: "go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
 	}
 	got := readChanges(t, site, "")
 

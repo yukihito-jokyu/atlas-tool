@@ -13,7 +13,7 @@ import { Reloadable, StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
 // NAV-04。解析結果を見せる画面。プロジェクトの設定は、失敗の画面の「設定を開く」で開くので入れない
-const needsResult = new Set<ScreenId>(["graph", "diff", "entry", "hotspot", "tour", "rules"]);
+const needsResult = new Set<ScreenId>(["graph", "diff", "report", "entry", "hotspot", "tour", "rules"]);
 
 type Gate = "loading" | "error" | "missing" | "open";
 
@@ -137,8 +137,9 @@ export function App() {
     );
   }
 
+  // PRに貼る報告は、変更の確認から開くので、メニューでは変更の確認にいると示す
   return (
-    <ProjectFrame current={screen}>
+    <ProjectFrame current={screen === "report" ? "diff" : screen}>
       <ProjectScreen id={screen} />
     </ProjectFrame>
   );

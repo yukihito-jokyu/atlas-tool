@@ -11,10 +11,20 @@ import (
 
 // testCommand は、dir で tests を流す、sh、bash、zsh に貼ってそのまま動くコマンドを返す（DIF-12）。tests がなければ空にする。
 // 画面からは端末のフォルダがわからないので、先に dir へ移る。
+func testCommand(dir string, tests []domain.Function, outside []string) string {
+	run := testRun(tests, outside)
+	if run == "" {
+		return ""
+	}
+
+	return "cd " + shellQuote(dir) + " && " + run
+}
+
+// testRun は、プロジェクトのフォルダで tests を流すコマンドを返す。tests がなければ空にする。
 // go.mod がプロジェクトの下のフォルダにあることも、モジュールが複数あることもあるので、パッケージごとに go -C でそのフォルダへ移って流す。
 // パッケージごとに -run を分け、別のパッケージの同じ名前のテストを流さない。
 // outside は、効く go.work の use にないモジュールのパッケージのフォルダで、go が go.work のせいで始める前に止まるので、GOWORK=off で流す。
-func testCommand(dir string, tests []domain.Function, outside []string) string {
+func testRun(tests []domain.Function, outside []string) string {
 	if len(tests) == 0 {
 		return ""
 	}
@@ -26,7 +36,7 @@ func testCommand(dir string, tests []domain.Function, outside []string) string {
 		names[folder] = append(names[folder], test.Name)
 	}
 
-	commands := []string{"cd " + shellQuote(dir)}
+	commands := make([]string, 0, len(names))
 
 	for _, folder := range slices.Sorted(maps.Keys(names)) {
 		run := slices.Compact(slices.Sorted(slices.Values(names[folder])))
