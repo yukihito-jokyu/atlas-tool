@@ -35,8 +35,13 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 		from++
 	}
 
-	revs, err := output(dir, readCommand(ctx,
-		"rev-list", "--parents", "--topo-order", "--since="+strconv.FormatInt(from, 10), tip, "--"))
+	list := []string{"rev-list", "--parents", "--topo-order"}
+	// 1970 年より前の秒は、--since が受けない
+	if from > 0 {
+		list = append(list, "--since="+strconv.FormatInt(from, 10))
+	}
+
+	revs, err := output(dir, readCommand(ctx, append(list, tip, "--")...))
 	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
