@@ -220,3 +220,10 @@ test("差分の答えが 404 のときも、読み込めなかったことにし
   await expect(page.getByRole("button", { name: "写す", exact: true })).toBeDisabled();
 });
 
+test("長い行は文字の単位で切り、切り目の絵文字を化けさせない", async ({ page }) => {
+  const head = "a".repeat(lineWidth - 1);
+  await openWithDiff(page, sampleChanges, () => fileDiff([diffLine(`+${head}😀bbb`)]));
+  await switchOf(page, "コードの抜粋").click();
+
+  expect(await copyReport(page)).toContain(`\n+${head}😀 …\n`);
+});

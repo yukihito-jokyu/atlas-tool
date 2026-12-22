@@ -184,8 +184,10 @@ const signOf: Record<string, string> = { added: "+", deleted: "-" };
 
 function excerptLine(line: DiffLine) {
   const body = textOf(line);
-  const cut = line.cut !== undefined || body.length > excerptWidth;
-  const shown = `${signOf[line.kind] ?? " "}${cut ? `${body.slice(0, excerptWidth)} …` : body}`;
+  // UTF-16 の単位で切ると絵文字が割れるので、文字の単位で切る
+  const chars = [...body];
+  const cut = line.cut !== undefined || chars.length > excerptWidth;
+  const shown = `${signOf[line.kind] ?? " "}${cut ? `${chars.slice(0, excerptWidth).join("")} …` : body}`;
   return line.noNewline ? [shown, String.raw`\ No newline at end of file`] : [shown];
 }
 
