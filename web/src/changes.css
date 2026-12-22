@@ -405,6 +405,11 @@
   overflow-wrap: anywhere;
 }
 
+.changes-tests-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .changes-untested {
   display: flex;
   align-items: center;

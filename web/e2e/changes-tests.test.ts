@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { openMap } from "./changes-map-helpers";
-import { changesOf, madePlace, openChanges, sampleChanges } from "./changes-server";
+import { changesIn, changesOf, madePlace, openChanges, sampleChanges } from "./changes-server";
 import { textProblemsIn } from "./overlaps";
 
 // ヘッドレスの Chromium のクリップボードは、ブラウザの中だけにあり、利用者のものを変えない
@@ -104,4 +104,13 @@ test.describe(() => {
     const { problems } = await textProblemsIn(page, ".changes");
     expect(problems).toStrictEqual([]);
   });
+});
+
+test("テストだけを変えたときも、変えたテストを流せる", async ({ page }) => {
+  const changed = [{ file: "internal/order/price_test.go", line: 32, name: "TestBulkDiscount" }];
+  const testCommand = "cd /Users/me/work/shop-api && go -C internal/order test -run '^TestBulkDiscount$'";
+  await openChanges(page, changesIn("analyzed", { tests: changed, testCommand }));
+
+  await expect(page.locator(".state-view")).toBeVisible();
+  await expect(tests(page).locator("code")).toHaveText(testCommand);
 });

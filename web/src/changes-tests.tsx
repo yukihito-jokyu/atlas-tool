@@ -53,7 +53,7 @@ export function ChangeTests({ data }: { data: ChangesResponse }) {
         </>
       )}
       {tests.length > 0 && !data.worktree && !data.current && (
-        <p className="place-none">
+        <p className="changes-tests-text changes-tests-note">
           コマンドは、作業中のフォルダのコードで流します。{data.branch} に切り替えてから流してください。
         </p>
       )}

@@ -61,7 +61,13 @@ function Notices({ data }: { data: ChangesResponse }) {
 
 function Result({ data }: { data: ChangesResponse }) {
   if (data.counts.changed === 0) {
-    return <StateView kind="empty" {...unchangedText(data)} />;
+    return (
+      <>
+        <StateView kind="empty" {...unchangedText(data)} />
+        {/* テストの関数だけを変えたときも、変えたテストは流せる */}
+        {(data.tests?.length ?? 0) > 0 && <ChangeTests data={data} />}
+      </>
+    );
   }
   return (
     <>
