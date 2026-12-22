@@ -3,7 +3,19 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { ChangesResponse } from "../src/api-types";
-import { answerChanges, brokenIn, changesIn, madePlace, openChanges, sampleChanges } from "./changes-server";
+import {
+  answerChanges,
+  brokenIn,
+  changeRows,
+  changesIn,
+  commitLength,
+  madePlace,
+  openChanges,
+  sampleChanges,
+  sampleRows,
+  worktreeChanges,
+  worktreeHash,
+} from "./changes-server";
 import { textProblemsIn } from "./overlaps";
 
 // ヘッドレスの Chromium のクリップボードは、ブラウザの中だけにあり、利用者のものを変えない
@@ -161,6 +173,27 @@ test("名前と場所の記号は、コードの書式に入れ、GitHub が表�
   expect(copied).toContain("````sh\ngo -C 'pkg/a|b' test -run '^TestX$' # ```\n````");
   await expect(draft(page).locator("code").filter({ hasText: "Odd" })).toHaveText("``Odd``");
   await expect(draft(page).locator("li").nth(0)).toHaveText(`List[T].Get（${oddFile}、追加）`);
+});
+
+test("作業中の変更は、開く前に編集していても、変更の確認で出した結果を報告にする", async ({ page }) => {
+  const state = { isEdited: false };
+  const asked = await answerChanges(page, (_, { head }) =>
+    state.isEdited && head === ""
+      ? worktreeChanges(changesIn("notAnalyzed", { headCommit: "c".repeat(commitLength) }))
+      : worktreeChanges(),
+  );
+  await page.goto(worktreeHash);
+  await expect(changeRows(page)).toHaveCount(sampleRows);
+
+  state.isEdited = true;
+  await page.getByRole("link", { name: "PRに貼る報告を作る" }).click();
+  await expect(draft(page)).toContainText("applyDiscount");
+  expect(await copyReport(page)).toContain("- `applyDiscount`（`internal/order/price.go`）");
+  expect(asked).toStrictEqual(["GET 3 作業中", "GET 3 作業中 b a"]);
+
+  // 戻った先では、今の中身を調べる
+  await page.getByRole("link", { name: "変更の確認へ戻る" }).click();
+  expect(new URL(page.url()).hash).toBe("#/diff?project=shop-api&worktree=1");
 });
 
 test("ほかのブランチを調べたときは、テストを流す前に切り替えることも書く", async ({ page }) => {

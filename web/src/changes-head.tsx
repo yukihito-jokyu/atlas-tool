@@ -15,12 +15,16 @@ function Compared({ data }: { data: ChangesResponse }) {
 }
 
 // 報告に書く変更した関数がないときは、作っても理由しか出ない
+// 作業中の変更は、出した後に編集していることがあるので、今の中身でなく、出した結果を報告にする
 function ReportLink({ data }: { data: ChangesResponse | undefined }) {
   if (data?.state !== "analyzed" || data.counts.changed === 0) {
     return null;
   }
+  const shown: Record<string, string> = data.worktree
+    ? { baseCommit: data.baseCommit, headCommit: data.headCommit }
+    : {};
   return (
-    <a className="changes-report" href={sameParamsHref("report")}>
+    <a className="changes-report" href={sameParamsHref("report", shown)}>
       {screenTitles.report}を作る
     </a>
   );

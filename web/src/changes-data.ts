@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { fetchChanges, startChanges } from "./api";
-import type { SelectedBranches } from "./api";
+import type { ComparedCommits, SelectedBranches } from "./api";
 import type { ChangesResponse } from "./api-types";
 import { setScreenParams, useScreenParam } from "./screens";
 
@@ -39,9 +39,18 @@ type Visit = { key: string; again: boolean; asked: boolean; taken?: ChangesRespo
 // 深さを変えている間は、前の答えを出したままにする。ブランチを変えたら、前のブランチの答えは出さない。
 // 解析は、ブランチを選ぶたびに 1 回だけ頼む。聞き直すたびに頼むと、別のブランチを見るタブどうしが、互いの解析をやめ合う。
 // again は、ボタンで読み直したこと。失敗は頼み直すまで残るので、読み直したブランチが失敗していても頼む
-export function useChanges(project: string, chosen: SelectedBranches, depth: string, again: boolean): Watch {
+// shown は、作業中の変更で、ほかの画面が出した結果。渡すと、解析を頼まずに、その結果を読む
+export function useChanges(
+  project: string,
+  chosen: SelectedBranches,
+  depth: string,
+  again: boolean,
+  shown?: ComparedCommits,
+): Watch {
   const { branch, base, worktree } = chosen;
-  const key = JSON.stringify([project, branch, base, worktree]);
+  const shownBase = shown?.baseCommit ?? "";
+  const shownHead = shown?.headCommit ?? "";
+  const key = JSON.stringify([project, branch, base, worktree, shownBase, shownHead]);
   const [held, setHeld] = useState<{ key: string; watch: Watch }>();
   const visiting = useRef<Visit>({ key, again, asked: false });
   const sent = useRef<{ visit: Visit; request: ReturnType<typeof startChanges> }>(undefined);
@@ -71,12 +80,13 @@ export function useChanges(project: string, chosen: SelectedBranches, depth: str
     async function read() {
       await settle();
       const { taken } = visit;
-      const data = await fetchChanges(project, selected, depth, taken);
+      const given = shownHead === "" ? undefined : { baseCommit: shownBase, headCommit: shownHead, worktree };
+      const data = await fetchChanges(project, selected, depth, taken ?? given);
       if (taken) {
         // API は今いるブランチを返すので、比べた後に切り替えていると、違う名前になる
         return { data: data && { ...data, branch: taken.branch, current: taken.current }, justStarted: false };
       }
-      if (stopped || data === null || visit.asked) {
+      if (stopped || data === null || visit.asked || given) {
         return { data, justStarted: false };
       }
       // ほかのタブが頼んだものも、頼んだこととする。止められたときに頼み直すと、止めたほうの解析をやめさせる
@@ -115,7 +125,7 @@ export function useChanges(project: string, chosen: SelectedBranches, depth: str
       stopped = true;
       clearTimeout(timer);
     };
-  }, [key, project, branch, base, worktree, depth]);
+  }, [key, project, branch, base, worktree, depth, shownBase, shownHead]);
 
   return held?.key === key ? held.watch : { kind: "loading" };
 }

@@ -82,11 +82,17 @@ function ReportResult({ data }: { data: ChangesResponse }) {
   );
 }
 
+const isCommit = (value: string) => /^[0-9a-f]+$/u.test(value);
+
 export function Report({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
   const { selected } = useSelectedBranches();
   const [depth] = useDepth();
-  const watch = useChanges(project, selected, depth, focusRetry);
+  // 作業中の変更で、変更の確認が出した結果
+  const [baseCommit] = useScreenParam("baseCommit", "", isCommit);
+  const [headCommit] = useScreenParam("headCommit", "", isCommit);
+  const shown = selected.worktree && headCommit !== "" ? { baseCommit, headCommit, worktree: true } : undefined;
+  const watch = useChanges(project, selected, depth, focusRetry, shown);
   const data = watch.kind === "read" ? watch.data : undefined;
 
   return (
@@ -94,7 +100,7 @@ export function Report({ onRetry, focusRetry }: Retry) {
       <div className="connections-head">
         <h1 id="report-title">{screenTitles.report}</h1>
         <span className="report-actions">
-          <a className="report-back" href={sameParamsHref("diff")}>
+          <a className="report-back" href={sameParamsHref("diff", { baseCommit: "", headCommit: "" })}>
             {screenTitles.diff}へ戻る
           </a>
           {canReport(data) && (
