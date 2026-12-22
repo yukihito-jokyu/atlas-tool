@@ -86,18 +86,18 @@ function ReportResult({ data }: { data: ChangesResponse }) {
 const isCommit = (value: string) => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu.test(value);
 const noCommits = { baseCommit: "", headCommit: "" };
 
+// 作業中の変更で、変更の確認が出した結果。片方しかなければ、比べたものが決まらないので、両方を無視する（NAV-03）
+function useShownCommits(worktree: boolean) {
+  const [baseCommit] = useScreenParam("baseCommit", "", isCommit);
+  const [headCommit] = useScreenParam("headCommit", "", isCommit);
+  return worktree && baseCommit !== "" && headCommit !== "" ? { baseCommit, headCommit, worktree } : undefined;
+}
+
 export function Report({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
   const { selected } = useSelectedBranches();
   const [depth] = useDepth();
-  // 作業中の変更で、変更の確認が出した結果
-  const [baseCommit] = useScreenParam("baseCommit", "", isCommit);
-  const [headCommit] = useScreenParam("headCommit", "", isCommit);
-  // 片方しかなければ、比べたものが決まらないので、両方を無視する（NAV-03）
-  const shown =
-    selected.worktree && baseCommit !== "" && headCommit !== ""
-      ? { baseCommit, headCommit, worktree: true }
-      : undefined;
+  const shown = useShownCommits(selected.worktree);
   const watch = useChanges(project, { ...selected, shown }, depth, focusRetry);
   const data = watch.kind === "read" ? watch.data : undefined;
   const backHref = useSameParamsHref("diff", noCommits);
