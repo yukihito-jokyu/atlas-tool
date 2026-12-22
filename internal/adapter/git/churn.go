@@ -106,6 +106,7 @@ func countChanges(out []byte, inHead map[string]bool) map[string]int {
 			current[path] = now
 			current[fields[i]] = ""
 			renamed[path] = fields[i]
+
 		case 'A':
 			// このコミットより古いコミットの同じパスは、別のファイル
 			current[path] = ""
@@ -117,7 +118,12 @@ func countChanges(out []byte, inHead map[string]bool) map[string]int {
 		}
 	}
 
-	// 別のブランチで名前を変えたときは、前の名前のまま変えたコミットを、名前を変えたコミットより先に読むことがある
+	return followRenames(counts, renamed, inHead)
+}
+
+// followRenames は、HEAD にないパスの数を、renamed をたどった先の HEAD のパスに足す。
+// 別のブランチで名前を変えたときは、前の名前のまま変えたコミットを、名前を変えたコミットより先に読むことがある。
+func followRenames(counts map[string]int, renamed map[string]string, inHead map[string]bool) map[string]int {
 	inHeadCounts := map[string]int{}
 
 	for path, count := range counts {

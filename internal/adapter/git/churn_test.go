@@ -35,7 +35,7 @@ func TestChangeCountsOfEachPeriod(t *testing.T) {
 		domain.Churn1Year:  {"hot.go": 3, "cold.go": 1},
 	}
 	for period, want := range cases {
-		if got := changeCounts(t, dir, period.Since(now)); !maps.Equal(got, want) {
+		if got := countsSince(t, dir, period.Since(now)); !maps.Equal(got, want) {
 			t.Errorf("ChangeCounts(%s) = %v, want %v", period, got, want)
 		}
 	}
@@ -63,7 +63,7 @@ func TestChangeCountsFollowRenames(t *testing.T) {
 	commitAt(t, dir, now.AddDate(0, 0, -6))
 
 	want := map[string]int{"new.go": 4, "old.go": 1}
-	if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
 		t.Errorf("ChangeCounts() = %v, want %v", got, want)
 	}
 }
@@ -79,6 +79,7 @@ func TestChangeCountsFollowRenamesOnAnotherBranch(t *testing.T) {
 			now := time.Now()
 			dir := t.TempDir()
 			body := strings.Repeat("func f() {}\n", 20)
+
 			gitOutput(t, dir, "init", "-q", "-b", "main")
 			writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body)
 			commitAt(t, dir, now.AddDate(0, 0, -5))
@@ -95,7 +96,7 @@ func TestChangeCountsFollowRenamesOnAnotherBranch(t *testing.T) {
 			commitAt(t, dir, now.AddDate(0, 0, -2))
 
 			want := map[string]int{"new.go": 3}
-			if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+			if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
 				t.Errorf("ChangeCounts() = %v, want %v", got, want)
 			}
 		})
@@ -127,7 +128,7 @@ func TestChangeCountsSkipMergeCommits(t *testing.T) {
 	}
 
 	want := map[string]int{"a.go": 2, "b.go": 2}
-	if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
 		t.Errorf("ChangeCounts() = %v, want %v", got, want)
 	}
 }
@@ -138,7 +139,7 @@ func TestChangeCountsOfASubfolderCountPathsFromIt(t *testing.T) {
 	dir := newRepository(t)
 
 	want := map[string]int{"sub.go": 1}
-	if got := changeCounts(t, filepath.Join(dir, "sub"), time.Now().AddDate(0, 0, -30)); !maps.Equal(got, want) {
+	if got := countsSince(t, filepath.Join(dir, "sub"), time.Now().AddDate(0, 0, -30)); !maps.Equal(got, want) {
 		t.Errorf("ChangeCounts() = %v, want %v", got, want)
 	}
 }
@@ -176,7 +177,7 @@ func TestChangeCountsIgnoreTheSettingsOfTheUser(t *testing.T) {
 	files := gitFiles(t, dir)
 
 	want := map[string]int{"new1.go": 2, "new2.go": 2}
-	if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
 		t.Errorf("ChangeCounts() = %v, want %v", got, want)
 	}
 
@@ -189,7 +190,7 @@ func TestChangeCountsIgnoreTheSettingsOfTheUser(t *testing.T) {
 	}
 }
 
-func changeCounts(t *testing.T, dir string, since time.Time) map[string]int {
+func countsSince(t *testing.T, dir string, since time.Time) map[string]int {
 	t.Helper()
 
 	counts, err := ChangeCounts(t.Context(), dir, since)
@@ -207,6 +208,7 @@ func commitAt(t *testing.T, dir string, when time.Time) {
 
 	date := when.Format(time.RFC3339)
 	cmd := exec.CommandContext(t.Context(), "git", "commit", "-q", "-m", "change")
+
 	cmd.Env = append(os.Environ(),
 		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=atlas", "GIT_AUTHOR_EMAIL=atlas@example.com",

@@ -5,6 +5,7 @@ import "time"
 // ChurnPeriod は、変更回数を数える期間（HOT-03）。
 type ChurnPeriod string
 
+// 選べる期間。
 const (
 	Churn30Days ChurnPeriod = "30d"
 	Churn90Days ChurnPeriod = "90d"
