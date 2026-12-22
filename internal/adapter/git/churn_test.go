@@ -103,6 +103,63 @@ func TestChangeCountsFollowRenamesOnAnotherBranch(t *testing.T) {
 	}
 }
 
+// 2 つのブランチで同じように変えたファイルも、それぞれのブランチのコミットを数える。
+func TestChangeCountsOfTheSameChangeOnTwoBranches(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		base   map[string]string
+		change func(t *testing.T, dir string)
+		want   map[string]int
+	}{
+		"rename": {
+			base: map[string]string{"old.go": "package a\n"},
+			change: func(t *testing.T, dir string) {
+				t.Helper()
+				gitOutput(t, dir, "mv", "old.go", "new.go")
+			},
+			want: map[string]int{"new.go": 3},
+		},
+		"addition": {
+			base: map[string]string{"go.mod": "module example.com/a\n"},
+			change: func(t *testing.T, dir string) {
+				t.Helper()
+				writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+			},
+			want: map[string]int{"go.mod": 1, "a.go": 2},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			now := time.Now()
+			dir := t.TempDir()
+
+			gitOutput(t, dir, "init", "-q", "-b", "main")
+
+			for file, body := range c.base {
+				writeFile(t, filepath.Join(dir, file), body)
+			}
+
+			commitAt(t, dir, now.AddDate(0, 0, -5))
+			gitOutput(t, dir, "branch", "side")
+			c.change(t, dir)
+			commitAt(t, dir, now.AddDate(0, 0, -4))
+			gitOutput(t, dir, "switch", "-q", "side")
+			c.change(t, dir)
+			commitAt(t, dir, now.AddDate(0, 0, -3))
+			gitOutput(t, dir, "switch", "-q", "main")
+			gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+			commitAt(t, dir, now.AddDate(0, 0, -2))
+
+			if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, c.want) {
+				t.Errorf("ChangeCounts() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestChangeCountsSkipMergeCommits(t *testing.T) {
 	t.Parallel()
 
