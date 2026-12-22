@@ -109,8 +109,28 @@ test.describe(() => {
 test("テストだけを変えたときも、変えたテストを流せる", async ({ page }) => {
   const changed = [{ file: "internal/order/price_test.go", line: 32, name: "TestBulkDiscount" }];
   const testCommand = "cd /Users/me/work/shop-api && go -C internal/order test -run '^TestBulkDiscount$'";
-  await openChanges(page, changesIn("analyzed", { tests: changed, testCommand }));
+  const functions = [
+    {
+      file: "internal/order/price_test.go",
+      functions: [{ id: 0, name: "TestBulkDiscount", status: "added", test: true, line: 32 }],
+    },
+  ];
+  await openChanges(page, changesIn("analyzed", { functions, tests: changed, testCommand }));
 
   await expect(page.locator(".state-view")).toBeVisible();
   await expect(tests(page).locator("code")).toHaveText(testCommand);
+});
+
+test("テストの関数だけを消したときは、確かめるテストがないことを出す", async ({ page }) => {
+  const functions = [
+    {
+      file: "internal/order/price_test.go",
+      functions: [{ id: 0, name: "TestBulkDiscount", status: "deleted", test: true, oldLine: 32 }],
+    },
+  ];
+  await openChanges(page, changesIn("analyzed", { functions }));
+
+  await expect(page.getByRole("heading", { name: "テストのほかに、変更した関数はありません", level: 2 })).toBeVisible();
+  await expect(tests(page)).toContainText("変更を確かめるテストは、見つかりませんでした。");
+  await expect(tests(page).getByRole("button")).toHaveCount(0);
 });

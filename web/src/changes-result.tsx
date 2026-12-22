@@ -64,8 +64,8 @@ function Result({ data }: { data: ChangesResponse }) {
     return (
       <>
         <StateView kind="empty" {...unchangedText(data)} />
-        {/* テストの関数だけを変えたときも、変えたテストは流せる */}
-        {(data.tests?.length ?? 0) > 0 && <ChangeTests data={data} />}
+        {/* テストの関数だけを変えたときも、変えたテストは流せる。消しただけなら、流すテストがないことを出す */}
+        {(data.functions?.length ?? 0) > 0 && <ChangeTests data={data} />}
       </>
     );
   }
