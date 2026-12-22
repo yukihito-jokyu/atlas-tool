@@ -197,6 +197,22 @@ test("作業中の変更は、開く前に編集していても、変更の確�
   expect(new URL(page.url()).hash).toBe("#/diff?project=shop-api&worktree=1");
 });
 
+test("作業中の変更で、比べた結果がもうなければ、報告の画面でも今の中身で調べ直せる", async ({ page }) => {
+  const asked = await answerChanges(page, (_, { head }) =>
+    head === ""
+      ? worktreeChanges(changesIn("notAnalyzed", { headCommit: "c".repeat(commitLength) }))
+      : worktreeChanges(changesIn("failed", { problem: "worktreeMoved", baseCommit: "", headCommit: "" })),
+  );
+  const ofReport = `#/report?project=shop-api&worktree=1&baseCommit=${"b".repeat(commitLength)}`;
+  await page.goto(`/${ofReport}&headCommit=${"a".repeat(commitLength)}`);
+  await expect(page.getByRole("alert")).toContainText("「調べ直す」を押すと、今の中身で比べます");
+
+  asked.length = 0;
+  await page.getByRole("button", { name: "調べ直す" }).click();
+  await expect.poll(() => asked).toStrictEqual(["GET 3 作業中", "POST 作業中"]);
+  expect(new URL(page.url()).hash).toBe("#/report?project=shop-api&worktree=1");
+});
+
 test("URL の比べたコミットが壊れているか、片方しかなければ、両方を無視して今の中身を読む", async ({ page }) => {
   const asked = await answerChanges(page, () => worktreeChanges());
   const head = `headCommit=${"a".repeat(commitLength)}`;

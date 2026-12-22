@@ -8,7 +8,7 @@ import { CopyButton } from "./copy-button";
 import { useDepth } from "./map-views";
 import { reportMarkdown, reportOf } from "./report-text";
 import type { Block, Inline } from "./report-text";
-import { screenTitles, useSameParamsHref, useScreenParam } from "./screens";
+import { replaceScreenParams, screenTitles, useSameParamsHref, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
@@ -101,6 +101,15 @@ export function Report({ onRetry, focusRetry }: Retry) {
   const watch = useChanges(project, { ...selected, shown }, depth, focusRetry);
   const data = watch.kind === "read" ? watch.data : undefined;
   const backHref = useSameParamsHref("diff", noCommits);
+  const moved = selected.worktree && data?.problem === "worktreeMoved";
+
+  // 比べた結果がもうなければ、URL の結果を外して、今の中身で調べ直す。残すと、同じ古い結果を読み続ける
+  function again() {
+    if (moved) {
+      replaceScreenParams(noCommits);
+    }
+    onRetry();
+  }
 
   return (
     <section className="changes report" aria-labelledby="report-title">
@@ -110,6 +119,11 @@ export function Report({ onRetry, focusRetry }: Retry) {
           <a className="report-back" href={backHref}>
             {screenTitles.diff}へ戻る
           </a>
+          {moved && (
+            <button type="button" className="changes-again" onClick={again}>
+              調べ直す
+            </button>
+          )}
           {canReport(data) && (
             <CopyButton label="写す" what={screenTitles.report} textOf={() => reportMarkdown(reportOf(data))} />
           )}
@@ -117,7 +131,7 @@ export function Report({ onRetry, focusRetry }: Retry) {
       </div>
       {(watch.kind === "loading" || watch.kind === "read") && <ChangedFiles project={project} data={data} />}
       <div className="changes-body">
-        <ChangesBody watch={watch} onRetry={onRetry} focusRetry={focusRetry} result={ReportResult} />
+        <ChangesBody watch={watch} onRetry={again} focusRetry={focusRetry} result={ReportResult} />
       </div>
     </section>
   );
