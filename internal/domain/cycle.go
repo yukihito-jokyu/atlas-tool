@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// folderGraph は、フォルダごとに、import する先のフォルダを文字の順に並べる。
-type folderGraph map[string][]string
+// nameGraph は、名前ごとに、つながる先の名前を並べる。フォルダの import では、import する先のフォルダを文字の順に並べる。
+type nameGraph map[string][]string
 
 // FolderCycles は、フォルダを上の階層でまとめたときに循環する import の経路を返す。
 //
@@ -58,7 +58,7 @@ func FolderCycles(a *Analysis) [][]string {
 	return slices.CompactFunc(cycles, slices.Equal)
 }
 
-func newFolderGraph(a *Analysis) folderGraph {
+func newFolderGraph(a *Analysis) nameGraph {
 	dirs := map[string]string{}
 	for _, pkg := range a.Packages {
 		dirs[pkg.Path] = pkg.Dir
@@ -83,7 +83,7 @@ func newFolderGraph(a *Analysis) folderGraph {
 		targets[from][to] = true
 	}
 
-	graph := folderGraph{}
+	graph := nameGraph{}
 	for from, to := range targets {
 		graph[from] = slices.Sorted(maps.Keys(to))
 	}
@@ -115,7 +115,7 @@ func folder(names []string, depth int) string {
 }
 
 // shortest は、from から同じ強連結成分の中を幅優先でたどり、各フォルダへの最も短い経路で 1 つ前のフォルダを返す。from には "" を返す。
-func (g folderGraph) shortest(from string, component map[string]int) map[string]string {
+func (g nameGraph) shortest(from string, component map[string]int) map[string]string {
 	previous := map[string]string{from: ""}
 
 	for queue := []string{from}; len(queue) > 0; queue = queue[1:] {
@@ -131,7 +131,7 @@ func (g folderGraph) shortest(from string, component map[string]int) map[string]
 }
 
 // components は、Tarjan の方法で、フォルダごとに強連結成分の番号を返す。
-func (g folderGraph) components() map[string]int {
+func (g nameGraph) components() map[string]int {
 	t := tarjan{
 		graph:     g,
 		order:     map[string]int{},
@@ -150,7 +150,7 @@ func (g folderGraph) components() map[string]int {
 }
 
 type tarjan struct {
-	graph     folderGraph
+	graph     nameGraph
 	order     map[string]int
 	low       map[string]int
 	stacked   map[string]bool

@@ -8,30 +8,31 @@ import (
 	"testing"
 )
 
+var entryStepsCalls = []string{
+	"r.Routes > m.Auth",
+	"r.Routes > h.Create passed",
+	"m.Auth > m.verify",
+	"m.Auth > h.Create funcValue",
+	"m.Auth > h.Quote funcValue",
+	"m.Auth > m.log",
+	"m.Log > m.log",
+	"h.Create > o.Place",
+	"o.Place > o.Valid",
+	"o.Place > o.Total",
+	"o.Place > o.Save interface",
+	"o.Place > f_test.Save interface",
+	"o.Place > o.Total",
+	"o.Place > o.each passed",
+	"o.Place > o.hook funcValue",
+	"o.Total > o.Total",
+	"o.Save > o.Total",
+	"r.Routes > s.page",
+	"r.Routes > s.version",
+}
+
 func TestEntrySteps(t *testing.T) {
 	t.Parallel()
 
-	calls := []string{
-		"r.Routes > m.Auth",
-		"r.Routes > h.Create passed",
-		"m.Auth > m.verify",
-		"m.Auth > h.Create funcValue",
-		"m.Auth > h.Quote funcValue",
-		"m.Auth > m.log",
-		"m.Log > m.log",
-		"h.Create > o.Place",
-		"o.Place > o.Valid",
-		"o.Place > o.Total",
-		"o.Place > o.Save interface",
-		"o.Place > f_test.Save interface",
-		"o.Place > o.Total",
-		"o.Place > o.each passed",
-		"o.Place > o.hook funcValue",
-		"o.Total > o.Total",
-		"o.Save > o.Total",
-		"r.Routes > s.page",
-		"r.Routes > s.version",
-	}
 	literal := func(start, end int) Literal { return Literal{"r.Routes", "r.go", start, end} }
 
 	tests := []struct {
@@ -116,7 +117,7 @@ func TestEntrySteps(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			a := calling(calls)
+			a := calling(entryStepsCalls)
 			a.Calls[slices.IndexFunc(a.Calls, func(c Call) bool { return c.Callee == "o.Save" })].Via = "o.Saver"
 
 			for range 2 {
