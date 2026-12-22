@@ -3,7 +3,7 @@ import type { ChangesResponse } from "./api-types";
 import { BranchMenu } from "./branch-menu";
 import { commitsText } from "./branch-texts";
 import { useSelectedBranches } from "./changes-data";
-import { screenTitles } from "./screens";
+import { sameParamsHref, screenTitles } from "./screens";
 
 type ChangesHeadProps = { project: string; data: ChangesResponse | undefined; onRetry: () => void };
 
@@ -12,6 +12,18 @@ function Compared({ data }: { data: ChangesResponse }) {
   // 結果を出した後に編集しても変わらないので、今の中身を見ているとは書かない
   const compared = data.state === "analyzed" ? "比べた結果です" : "比べています";
   return <p className="changes-commits">{data.worktree ? `${last}${compared}` : commitsText(data)}</p>;
+}
+
+// 報告に書く変更した関数がないときは、作っても理由しか出ない
+function ReportLink({ data }: { data: ChangesResponse | undefined }) {
+  if (data?.state !== "analyzed" || data.counts.changed === 0) {
+    return null;
+  }
+  return (
+    <a className="changes-report" href={sameParamsHref("report")}>
+      {screenTitles.report}を作る
+    </a>
+  );
 }
 
 // 読めないときも、失敗したときも、選び直せるように、メニューを出す
@@ -40,6 +52,7 @@ export function ChangesHead({ project, data, onRetry }: ChangesHeadProps) {
           調べ直す
         </button>
       )}
+      <ReportLink data={data} />
     </div>
   );
 }

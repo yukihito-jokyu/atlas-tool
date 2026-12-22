@@ -1,0 +1,174 @@
+// REP-01、REP-03。PR に貼る報告（#9）
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import type { ChangesResponse } from "../src/api-types";
+import { answerChanges, changesIn, madePlace, openChanges, sampleChanges } from "./changes-server";
+import { textProblemsIn } from "./overlaps";
+
+// ヘッドレスの Chromium のクリップボードは、ブラウザの中だけにあり、利用者のものを変えない
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+const narrow = 390;
+const manyTests = 40;
+// 下書きの項目のうち、CalcTotal の番号。前に、変更した関数と届く入口がある
+const calcTotalItem = 3;
+const reportHash = "/#/report?project=shop-api";
+
+const sampleReport = `## 影響の確認（atlas-tool）
+
+\`feature/bulk-discount\` → \`main\`
+
+### 変更した関数 1 件
+
+- \`applyDiscount\`（\`internal/order/price.go\`）
+
+### 届く入口 2 件
+
+- \`POST /orders\`
+- \`GET /quotes\`
+
+### 確認する場所 5 件
+
+3 段まで。その先に 2 件
+
+- \`CalcTotal\` · \`internal/order/price.go:11\` で \`applyDiscount\` を呼ぶ · 1 段 · テストあり
+- \`Service.PlaceOrder\` · \`internal/order/service.go:23\` で \`CalcTotal\` を呼ぶ · 2 段 · テストあり
+- \`Quote\` · \`internal/order/quote.go:41\` で \`CalcTotal\` を呼ぶ · 2 段 · テストなし
+- \`OrderHandler.Create\` · \`internal/handler/order.go:20\` で \`Service.PlaceOrder\` を呼ぶ · 入口 \`POST /orders\` · 3 段 · テストなし
+- \`QuoteHandler.Get\` · \`internal/handler/quote.go:22\` で \`Quote\` を呼ぶ · 入口 \`GET /quotes\` · 3 段 · テストなし
+
+### 流すテスト 2 ファイル · 3 件
+
+\`\`\`sh
+go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'
+\`\`\`
+
+プロジェクトのフォルダで流します。\`internal/order/price_test.go\`（2 件）、\`internal/order/service_test.go\`（1 件）が対象です。
+
+テストがない 3 か所（3 段まで）は、手で動かして確かめてください。
+`;
+
+// GitHub の Markdown で、表や HTML、強調、リンクになりうる記号を含む名前と場所
+const oddFile = "pkg/a|b/`x`<y>.go";
+const oddChanges: ChangesResponse = {
+  ...sampleChanges,
+  branch: "fix/*a*_b_",
+  functions: [{ file: oddFile, functions: [{ id: 0, name: "List[T].Get", status: "added", line: 3 }] }],
+  places: [
+    madePlace("``Odd``", {
+      calls: [{ file: oddFile, line: 7, name: "<script>" }],
+      entries: [0],
+    }),
+  ],
+  deeper: 0,
+  counts: { ...sampleChanges.counts, impacts: 1, untested: 1, entries: 1 },
+  entries: [{ method: "GET", path: "/a|b/#x", file: "main.go", line: 1, before: true }],
+  tests: [{ file: oddFile, line: 1, name: "TestX" }],
+  testRun: "go -C 'pkg/a|b' test -run '^TestX$' # ```",
+};
+
+function draft(page: Page) {
+  return page.getByRole("region", { name: "報告の下書き" });
+}
+
+async function copyReport(page: Page) {
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText("押す前から入っていた文");
+  });
+  await page.getByRole("button", { name: "写す", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "写しました" })).toHaveText("PRに貼る報告を写しました");
+  return await page.evaluate(async () => await navigator.clipboard.readText());
+}
+
+async function openReport(page: Page, found: ChangesResponse) {
+  await answerChanges(page, () => found);
+  await page.goto(reportHash);
+  await expect(page.getByRole("heading", { name: "PRに貼る報告", level: 1 })).toBeVisible();
+}
+
+test("変更の確認から、同じブランチと深さのまま開き、戻れる", async ({ page }) => {
+  const asked = await answerChanges(page, () => sampleChanges);
+  await page.goto("/#/diff?project=shop-api&branch=feature%2Fbulk-discount&base=main&depth=all");
+  await page.getByRole("link", { name: "PRに貼る報告を作る" }).click();
+
+  await expect(page.getByRole("heading", { name: "PRに貼る報告", level: 1 })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/report?project=shop-api&branch=feature%2Fbulk-discount&base=main&depth=all");
+  // 報告は変更の確認から開くので、メニューでは変更の確認にいる
+  await expect(page.getByRole("navigation", { name: "機能" }).locator("[aria-current=page]")).toHaveAttribute(
+    "aria-label",
+    "変更の確認",
+  );
+  await expect(draft(page)).toContainText("影響の確認（atlas-tool）");
+  expect(asked.findLast((line) => line.startsWith("GET"))).toBe("GET all feature/bulk-discount → main");
+
+  await page.getByRole("link", { name: "変更の確認へ戻る" }).click();
+  await expect(page.getByRole("heading", { name: "変更の確認", level: 1 })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/diff?project=shop-api&branch=feature%2Fbulk-discount&base=main&depth=all");
+});
+
+test("変更した関数、届く入口、確認する場所、流すテストを Markdown にして写し、下書きにも同じ文を出す", async ({
+  page,
+}) => {
+  await openReport(page, sampleChanges);
+
+  expect(await copyReport(page)).toBe(sampleReport);
+  // 書いた人のフォルダの場所は、読む人に要らないので書かない
+  expect(sampleReport).not.toContain("/Users/me");
+  await expect(draft(page).locator("h2, h3")).toHaveText([
+    "影響の確認（atlas-tool）",
+    "変更した関数 1 件",
+    "届く入口 2 件",
+    "確認する場所 5 件",
+    "流すテスト 2 ファイル · 3 件",
+  ]);
+  await expect(draft(page).locator("li").nth(calcTotalItem)).toHaveText(
+    "CalcTotal · internal/order/price.go:11 で applyDiscount を呼ぶ · 1 段 · テストあり",
+  );
+  await expect(draft(page).locator("pre")).toHaveText(sampleChanges.testRun);
+});
+
+test("名前と場所の記号は、コードの書式に入れ、GitHub が表、HTML、強調として読まない", async ({ page }) => {
+  await openReport(page, oddChanges);
+  const copied = await copyReport(page);
+
+  expect(copied).toContain("`fix/*a*_b_` → `main`");
+  expect(copied).toContain("- `List[T].Get`（``pkg/a|b/`x`<y>.go``、追加）");
+  expect(copied).toContain("- `GET /a|b/#x`（変える前の登録）");
+  expect(copied).toContain(
+    "- ``` ``Odd`` ``` · ``pkg/a|b/`x`<y>.go:7`` で `<script>` を呼ぶ · 入口 `GET /a|b/#x`（変える前の登録） · 1 段 · テストなし",
+  );
+  expect(copied).toContain("````sh\ngo -C 'pkg/a|b' test -run '^TestX$' # ```\n````");
+  await expect(draft(page).locator("code").filter({ hasText: "Odd" })).toHaveText("``Odd``");
+  await expect(draft(page).locator("li").nth(0)).toHaveText(`List[T].Get（${oddFile}、追加）`);
+});
+
+test("変更した関数がなければ、報告の代わりに理由を出し、写せない", async ({ page }) => {
+  await openChanges(page, changesIn("analyzed"));
+  await expect(page.getByRole("link", { name: "PRに貼る報告を作る" })).toHaveCount(0);
+
+  await page.goto(reportHash);
+  await expect(page.locator(".state-view")).toBeVisible();
+  await expect(draft(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "写す", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "変更の確認へ戻る" })).toBeVisible();
+});
+
+test.describe(() => {
+  test.use({ viewport: { width: narrow, height: 900 } });
+
+  test("幅 390px でも、長い名前とコマンドが重ならず、はみ出さない", async ({ page }) => {
+    const folder = "internal/payments/providers/external-provider-of-the-old-and-the-new-payment-service";
+    await openReport(page, {
+      ...oddChanges,
+      tests: [{ file: `${folder}/charge_test.go`, line: 1, name: "TestCharge" }],
+      testRun: `go -C ${folder} test -run '^(${Array.from({ length: manyTests }, (_, i) => `TestCharge${i}`).join("|")})$'`,
+    });
+    await expect(draft(page)).toBeVisible();
+
+    const sticks = await draft(page).evaluate((box) => box.scrollWidth - box.clientWidth);
+    expect(sticks).toBe(0);
+    const { problems } = await textProblemsIn(page, ".report");
+    expect(problems).toStrictEqual([]);
+  });
+});

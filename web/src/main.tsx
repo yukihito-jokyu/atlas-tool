@@ -18,6 +18,7 @@ import "./overview.css";
 import "./changes.css";
 import "./changes-map.css";
 import "./changed-files.css";
+import "./report.css";
 import "./hotspots.css";
 import "./copy-button.css";
 import "./search.css";

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 export type ScreenId =
   | "graph"
   | "diff"
+  | "report"
   | "entry"
   | "hotspot"
   | "tour"
@@ -17,6 +18,7 @@ export type ScreenId =
 export const screenTitles: Record<ScreenId, string> = {
   graph: "つながり",
   diff: "変更の確認",
+  report: "PRに貼る報告",
   entry: "入口から見る",
   hotspot: "注意するファイル",
   tour: "読む順番",
@@ -71,10 +73,15 @@ const functionMapParams = new Set([...mapParams, "function", "line"]);
 const changesMapParams = new Set(["branch", "base", "worktree"]);
 
 function paramsOfMap(unit: string | null) {
-  if (readScreen() === "diff") {
+  if (readScreen() === "diff" || readScreen() === "report") {
     return changesMapParams;
   }
   return unit === "function" ? functionMapParams : mapParams;
+}
+
+// 今と同じ条件で、別の画面を開く URL の # から後ろ。「変更の確認」と「PRに貼る報告」は、同じ比べたものと深さを見せる
+export function sameParamsHref(id: ScreenId) {
+  return `#/${id}?${splitHash().params.toString()}`;
 }
 
 // 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ。空の値の条件は除く

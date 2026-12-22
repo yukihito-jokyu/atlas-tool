@@ -1,0 +1,111 @@
+// 画面案 Fin-Report。変更の確認の結果を、PR のコメントに貼る Markdown にする（REP-01、REP-03）
+import type { ChangesResponse } from "./api-types";
+import { ChangedFiles } from "./changed-files";
+import { ChangesBody } from "./changes-body";
+import { useChanges, useSelectedBranches } from "./changes-data";
+import { unchangedText } from "./changes-unchanged";
+import { CopyButton } from "./copy-button";
+import { useDepth } from "./map-views";
+import { reportMarkdown, reportOf } from "./report-text";
+import type { Block, Inline } from "./report-text";
+import { sameParamsHref, screenTitles, useScreenParam } from "./screens";
+import { StateView } from "./state-view";
+import type { Retry } from "./state-view";
+
+function Inlines({ inlines }: { inlines: Inline[] }) {
+  return inlines.map(({ kind, value }, i) =>
+    // 並びは変わらず、同じ文が何度も出る
+    // oxlint-disable-next-line react/no-array-index-key
+    kind === "code" ? <code key={i}>{value}</code> : value,
+  );
+}
+
+// GitHub が Markdown を表示するのと同じ要素で描く
+function BlockView({ block }: { block: Block }) {
+  switch (block.kind) {
+    case "heading": {
+      return <h3>{block.text}</h3>;
+    }
+    case "title": {
+      return <h2>{block.text}</h2>;
+    }
+    case "paragraph": {
+      return (
+        <p>
+          <Inlines inlines={block.inlines} />
+        </p>
+      );
+    }
+    case "list": {
+      return (
+        <ul>
+          {block.items.map((item, i) => (
+            // oxlint-disable-next-line react/no-array-index-key
+            <li key={i}>
+              <Inlines inlines={item} />
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    case "command": {
+      return (
+        <pre>
+          <code>{block.value}</code>
+        </pre>
+      );
+    }
+  }
+}
+
+// 変更した関数がなければ、報告の代わりに、変更の確認と同じ理由を出す
+function canReport(data: ChangesResponse | undefined): data is ChangesResponse {
+  return data?.state === "analyzed" && data.counts.changed > 0;
+}
+
+function ReportResult({ data }: { data: ChangesResponse }) {
+  if (!canReport(data)) {
+    return <StateView kind="empty" {...unchangedText(data)} />;
+  }
+  return (
+    <>
+      <section className="report-draft" aria-label="報告の下書き">
+        {reportOf(data).map((block, i) => (
+          // oxlint-disable-next-line react/no-array-index-key
+          <BlockView key={i} block={block} />
+        ))}
+      </section>
+      <p className="report-note">
+        変更の確認の結果を、PR のコメントにそのまま貼れる文にします。レビューする人も同じ一覧で確かめられます。
+      </p>
+    </>
+  );
+}
+
+export function Report({ onRetry, focusRetry }: Retry) {
+  const [project] = useScreenParam("project", "", () => true);
+  const { selected } = useSelectedBranches();
+  const [depth] = useDepth();
+  const watch = useChanges(project, selected, depth, focusRetry);
+  const data = watch.kind === "read" ? watch.data : undefined;
+
+  return (
+    <section className="changes report" aria-labelledby="report-title">
+      <div className="connections-head">
+        <h1 id="report-title">{screenTitles.report}</h1>
+        <span className="report-actions">
+          <a className="report-back" href={sameParamsHref("diff")}>
+            {screenTitles.diff}へ戻る
+          </a>
+          {canReport(data) && (
+            <CopyButton label="写す" what={screenTitles.report} textOf={() => reportMarkdown(reportOf(data))} />
+          )}
+        </span>
+      </div>
+      {(watch.kind === "loading" || watch.kind === "read") && <ChangedFiles project={project} data={data} />}
+      <div className="changes-body">
+        <ChangesBody watch={watch} onRetry={onRetry} focusRetry={focusRetry} result={ReportResult} />
+      </div>
+    </section>
+  );
+}
