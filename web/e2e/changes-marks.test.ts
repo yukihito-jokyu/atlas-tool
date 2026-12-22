@@ -246,3 +246,21 @@ test("続けて押して前の分だけ保存できなくても、後で保存�
   await expect(check(page, "CalcTotal")).not.toBeChecked();
   await expect(progress(page)).toContainText(`確認した 1 / ${sampleRows} 件`);
 });
+
+test("印を読み終えるまでは、一覧を写せない", async ({ page }) => {
+  await answerChanges(page, () => sampleChanges);
+  const marks = await holdMarks(page, (method) => method === "GET");
+  marks.saved.set("feature/bulk-discount", new Set([quote]));
+  await page.goto(changesHash);
+  const copy = changePlaces(page).getByRole("button", { name: "一覧を写す", exact: true });
+  await expect(changeRows(page)).toHaveCount(sampleRows);
+  await expect(copy).toBeDisabled();
+
+  marks.release();
+  await expect(copy).toBeEnabled();
+  await copy.click();
+  await expect(page.getByRole("status").filter({ hasText: "写しました" })).toBeVisible();
+  expect(await page.evaluate(async () => await navigator.clipboard.readText())).toContain(
+    "- Quote · internal/order/quote.go:41 で CalcTotal を呼ぶ · 2 段 · テストなし · 確認した",
+  );
+});

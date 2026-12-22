@@ -99,7 +99,9 @@ export function ChangePlaces({ data }: { data: ChangesResponse }) {
           <DepthMenu />
         </span>
         {/* 画面案のとおり、一覧のときだけ出す。0 件のときは、渡す場所がないので出さない */}
-        {view === "list" && count > 0 && <CopyPlaces data={data} marked={marked} cut={cut} />}
+        {view === "list" && count > 0 && (
+          <CopyPlaces data={data} marked={marked} cut={cut} loading={marks.kind === "loading"} />
+        )}
       </div>
       <MarksProblem marks={marks} />
       {count === 0 ? (

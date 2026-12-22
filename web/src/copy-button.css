@@ -14,6 +14,11 @@
   cursor: pointer;
 }
 
+.copy-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
 /* ボタンの下に、1 行を使って出す */
 .copy-failed {
   flex-basis: 100%;
