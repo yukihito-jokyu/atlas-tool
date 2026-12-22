@@ -6,6 +6,13 @@
   gap: var(--space-lg) var(--space-2xl);
 }
 
+.hotspots-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
 .hotspots h1 {
   margin: 0;
   font-size: 26px;

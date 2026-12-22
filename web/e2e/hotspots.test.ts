@@ -245,3 +245,95 @@ test("履歴を読む間は、数えていることを出す", async ({ page }) 
   await expect(page.getByRole("status").filter({ hasText: `${total} ファイルの注意度を出しました` })).toBeAttached();
   await expect(rows(page)).toHaveCount(firstRows);
 });
+
+// HOT-04。3 つの並べ方で、上の 4 行がどれも違う並びになるようにした表。注意度は API の順（高い順、同じならパスの順）に並べてある
+const widePath = "internal/model/money.go";
+const busyPath = "internal/order/cart.go";
+const bothPath = "internal/order/tax.go";
+// 注意度 0 の中ほどにあり、変更の多さだけで先頭に来る。総合と影響の広さでは 2 ページ目に出る
+const churnPath = "internal/gen/hot.go";
+const sortHotspots: HotspotItem[] = [
+  hotspot(bothPath, "3 4 なし", "18"),
+  hotspot(busyPath, "1 9 あり", "9"),
+  hotspot(widePath, "5 1 あり", "5"),
+  ...Array.from({ length: 21 }, (_, i) => hotspot(`internal/gen/a${i + 1}.go`, "0 0 なし", "0")),
+  hotspot(churnPath, "0 30 あり", "0"),
+  ...Array.from({ length: 19 }, (_, i) => hotspot(`internal/gen/z${i + 1}.go`, "0 0 なし", "0")),
+];
+const sortTotal = sortHotspots.length;
+const churnRank = 25;
+const sortResponse: HotspotsResponse = { days: 90, hotspots: sortHotspots };
+
+function sortButton(page: Page, name: string) {
+  return page.getByRole("group", { name: "並べ方" }).getByRole("button", { name, exact: true });
+}
+
+// 上から paths の順に並んでいる
+async function expectTop(page: Page, paths: string[]) {
+  const names = rows(page).locator(".hotspot-file button");
+  await Promise.all(paths.map(async (path, i) => await expect(names.nth(i)).toHaveText(path)));
+}
+
+async function expectShown(page: Page, shown: number) {
+  await expect(rows(page)).toHaveCount(shown);
+  await expect(page.getByText(`${sortTotal}ファイル中 ${shown}件`)).toBeVisible();
+}
+
+test("HOT-04。総合、影響の広さ、変更の多さで並べ替え、数は変えない", async ({ page }) => {
+  const { asked } = await answer(page, sortResponse);
+  await page.goto(hash);
+
+  await expect(sortButton(page, "総合")).toHaveAttribute("aria-pressed", "true");
+  await expectTop(page, [bothPath, busyPath, widePath]);
+  await expectShown(page, firstRows);
+
+  await sortButton(page, "影響の広さ").click();
+  await expect(page).toHaveURL(/[?&]sort=users(?:&|$)/u);
+  await expect(sortButton(page, "影響の広さ")).toHaveAttribute("aria-pressed", "true");
+  await expect(sortButton(page, "総合")).toHaveAttribute("aria-pressed", "false");
+  await expectTop(page, [widePath, bothPath, busyPath]);
+  await expectShown(page, firstRows);
+
+  await sortButton(page, "変更の多さ").click();
+  await expectTop(page, [churnPath, busyPath, bothPath, widePath]);
+  await expectShown(page, firstRows);
+
+  // 続きを出したあとも、並べ替えで件数を変えない
+  await page.getByRole("button", { name: "続きを見る" }).click();
+  await expectShown(page, twoPages);
+  await sortButton(page, "総合").click();
+  await expectTop(page, [bothPath, busyPath, widePath]);
+  await expectShown(page, twoPages);
+  await sortButton(page, "影響の広さ").click();
+  await expectTop(page, [widePath, bothPath, busyPath]);
+  await expectShown(page, twoPages);
+
+  // 選んだファイルは、並べ替えても変えない。並べ替えのたびに、履歴を読み直さない
+  await expect(row(page, bothPath)).toHaveAttribute("data-selected", "true");
+  expect(asked).toHaveLength(1);
+});
+
+test("HOT-04。並べ方は URL に入れ、開き直しても戻る。壊れた値は総合にする", async ({ page }) => {
+  await answer(page, sortResponse);
+  await page.goto(`${hash}&sort=changes`);
+  await expect(sortButton(page, "変更の多さ")).toHaveAttribute("aria-pressed", "true");
+  await expectTop(page, [churnPath, busyPath, bothPath, widePath]);
+  // 並べ方を変えても、初めに選ぶのは注意度の最も高いファイル
+  await expect(row(page, bothPath)).toHaveAttribute("data-selected", "true");
+
+  await page.goto(`${hash}&sort=wrong`);
+  await expect(sortButton(page, "総合")).toHaveAttribute("aria-pressed", "true");
+  await expectTop(page, [bothPath, busyPath, widePath]);
+});
+
+test("HOT-04。選んだ行が並べ替えで出した件数の外へ移ったら、その行まで出す", async ({ page }) => {
+  await answer(page, sortResponse);
+  await page.goto(`${hash}&sort=changes&file=${encodeURIComponent(churnPath)}`);
+  await expect(rows(page)).toHaveCount(firstRows);
+
+  await sortButton(page, "総合").click();
+
+  await expect(rows(page)).toHaveCount(twoPages);
+  await expect(row(page, churnPath).getByRole("cell").first()).toHaveText(String(churnRank));
+  await expect(row(page, churnPath)).toHaveAttribute("data-selected", "true");
+});
