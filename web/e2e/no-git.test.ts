@@ -95,7 +95,9 @@ for (const { name, git } of [
 ]) {
   test(`${name}ときは、「注意するファイル」に使えない理由を出さない`, async ({ page }) => {
     await answer(page, git);
-    await page.route("/api/projects/shop-api/hotspots", (route) => route.fulfill({ json: { days: 90, hotspots: [] } }));
+    await page.route(/\/api\/projects\/shop-api\/hotspots\?/u, (route) =>
+      route.fulfill({ json: { period: "90d", hotspots: [] } }),
+    );
     await page.goto("/#/hotspot?project=shop-api");
 
     await expect(page.getByRole("heading", { name: "注意するファイルはありません", level: 2 })).toBeVisible();

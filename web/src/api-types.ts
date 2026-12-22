@@ -427,7 +427,7 @@ export type HotspotItem = {
 };
 
 export type HotspotsResponse = {
-  days: number;
+  period: string;
   hotspots: HotspotItem[] | null;
 };
 
