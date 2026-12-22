@@ -8,6 +8,7 @@ import type {
   ChangesResponse,
   CodeProblem,
   CodeResponse,
+  EntryResponse,
   FileDiffResponse,
   FileItem,
   FileMapResponse,
@@ -99,6 +100,15 @@ export type FunctionChoice = { file: string; function: string; line: string };
 export async function fetchFunctionMap(project: string, choice: FunctionChoice, depth: string) {
   const query = new URLSearchParams({ ...choice, depth }).toString();
   return await fetchSaved<FunctionMapResponse>(`/api/projects/${encodeURIComponent(project)}/function-map?${query}`);
+}
+
+// 「入口から見る」で選ぶ入口。URL の条件の at（登録の「ファイル:行」）、method、path から作る。file が空なら選ばずに読む
+export type EntryChoice = { method: string; path: string; file: string; line: string };
+
+// ENT-01〜ENT-07
+export async function fetchEntry(project: string, choice: EntryChoice) {
+  const query = choice.file === "" ? "" : `?${new URLSearchParams(choice).toString()}`;
+  return await fetchSaved<EntryResponse>(`/api/projects/${encodeURIComponent(project)}/entry${query}`);
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
