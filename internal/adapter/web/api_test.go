@@ -745,7 +745,7 @@ type projectList struct {
 	markErr       error
 }
 
-func (p *projectList) Marked(id string, scope domain.MarkScope) ([]string, error) {
+func (p *projectList) Marked(id string, scope domain.MarkScope) ([]domain.Mark, error) {
 	if !slices.Contains(p.registered, id) {
 		return nil, fmt.Errorf("read marks of %s: %w", id, usecase.ErrProjectNotFound)
 	}

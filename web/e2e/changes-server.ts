@@ -30,6 +30,7 @@ function place(name: string, at: string, call: string): ChangePlace {
     calls: [{ file, line: Number(callLine), name: callee }],
     callees: [0],
     entries: [],
+    digest: `digest of ${name}`,
   };
 }
 
@@ -167,28 +168,42 @@ type Answer = ChangesResponse | number;
 
 const noContent = 204;
 
+// 覚えた印を、GET の答えの形にする
+export function marksOf(marked: ReadonlyMap<string, string>) {
+  return [...marked].map(([name, digest]) => ({ function: name, digest }));
+}
+
+// 送られた印を、覚えた印に入れる。付けるときは、付けたときの指紋も覚える
+export function keepMark(marked: Map<string, string>, { function: name, checked, digest = "" }: MarkRequest) {
+  if (checked) {
+    marked.set(name, digest);
+  } else {
+    marked.delete(name);
+  }
+}
+
 // 確認した印（#91）を、ページの中だけに覚える。開き直しても、同じページなら残る。
 // 送られた印を「branch 作業中 関数 付ける」の形で記録する。failing を返す間は、保存に失敗する
 export async function answerMarks(page: Page, failing: () => boolean = () => false) {
-  const saved = new Map<string, string[]>();
+  // 関数ごとの、付けたときの指紋。Map は、足した順に並ぶ
+  const saved = new Map<string, Map<string, string>>();
   const sent: string[] = [];
   await page.route("/api/projects/*/marks*", async (route) => {
     const query = new URL(route.request().url()).searchParams;
     const scope = `${query.get("branch") ?? ""}${query.get("worktree") === "1" ? " 作業中" : ""}`;
-    const marked = saved.get(scope) ?? [];
+    const marked = saved.get(scope) ?? new Map<string, string>();
+    saved.set(scope, marked);
     if (route.request().method() === "GET") {
-      await route.fulfill({ json: { functions: marked } });
+      await route.fulfill({ json: { functions: marksOf(marked) } });
       return;
     }
-    const { function: name, checked }: MarkRequest = route.request().postDataJSON();
-    sent.push(`${scope} ${name} ${checked ? "付ける" : "外す"}`);
+    const request: MarkRequest = route.request().postDataJSON();
+    sent.push(`${scope} ${request.function} ${request.checked ? "付ける" : "外す"}`);
     if (failing()) {
       await route.fulfill({ status: 500 });
       return;
     }
-    if (!(checked && marked.includes(name))) {
-      saved.set(scope, [...marked.filter((other) => other !== name), ...(checked ? [name] : [])]);
-    }
+    keepMark(marked, request);
     await route.fulfill({ status: noContent });
   });
   return { saved, sent };

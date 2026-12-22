@@ -170,6 +170,8 @@ type ChangePlace struct {
 	Callees []int `json:"callees"`
 	// Entries は、この関数が受け付ける入口の、entries の番号。
 	Entries []int `json:"entries"`
+	// Digest は、この関数と、前か後のコードで呼ぶ関数をたどって届く関数の中身の指紋（DIF-11）。確認した印は、これが同じときだけ出す。depth を変えても変わらない。
+	Digest string `json:"digest"`
 }
 
 // ChangeCall は、file の line 行目で、name の関数を呼ぶこと。
@@ -289,6 +291,7 @@ func newChangesResponse(found usecase.Comparison, limit int, outside []string) C
 			Calls:    calls,
 			Callees:  append([]int{}, place.Callees...),
 			Entries:  append([]int{}, place.Entries...),
+			Digest:   place.Digest,
 		})
 	}
 

@@ -22,9 +22,11 @@ import (
 
 // 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
 const (
-	AnalysisVersion uint32 = 4
+	AnalysisVersion uint32 = 5
 	ProjectsVersion uint32 = 3
-	MarksVersion    uint32 = 1
+	MarksVersion    uint32 = 2
+	// 中身の指紋のない印の版。今の中身と照らせないので、読むと空にする（DIF-11）
+	marksVersionWithoutDigest uint32 = 1
 )
 
 const (
@@ -265,6 +267,7 @@ func (s *Store) SaveMarks(id string, marks []domain.Mark) error {
 
 // Marks は、プロジェクト id の確認した印を返す。まだ保存していなければ、空を返す。
 // 版が今と違えば、空とせずにエラーにする。空として扱うと、次に印を付けたときに、作り直せない印が消えるからである。
+// 中身の指紋のない前の版は、どれも今の中身と照らせず、出すことがないので、空にする。
 func (s *Store) Marks(id string) ([]domain.Mark, error) {
 	path, err := s.projectPath(marksDir, id)
 	if err != nil {
@@ -274,7 +277,8 @@ func (s *Store) Marks(id string) ([]domain.Mark, error) {
 	var marks []domain.Mark
 
 	err = load(path, MarksVersion, &marks)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) ||
+		errors.Is(err, errVersion) && load(path, marksVersionWithoutDigest, &[]domain.Mark{}) == nil {
 		return nil, nil
 	}
 

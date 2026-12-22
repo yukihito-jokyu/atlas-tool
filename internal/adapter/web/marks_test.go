@@ -9,7 +9,7 @@ import (
 )
 
 // DIF-10。付けた印は、同じブランチと作業中の変更かどうかの組でだけ読める。ほかのサイトからは付けられない
-// 付けてある印を付け直しても、並びは変わらない。付けるか外すかのない要求は、印を変えない
+// 付けてある印を付け直しても、並びは変わらない。付けるか外すかのない要求と、指紋のない印を付ける要求は、印を変えない
 func TestMarksAPI(t *testing.T) {
 	t.Parallel()
 
@@ -22,19 +22,25 @@ func TestMarksAPI(t *testing.T) {
 		url, body, site string
 		want            int
 	}{
-		{branch, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNoContent},
-		{branch, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNoContent},
-		{branch, `{"function":"m.B","checked":true}`, "same-origin", http.StatusNoContent},
-		{branch, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNoContent},
-		{branch, `{"function":"m.E","checked":true}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.A","checked":true,"digest":"a1"}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.A","checked":true,"digest":"a1"}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.B","checked":true,"digest":"b1"}`, "same-origin", http.StatusNoContent},
+		// 中身が変わった後に付け直すと、指紋だけを変え、並びは変えない（DIF-11）
+		{branch, `{"function":"m.A","checked":true,"digest":"a2"}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.E","checked":true,"digest":"e1"}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.E","checked":false}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.B"}`, "same-origin", http.StatusBadRequest},
 		{branch, `{"function":"m.B","checked":null}`, "same-origin", http.StatusBadRequest},
-		{branch + "&worktree=1", `{"function":"m.C","checked":true}`, "same-origin", http.StatusNoContent},
-		{branch, `{"function":"m.D","checked":true}`, "cross-site", http.StatusForbidden},
-		{branch, `{"function":"","checked":true}`, "same-origin", http.StatusBadRequest},
+		// 指紋のない印は、どの中身とも照らせない
+		{branch, `{"function":"m.F","checked":true}`, "same-origin", http.StatusBadRequest},
+		{
+			branch + "&worktree=1", `{"function":"m.C","checked":true,"digest":"c1"}`, "same-origin",
+			http.StatusNoContent,
+		},
+		{branch, `{"function":"m.D","checked":true,"digest":"d1"}`, "cross-site", http.StatusForbidden},
+		{branch, `{"function":"","checked":true,"digest":"x"}`, "same-origin", http.StatusBadRequest},
 		{branch, `{"function":`, "same-origin", http.StatusBadRequest},
-		{missing, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNotFound},
+		{missing, `{"function":"m.A","checked":true,"digest":"a1"}`, "same-origin", http.StatusNotFound},
 	} {
 		if got := putMark(t, tt.url, tt.body, tt.site); got != tt.want {
 			t.Errorf("PUT %s %s from %s = %d, want %d", tt.url, tt.body, tt.site, got, tt.want)
@@ -42,8 +48,8 @@ func TestMarksAPI(t *testing.T) {
 	}
 
 	for url, want := range map[string]string{
-		branch:                 `{"functions":["m.A","m.B"]}`,
-		branch + "&worktree=1": `{"functions":["m.C"]}`,
+		branch:                 `{"functions":[{"function":"m.A","digest":"a2"},{"function":"m.B","digest":"b1"}]}`,
+		branch + "&worktree=1": `{"functions":[{"function":"m.C","digest":"c1"}]}`,
 		base + "?branch=main":  `{"functions":[]}`,
 		missing:                "404 page not found",
 	} {
@@ -66,7 +72,7 @@ func TestMarksAPIFailure(t *testing.T) {
 
 	url := base + "/api/projects/shop-api/marks?branch=main"
 
-	got := putMark(t, url, `{"function":"m.A","checked":true}`, "same-origin")
+	got := putMark(t, url, `{"function":"m.A","checked":true,"digest":"a1"}`, "same-origin")
 	if got != http.StatusInternalServerError {
 		t.Errorf("PUT = %d, want 500", got)
 	}

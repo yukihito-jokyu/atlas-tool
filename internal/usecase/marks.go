@@ -7,8 +7,8 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
-// Marked は、id のプロジェクトの scope で確認した関数の FullName を返す（DIF-10）。登録していなければ ErrProjectNotFound を返す。
-func (u *ProjectsUsecase) Marked(id string, scope domain.MarkScope) ([]string, error) {
+// Marked は、id のプロジェクトの scope で確認した印を返す（DIF-10）。登録していなければ ErrProjectNotFound を返す。
+func (u *ProjectsUsecase) Marked(id string, scope domain.MarkScope) ([]domain.Mark, error) {
 	marks, err := u.registeredMarks(id)
 	if err != nil {
 		return nil, fmt.Errorf("read marks of %s: %w", id, err)
