@@ -109,7 +109,7 @@ export function ScreenContent({ id, project }: { id: ScreenId; project: string }
         <StateView
           kind="empty"
           title="プロジェクトを選んでいません"
-          description={`プロジェクトの一覧からプロジェクトを開いて、左のメニューの「${screenTitles[id]}」を押してください。`}
+          description={`プロジェクトの一覧からプロジェクトを開いて、左のメニューの「${screenTitles[id === "report" ? "diff" : id]}」を押してください。`}
         />
       </>
     );
