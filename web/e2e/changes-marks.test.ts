@@ -121,10 +121,10 @@ test("印は、ブランチと作業中の変更で分かれる", async ({ page 
 test("保存できなければ、保存してある印に戻して知らせる", async ({ page }) => {
   await answerChanges(page, () => sampleChanges);
   let failing = false;
-  await answerMarks(page, () => failing);
+  const marks = await answerMarks(page, () => failing);
   await page.goto(changesHash);
   await check(page, "CalcTotal").check();
-  await expect(progress(page)).toContainText("確認した 1 /");
+  await expect.poll(() => marks.sent).toHaveLength(1);
 
   failing = true;
   await check(page, "Quote").check();

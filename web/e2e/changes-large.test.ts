@@ -28,6 +28,8 @@ test("送って見えなくなっても、フォーカスしている関数を�
   const names = Array.from({ length: count }, (_, i) => `Use${i}`);
   await openChanges(page, changesOf(names.map((name, i) => madePlace(name, { line: i + 1 }))));
   const links = changePlaces(page).getByRole("link");
+  // 印を読み終えるまでは、箱を押せず、Tab で飛ばす
+  await expect(changePlaces(page).getByRole("checkbox").first()).toBeEnabled();
   await links.first().focus();
 
   await page.locator(".changes-scroll").evaluate((element) => element.scrollTo({ top: element.scrollHeight }));

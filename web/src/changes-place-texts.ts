@@ -19,7 +19,8 @@ export function markedText(marked: number, count: number) {
 
 // 一覧を写す文。形は「直したら見る場所」を写す文（FUN-05）にそろえる。
 // 受け取った人は、画面のように行を指して残りを確かめられないので、省いた行と入口も書く
-export function changePlacesText(data: ChangesResponse, marked: ReadonlySet<string>, cut: string | false) {
+// 印を読めなければ、画面と同じく、印を書かずに件数だけにする
+export function changePlacesText(data: ChangesResponse, marked: ReadonlySet<string> | undefined, cut: string | false) {
   const places = data.places ?? [];
   const entries = data.entries ?? [];
   const rows = places.map((place) => {
@@ -34,11 +35,11 @@ export function changePlacesText(data: ChangesResponse, marked: ReadonlySet<stri
       ...namesOf(place, entries).map((name) => `入口 ${name}`),
       `${place.depth} 段`,
       place.tested ? "テストあり" : "テストなし",
-      marked.has(place.fullName) && "確認した",
+      marked?.has(place.fullName) && "確認した",
     ];
     return `- ${parts.filter(Boolean).join(" · ")}`;
   });
-  const count = places.filter(({ fullName }) => marked.has(fullName)).length;
-  const head = [markedText(count, places.length), cut].filter(Boolean).join(" · ");
+  const done = marked && markedText(places.filter(({ fullName }) => marked.has(fullName)).length, places.length);
+  const head = [done ?? `${places.length.toLocaleString()} 件`, cut].filter(Boolean).join(" · ");
   return [`確認する場所（${comparedText(data)}）`, head, "", ...rows].join("\n");
 }

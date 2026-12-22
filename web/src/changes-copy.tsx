@@ -10,7 +10,7 @@ export function CopyPlaces({ data, marked, cut }: CopyPlacesProps) {
     <CopyButton
       label="一覧を写す"
       what={`確認する場所 ${(data.places?.length ?? 0).toLocaleString()} 件`}
-      textOf={() => changePlacesText(data, marked ?? new Set(), cut)}
+      textOf={() => changePlacesText(data, marked, cut)}
     />
   );
 }

@@ -68,6 +68,8 @@ test("DIF-08。関数の名前から、「つながり」の関数の単位へ�
 test("キーボードだけで、深さのメニューから一覧の関数へ移り、開ける", async ({ page }) => {
   await openChanges(page);
 
+  // 印を読み終えるまでは、箱を押せず、Tab で飛ばす
+  await expect(changePlaces(page).getByRole("checkbox", { name: "CalcTotal を確認した" })).toBeEnabled();
   await page.getByRole("button", { name: "たどる深さ 3 段まで" }).focus();
   await page.keyboard.press("Tab");
   await expect(changePlaces(page).getByRole("button", { name: "一覧を写す" })).toBeFocused();
