@@ -118,11 +118,13 @@ test("HOT-03。期間は URL に入れ、開き直しても戻る。壊れた値
   expect(asked).toEqual(["1y", "90d"]);
 });
 
-// 画面のいちばん狭い幅と、よくある携帯の幅
+// 画面のいちばん狭い幅、よくある携帯の幅と、ボタンが見出しの左へ折り返す幅
 const narrowest = 320;
 const phone = 390;
+const wrappedNarrow = 480;
+const wrappedWide = 680;
 
-for (const width of [narrowest, phone]) {
+for (const width of [narrowest, phone, wrappedNarrow, wrappedWide]) {
   test(`幅 ${width}px でも、期間のメニューは画面に収まり、選べる`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const { reply } = await answerByPeriod(page);
@@ -140,3 +142,20 @@ for (const width of [narrowest, phone]) {
     await expect(page.getByText("変更は、この 30 日のコミットで数えています。")).toBeVisible();
   });
 }
+
+test("読み込み中に開いた期間のメニューは、読み終えて URL にファイルを補っても閉じない", async ({ page }) => {
+  const { reply } = await answerByPeriod(page);
+  await page.goto(hash);
+  await expect(page.getByText("変更の回数を数えています")).toBeVisible();
+
+  await periodButton(page).focus();
+  await page.keyboard.press("ArrowDown");
+  const first = page.getByRole("menu", { name: "変更を数える期間" }).getByRole("menuitem", { name: "30日" });
+  await expect(first).toBeFocused();
+  await reply();
+
+  await expect(page).toHaveURL(/[?&]file=/u);
+  await expect(row(page, orderPath)).toBeVisible();
+  await expect(periodButton(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(first).toBeFocused();
+});
