@@ -38,7 +38,7 @@ func TestWorktreeIsComparedWithTheCurrentCommit(t *testing.T) {
 
 			want := Comparison{
 				State: domain.ProjectAnalyzed, Worktree: true, Branch: tc.branch, Current: tc.branch != "",
-				Compared: CommitPair{Base: tipWork, Head: treeEdited, Worktree: true},
+				Compared: CommitPair{Base: tipWork, Head: treeEdited, Worktree: true}, Dir: c.projects[0].Dir,
 			}
 			if fmt.Sprint(got) != fmt.Sprint(want) {
 				t.Errorf("%s: Read() = %+v, want %+v", name, got, want)

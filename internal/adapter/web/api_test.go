@@ -728,7 +728,9 @@ type projectList struct {
 	namesErr       error
 	searches       map[string]usecase.CodeSearch
 	searched       []string
-	searchErr      error
+	// outside は、GoWork が返すフォルダ。
+	outside   []string
+	searchErr error
 	// searching を決めると、SearchCode は、要求がやめられるまで返らない
 	searching     chan struct{}
 	searchStopped chan struct{}

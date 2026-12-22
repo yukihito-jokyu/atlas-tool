@@ -74,6 +74,8 @@ for (const { name, more, title, description } of unchanged) {
     await expect(page.locator(".changes-body")).toContainText(description);
     await expect(notices(page).first()).toContainText("まだコミットしていない変更");
     await expect(changePlaces(page)).toHaveCount(0);
+    // テストの関数を変えていなければ、流すテストの欄は出さない
+    await expect(page.getByRole("region", { name: "流すテスト" })).toHaveCount("functions" in more ? 1 : 0);
     expect(asked).toStrictEqual(["GET 3"]);
   });
 }

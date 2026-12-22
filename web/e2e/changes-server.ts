@@ -105,6 +105,13 @@ export const sampleChanges: ChangesResponse = {
   unread: [],
   unreadable: [],
   missing: [],
+  tests: [
+    { file: "internal/order/price_test.go", line: 9, name: "TestCalcTotal" },
+    { file: "internal/order/price_test.go", line: 32, name: "TestBulkDiscount" },
+    { file: "internal/order/service_test.go", line: 14, name: "TestPlaceOrder" },
+  ],
+  testCommand:
+    "cd /Users/me/work/shop-api && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
 };
 
 // 今のブランチを変えた上に、まだコミットしていない変更だけを、最後のコミットと比べた答え
@@ -115,7 +122,8 @@ export function worktreeChanges(more: Partial<ChangesResponse> = {}): ChangesRes
 // 結果のない答え
 export function changesIn(state: string, more: Partial<ChangesResponse> = {}): ChangesResponse {
   const counts = { changed: 0, impacts: 0, untested: 0, entries: 0 };
-  return { ...sampleChanges, state, counts, functions: [], deeper: 0, places: [], entries: [], ...more };
+  const nothing = { functions: [], deeper: 0, places: [], entries: [], tests: [], testCommand: "" };
+  return { ...sampleChanges, state, counts, ...nothing, ...more };
 }
 
 // 解析中の答え。初めは、変える前のコードのファイルを読んでいるところ

@@ -69,7 +69,12 @@ type API struct {
 	Hotspots Hotspots
 	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
 	Marks Marks
+	// GoWork は、/api/projects/{id}/changes の流すテストのコマンドで、GOWORK=off で流すパッケージを選ぶ。
+	GoWork GoWork
 }
+
+// GoWork は、dir からの folders（/ で区切る）のうち、そこで go を動かすと go.work を使い、その use にそこのモジュールがないものを返す。
+type GoWork func(ctx context.Context, dir string, folders []string) []string
 
 // Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
 type Analyses interface {
