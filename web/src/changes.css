@@ -162,6 +162,7 @@
 }
 
 .changes-again,
+.changes-report,
 .changes-notices button {
   min-height: var(--touch-min);
   padding: var(--space-xs) 14px;
@@ -172,6 +173,13 @@
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+
+.changes-report {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  text-decoration: none;
 }
 
 .changes-notices button {

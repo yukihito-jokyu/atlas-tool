@@ -92,7 +92,8 @@ test("キーボードだけで、ファイルを選び、差分を送れる", as
   await answerFiles(page, undefined, (file) =>
     fileDiff(Array.from({ length: 200 }, (_, i) => diffLine(`+line ${i} of ${file}`))),
   );
-  await branchButton(page).focus();
+  // 見出しの行の最後は「PRに貼る報告を作る」で、次がファイルの一覧
+  await page.getByRole("link", { name: "PRに貼る報告を作る" }).focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");

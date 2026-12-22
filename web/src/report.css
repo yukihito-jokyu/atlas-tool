@@ -1,0 +1,97 @@
+/* 画面案 Fin-Report */
+.report-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.report-back {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.report-actions .copy-button {
+  height: 48px;
+  padding: 0 var(--space-2xl);
+  border: 0;
+  background: var(--brand);
+  box-shadow: var(--shadow-press);
+  color: var(--on-brand);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+/* 名前と場所は、長くても省かずに折り返す */
+.report-draft {
+  padding: var(--space-xl);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.report-draft h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.report-draft h3 {
+  margin: var(--space-md) 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.report-draft p,
+.report-draft ul {
+  margin: 0;
+}
+
+.report-draft ul {
+  padding-left: var(--space-xl);
+}
+
+/* GitHub と同じく、段落と段落の間を空ける */
+.report-draft p + p,
+.report-draft pre + p {
+  margin-top: var(--space-xs);
+}
+
+.report-draft code {
+  padding: 0 var(--space-xs);
+  border-radius: var(--space-xs);
+  background: var(--ground);
+  font-family: inherit;
+  white-space: pre-wrap;
+}
+
+.report-draft pre {
+  margin: var(--space-xs) 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--ground);
+  white-space: pre-wrap;
+}
+
+.report-draft pre code {
+  padding: 0;
+}
+
+.report-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}

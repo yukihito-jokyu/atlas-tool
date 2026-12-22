@@ -165,6 +165,7 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 		},
 		TestCommand: "cd " + repo +
 			" && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
+		TestRun: "go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
 	}
 	if got := readChanges(t, site, ""); !reflect.DeepEqual(got, want) {
 		t.Errorf("GET changes =\n%+v\nwant\n%+v", got, want)
