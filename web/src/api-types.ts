@@ -373,3 +373,12 @@ export type FileDiffResponse = {
   omitted: number;
   replaced: boolean;
 };
+
+export type MarksResponse = {
+  functions: string[] | null;
+};
+
+export type MarkRequest = {
+  function: string;
+  checked: boolean;
+};

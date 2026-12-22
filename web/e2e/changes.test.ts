@@ -43,7 +43,7 @@ test("DIF-07、DIF-08。比べたブランチ、4 つの数、確認する場所
     "OrderHandler.Createinternal/handler/order.go:20 · 入口 POST /orders3 段テストなし",
     "QuoteHandler.Getinternal/handler/quote.go:22 · 入口 GET /quotes3 段テストなし",
   ]);
-  await expect(changePlaces(page).locator(".place-count")).toHaveText("5 件 · 3 段まで。その先に 2 件");
+  await expect(changePlaces(page).locator(".place-count")).toHaveText("確認した 0 / 5 件 · 3 段まで。その先に 2 件");
 });
 
 test("DIF-08。関数の名前から、「つながり」の関数の単位へ移り、戻れる", async ({ page }) => {
@@ -68,9 +68,17 @@ test("DIF-08。関数の名前から、「つながり」の関数の単位へ�
 test("キーボードだけで、深さのメニューから一覧の関数へ移り、開ける", async ({ page }) => {
   await openChanges(page);
 
+  // 印を読み終えるまでは、箱を押せず、Tab で飛ばす
+  await expect(changePlaces(page).getByRole("checkbox", { name: "CalcTotal を確認した" })).toBeEnabled();
   await page.getByRole("button", { name: "たどる深さ 3 段まで" }).focus();
   await page.keyboard.press("Tab");
+  await expect(changePlaces(page).getByRole("button", { name: "一覧を写す" })).toBeFocused();
+  // 行の中は、印、名前の順に移る
+  await page.keyboard.press("Tab");
+  await expect(changePlaces(page).getByRole("checkbox", { name: "CalcTotal を確認した" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(changePlaces(page).getByRole("link", { name: "CalcTotal" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
 

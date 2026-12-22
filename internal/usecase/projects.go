@@ -29,6 +29,10 @@ type ProjectStore interface {
 	SaveProjects(projects []domain.Project) error
 	// RemoveAnalysis は、保存した解析結果と、解析を始めた印を消す。なくてもエラーにしない。
 	RemoveAnalysis(id string) error
+	// Marks は、確認した印を返す。保存していなければ空を返す。SaveMarks は、確認した印を置き換え、RemoveMarks は消す。
+	Marks(id string) ([]domain.Mark, error)
+	SaveMarks(id string, marks []domain.Mark) error
+	RemoveMarks(id string) error
 	// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
 	ReposDir() string
 	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。ReposDir と同じボリュームにある。
@@ -143,7 +147,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 	return summaries, nil
 }
 
-// Remove は、id のプロジェクトを一覧から外す（PRJ-12）。解析していればやめて、止まるのを待ってから、解析結果と解析を始めた印を消す。
+// Remove は、id のプロジェクトを一覧から外す（PRJ-12）。解析していればやめて、止まるのを待ってから、解析結果、解析を始めた印、確認した印を消す。
 // フォルダで追加したプロジェクトのフォルダは消さない。URL から取得したリポジトリは、atlas が保存先に置いた写しなので消す。
 // 登録は結果の後に外すので、結果を消せなければ一覧に残り、もう一度外せる。登録していなければ ErrProjectNotFound を返す。
 func (u *ProjectsUsecase) Remove(id string) error {
@@ -168,6 +172,10 @@ func (u *ProjectsUsecase) Remove(id string) error {
 	}
 
 	if err = u.saved.RemoveAnalysis(id); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	if err = u.saved.RemoveMarks(id); err != nil {
 		return fmt.Errorf("remove %s: %w", id, err)
 	}
 

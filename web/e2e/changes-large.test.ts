@@ -28,12 +28,21 @@ test("送って見えなくなっても、フォーカスしている関数を�
   const names = Array.from({ length: count }, (_, i) => `Use${i}`);
   await openChanges(page, changesOf(names.map((name, i) => madePlace(name, { line: i + 1 }))));
   const links = changePlaces(page).getByRole("link");
+  // 印を読み終えるまでは、箱を押せず、Tab で飛ばす
+  await expect(changePlaces(page).getByRole("checkbox").first()).toBeEnabled();
   await links.first().focus();
 
   await page.locator(".changes-scroll").evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   await expect(changeRows(page).filter({ hasText: `Use${count - 1}` })).toBeVisible();
 
   await expect(links.filter({ hasText: /^Use0$/u })).toBeFocused();
+  // 次の行の印、名前の順に移る
+  await page.keyboard.press("Tab");
+  await expect(
+    changePlaces(page)
+      .getByRole("checkbox", { name: /^Use1\d+ を確認した$/u })
+      .and(page.locator(":focus")),
+  ).toHaveCount(1);
   await page.keyboard.press("Tab");
   await expect(links.filter({ hasText: /^Use1\d+$/u }).and(page.locator(":focus"))).toHaveCount(1);
 });

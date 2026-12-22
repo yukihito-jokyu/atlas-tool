@@ -26,12 +26,18 @@ function markOf({ column }: ChangeNode): Mark {
   return column === -1 ? "direct" : "indirect";
 }
 
-function testedText({ target }: ChangeNode) {
+// 画面案のとおり、確認した箱には、テストの有無の代わりに「確認した」と書く
+function testedText({ target }: ChangeNode, marked?: ReadonlySet<string>) {
+  if (target && marked?.has(target.fullName)) {
+    return "確認した";
+  }
   return target && (target.tested ? "テストあり" : "テストなし");
 }
 
-function Texts({ node }: { node: ChangeNode }) {
-  const tested = testedText(node);
+type BoxProps = { node: ChangeNode; marked: ReadonlySet<string> | undefined };
+
+function Texts({ node, marked }: BoxProps) {
+  const tested = testedText(node, marked);
   return (
     <>
       {node.mark !== "" && <span className="map-mark changes-mark">{node.mark}</span>}
@@ -47,7 +53,7 @@ function Texts({ node }: { node: ChangeNode }) {
   );
 }
 
-function ChangeBox({ node, box }: { node: ChangeNode; box: Box }) {
+function ChangeBox({ node, box, marked }: BoxProps & { box: Box }) {
   const { target, column, fullMark, name } = node;
   const common = { className: "map-box changes-box", "data-path": node.id, "data-mark": markOf(node) };
 
@@ -59,13 +65,23 @@ function ChangeBox({ node, box }: { node: ChangeNode; box: Box }) {
           {changedTitle} {node.details}
         </span>
         <span aria-hidden="true" className="changes-texts">
-          <Texts node={node} />
+          <Texts node={node} marked={marked} />
         </span>
       </div>
     );
   }
   const { file, fullName, line } = target;
-  const label = [`${-column} 段`, fullMark, name, testedText(node), `${file}:${line}`].filter(Boolean).join(" ");
+  // 支援技術には、箱に書かないテストの有無も伝える
+  const label = [
+    `${-column} 段`,
+    fullMark,
+    name,
+    marked?.has(fullName) && "確認した",
+    testedText(node),
+    `${file}:${line}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <a
       {...common}
@@ -75,7 +91,7 @@ function ChangeBox({ node, box }: { node: ChangeNode; box: Box }) {
       // つかんで動かすのを、リンクを運ぶことにしない
       draggable={false}
     >
-      <Texts node={node} />
+      <Texts node={node} marked={marked} />
     </a>
   );
 }
@@ -132,7 +148,7 @@ function columnsWith(nodes: ChangeNode[], isCounted: (node: ChangeNode) => boole
   return counts;
 }
 
-export function ChangesMap({ data }: { data: ChangesResponse }) {
+export function ChangesMap({ data, marked }: { data: ChangesResponse; marked: ReadonlySet<string> | undefined }) {
   const graph = useMemo(() => {
     const { nodes, edges } = changeGraph(data);
     const folded = [...columnsWith(nodes, () => true)].filter(([, count]) => count > slots).map(([column]) => column);
@@ -167,7 +183,7 @@ export function ChangesMap({ data }: { data: ChangesResponse }) {
           isTop && (
             <Heading key={`${node.id} heading`} node={node} box={box} hasEntry={graph.entries.has(node.column)} />
           ),
-          <ChangeBox key={node.id} node={node} box={box} />,
+          <ChangeBox key={node.id} node={node} box={box} marked={marked} />,
         ]}
       />
       <p className="place-none">
