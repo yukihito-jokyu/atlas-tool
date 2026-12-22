@@ -177,7 +177,9 @@ export async function answerMarks(page: Page, failing: () => boolean = () => fal
       await route.fulfill({ status: 500 });
       return;
     }
-    saved.set(scope, [...marked.filter((other) => other !== name), ...(checked ? [name] : [])]);
+    if (!(checked && marked.includes(name))) {
+      saved.set(scope, [...marked.filter((other) => other !== name), ...(checked ? [name] : [])]);
+    }
     await route.fulfill({ status: noContent });
   });
   return { saved, sent };

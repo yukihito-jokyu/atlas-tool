@@ -1,6 +1,8 @@
 // DIF-10。確認した場所に印を付け、進み具合を出し、一覧を写す（#91）
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
+
+import type { MarkRequest } from "../src/api-types";
 
 import { viewButton } from "./changes-map-helpers";
 import {
@@ -20,6 +22,8 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 const calcTotal = "shop-api/internal/order.CalcTotal";
 const quote = "shop-api/internal/order.Quote";
+const noContent = 204;
+const serverError = 500;
 
 function check(page: Page, name: string) {
   return changePlaces(page).getByRole("checkbox", { name: `${name} を確認した`, exact: true });
@@ -161,4 +165,84 @@ test("一覧を写すと、印と省いた行も含めて写し、写したこ�
   // 画面案のとおり、図にはボタンを出さない
   await viewButton(page, "図").click();
   await expect(changePlaces(page).getByRole("button", { name: "一覧を写す" })).toHaveCount(0);
+});
+
+// 印の API。held が真の要求は、release を呼ぶまで答えない。止めた PUT は、failing なら 500 を返す
+async function holdMarks(page: Page, held: (method: string, name: string) => boolean, failing = false) {
+  const saved = new Map<string, Set<string>>();
+  const sent: string[] = [];
+  let release: (() => void) | undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("/api/projects/*/marks*", async (route) => {
+    const request = route.request();
+    const branch = new URL(request.url()).searchParams.get("branch") ?? "";
+    const marked = saved.get(branch) ?? new Set();
+    saved.set(branch, marked);
+    if (request.method() === "GET") {
+      await (held("GET", "") && released);
+      await route.fulfill({ json: { functions: [...marked] } });
+      return;
+    }
+    const { function: name, checked }: MarkRequest = request.postDataJSON();
+    const isHeld = held("PUT", name);
+    await (isHeld && released);
+    sent.push(`${name} ${checked ? "付ける" : "外す"}`);
+    if (isHeld && failing) {
+      await route.fulfill({ status: serverError });
+      return;
+    }
+    marked[checked ? "add" : "delete"](name);
+    await route.fulfill({ status: noContent });
+  });
+  return { saved, sent, release: () => release?.() };
+}
+
+function isPut(name: string, checked: boolean) {
+  return (request: Request) =>
+    request.method() === "PUT" &&
+    JSON.stringify(request.postDataJSON()) === JSON.stringify({ function: name, checked });
+}
+
+test("送り終わらないうちにブランチを移って戻り、外した印は、開き直しても外れたまま", async ({ page }) => {
+  await answerChanges(page, (_, { branch }) => ({ ...sampleChanges, branch: branch || sampleChanges.branch }));
+  let puts = 0;
+  const marks = await holdMarks(page, (method) => method === "PUT" && (puts += 1) === 1);
+  await page.goto(changesHash);
+  const sent = page.waitForRequest(isPut(quote, true));
+  await check(page, "Quote").check();
+  await sent;
+
+  await page.goto(`${changesHash}&branch=other`);
+  await expect(check(page, "Quote")).toBeEnabled();
+  await page.goto(changesHash);
+  await expect(check(page, "Quote")).toBeEnabled();
+  await check(page, "Quote").check();
+  const unchecked = page.waitForRequest(isPut(quote, false), { timeout: 1000 });
+  await check(page, "Quote").uncheck();
+  // 前の PUT が終わるまで送らなければ、待ちきって先へ進む
+  await unchecked.catch(() => null);
+  marks.release();
+
+  await expect.poll(() => marks.sent.at(-1)).toBe(`${quote} 外す`);
+  await expect.poll(() => [...(marks.saved.get("feature/bulk-discount") ?? [])]).toStrictEqual([]);
+  await page.reload();
+  await expect(check(page, "Quote")).toBeEnabled();
+  await expect(check(page, "Quote")).not.toBeChecked();
+});
+
+test("続けて押して前の分だけ保存できなくても、後で保存できた印は消さない", async ({ page }) => {
+  await answerChanges(page, () => sampleChanges);
+  const marks = await holdMarks(page, (method, name) => method === "PUT" && name === calcTotal, true);
+  await page.goto(changesHash);
+  await check(page, "CalcTotal").check();
+  await check(page, "Quote").check();
+  marks.release();
+
+  await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
+  await expect.poll(() => marks.sent).toStrictEqual([`${calcTotal} 付ける`, `${quote} 付ける`]);
+  await expect(check(page, "Quote")).toBeChecked();
+  await expect(check(page, "CalcTotal")).not.toBeChecked();
+  await expect(progress(page)).toContainText(`確認した 1 / ${sampleRows} 件`);
 });
