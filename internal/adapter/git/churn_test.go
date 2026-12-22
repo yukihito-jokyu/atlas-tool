@@ -41,6 +41,25 @@ func TestChangeCountsOfEachPeriod(t *testing.T) {
 	}
 }
 
+// 期間の始まりが秒の途中なら、その秒の初めに作ったコミットは期間の前にある。
+func TestChangeCountsFromTheMiddleOfASecond(t *testing.T) {
+	t.Parallel()
+
+	made := time.Now().AddDate(0, 0, -1).Truncate(time.Second)
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, made)
+
+	if got, want := countsSince(t, dir, made), map[string]int{"a.go": 1}; !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts(made) = %v, want %v", got, want)
+	}
+
+	if got := countsSince(t, dir, made.Add(time.Nanosecond)); len(got) != 0 {
+		t.Errorf("ChangeCounts(made + 1ns) = %v, want none", got)
+	}
+}
+
 func TestChangeCountsFollowRenames(t *testing.T) {
 	t.Parallel()
 

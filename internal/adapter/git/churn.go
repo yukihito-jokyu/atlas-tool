@@ -29,8 +29,14 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 
 	tip := string(bytes.TrimSpace(head))
 
+	// --since は秒しか受けないので、始まりより前のコミットを入れないよう、秒を切り上げる
+	from := since.Unix()
+	if since.Nanosecond() > 0 {
+		from++
+	}
+
 	revs, err := output(dir, readCommand(ctx,
-		"rev-list", "--parents", "--topo-order", "--since="+strconv.FormatInt(since.Unix(), 10), tip, "--"))
+		"rev-list", "--parents", "--topo-order", "--since="+strconv.FormatInt(from, 10), tip, "--"))
 	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
