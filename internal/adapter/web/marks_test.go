@@ -9,7 +9,7 @@ import (
 )
 
 // DIF-10。付けた印は、同じブランチと作業中の変更かどうかの組でだけ読める。ほかのサイトからは付けられない
-// 付けてある印を付け直しても、並びは変わらない
+// 付けてある印を付け直しても、並びは変わらない。付けるか外すかのない要求は、印を変えない
 func TestMarksAPI(t *testing.T) {
 	t.Parallel()
 
@@ -28,6 +28,8 @@ func TestMarksAPI(t *testing.T) {
 		{branch, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.E","checked":true}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.E","checked":false}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.B"}`, "same-origin", http.StatusBadRequest},
+		{branch, `{"function":"m.B","checked":null}`, "same-origin", http.StatusBadRequest},
 		{branch + "&worktree=1", `{"function":"m.C","checked":true}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.D","checked":true}`, "cross-site", http.StatusForbidden},
 		{branch, `{"function":"","checked":true}`, "same-origin", http.StatusBadRequest},

@@ -28,7 +28,7 @@ type MarksResponse struct {
 	Functions []string `json:"functions"`
 }
 
-// MarkRequest は、PUT /api/projects/{id}/marks?branch=<ブランチ> の要求。何度送っても、同じ印になる。
+// MarkRequest は、PUT /api/projects/{id}/marks?branch=<ブランチ> の要求。何度送っても、同じ印になる。function か checked がなければ、400 を返す。
 type MarkRequest struct {
 	Function string `json:"function"`
 	Checked  bool   `json:"checked"`
@@ -53,21 +53,25 @@ func handleMarked(logger *slog.Logger, marks Marks) http.HandlerFunc {
 
 func handleMark(logger *slog.Logger, marks Marks) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var req MarkRequest
+		// MarkRequest と同じ形を、checked がないか null の要求を外す要求と取り違えないよう、ポインターで読む
+		var req struct {
+			Function string `json:"function"`
+			Checked  *bool  `json:"checked"`
+		}
 
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMarkRequest))
 		if err == nil {
 			err = json.Unmarshal(body, &req)
 		}
 
-		if err != nil || req.Function == "" {
+		if err != nil || req.Function == "" || req.Checked == nil {
 			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 
 			return
 		}
 
 		mark := domain.Mark{Scope: markScope(r.URL.Query()), FullName: req.Function}
-		if err = marks.Mark(r.PathValue("id"), mark, req.Checked); err != nil {
+		if err = marks.Mark(r.PathValue("id"), mark, *req.Checked); err != nil {
 			failMarks(w, r, logger, err)
 
 			return
