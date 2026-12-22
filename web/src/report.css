@@ -64,6 +64,12 @@
   padding-left: var(--space-xl);
 }
 
+/* GitHub と同じく、段落と段落の間を空ける */
+.report-draft p + p,
+.report-draft pre + p {
+  margin-top: var(--space-xs);
+}
+
 .report-draft code {
   padding: 0 var(--space-xs);
   border-radius: var(--space-xs);
