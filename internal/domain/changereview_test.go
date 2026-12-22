@@ -1,11 +1,13 @@
 package domain
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // DIF-07、DIF-08。一覧は段の順で、テストは数にも一覧にも入らない。
@@ -307,7 +309,8 @@ func TestChangesHaveGo(t *testing.T) {
 }
 
 // DIF-11。指紋は、その関数か、たどって届く関数の中身が変わると変わり、届かない関数の変更と段の上限では変わらない。
-// 同じ段の関数を呼んでいても、互いに呼び合っていても、その先の中身を入れる
+// 同じ段の関数を呼んでいても、互いに呼び合っていても、変更した関数を通っても、その先の中身を入れる。
+// 前のコードの段で並ぶ関数も、後のコードの呼び出しの先を入れる
 func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
 	t.Parallel()
 
@@ -315,7 +318,7 @@ func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
 		"a.Total > b.Cut", "a.Place > a.Total", "a.Quote > c.Else",
 		"a.Review > b.Cut", "a.Review > a.Middle", "a.Middle > b.Cut",
 		"a.Ping > a.Pong", "a.Pong > a.Ping", "a.Ping > c.Else", "a.Pong > c.Else",
-		"a.Wide > b.Cut", "a.Wide > a.Place",
+		"a.Wide > b.Cut", "a.Wide > a.Place", "b.Cut > d.Help", "a.Step > c.Else",
 	}
 	changes := Changes{Files: []ChangedFile{
 		{Path: "b.go", Status: ChangeModified, Lines: lineChanges(1, 1, 1, 1)},
@@ -323,7 +326,9 @@ func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
 	}}
 
 	digests := func(limit int, edited ...string) map[string]string {
-		before, after := calling(calls), calling(calls)
+		before := calling(append(slices.Clone(calls), "a.Back > c.Else"))
+		after := calling(append(slices.Clone(calls), "a.Back > a.Step"))
+
 		for i, fn := range after.Functions {
 			after.Functions[i].Digest = fn.FullName
 			if slices.Contains(edited, fn.FullName) {
@@ -346,7 +351,9 @@ func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
 		changed []string
 	}{
 		{"b.Cut", []string{"a.Middle", "a.Place", "a.Review", "a.Total", "a.Wide"}},
-		{"c.Else", []string{"a.Ping", "a.Pong", "a.Quote"}},
+		{"d.Help", []string{"a.Middle", "a.Place", "a.Review", "a.Total", "a.Wide"}},
+		{"c.Else", []string{"a.Back", "a.Ping", "a.Pong", "a.Quote", "a.Step"}},
+		{"a.Step", []string{"a.Back", "a.Step"}},
 		{"a.Total", []string{"a.Place", "a.Total", "a.Wide"}},
 		{"a.Middle", []string{"a.Middle", "a.Review"}},
 		{"a.Pong", []string{"a.Ping", "a.Pong"}},
@@ -360,6 +367,65 @@ func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
 		if got := digests(1)[name]; got != first[name] {
 			t.Errorf("%s up to 1 step = %s, want %s", name, got, first[name])
 		}
+	}
+}
+
+// DIF-11、NFR-01。影響を受ける関数が多くても、指紋を求める手間は、呼び出しの数に比例するくらいに収まる。
+// 5.7 で測ったのと同じく、1 つの関数を変えて 14,400 の関数に影響するときに、FunctionChangesOf の 10 倍の時間で終わる
+func TestChangeReviewDigestsLargeChangesQuickly(t *testing.T) {
+	t.Parallel()
+
+	const steps, width, fanout = 12, 1200, 4
+
+	a := &Analysis{
+		Files:     []File{{Path: "a.go"}, {Path: "b.go"}},
+		Functions: []Function{{FullName: "b.Cut", Name: "Cut", File: "b.go", StartLine: 1, EndLine: 1}},
+	}
+
+	for step := range steps {
+		for i := range width {
+			line := step*width + i + 1
+			caller := fmt.Sprintf("a.F%d_%d", step, i)
+			a.Functions = append(a.Functions, Function{
+				FullName: caller, Name: caller[2:], File: "a.go", StartLine: line, EndLine: line, Digest: caller,
+			})
+
+			for k := range fanout {
+				callee := "b.Cut"
+				if step > 0 {
+					callee = fmt.Sprintf("a.F%d_%d", step-1, (i*fanout+k)%width)
+				}
+
+				a.Calls = append(
+					a.Calls,
+					Call{Caller: caller, Callee: callee, File: "a.go", Line: line, Kind: CallDirect},
+				)
+			}
+		}
+	}
+
+	changes := Changes{Files: []ChangedFile{{Path: "b.go", Status: ChangeModified, Lines: lineChanges(1, 1, 1, 1)}}}
+
+	start := time.Now()
+	found := FunctionChangesOf(changes, a, a, 0)
+	changed := time.Since(start)
+
+	start = time.Now()
+	review := ReviewOf(changes, a, a, 3)
+	reviewed := time.Since(start)
+
+	if len(found.Impacts) != steps*width || review.Deeper != (steps-3)*width {
+		t.Fatalf(
+			"impacts = %d, deeper = %d, want %d and %d",
+			len(found.Impacts),
+			review.Deeper,
+			steps*width,
+			(steps-3)*width,
+		)
+	}
+
+	if reviewed > 10*changed {
+		t.Errorf("ReviewOf took %v, want up to 10 times FunctionChangesOf (%v)", reviewed, changed)
 	}
 }
 

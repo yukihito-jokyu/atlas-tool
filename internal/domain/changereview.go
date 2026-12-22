@@ -58,8 +58,8 @@ type ReviewPlace struct {
 	Callees []int
 	// Entries は、この関数が受け付ける入口の、ChangeReview の Entries の番号。
 	Entries []int
-	// Digest は、この関数と、呼ぶ関数をたどって届く、影響を受ける関数と変更した関数の、中身の指紋（DIF-11）。段に関係なくたどる。
-	// どれかの中身か変わり方が変わると変わり、届かない関数の変更と、行のずれでは変わらない。FullName が同じ関数は、同じ値にする。
+	// Digest は、この関数と、前か後のコードで呼ぶ関数をたどって届く関数の、前と後の中身の指紋（DIF-11）。段に関係なくたどる。
+	// どれかの中身が変わると変わり、届かない関数の変更と、行のずれでは変わらない。FullName が同じ関数は、同じ値にする。
 	Digest string
 }
 
@@ -180,88 +180,125 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 
 	review.Tests = reviewTests(found, news)
 
-	digests := digestsOf(found, numbers, olds, news)
+	digests := newDigests(before, after)
 	for i := range review.Places {
-		review.Places[i].Digest = digests[review.Places[i].FullName]
+		review.Places[i].Digest = digests.of(review.Places[i].FullName)
 	}
 
 	return review
 }
 
-// digestsOf は、found の Impacts の関数ごとに、Digest を FullName で返す。
-// 段の上限で切る前のすべてを、段に関係なくたどるので、深さを変えても値は変わらない。
-func digestsOf(found FunctionChanges, numbers reviewNumbers, olds, news reviewSide) map[string]string {
-	// 番号は、Impacts の番号の後に、変更した関数の ID を続ける
-	contents := make([]string, 0, len(found.Impacts)+len(found.Functions))
-	for _, impact := range found.Impacts {
-		contents = append(contents, impact.Target.Digest)
-	}
-
-	for _, change := range found.Functions {
-		contents = append(
-			contents,
-			digestOf(string(change.Status), digestOfSide(change.Before), digestOfSide(change.After)),
-		)
-	}
-
-	edges := numbers.edgesOf(found.Impacts, olds, news)
-	byName := map[string][]string{}
-
-	for i, impact := range found.Impacts {
-		parts := []string{}
-		for _, j := range reachedFrom(i, edges) {
-			parts = append(parts, contents[j])
-		}
-
-		// 番号はファイルの並びで決まるので、ファイルの名前を変えただけで順が変わらないよう、指紋で並べる
-		slices.Sort(parts)
-
-		name := impact.Target.FullName
-		byName[name] = append(byName[name], digestOf(append([]string{contents[i]}, parts...)...))
-	}
-
-	digests := make(map[string]string, len(byName))
-
-	for name, found := range byName {
-		slices.Sort(found)
-
-		digests[name] = digestOf(found...)
-	}
-
-	return digests
+// digests は、ReviewPlace の Digest を、FullName ごとに求めるもの。
+// 前と後のコードの呼び出しを合わせて、FullName をつなぐグラフにする。互いに呼び合う関数（強連結成分）は 1 つにまとめ、
+// 呼ばれる側から順に、まとめた関数の中身と、呼ぶ先の Digest を重ねる。どの関数も 1 度ずつしか重ねない。
+type digests struct {
+	// before と after は、FullName ごとの関数の中身の指紋。init のように、同じ FullName の関数がいくつもある。
+	before, after map[string][]string
+	// callees は、FullName ごとの、前か後のコードで呼ぶ関数の FullName。ImpactOfFunctions がたどらない呼び出しは入れない。
+	callees map[string][]string
+	found   map[string]string
+	// order、low、stack は、Tarjan の方法でたどるためのもの。order にあって found にない関数は、stack にある
+	order, low map[string]int
+	stack      []string
 }
 
-// reachedFrom は、edges をたどって start から届く番号を、start を除いて返す。呼び合っていても、1 つずつにする。
-func reachedFrom(start int, edges [][]int) []int {
-	seen := map[int]bool{start: true}
+func newDigests(before, after *Analysis) *digests {
+	d := &digests{
+		before:  map[string][]string{},
+		after:   map[string][]string{},
+		callees: map[string][]string{},
+		found:   map[string]string{},
+		order:   map[string]int{},
+		low:     map[string]int{},
+	}
 
-	var reached []int
+	d.add(before, d.before)
+	d.add(after, d.after)
 
-	for queue := []int{start}; len(queue) > 0; queue = queue[1:] {
-		if queue[0] >= len(edges) {
-			continue
+	return d
+}
+
+// add は、a の関数の中身の指紋を contents に、呼び出しを callees に足す。
+func (d *digests) add(a *Analysis, contents map[string][]string) {
+	functions := map[string][]Function{}
+	for _, fn := range a.Functions {
+		functions[fn.FullName] = append(functions[fn.FullName], fn)
+		contents[fn.FullName] = append(contents[fn.FullName], fn.Digest)
+	}
+
+	for _, call := range a.Calls {
+		followed := func(callee Function) bool { return isFollowed(call, callee) }
+		if functions[call.Caller] != nil && slices.ContainsFunc(functions[call.Callee], followed) {
+			d.callees[call.Caller] = append(d.callees[call.Caller], call.Callee)
 		}
+	}
+}
 
-		for _, next := range edges[queue[0]] {
-			if seen[next] {
-				continue
+// of は、name の Digest を返す。
+func (d *digests) of(name string) string {
+	if _, seen := d.order[name]; !seen {
+		d.visit(name)
+	}
+
+	return d.found[name]
+}
+
+func (d *digests) visit(name string) {
+	d.order[name], d.low[name] = len(d.order), len(d.order)
+	d.stack = append(d.stack, name)
+
+	for _, callee := range d.callees[name] {
+		if _, seen := d.order[callee]; !seen {
+			d.visit(callee)
+
+			d.low[name] = min(d.low[name], d.low[callee])
+		} else if _, done := d.found[callee]; !done {
+			d.low[name] = min(d.low[name], d.order[callee])
+		}
+	}
+
+	if d.low[name] == d.order[name] {
+		d.seal(name)
+	}
+}
+
+// seal は、stack の name から上を、互いに呼び合う関数として 1 つにまとめ、その Digest を求める。
+func (d *digests) seal(name string) {
+	i := len(d.stack) - 1
+	for d.stack[i] != name {
+		i--
+	}
+
+	group := d.stack[i:]
+	d.stack = d.stack[:i]
+
+	var contents, callees []string
+
+	for _, member := range group {
+		contents = append(contents, d.contentOf(member))
+
+		for _, callee := range d.callees[member] {
+			if digest, done := d.found[callee]; done {
+				callees = append(callees, digest)
 			}
-
-			seen[next] = true
-			reached = append(reached, next)
-			queue = append(queue, next)
 		}
 	}
 
-	return reached
+	// ファイルの並びで順が変わらないよう、指紋で並べる
+	slices.Sort(contents)
+	slices.Sort(callees)
+
+	digest := digestOf(append([]string{digestOf(contents...)}, slices.Compact(callees)...)...)
+	for _, member := range group {
+		d.found[member] = digest
+	}
 }
 
-func digestOfSide(fn *Function) string {
-	if fn == nil {
-		return ""
-	}
+// contentOf は、name の関数の、前と後の中身を合わせた指紋を返す。
+func (d *digests) contentOf(name string) string {
+	before, after := slices.Sorted(slices.Values(d.before[name])), slices.Sorted(slices.Values(d.after[name]))
 
-	return fn.Digest
+	return digestOf(digestOf(before...), digestOf(after...))
 }
 
 func digestOf(parts ...string) string {
@@ -350,8 +387,6 @@ func isSameEntry(x, y Entry) bool {
 type reviewSide struct {
 	functions map[string]*Function
 	tests     map[string][]string
-	// calls は、Caller ごとの呼び出し。
-	calls map[string][]Call
 }
 
 func newReviewSide(a *Analysis) reviewSide {
@@ -360,25 +395,7 @@ func newReviewSide(a *Analysis) reviewSide {
 		functions[a.Functions[i].FullName] = &a.Functions[i]
 	}
 
-	calls := map[string][]Call{}
-	for _, call := range a.Calls {
-		calls[call.Caller] = append(calls[call.Caller], call)
-	}
-
-	return reviewSide{functions, Tests(a), calls}
-}
-
-// calleesOf は、caller が呼ぶ、s のコードの関数を返す。ImpactOfFunctions がたどらない呼び出しは入れない。
-func (s reviewSide) calleesOf(caller Function) []Function {
-	var callees []Function
-
-	for _, call := range s.calls[caller.FullName] {
-		if callee := s.functions[call.Callee]; callee != nil && caller.contains(call) && isFollowed(call, *callee) {
-			callees = append(callees, *callee)
-		}
-	}
-
-	return callees
+	return reviewSide{functions, Tests(a)}
 }
 
 func (s reviewSide) callsOf(links []Call) []ReviewCall {

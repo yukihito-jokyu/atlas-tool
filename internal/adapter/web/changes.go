@@ -167,7 +167,7 @@ type ChangePlace struct {
 	Callees []int `json:"callees"`
 	// Entries は、この関数が受け付ける入口の、entries の番号。
 	Entries []int `json:"entries"`
-	// Digest は、この関数と、callees をたどって届く関数の中身の指紋（DIF-11）。確認した印は、これが同じときだけ出す。depth を変えても変わらない。
+	// Digest は、この関数と、前か後のコードで呼ぶ関数をたどって届く関数の中身の指紋（DIF-11）。確認した印は、これが同じときだけ出す。depth を変えても変わらない。
 	Digest string `json:"digest"`
 }
 
