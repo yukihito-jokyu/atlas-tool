@@ -13,7 +13,8 @@ import (
 // 画面からは端末のフォルダがわからないので、先に dir へ移る。
 // go.mod がプロジェクトの下のフォルダにあることも、モジュールが複数あることもあるので、パッケージごとに go -C でそのフォルダへ移って流す。
 // パッケージごとに -run を分け、別のパッケージの同じ名前のテストを流さない。
-func testCommand(dir string, tests []domain.Function) string {
+// outside は、効く go.work の use にないモジュールのパッケージのフォルダで、go が go.work のせいで始める前に止まるので、GOWORK=off で流す。
+func testCommand(dir string, tests []domain.Function, outside []string) string {
 	if len(tests) == 0 {
 		return ""
 	}
@@ -40,10 +41,26 @@ func testCommand(dir string, tests []domain.Function) string {
 			command = "go -C " + shellQuote(folder) + " test -run " + shellQuote(pattern)
 		}
 
+		if slices.Contains(outside, folder) {
+			command = "GOWORK=off " + command
+		}
+
 		commands = append(commands, command)
 	}
 
 	return strings.Join(commands, " && ")
+}
+
+// testFolders は、tests があるパッケージのフォルダを、重ねずに返す。
+func testFolders(tests []domain.Function) []string {
+	folders := make([]string, 0, len(tests))
+	for _, test := range tests {
+		folders = append(folders, path.Dir(test.File))
+	}
+
+	slices.Sort(folders)
+
+	return slices.Compact(folders)
 }
 
 // shellQuote は、s を、sh で 1 つの語として読める形にする。記号のない語は、読みやすいようにそのまま返す。

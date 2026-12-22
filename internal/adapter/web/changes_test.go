@@ -114,7 +114,11 @@ func TestChangesAPI(t *testing.T) {
 		},
 		Dir: "/work/app",
 	}}
-	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
+	base := startServerWith(
+		t,
+		slog.New(slog.DiscardHandler),
+		&projectList{changes: changes, outside: []string{"order"}},
+	)
 
 	status, contentType, body := get(t, base+"/api/projects/app/changes?depth=1")
 	want := `{"state":"analyzed","worktree":false,"branch":"feature/a","base":"main","current":true,"commits":3,` +
@@ -139,7 +143,7 @@ func TestChangesAPI(t *testing.T) {
 		`"tests":[{"file":"a_test.go","line":4,"name":"TestA"},` +
 		`{"file":"order/service_test.go","line":9,"name":"TestPlaceOrder"}],` +
 		`"testCommand":"cd /work/app \u0026\u0026 go test -run '^TestA$' \u0026\u0026 ` +
-		`go -C order test -run '^TestPlaceOrder$'"}` + "\n"
+		`GOWORK=off go -C order test -run '^TestPlaceOrder$'"}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET changes = %d %s\n%s\nwant\n%s", status, contentType, body, want)
@@ -358,7 +362,7 @@ func TestChangesAPIIsSilentWhenTheRequestIsCanceled(t *testing.T) {
 
 	changes := &comparisons{err: fmt.Errorf("compare: %w", context.Canceled)}
 	w := httptest.NewRecorder()
-	handleChanges(slog.New(slog.NewTextHandler(&record, nil)), http.StatusOK, changes.Read)(
+	handleChanges(slog.New(slog.NewTextHandler(&record, nil)), http.StatusOK, changes.Read, (&projectList{}).goWork)(
 		w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/projects/app/changes", http.NoBody),
 	)
 
@@ -418,4 +422,11 @@ func commitsText(commits usecase.CommitPair) string {
 	}
 
 	return text
+}
+
+func (p *projectList) goWork(_ context.Context, _ string, folders []string) []string {
+	return slices.DeleteFunc(
+		slices.Clone(folders),
+		func(folder string) bool { return !slices.Contains(p.outside, folder) },
+	)
 }

@@ -190,6 +190,7 @@ func handleChanges(
 	logger *slog.Logger,
 	status int,
 	read func(ctx context.Context, id string, selected usecase.Selection, limit int) (usecase.Comparison, error),
+	goWork GoWork,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
@@ -206,7 +207,12 @@ func handleChanges(
 			return
 		}
 
-		writeJSON(w, r, logger, status, newChangesResponse(found, limit))
+		var outside []string
+		if len(found.Review.Tests) > 0 {
+			outside = goWork(r.Context(), found.Dir, testFolders(found.Review.Tests))
+		}
+
+		writeJSON(w, r, logger, status, newChangesResponse(found, limit, outside))
 	}
 }
 
@@ -214,7 +220,7 @@ func isWorktree(query url.Values) bool {
 	return query.Get("worktree") == "1"
 }
 
-func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
+func newChangesResponse(found usecase.Comparison, limit int, outside []string) ChangesResponse {
 	review := found.Review
 	res := ChangesResponse{
 		State:       string(found.State),
@@ -244,7 +250,7 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 		Unreadable:  newUnreadable(review.Unreadable),
 		Missing:     append([]string{}, review.Missing...),
 		Tests:       make([]ChangeTest, 0, len(review.Tests)),
-		TestCommand: testCommand(found.Dir, review.Tests),
+		TestCommand: testCommand(found.Dir, review.Tests, outside),
 	}
 
 	for _, test := range review.Tests {
