@@ -92,6 +92,8 @@ type savedProjects struct {
 	removeErr   error
 	marks       map[string][]domain.Mark
 	unmarked    []string
+	read        map[string][]string
+	unread      []string
 	repos       string
 	temp        string
 }
@@ -140,6 +142,28 @@ func (s *savedProjects) RemoveMarks(id string) error {
 	delete(s.marks, id)
 
 	s.unmarked = append(s.unmarked, id)
+
+	return nil
+}
+
+func (s *savedProjects) ReadFiles(id string) ([]string, error) {
+	return s.read[id], nil
+}
+
+func (s *savedProjects) SaveReadFiles(id string, files []string) error {
+	if s.read == nil {
+		s.read = map[string][]string{}
+	}
+
+	s.read[id] = files
+
+	return nil
+}
+
+func (s *savedProjects) RemoveReadFiles(id string) error {
+	delete(s.read, id)
+
+	s.unread = append(s.unread, id)
 
 	return nil
 }

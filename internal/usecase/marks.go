@@ -36,14 +36,23 @@ func (u *ProjectsUsecase) Mark(id string, mark domain.Mark, checked bool) error 
 }
 
 func (u *ProjectsUsecase) registeredMarks(id string) ([]domain.Mark, error) {
-	projects, err := u.saved.Projects()
-	if err != nil {
+	if err := u.registered(id); err != nil {
 		return nil, err
 	}
 
-	if !slices.ContainsFunc(projects, func(p domain.Project) bool { return p.ID == id }) {
-		return nil, ErrProjectNotFound
+	return u.saved.Marks(id)
+}
+
+// registered は、id のプロジェクトを登録していなければ ErrProjectNotFound を返す。
+func (u *ProjectsUsecase) registered(id string) error {
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return err
 	}
 
-	return u.saved.Marks(id)
+	if !slices.ContainsFunc(projects, func(p domain.Project) bool { return p.ID == id }) {
+		return ErrProjectNotFound
+	}
+
+	return nil
 }

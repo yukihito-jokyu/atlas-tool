@@ -564,6 +564,18 @@ func (*repository) RemoveMarks(string) error {
 	return nil
 }
 
+func (*repository) ReadFiles(string) ([]string, error) {
+	return nil, nil
+}
+
+func (*repository) SaveReadFiles(string, []string) error {
+	return nil
+}
+
+func (*repository) RemoveReadFiles(string) error {
+	return nil
+}
+
 func (*repository) ReposDir() string {
 	return ""
 }
