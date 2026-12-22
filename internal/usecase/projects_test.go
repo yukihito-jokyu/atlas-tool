@@ -90,6 +90,8 @@ type savedProjects struct {
 	saveErr     error
 	removed     []string
 	removeErr   error
+	marks       map[string][]domain.Mark
+	unmarked    []string
 	repos       string
 	temp        string
 }
@@ -116,6 +118,28 @@ func (s *savedProjects) RemoveAnalysis(id string) error {
 	}
 
 	s.removed = append(s.removed, id)
+
+	return nil
+}
+
+func (s *savedProjects) Marks(id string) ([]domain.Mark, error) {
+	return s.marks[id], nil
+}
+
+func (s *savedProjects) SaveMarks(id string, marks []domain.Mark) error {
+	if s.marks == nil {
+		s.marks = map[string][]domain.Mark{}
+	}
+
+	s.marks[id] = marks
+
+	return nil
+}
+
+func (s *savedProjects) RemoveMarks(id string) error {
+	delete(s.marks, id)
+
+	s.unmarked = append(s.unmarked, id)
 
 	return nil
 }
