@@ -170,13 +170,8 @@ func TestServeRecordsStartAndStop(t *testing.T) {
 	empty := &projectList{}
 	logger := slog.New(slog.NewTextHandler(&record, nil))
 
-	if err := Serve(
-		ctx,
-		logger,
-		ln,
-		testToken,
-		API{empty, empty, empty, empty, nil, &comparisons{}, empty},
-	); err != nil {
+	api := API{empty, empty, empty, empty, nil, &comparisons{}, empty}
+	if err := Serve(ctx, logger, ln, testToken, api); err != nil {
 		t.Fatal(err)
 	}
 
