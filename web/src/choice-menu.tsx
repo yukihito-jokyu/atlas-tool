@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "react";
+
 import { CheckIcon, ChevronIcon } from "./icons";
 import { useMenuButton } from "./menu-button";
 
@@ -12,7 +14,17 @@ type Props = {
 
 // ボタンに今の値を出し、押すと選べる値を並べるメニュー。画面案 Fin-DepthMenu、Fin-PeriodMenu
 export function ChoiceMenu({ name, choices, value, onChoose }: Props) {
-  const menu = useMenuButton();
+  const menu = useMenuButton(value);
+  const { isOpen } = menu;
+  const menuRef = menu.menuProps.ref;
+
+  // ボタンが行の左へ折り返すと、右に揃えたメニューが画面の左へはみ出す。そのときだけボタンの左に揃える
+  useLayoutEffect(() => {
+    const element = menuRef.current;
+    if (isOpen && element !== null && element.getBoundingClientRect().left < 0) {
+      element.classList.add("choice-menu-start");
+    }
+  }, [isOpen, menuRef]);
   const label = choices.find((choice) => choice.value === value)?.label;
 
   return (

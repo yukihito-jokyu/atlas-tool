@@ -88,3 +88,8 @@
   z-index: 2;
   width: 312px;
 }
+
+.project-menu.choice-menu-start {
+  left: 0;
+  right: auto;
+}
