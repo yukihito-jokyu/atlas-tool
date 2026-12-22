@@ -8,7 +8,6 @@ import type {
   ChangesResponse,
   CodeProblem,
   CodeResponse,
-  EntryResponse,
   FileDiffResponse,
   FileItem,
   FileMapResponse,
@@ -67,7 +66,7 @@ const conflict = 409;
 const unprocessable = 422;
 
 // 登録していないプロジェクトは missing を、使える解析結果がないプロジェクトは notAnalyzed を返す
-async function fetchSaved<T>(path: string): Promise<T | "missing" | "notAnalyzed"> {
+export async function fetchSaved<T>(path: string): Promise<T | "missing" | "notAnalyzed"> {
   const response = await fetch(path);
   if (response.status === notFound) {
     return "missing";
@@ -103,15 +102,6 @@ export type FunctionChoice = { file: string; function: string; line: string };
 export async function fetchFunctionMap(project: string, choice: FunctionChoice, depth: string) {
   const query = new URLSearchParams({ ...choice, depth }).toString();
   return await fetchSaved<FunctionMapResponse>(`/api/projects/${encodeURIComponent(project)}/function-map?${query}`);
-}
-
-// 「入口から見る」で選ぶ入口。URL の条件の at（登録の「ファイル:行」）、method、path から作る。file が空なら選ばずに読む
-export type EntryChoice = { method: string; path: string; file: string; line: string };
-
-// ENT-01〜ENT-07
-export async function fetchEntry(project: string, choice: EntryChoice) {
-  const query = choice.file === "" ? "" : `?${new URLSearchParams(choice).toString()}`;
-  return await fetchSaved<EntryResponse>(`/api/projects/${encodeURIComponent(project)}/entry${query}`);
 }
 
 // HOT-01、HOT-06。注意度の高い順に、テスト以外のすべてのファイルを返す

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { fetchEntry } from "./api";
-import type { EntryChoice } from "./api";
+import { fetchSaved } from "./api";
+import type { EntryResponse } from "./api-types";
+import type { EntryChoice } from "./entry-model";
 import { choiceOf, entryParams } from "./entry-model";
 import { useLoaded } from "./loaded";
 import { replaceScreenParams, useScreenParam } from "./screens";
+
+// ENT-01〜ENT-07
+async function fetchEntry(project: string, choice: EntryChoice) {
+  const query = choice.file === "" ? "" : `?${new URLSearchParams(choice).toString()}`;
+  return await fetchSaved<EntryResponse>(`/api/projects/${encodeURIComponent(project)}/entry${query}`);
+}
 
 type Answer = Awaited<ReturnType<typeof fetchEntry>>;
 

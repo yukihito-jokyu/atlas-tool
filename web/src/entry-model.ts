@@ -1,8 +1,10 @@
 // 「入口から見る」の、URL の条件と、メニューの並び
-import type { EntryChoice } from "./api";
 import type { EntryItem, EntryStepItem } from "./api-types";
 import { nameOfEntry } from "./call-labels";
 import { screenHref } from "./screens";
+
+// 「入口から見る」で選ぶ入口。URL の条件の at（登録の「ファイル:行」）、method、path から作る。file が空なら選ばずに読む
+export type EntryChoice = { method: string; path: string; file: string; line: string };
 
 type Registered = Pick<EntryItem, "method" | "path" | "file" | "line">;
 
