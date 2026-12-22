@@ -112,6 +112,7 @@ export const sampleChanges: ChangesResponse = {
   ],
   testCommand:
     "cd /Users/me/work/shop-api && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
+  testRun: "go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
 };
 
 // 今のブランチを変えた上に、まだコミットしていない変更だけを、最後のコミットと比べた答え
@@ -122,7 +123,7 @@ export function worktreeChanges(more: Partial<ChangesResponse> = {}): ChangesRes
 // 結果のない答え
 export function changesIn(state: string, more: Partial<ChangesResponse> = {}): ChangesResponse {
   const counts = { changed: 0, impacts: 0, untested: 0, entries: 0 };
-  const nothing = { functions: [], deeper: 0, places: [], entries: [], tests: [], testCommand: "" };
+  const nothing = { functions: [], deeper: 0, places: [], entries: [], tests: [], testCommand: "", testRun: "" };
   return { ...sampleChanges, state, counts, ...nothing, ...more };
 }
 

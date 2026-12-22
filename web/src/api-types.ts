@@ -324,6 +324,7 @@ export type ChangesResponse = {
   missing: string[] | null;
   tests: ChangeTest[] | null;
   testCommand: string;
+  testRun: string;
 };
 
 export type BranchItem = {
