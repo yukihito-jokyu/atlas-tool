@@ -62,9 +62,15 @@ func (u *ProjectsUsecase) Entry(id string, choice EntryChoice) (EntryView, error
 		}
 	}
 
+	// 受け付ける関数は、呼ばれる順の行と同じく、登録の行で決める。init のリテラルで登録すれば、その init にする
+	handlers := make([]domain.EntryStep, len(tests))
+	for i, found := range tests {
+		handlers[i] = domain.EntryStep{Function: found.Entry.Handler, File: found.Entry.File, Line: found.Entry.Line}
+	}
+
 	view := EntryView{Entries: make([]MenuEntry, 0, len(tests)), Selected: -1}
-	for _, found := range tests {
-		view.Entries = append(view.Entries, MenuEntry{Entry: found.Entry, HandlerFunction: byName[found.Entry.Handler]})
+	for i, fn := range domain.FunctionsOfSteps(analysis, handlers) {
+		view.Entries = append(view.Entries, MenuEntry{Entry: tests[i].Entry, HandlerFunction: fn})
 	}
 
 	if choice.File == "" {

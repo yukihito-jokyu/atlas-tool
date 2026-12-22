@@ -84,6 +84,36 @@ func TestEntryFallsBackToTheFirstInMenu(t *testing.T) {
 	}
 }
 
+// 別のファイルの init がリテラルで登録すれば、受け付ける関数は、登録を書いた init にする
+func TestEntryHandlerOfInit(t *testing.T) {
+	t.Parallel()
+
+	saved := entrySaved()
+	a := saved.analyses["shop-api"]
+	a.Functions = []domain.Function{
+		{FullName: "m/api.init", File: "api/a.go", StartLine: 1, EndLine: 3},
+		{FullName: "m/api.init", File: "api/b.go", StartLine: 1, EndLine: 3},
+	}
+	a.Entries = []domain.Entry{
+		{Method: "GET", Path: "/first", Handler: "m/api.init", File: "api/a.go", Line: 2},
+		{Method: "GET", Path: "/second", Handler: "m/api.init", File: "api/b.go", Line: 2},
+	}
+
+	got, err := newProjects(saved, home).Entry("shop-api", EntryChoice{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var files []string
+	for _, entry := range got.Entries {
+		files = append(files, entry.Path+" "+entry.HandlerFunction.File)
+	}
+
+	if want := []string{"/first api/a.go", "/second api/b.go"}; !reflect.DeepEqual(files, want) {
+		t.Errorf("handlers = %q, want %q", files, want)
+	}
+}
+
 func TestEntryWithoutEntries(t *testing.T) {
 	t.Parallel()
 
