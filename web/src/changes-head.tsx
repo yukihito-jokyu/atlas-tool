@@ -3,7 +3,7 @@ import type { ChangesResponse } from "./api-types";
 import { BranchMenu } from "./branch-menu";
 import { commitsText } from "./branch-texts";
 import { useSelectedBranches } from "./changes-data";
-import { sameParamsHref, screenTitles } from "./screens";
+import { screenTitles, useSameParamsHref } from "./screens";
 
 type ChangesHeadProps = { project: string; data: ChangesResponse | undefined; onRetry: () => void };
 
@@ -17,14 +17,15 @@ function Compared({ data }: { data: ChangesResponse }) {
 // 報告に書く変更した関数がないときは、作っても理由しか出ない
 // 作業中の変更は、出した後に編集していることがあるので、今の中身でなく、出した結果を報告にする
 function ReportLink({ data }: { data: ChangesResponse | undefined }) {
+  const shown: Record<string, string> = data?.worktree
+    ? { baseCommit: data.baseCommit, headCommit: data.headCommit }
+    : {};
+  const href = useSameParamsHref("report", shown);
   if (data?.state !== "analyzed" || data.counts.changed === 0) {
     return null;
   }
-  const shown: Record<string, string> = data.worktree
-    ? { baseCommit: data.baseCommit, headCommit: data.headCommit }
-    : {};
   return (
-    <a className="changes-report" href={sameParamsHref("report", shown)}>
+    <a className="changes-report" href={href}>
       {screenTitles.report}を作る
     </a>
   );

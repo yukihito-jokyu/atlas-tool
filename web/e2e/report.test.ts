@@ -16,6 +16,7 @@ import {
   worktreeChanges,
   worktreeHash,
 } from "./changes-server";
+import { fileRows, priceTest } from "./diff-server";
 import { textProblemsIn } from "./overlaps";
 
 // ヘッドレスの Chromium のクリップボードは、ブラウザの中だけにあり、利用者のものを変えない
@@ -213,6 +214,23 @@ test("URL の比べたコミットが壊れているか、片方しかなけれ�
   }
 });
 
+test("左で選んだファイルは、報告を作るときも、変更の確認へ戻るときも引き継ぐ", async ({ page }) => {
+  await answerChanges(page, () => sampleChanges);
+  const file = `file=${encodeURIComponent(priceTest)}`;
+  await page.goto("/#/diff?project=shop-api");
+  await fileRows(page).filter({ hasText: "price_test.go" }).click();
+  await expect(page.getByRole("link", { name: "PRに貼る報告を作る" })).toHaveAttribute(
+    "href",
+    `#/report?project=shop-api&${file}`,
+  );
+
+  await page.goto(reportHash);
+  await fileRows(page).filter({ hasText: "price_test.go" }).click();
+  await expect(page.getByRole("link", { name: "変更の確認へ戻る" })).toHaveAttribute(
+    "href",
+    `#/diff?project=shop-api&${file}`,
+  );
+});
 
 test("ほかのブランチを調べたときは、テストを流す前に切り替えることも書く", async ({ page }) => {
   await openReport(page, { ...sampleChanges, current: false });

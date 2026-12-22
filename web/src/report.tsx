@@ -8,7 +8,7 @@ import { CopyButton } from "./copy-button";
 import { useDepth } from "./map-views";
 import { reportMarkdown, reportOf } from "./report-text";
 import type { Block, Inline } from "./report-text";
-import { sameParamsHref, screenTitles, useScreenParam } from "./screens";
+import { screenTitles, useSameParamsHref, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
@@ -100,13 +100,14 @@ export function Report({ onRetry, focusRetry }: Retry) {
       : undefined;
   const watch = useChanges(project, { ...selected, shown }, depth, focusRetry);
   const data = watch.kind === "read" ? watch.data : undefined;
+  const backHref = useSameParamsHref("diff", noCommits);
 
   return (
     <section className="changes report" aria-labelledby="report-title">
       <div className="connections-head">
         <h1 id="report-title">{screenTitles.report}</h1>
         <span className="report-actions">
-          <a className="report-back" href={sameParamsHref("diff", noCommits)}>
+          <a className="report-back" href={backHref}>
             {screenTitles.diff}へ戻る
           </a>
           {canReport(data) && (

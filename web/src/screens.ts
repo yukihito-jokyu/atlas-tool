@@ -81,7 +81,7 @@ function paramsOfMap(unit: string | null) {
 
 // 今と同じ条件で、別の画面を開く URL の # から後ろ。「変更の確認」と「PRに貼る報告」は、同じ比べたものと深さを見せる
 // next の条件は、空なら除き、そうでなければ置き換える
-export function sameParamsHref(id: ScreenId, next: Record<string, string> = {}) {
+function sameParamsHref(id: ScreenId, next: Record<string, string>) {
   const { params } = splitHash();
   for (const [name, value] of Object.entries(next)) {
     if (value === "") {
@@ -91,6 +91,11 @@ export function sameParamsHref(id: ScreenId, next: Record<string, string> = {}) 
     }
   }
   return `#/${id}?${params.toString()}`;
+}
+
+// 左でファイルを選ぶような、URL の変化に合わせて描き直す
+export function useSameParamsHref(id: ScreenId, next: Record<string, string> = {}) {
+  return useSyncExternalStore(subscribe, () => sameParamsHref(id, next));
 }
 
 // 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ。空の値の条件は除く
