@@ -123,3 +123,25 @@ test("覚えられないブラウザでも、開いている間は選んだ明�
   await expect(choice(page, "端末に合わせる")).toBeChecked();
   await expect.poll(() => ground(page)).toBe(light);
 });
+
+for (const width of [320, 375]) {
+  test(`幅 ${width}px でも見出しは 1 行のまま、戻るボタンは見出しの行に収まる`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/#/settings");
+
+    const heading = page.getByRole("heading", { name: "全体の設定", level: 1 });
+    await expect(heading).toBeVisible();
+    const lines = await heading.evaluate((el) => {
+      const { height } = el.getBoundingClientRect();
+      return Math.round(height / parseFloat(getComputedStyle(el).lineHeight));
+    });
+    expect(lines).toBe(1);
+
+    const row = await page.locator(".settings-head").boundingBox();
+    const back = await page.getByRole("link", { name: "プロジェクトの一覧へ" }).boundingBox();
+    expect(row).not.toBeNull();
+    expect(back).not.toBeNull();
+    expect(back!.x).toBeGreaterThanOrEqual(row!.x);
+    expect(back!.x + back!.width).toBeLessThanOrEqual(row!.x + row!.width);
+  });
+}
