@@ -163,3 +163,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+/* 幅 320px で 3 つのボタンが見出しの幅に収まるよう、狭い幅でだけ、ほかの画面と同じ最小幅を外す */
+@media (max-width: 479px) {
+  .hotspots-head .unit-switch button {
+    min-width: 0;
+    padding-inline: var(--space-xs);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}

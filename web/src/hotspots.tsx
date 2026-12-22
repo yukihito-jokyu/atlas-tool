@@ -112,8 +112,10 @@ type TableProps = {
 function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
   const [count, setCount] = useState(pageSize);
   const [focusAt, setFocusAt] = useState(-1);
+  // 履歴の「戻る」「進む」で並べ方が変わっても、フォーカスを置いた行を消さない
+  const [focused, setFocused] = useState("");
   const body = useRef<HTMLTableSectionElement>(null);
-  const index = hotspots.findIndex(({ path }) => path === selected);
+  const index = Math.max(...[selected, focused].map((file) => hotspots.findIndex(({ path }) => path === file)));
   const needed = Math.ceil((index + 1) / pageSize) * pageSize;
   // 一度出した行は、選び直しても履歴を行き来しても減らさない。減らすと、行に置いたフォーカスが消える
   if (needed > count) {
@@ -139,7 +141,11 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
             <th scope="col">注意度</th>
           </tr>
         </thead>
-        <tbody ref={body}>
+        <tbody
+          ref={body}
+          onFocus={(event) => setFocused(event.target.textContent ?? "")}
+          onBlur={() => setFocused("")}
+        >
           {hotspots.slice(0, shown).map((hotspot, i) => (
             <tr
               key={hotspot.path}
