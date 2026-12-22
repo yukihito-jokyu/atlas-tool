@@ -75,6 +75,7 @@ const (
 type ProjectGit struct {
 	Clone           CloneFunc
 	CheckRepository CheckRepositoryFunc
+	ChangeCounts    ChangeCountsFunc
 }
 
 // ProjectsUsecase は、登録したプロジェクトの一覧を作り、プロジェクトを登録する。

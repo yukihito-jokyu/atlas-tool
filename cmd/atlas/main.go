@@ -191,7 +191,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	projects := usecase.NewProjectsUsecase(
 		at.saved,
 		gosource.FindGoMod,
-		usecase.ProjectGit{Clone: git.Clone, CheckRepository: git.CheckRepository},
+		usecase.ProjectGit{Clone: git.Clone, CheckRepository: git.CheckRepository, ChangeCounts: git.ChangeCounts},
 		userHome(),
 		usecase.ProjectRuns{AnalysisRuns: analyses, Comparisons: changes},
 	)
@@ -214,7 +214,8 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 
 	served := web.Serve(working, logger, ln, token, web.API{
 		Projects: projects, Analyses: analyses, Names: projects, CodeSearcher: projects, Changes: changes,
-		Marks: projects,
+		Hotspots: projects,
+		Marks:    projects,
 	})
 
 	stop()
