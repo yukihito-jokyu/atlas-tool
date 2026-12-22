@@ -241,6 +241,7 @@ func TestChangeReviewNamesTheTestsToRun(t *testing.T) {
 		"a_test.help > a.Total",
 		"a_test.TestHelped > a_test.help",
 		"a_test.ExampleTotal > a.Total",
+		"a_test.FuzzTotal > a.Total",
 		"a_test.BenchmarkTotal > a.Total",
 		"a_test.TestMain > a.Total",
 		"a_test.Testify > a.Total",
@@ -252,7 +253,7 @@ func TestChangeReviewNamesTheTestsToRun(t *testing.T) {
 	changes := Changes{Files: []ChangedFile{{Path: "a.go", Status: ChangeModified, Lines: lineChanges(1, 9, 1, 9)}}}
 
 	want := []string{
-		"a_test.ExampleTotal", "a_test.TestHelped", "a_test.TestTotal", "b_test.TestStill", "z_test.TestMain2",
+		"a_test.FuzzTotal", "a_test.TestHelped", "a_test.TestTotal", "b_test.TestStill", "z_test.TestMain2",
 	}
 
 	for _, limit := range []int{0, 1} {

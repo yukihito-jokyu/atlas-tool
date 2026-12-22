@@ -13,18 +13,22 @@ import (
 )
 
 // DIF-12。写したコマンドは、ほかのフォルダの端末に貼っても、選んだテストだけを流す。
-// プロジェクトのフォルダに空白と引用符があり、go.mod が下のフォルダにもあり、別のパッケージに同じ名前のテストがあってもよい。
+// プロジェクトのフォルダとモジュールのフォルダに空白と引用符があり、go.mod が下のフォルダにもあり、
+// 別のパッケージに同じ名前のテストがあってもよい。
 func TestTestCommandRunsOnlyTheTests(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(t.TempDir(), "it's my project")
 	files := map[string]string{
-		"go.mod":          "module m\n\ngo 1.22\n",
-		"root_test.go":    testFile("m", "TestRoot", "TestOther"),
-		"a/a_test.go":     testFile("a", "TestA", "TestÄpfel", "TestSkipped"),
-		"b/b_test.go":     testFile("b", "TestA"),
-		"sub/go.mod":      "module example.com/sub\n\ngo 1.22\n",
-		"sub/x/x_test.go": testFile("x", "TestX"),
+		"go.mod":           "module m\n\ngo 1.22\n",
+		"root_test.go":     testFile("m", "TestRoot", "TestOther"),
+		"a/a_test.go":      testFile("a", "TestA", "TestÄpfel", "TestSkipped"),
+		"b/b_test.go":      testFile("b", "TestA"),
+		"sub/go.mod":       "module example.com/sub\n\ngo 1.22\n",
+		"sub/x/x_test.go":  testFile("x", "TestX"),
+		"my tool's/go.mod": "module example.com/tool\n\ngo 1.22\n",
+		"my tool's/y/y_test.go": testFile("y", "TestY") +
+			"\nfunc FuzzY(f *testing.F) { f.Fuzz(func(t *testing.T, b []byte) {}) }\n",
 	}
 
 	for name, body := range files {
@@ -43,9 +47,10 @@ func TestTestCommandRunsOnlyTheTests(t *testing.T) {
 		{Name: "TestÄpfel", File: "a/a_test.go"},
 		{Name: "TestRoot", File: "root_test.go"},
 		{Name: "TestX", File: "sub/x/x_test.go"},
+		{Name: "FuzzY", File: "my tool's/y/y_test.go"},
 	})
 
-	want := []string{"TestA", "TestRoot", "TestX", "TestÄpfel"}
+	want := []string{"FuzzY", "TestA", "TestRoot", "TestX", "TestÄpfel"}
 
 	for _, shell := range []string{"sh", "bash", "zsh"} {
 		if _, err := exec.LookPath(shell); err != nil {
