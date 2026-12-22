@@ -126,3 +126,46 @@ func (e Entry) isOutsideLiterals(function string, call Call) bool {
 
 	return len(literals) > 0 && !Entry{Literals: literals}.isInLiterals(call)
 }
+
+// WidestEntry は、読む順番（TUR-01）と同じく、呼ばれる関数のファイルが最も多い入口を返す。
+// どの入口からも、リポジトリの関数が呼ばれなければ false を返す。
+func WidestEntry(a *Analysis) (Entry, bool) {
+	entry, files := newTour(a).widestEntry()
+
+	return entry, len(files) > 0
+}
+
+// FunctionsOfSteps は、steps の関数の宣言を、steps と同じ並びで返す。解析結果になければ、ゼロ値にする。
+// init のように同じ名前の関数がいくつもあれば、step の行か、literals のうちその関数のリテラルを含むものにする。
+// 入口の Middleware と Handler の行は登録の行なので、別の init のリテラルで登録していれば、literals で決まる。
+// 含むものがなければ、ファイル、行の順で先のものにする。
+func FunctionsOfSteps(a *Analysis, literals []Literal, steps []EntryStep) []Function {
+	byName := functionsByName(a)
+	found := make([]Function, len(steps))
+
+	for i, step := range steps {
+		var candidates []Function
+
+		for _, index := range byName[step.Function] {
+			candidates = append(candidates, a.Functions[index])
+		}
+
+		if len(candidates) == 0 {
+			continue
+		}
+
+		at := slices.IndexFunc(candidates, func(fn Function) bool {
+			return fn.contains(Call{File: step.File, Line: step.Line}) ||
+				slices.ContainsFunc(literals, func(l Literal) bool {
+					return l.Function == step.Function && fn.contains(Call{File: l.File, Line: l.StartLine})
+				})
+		})
+		if at < 0 {
+			found[i] = slices.MinFunc(candidates, comparePlaces)
+		} else {
+			found[i] = candidates[at]
+		}
+	}
+
+	return found
+}

@@ -63,6 +63,8 @@ type API struct {
 	Names Names
 	// CodeSearcher は、/api/projects/{id}/search で、コードの中から探す。
 	CodeSearcher CodeSearcher
+	// Entries は、/api/projects/{id}/entry で、入口から呼ばれる関数を返す。
+	Entries Entries
 	// Changes は、/api/projects/{id}/changes で、変更で確かめる場所を、branches で、比べるブランチの候補を返す。
 	Changes Changes
 	// Hotspots は、/api/projects/{id}/hotspots で、注意するファイルを返す。
@@ -89,6 +91,12 @@ type Analyses interface {
 // 使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
 type Names interface {
 	Names(id string) (usecase.Names, error)
+}
+
+// Entries は、保存した解析結果から、choice の入口から呼ばれる関数を、呼ばれる順に返す（ENT-01〜ENT-07）。
+// 返すエラーは Names と同じ。
+type Entries interface {
+	Entry(id string, choice usecase.EntryChoice) (usecase.EntryView, error)
 }
 
 // Hotspots は、保存した解析結果のファイルの注意度を、高い順に返す。変更回数は since からの履歴で数える。

@@ -4,11 +4,15 @@ import { useState } from "react";
 import type { ReachedEntry } from "./api-types";
 import { nameOfEntry } from "./call-labels";
 import type { EntryName } from "./call-labels";
+import { entryHref } from "./entry-model";
 import { WarningIcon } from "./icons";
+import { useScreenParam } from "./screens";
 
 const first = 5;
 
+// 4.3。名前から「入口から見る」へ移る。変える前のコードにだけある登録は、今の解析の結果にないので、移らない
 export function EntryNames({ entries }: { entries: EntryName[] }) {
+  const [project] = useScreenParam("project", "", () => true);
   const [all, setAll] = useState(false);
   // 1 つだけ残る分は、まとめても場所が減らないので出す
   const shown = all || entries.length <= first + 1 ? entries : entries.slice(0, first);
@@ -19,7 +23,7 @@ export function EntryNames({ entries }: { entries: EntryName[] }) {
           // 同じ場所で、同じパスを 2 度登録できるので、順番で見分ける
           // oxlint-disable-next-line react/no-array-index-key
           <li key={i} title={`${entry.file}:${entry.line}`}>
-            {nameOfEntry(entry)}
+            {entry.before ? nameOfEntry(entry) : <a href={entryHref(project, entry)}>{nameOfEntry(entry)}</a>}
           </li>
         ))}
       </ul>

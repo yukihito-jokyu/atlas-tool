@@ -66,7 +66,7 @@ const conflict = 409;
 const unprocessable = 422;
 
 // 登録していないプロジェクトは missing を、使える解析結果がないプロジェクトは notAnalyzed を返す
-async function fetchSaved<T>(path: string): Promise<T | "missing" | "notAnalyzed"> {
+export async function fetchSaved<T>(path: string): Promise<T | "missing" | "notAnalyzed"> {
   const response = await fetch(path);
   if (response.status === notFound) {
     return "missing";
