@@ -6,7 +6,8 @@ import type { EntryResponse } from "../src/api-types";
 import { answerCode, sampleCode } from "./code-server";
 import { answerEntry, sampleEntries, sampleEntry, sampleSteps } from "./entry-server";
 import { code, hashParams, tree } from "./file-map-helpers";
-import { functionOf } from "./function-server";
+import { functionHash } from "./function-map-helpers";
+import { answerFunctionMap, functionOf, sampleFunctionMap } from "./function-server";
 import { answerPackages } from "./packages-server";
 import { answer } from "./switch-server";
 
@@ -227,3 +228,20 @@ for (const { name, change, title } of [
     await expect(page.getByRole("region", { name: "コード" })).toHaveCount(0);
   });
 }
+
+// 4.3、FUN-04。届く入口の名前から「入口から見る」へ移る
+test("つながりの届く入口の名前を押すと、その入口を「入口から見る」で開く", async ({ page }) => {
+  await answer(page);
+  await answerPackages(page);
+  await answerCode(page, (file) => ({ status: ok, json: sampleCode(file) }));
+  await answerFunctionMap(page, ({ file, fullName, depth }) => ({
+    json: sampleFunctionMap(file, fullName, depth || "3"),
+  }));
+  await answerEntry(page);
+  await page.goto(functionHash(chosen(calcTotal)));
+
+  await page.getByRole("region", { name: "届く入口" }).getByRole("link", { name: "GET /quotes" }).click();
+
+  await expect(page.getByRole("button", { name: "入口 GET /quotes" })).toBeVisible();
+  await expect(row(page, /^3 QuoteHandler\.Get/u)).toHaveAttribute("aria-current", "true");
+});
