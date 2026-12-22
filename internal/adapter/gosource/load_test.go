@@ -62,6 +62,7 @@ func TestLoadSample(t *testing.T) {
 		Totals          totalsCase
 		WidePackages    []wideCase
 		ReachedEntries  map[string][]string
+		EntrySteps      []entryStepsCase
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -121,6 +122,8 @@ func TestLoadSample(t *testing.T) {
 			delete(want.ReachedEntries, fn.FullName)
 		}
 	}
+
+	assertEntrySteps(t, got, want.EntrySteps)
 
 	// サンプルのテストは、どれも HTTP のリクエストを送らない。
 	assertSame(t, "entry tests", testLines(got), nil)
@@ -1408,4 +1411,33 @@ func assertFileSizes(
 	}
 
 	assertSame(t, "file sizes", sizes, want)
+}
+
+type entryStepsCase struct {
+	Entry string
+	Steps []domain.EntryStep
+}
+
+func assertEntrySteps(t *testing.T, got *domain.Analysis, want []entryStepsCase) {
+	t.Helper()
+
+	var entries []string
+	for _, entry := range got.Entries {
+		entries = append(entries, entry.Method+" "+entry.Path)
+	}
+
+	for _, steps := range want {
+		i := slices.Index(entries, steps.Entry)
+		if i < 0 {
+			t.Errorf("entry steps: unknown entry %s", steps.Entry)
+
+			continue
+		}
+
+		assertSame(t, "entry steps of "+steps.Entry, domain.EntrySteps(got, got.Entries[i]), steps.Steps)
+	}
+
+	if len(want) != len(got.Entries) {
+		t.Errorf("entry steps: got %d entries, want %d", len(got.Entries), len(want))
+	}
 }
