@@ -1,0 +1,158 @@
+/* 画面案 Fin-Hotspot。狭い幅では表の下にコードを、広い幅では左にコードを出す */
+.hotspots {
+  display: grid;
+  grid-template-columns: minmax(0, 960px);
+  align-items: start;
+  gap: var(--space-lg) var(--space-2xl);
+}
+
+.hotspots h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.hotspot-period {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* コードに画面案の 400px を取っても、表の計算が 1 行で読める幅 */
+@media (min-width: 1200px) {
+  .hotspots:has(> .hotspot-code) {
+    grid-template-columns: minmax(400px, 1fr) minmax(0, 722px);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .hotspots:has(> .hotspot-code) > :not(.hotspot-code) {
+    grid-column: 2;
+  }
+
+  .hotspot-code {
+    grid-area: 1 / 1 / span 3;
+  }
+}
+
+.hotspot-code {
+  min-width: 0;
+}
+
+.hotspot-code-foot {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  text-align: right;
+}
+
+.hotspot-code-foot a {
+  color: var(--link);
+}
+
+.hotspot-table {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+.hotspot-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.hotspot-table th {
+  padding: 10px var(--space-md);
+  border-bottom: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.hotspot-table td {
+  height: 60px;
+  padding: 0 var(--space-md);
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.hotspot-table tbody tr {
+  cursor: pointer;
+}
+
+/* NAV-07。選んだ行は、地の色に加えて、左の線とボタンの下線でも示す */
+.hotspot-table tr[data-selected] {
+  background: var(--tint);
+  box-shadow: inset 4px 0 0 var(--brand);
+}
+
+.hotspot-table th:last-child,
+.hotspot-score {
+  text-align: right;
+}
+
+.hotspot-rank {
+  color: var(--muted);
+}
+
+.hotspot-file button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hotspot-file button[aria-current="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hotspot-calc {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hotspot-table .call-badge {
+  display: inline-flex;
+  font-size: 13px;
+}
+
+.hotspot-score {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.hotspot-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hotspot-more button {
+  margin-left: auto;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}

@@ -65,6 +65,8 @@ type API struct {
 	CodeSearcher CodeSearcher
 	// Changes は、/api/projects/{id}/changes で、変更で確かめる場所を、branches で、比べるブランチの候補を返す。
 	Changes Changes
+	// Hotspots は、/api/projects/{id}/hotspots で、注意するファイルを返す。
+	Hotspots Hotspots
 	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
 	Marks Marks
 	// GoWork は、/api/projects/{id}/changes の流すテストのコマンドで、GOWORK=off で流すパッケージを選ぶ。
@@ -87,6 +89,12 @@ type Analyses interface {
 // 使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
 type Names interface {
 	Names(id string) (usecase.Names, error)
+}
+
+// Hotspots は、保存した解析結果のファイルの注意度を、高い順に返す。変更回数は since からの履歴で数える。
+// 登録していなければ usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
+type Hotspots interface {
+	Hotspots(ctx context.Context, id string, since time.Time) ([]domain.Hotspot, error)
 }
 
 // ProjectsResponse は、GET /api/projects の応答。
@@ -170,7 +178,8 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map で、使える解析結果がないときの、409 の応答。
+// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map、hotspots で、
+// 使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。
 	Problem string `json:"problem"`

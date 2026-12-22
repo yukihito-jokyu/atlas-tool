@@ -735,6 +735,9 @@ type projectList struct {
 	searching     chan struct{}
 	searchStopped chan struct{}
 	changes       *comparisons
+	hotspots      map[string][]domain.Hotspot
+	hotspotsErr   error
+	since         []time.Time
 	marks         []domain.Mark
 	markErr       error
 }

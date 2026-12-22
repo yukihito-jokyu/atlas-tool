@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import type { ReactNode } from "react";
 
 import { fetchCode } from "./api";
 import type { CodeProblemName } from "./api";
@@ -84,10 +85,14 @@ function LoadedCode({ code, file }: { code: CodeResponse; file: string }) {
   );
 }
 
-// URL の file のコードを出す
-export function FileCode({ onRetry, focusRetry }: Retry) {
+// file のコードを読み、読めたら show で出す
+export function CodeOf({
+  file,
+  onRetry,
+  focusRetry,
+  show,
+}: Retry & { file: string; show: (code: CodeResponse, file: string) => ReactNode }) {
   const [project] = useScreenParam("project", "", () => true);
-  const [file] = useScreenParam("file", "", () => true);
   const load = useCallback(async () => await fetchCode(project, file), [project, file]);
   const state = useLoaded(load);
 
@@ -112,5 +117,15 @@ export function FileCode({ onRetry, focusRetry }: Retry) {
   if (typeof state.value === "string") {
     return <StateView kind="empty" {...problems[state.value]} />;
   }
-  return <LoadedCode code={state.value} file={file} />;
+  return show(state.value, file);
+}
+
+function showLoaded(code: CodeResponse, file: string) {
+  return <LoadedCode code={code} file={file} />;
+}
+
+// URL の file のコードを出す
+export function FileCode(retry: Retry) {
+  const [file] = useScreenParam("file", "", () => true);
+  return <CodeOf {...retry} file={file} show={showLoaded} />;
 }
