@@ -306,11 +306,17 @@ func TestChangesHaveGo(t *testing.T) {
 	}
 }
 
-// DIF-11。指紋は、その関数か、たどって届く関数の中身が変わると変わり、届かない関数の変更と段の上限では変わらない
+// DIF-11。指紋は、その関数か、たどって届く関数の中身が変わると変わり、届かない関数の変更と段の上限では変わらない。
+// 同じ段の関数を呼んでいても、互いに呼び合っていても、その先の中身を入れる
 func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
 	t.Parallel()
 
-	calls := []string{"a.Total > b.Cut", "a.Place > a.Total", "a.Quote > c.Else"}
+	calls := []string{
+		"a.Total > b.Cut", "a.Place > a.Total", "a.Quote > c.Else",
+		"a.Review > b.Cut", "a.Review > a.Middle", "a.Middle > b.Cut",
+		"a.Ping > a.Pong", "a.Pong > a.Ping", "a.Ping > c.Else", "a.Pong > c.Else",
+		"a.Wide > b.Cut", "a.Wide > a.Place",
+	}
 	changes := Changes{Files: []ChangedFile{
 		{Path: "b.go", Status: ChangeModified, Lines: lineChanges(1, 1, 1, 1)},
 		{Path: "c.go", Status: ChangeModified, Lines: lineChanges(1, 1, 1, 1)},
@@ -339,17 +345,21 @@ func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
 		edited  string
 		changed []string
 	}{
-		{"b.Cut", []string{"a.Place", "a.Total"}},
-		{"c.Else", []string{"a.Quote"}},
-		{"a.Total", []string{"a.Place", "a.Total"}},
+		{"b.Cut", []string{"a.Middle", "a.Place", "a.Review", "a.Total", "a.Wide"}},
+		{"c.Else", []string{"a.Ping", "a.Pong", "a.Quote"}},
+		{"a.Total", []string{"a.Place", "a.Total", "a.Wide"}},
+		{"a.Middle", []string{"a.Middle", "a.Review"}},
+		{"a.Pong", []string{"a.Ping", "a.Pong"}},
 	} {
 		if changed := changedDigests(first, digests(0, tt.edited)); !slices.Equal(changed, tt.changed) {
 			t.Errorf("editing %s changed %q, want %q", tt.edited, changed, tt.changed)
 		}
 	}
 
-	if got := digests(1)["a.Total"]; got != first["a.Total"] {
-		t.Errorf("a.Total up to 1 step = %s, want %s", got, first["a.Total"])
+	for _, name := range []string{"a.Total", "a.Wide"} {
+		if got := digests(1)[name]; got != first[name] {
+			t.Errorf("%s up to 1 step = %s, want %s", name, got, first[name])
+		}
 	}
 }
 

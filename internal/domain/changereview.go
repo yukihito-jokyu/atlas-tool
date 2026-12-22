@@ -58,7 +58,7 @@ type ReviewPlace struct {
 	Callees []int
 	// Entries は、この関数が受け付ける入口の、ChangeReview の Entries の番号。
 	Entries []int
-	// Digest は、この関数と、Callees をたどって届く関数と変更した関数の、中身の指紋（DIF-11）。
+	// Digest は、この関数と、呼ぶ関数をたどって届く、影響を受ける関数と変更した関数の、中身の指紋（DIF-11）。段に関係なくたどる。
 	// どれかの中身か変わり方が変わると変わり、届かない関数の変更と、行のずれでは変わらない。FullName が同じ関数は、同じ値にする。
 	Digest string
 }
@@ -180,50 +180,80 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 
 	review.Tests = reviewTests(found, news)
 
-	digestPlaces(review.Places, found.Functions)
+	digests := digestsOf(found, numbers, olds, news)
+	for i := range review.Places {
+		review.Places[i].Digest = digests[review.Places[i].FullName]
+	}
 
 	return review
 }
 
-// digestPlaces は、places の Digest を入れる。呼ぶ関数は段が小さく、places の前にあるので、前から順に決まる。
-func digestPlaces(places []ReviewPlace, changed []FunctionChange) {
-	own := make([]string, len(places))
+// digestsOf は、found の Impacts の関数ごとに、Digest を FullName で返す。
+// 段の上限で切る前のすべてを、段に関係なくたどるので、深さを変えても値は変わらない。
+func digestsOf(found FunctionChanges, numbers reviewNumbers, olds, news reviewSide) map[string]string {
+	// 番号は、Impacts の番号の後に、変更した関数の ID を続ける
+	contents := make([]string, 0, len(found.Impacts)+len(found.Functions))
+	for _, impact := range found.Impacts {
+		contents = append(contents, impact.Target.Digest)
+	}
+
+	for _, change := range found.Functions {
+		contents = append(
+			contents,
+			digestOf(string(change.Status), digestOfSide(change.Before), digestOfSide(change.After)),
+		)
+	}
+
+	edges := numbers.edgesOf(found.Impacts, olds, news)
 	byName := map[string][]string{}
 
-	for i, place := range places {
-		var callees []string
-
-		for _, callee := range place.Callees {
-			if place.Depth == 1 {
-				change := changed[callee]
-				callees = append(
-					callees,
-					digestOf(string(change.Status), digestOfSide(change.Before), digestOfSide(change.After)),
-				)
-			} else {
-				callees = append(callees, own[callee])
-			}
+	for i, impact := range found.Impacts {
+		parts := []string{}
+		for _, j := range reachedFrom(i, edges) {
+			parts = append(parts, contents[j])
 		}
 
 		// 番号はファイルの並びで決まるので、ファイルの名前を変えただけで順が変わらないよう、指紋で並べる
-		slices.Sort(callees)
+		slices.Sort(parts)
 
-		own[i] = digestOf(append([]string{place.Function.Digest}, callees...)...)
-		byName[place.FullName] = append(byName[place.FullName], own[i])
+		name := impact.Target.FullName
+		byName[name] = append(byName[name], digestOf(append([]string{contents[i]}, parts...)...))
 	}
 
-	for i := range places {
-		digests := byName[places[i].FullName]
-		if len(digests) == 1 {
-			places[i].Digest = digests[0]
+	digests := make(map[string]string, len(byName))
 
+	for name, found := range byName {
+		slices.Sort(found)
+
+		digests[name] = digestOf(found...)
+	}
+
+	return digests
+}
+
+// reachedFrom は、edges をたどって start から届く番号を、start を除いて返す。呼び合っていても、1 つずつにする。
+func reachedFrom(start int, edges [][]int) []int {
+	seen := map[int]bool{start: true}
+
+	var reached []int
+
+	for queue := []int{start}; len(queue) > 0; queue = queue[1:] {
+		if queue[0] >= len(edges) {
 			continue
 		}
 
-		slices.Sort(digests)
+		for _, next := range edges[queue[0]] {
+			if seen[next] {
+				continue
+			}
 
-		places[i].Digest = digestOf(digests...)
+			seen[next] = true
+			reached = append(reached, next)
+			queue = append(queue, next)
+		}
 	}
+
+	return reached
 }
 
 func digestOfSide(fn *Function) string {
@@ -320,6 +350,8 @@ func isSameEntry(x, y Entry) bool {
 type reviewSide struct {
 	functions map[string]*Function
 	tests     map[string][]string
+	// calls は、Caller ごとの呼び出し。
+	calls map[string][]Call
 }
 
 func newReviewSide(a *Analysis) reviewSide {
@@ -328,7 +360,25 @@ func newReviewSide(a *Analysis) reviewSide {
 		functions[a.Functions[i].FullName] = &a.Functions[i]
 	}
 
-	return reviewSide{functions, Tests(a)}
+	calls := map[string][]Call{}
+	for _, call := range a.Calls {
+		calls[call.Caller] = append(calls[call.Caller], call)
+	}
+
+	return reviewSide{functions, Tests(a), calls}
+}
+
+// calleesOf は、caller が呼ぶ、s のコードの関数を返す。ImpactOfFunctions がたどらない呼び出しは入れない。
+func (s reviewSide) calleesOf(caller Function) []Function {
+	var callees []Function
+
+	for _, call := range s.calls[caller.FullName] {
+		if callee := s.functions[call.Callee]; callee != nil && caller.contains(call) && isFollowed(call, *callee) {
+			callees = append(callees, *callee)
+		}
+	}
+
+	return callees
 }
 
 func (s reviewSide) callsOf(links []Call) []ReviewCall {
