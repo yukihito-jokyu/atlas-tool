@@ -122,8 +122,8 @@ test("印は、ブランチと作業中の変更で分かれる", async ({ page 
   await expect(check(page, "Quote")).not.toBeChecked();
 });
 
-test("保存できなければ、保存してある印に戻して知らせる", async ({ page }) => {
-  await answerChanges(page, () => sampleChanges);
+test("保存できなければ、保存してある印に戻して知らせ、開き直すと知らせを消す", async ({ page }) => {
+  await answerChanges(page, (_, { worktree }) => (worktree ? worktreeChanges() : sampleChanges));
   let failing = false;
   const marks = await answerMarks(page, () => failing);
   await page.goto(changesHash);
@@ -136,6 +136,12 @@ test("保存できなければ、保存してある印に戻して知らせる",
   await expect(check(page, "Quote")).not.toBeChecked();
   await expect(check(page, "CalcTotal")).toBeChecked();
   await expect(progress(page)).toContainText("確認した 1 /");
+
+  await page.goto(`${changesHash}&worktree=1`);
+  await expect(changeRows(page)).toHaveCount(sampleRows);
+  await page.goto(changesHash);
+  await expect(check(page, "CalcTotal")).toBeChecked();
+  await expect(changePlaces(page).getByRole("alert")).toHaveCount(0);
 });
 
 test("一覧を写すと、印と省いた行も含めて写し、写したことを知らせる", async ({ page }) => {
@@ -205,6 +211,16 @@ function isPut(name: string, checked: boolean) {
     JSON.stringify(request.postDataJSON()) === JSON.stringify({ function: name, checked });
 }
 
+// 1 秒のうちに送れば真。前の PUT が終わるまで送らないときは、待ちきって偽を返す
+async function isSentWithin(page: Page, predicate: (request: Request) => boolean) {
+  try {
+    await page.waitForRequest(predicate, { timeout: 1000 });
+  } catch {
+    return false;
+  }
+  return true;
+}
+
 test("送り終わらないうちにブランチを移って戻り、外した印は、開き直しても外れたまま", async ({ page }) => {
   await answerChanges(page, (_, { branch }) => ({ ...sampleChanges, branch: branch || sampleChanges.branch }));
   let puts = 0;
@@ -219,10 +235,9 @@ test("送り終わらないうちにブランチを移って戻り、外した�
   await page.goto(changesHash);
   await expect(check(page, "Quote")).toBeEnabled();
   await check(page, "Quote").check();
-  const unchecked = page.waitForRequest(isPut(quote, false), { timeout: 1000 });
+  const unchecked = isSentWithin(page, isPut(quote, false));
   await check(page, "Quote").uncheck();
-  // 前の PUT が終わるまで送らなければ、待ちきって先へ進む
-  await unchecked.catch(() => null);
+  await unchecked;
   marks.release();
 
   await expect.poll(() => marks.sent.at(-1)).toBe(`${quote} 外す`);

@@ -46,6 +46,12 @@ class MarksLine {
 
   readonly shown = () => this.#shown;
 
+  // 開き直したら、前に保存できなかったことは出さない
+  open() {
+    this.#failed = false;
+    this.read();
+  }
+
   read() {
     this.#enqueue(async () => {
       try {
@@ -121,7 +127,7 @@ export function useMarks({ branch, worktree }: MarkScope) {
 
   // 開くたびに読み直し、ほかのタブで付けた印も入れる
   useEffect(() => {
-    line.read();
+    line.open();
   }, [line]);
 
   function mark(fullName: string, checked: boolean) {
