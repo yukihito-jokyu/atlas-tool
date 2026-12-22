@@ -23,13 +23,19 @@ import "./report.css";
 import "./hotspots.css";
 import "./copy-button.css";
 import "./search.css";
+import "./settings.css";
 import "./toast.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
+import { applyTheme, followOtherTabs } from "./theme";
 import { ToastView } from "./toast-view";
+
+// 描く前に明暗を決め、明るい色で一度出てから替わるのを防ぐ
+applyTheme();
+followOtherTabs();
 
 const rootElement = document.querySelector("#root");
 if (rootElement === null) {

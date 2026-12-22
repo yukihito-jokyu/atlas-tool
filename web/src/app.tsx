@@ -1,11 +1,11 @@
 import { AnalyzeError } from "./analyze-error";
 import { Analyzing } from "./analyzing";
-import { NoProjectFrame, ProjectFrame } from "./frame";
+import { ProjectFrame } from "./frame";
 import { ProjectAdd } from "./project-add";
 import { ProjectScreen } from "./project-screen";
 import { Projects } from "./projects";
-import { ScreenContent } from "./screen-content";
 import { useScreen } from "./screens";
+import { Settings } from "./settings";
 
 export function App() {
   const screen = useScreen();
@@ -19,11 +19,7 @@ export function App() {
   }
 
   if (screen === "settings") {
-    return (
-      <NoProjectFrame>
-        <ScreenContent id={screen} project="" />
-      </NoProjectFrame>
-    );
+    return <Settings />;
   }
 
   if (screen === "analyze-error") {
