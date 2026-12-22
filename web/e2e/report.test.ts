@@ -196,6 +196,24 @@ test("作業中の変更は、開く前に編集していても、変更の確�
   expect(new URL(page.url()).hash).toBe("#/diff?project=shop-api&worktree=1");
 });
 
+test("URL の比べたコミットが壊れているか、片方しかなければ、両方を無視して今の中身を読む", async ({ page }) => {
+  const asked = await answerChanges(page, () => worktreeChanges());
+  const head = `headCommit=${"a".repeat(commitLength)}`;
+  for (const commits of [
+    head,
+    "baseCommit=deadbeef&headCommit=cafebabe",
+    `baseCommit=${"b".repeat(commitLength)}x&${head}`,
+  ]) {
+    // # の後ろだけを変えても開き直さないので、別のページから開く
+    await page.goto("about:blank");
+    asked.length = 0;
+    await page.goto(`/#/report?project=shop-api&worktree=1&${commits}`);
+    await expect(draft(page)).toContainText("applyDiscount");
+    expect(asked).toStrictEqual(["GET 3 作業中"]);
+  }
+});
+
+
 test("ほかのブランチを調べたときは、テストを流す前に切り替えることも書く", async ({ page }) => {
   await openReport(page, { ...sampleChanges, current: false });
   const said =
