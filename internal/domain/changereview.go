@@ -186,21 +186,24 @@ func digestPlaces(places []ReviewPlace, changed []FunctionChange) {
 	byName := map[string][]string{}
 
 	for i, place := range places {
-		parts := []string{place.Function.Digest}
+		var callees []string
 
 		for _, callee := range place.Callees {
 			if place.Depth == 1 {
 				change := changed[callee]
-				parts = append(
-					parts,
+				callees = append(
+					callees,
 					digestOf(string(change.Status), digestOfSide(change.Before), digestOfSide(change.After)),
 				)
 			} else {
-				parts = append(parts, own[callee])
+				callees = append(callees, own[callee])
 			}
 		}
 
-		own[i] = digestOf(parts...)
+		// 番号はファイルの並びで決まるので、ファイルの名前を変えただけで順が変わらないよう、指紋で並べる
+		slices.Sort(callees)
+
+		own[i] = digestOf(append([]string{place.Function.Digest}, callees...)...)
 		byName[place.FullName] = append(byName[place.FullName], own[i])
 	}
 
