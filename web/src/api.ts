@@ -24,6 +24,7 @@ import type {
   ProjectItem,
   ProjectsResponse,
   SearchResponse,
+  TourResponse,
   VersionResponse,
   WorktreeFilesResponse,
 } from "./api-types";
@@ -108,6 +109,11 @@ export async function fetchFunctionMap(project: string, choice: FunctionChoice, 
 export async function fetchHotspots(project: string, period: string) {
   const query = new URLSearchParams({ period }).toString();
   return await fetchSaved<HotspotsResponse>(`/api/projects/${encodeURIComponent(project)}/hotspots?${query}`);
+}
+
+// TUR-01、TUR-02。初めて読む人がファイルを読む順番を返す
+export async function fetchTour(project: string) {
+  return await fetchSaved<TourResponse>(`/api/projects/${encodeURIComponent(project)}/tour`);
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す

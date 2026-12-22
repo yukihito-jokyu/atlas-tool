@@ -125,13 +125,13 @@ test("読み直しを待つ間にほかへ移ったら、また失敗しても�
 });
 
 test("まだない画面は、空白にせず、ないことを文で出す", async ({ page }) => {
-  await page.goto("/#/tour");
+  await page.goto("/#/rules");
 
-  await expect(page.getByRole("heading", { name: "読む順番", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "構造のルール", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "この画面はまだありません", level: 2 })).toBeVisible();
   await expect(
     page.getByText(
-      "今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「プロジェクト」の画面だけを使えます。",
+      "今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「読む順番」「プロジェクト」の画面だけを使えます。",
     ),
   ).toBeVisible();
 });
