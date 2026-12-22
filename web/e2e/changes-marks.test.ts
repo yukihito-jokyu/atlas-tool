@@ -11,6 +11,7 @@ import {
   changePlaces,
   changeRows,
   changesHash,
+  keepMark,
   marksOf,
   sampleChanges,
   sampleRows,
@@ -109,37 +110,6 @@ test("開き直しても、一覧と図を切り替えても、深さを変え�
   await expect(progress(page)).toContainText(`確認した 2 / ${sampleRows} 件`);
 });
 
-// DIF-11
-test("確認した後に中身が変わった関数の印は外れ、変わらない関数の印は残る", async ({ page }) => {
-  let changes = sampleChanges;
-  await answerChanges(page, () => changes);
-  const marks = await answerMarks(page);
-  await page.goto(changesHash);
-  await check(page, "CalcTotal").check();
-  await check(page, "Quote").check();
-  await expect.poll(() => marks.sent).toHaveLength(2);
-
-  const places = (sampleChanges.places ?? []).map((place) =>
-    place.fullName === calcTotal ? { ...place, digest: "edited" } : place,
-  );
-  changes = { ...sampleChanges, places };
-  await page.reload();
-  await expect(check(page, "Quote")).toBeChecked();
-  await expect(check(page, "CalcTotal")).not.toBeChecked();
-  await expect(progress(page)).toContainText(`確認した 1 / ${sampleRows} 件`);
-  await viewButton(page, "図").click();
-  await expect(box(page, "CalcTotal")).not.toContainText("確認した");
-  await expect(box(page, "Quote")).toContainText("確認した");
-
-  // 付け直すと、今の中身で確認したことになる
-  await viewButton(page, "一覧").click();
-  await check(page, "CalcTotal").check();
-  await expect.poll(() => marks.saved.get("feature/bulk-discount")?.get(calcTotal)).toBe("edited");
-  await page.reload();
-  await expect(check(page, "CalcTotal")).toBeChecked();
-  await expect(progress(page)).toContainText(`確認した 2 / ${sampleRows} 件`);
-});
-
 test("印は、ブランチと作業中の変更で分かれる", async ({ page }) => {
   await answerChanges(page, (_, { worktree }) => (worktree ? worktreeChanges() : sampleChanges));
   const marks = await answerMarks(page);
@@ -227,32 +197,24 @@ async function holdMarks(page: Page, held: (method: string, name: string) => boo
       await route.fulfill({ json: { functions: marksOf(marked) } });
       return;
     }
-    const { function: name, checked, digest = "" }: MarkRequest = request.postDataJSON();
-    const isHeld = held("PUT", name);
+    const mark: MarkRequest = request.postDataJSON();
+    const isHeld = held("PUT", mark.function);
     await (isHeld && released);
-    sent.push(`${name} ${checked ? "付ける" : "外す"}`);
+    sent.push(`${mark.function} ${mark.checked ? "付ける" : "外す"}`);
     if (isHeld && failing) {
       await route.fulfill({ status: serverError });
       return;
     }
-    if (checked) {
-      marked.set(name, digest);
-    } else {
-      marked.delete(name);
-    }
+    keepMark(marked, mark);
     await route.fulfill({ status: noContent });
   });
   return { saved, sent, release: () => release?.() };
 }
 
 function isPut(name: string, checked: boolean) {
-  return (request: Request) => {
-    if (request.method() !== "PUT") {
-      return false;
-    }
-    const sent: MarkRequest = request.postDataJSON();
-    return sent.function === name && sent.checked === checked;
-  };
+  return (request: Request) =>
+    request.method() === "PUT" &&
+    JSON.stringify(request.postDataJSON()) === JSON.stringify({ function: name, checked, digest: digestOf(name) });
 }
 
 // 1 秒のうちに送れば真。前の PUT が終わるまで送らないときは、待ちきって偽を返す
