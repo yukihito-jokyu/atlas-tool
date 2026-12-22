@@ -247,6 +247,21 @@ for (const { name, change, title } of [
   });
 }
 
+// NAV-06、ANA-07、ANA-08。入口がないときは、解析が探す登録の書き方を出す
+test("入口がないときは、対応している登録の書き方を出す", async ({ page }) => {
+  await open(page, {}, made({ entries: [], selected: -1, steps: [] }));
+
+  await expect(
+    page.getByText("次の書き方の登録を探しましたが、読み取れる登録はありませんでした。", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("definition")).toHaveText([
+    "http.Handle、http.HandleFuncと、ServeMuxのHandle、HandleFunc",
+    /^GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS、Any、Handle、Match、Static、StaticFile、NoRoute、NoMethod。Groupの接頭辞はパスにつなげます$/u,
+  ]);
+  await expect(page.getByRole("term")).toHaveText(["net/http", "Gin"]);
+  await expect(page.getByRole("button", { name: /^入口 /u })).toHaveCount(0);
+});
+
 // NAV-03。「ファイル:行」の形でない at は、ほかの入口に置き換えない
 for (const at of ["deleted", ":18", ":"]) {
   test(`URL の登録の場所が ${at} なら、解析の結果にないと出し、URL を書き換えない`, async ({ page }) => {
@@ -256,6 +271,29 @@ for (const at of ["deleted", ":18", ":"]) {
     expect(hashParams(page)).toStrictEqual({ project: "shop-api", ...healthAt, at });
   });
 }
+
+// ENT-01。パスを見出しにしてまとめ、パスを読み取れない入口は最後にまとめる
+test("入口は、パスの見出しの下にまとまり、パスを読み取れない入口は最後に出る", async ({ page }) => {
+  const [first, ...rest] = sampleEntries;
+  if (first === undefined) {
+    throw new Error("sample has entries");
+  }
+  const unknown = { ...first, method: "", path: "", file: "cmd/api/main.go", line: 30 };
+  const entries = [first, { ...first, method: "POST" }, ...rest, unknown];
+  await open(page, healthAt, () => ({ ...sampleEntry(choiceOfHealth), entries }));
+
+  await page.getByRole("button", { name: "入口 GET /health" }).click();
+
+  const menu = page.getByRole("menu", { name: "入口を選ぶ" });
+  const groups = menu.locator(":scope > div");
+  const titles = [...new Set(sampleEntries.map(({ path }) => path)), "パスを読み取れない入口"];
+  await expect(groups.locator(":scope > [aria-hidden=true]")).toHaveText(titles);
+  await expect(groups.nth(0).getByRole("menuitem")).toHaveText([
+    `GET ${first.path}${first.handler.name}`,
+    `POST ${first.path}${first.handler.name}`,
+  ]);
+  await expect(groups.last().getByRole("menuitem")).toHaveAccessibleName(`cmd/api/main.go:30 ${first.handler.name}`);
+});
 
 // ENT-01。同じメソッドとパスを別の場所で登録していれば、登録の場所で見分ける
 test("同じパスの登録がいくつもあれば、メニューに登録の場所を添える", async ({ page }) => {
