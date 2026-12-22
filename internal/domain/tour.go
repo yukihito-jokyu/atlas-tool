@@ -68,7 +68,7 @@ type tour struct {
 	a       *Analysis
 	files   []FileSize
 	users   map[string]int
-	fileOf  map[string]string
+	defs    map[string][]Function
 	comment map[string]string
 	callees map[string]int
 }
@@ -77,7 +77,7 @@ func newTour(a *Analysis) *tour {
 	t := &tour{
 		a:     a,
 		files: slices.DeleteFunc(FileSizesOf(a), func(size FileSize) bool { return isTestFile(size.File.Path) }),
-		users: map[string]int{}, fileOf: map[string]string{}, comment: map[string]string{}, callees: map[string]int{},
+		users: map[string]int{}, defs: map[string][]Function{}, comment: map[string]string{}, callees: map[string]int{},
 	}
 
 	for _, size := range t.files {
@@ -97,7 +97,7 @@ func newTour(a *Analysis) *tour {
 	}
 
 	for _, fn := range a.Functions {
-		t.fileOf[fn.FullName] = fn.File
+		t.defs[fn.FullName] = append(t.defs[fn.FullName], fn)
 		declarations = append(declarations, declaration{fn.File, fn.StartLine, fn.Comment})
 	}
 
@@ -115,7 +115,7 @@ func newTour(a *Analysis) *tour {
 
 	for _, call := range a.Calls {
 		file := call.File
-		if call.Kind == CallFuncValue || isTestFile(file) || isTestFile(t.fileOf[call.Callee]) {
+		if call.Kind == CallFuncValue || isTestFile(file) || isTestFile(t.fileOf(call.Callee, call.File, call.Line)) {
 			continue
 		}
 
@@ -131,6 +131,23 @@ func newTour(a *Analysis) *tour {
 	}
 
 	return t
+}
+
+// fileOf は、name の関数を書いたファイルを返す。init のように同じ名前の関数が複数あれば、file の line を含むものにする。
+// 入口の Handler と Middleware の行は登録の行なので、init の中のリテラルで登録していれば、その init が見つかる。
+func (t *tour) fileOf(name, file string, line int) string {
+	defs := t.defs[name]
+	if len(defs) == 1 {
+		return defs[0].File
+	}
+
+	for _, fn := range defs {
+		if fn.contains(Call{File: file, Line: line}) {
+			return fn.File
+		}
+	}
+
+	return ""
 }
 
 // widestEntry は、呼ばれる関数のファイルが最も多い入口と、そのファイルを呼ばれる順に返す。同じ数なら compareEntries の順で先のものにする。
@@ -152,7 +169,7 @@ func (t *tour) widestEntry() (Entry, []string) {
 		var files []string
 
 		for _, step := range EntrySteps(t.a, entry) {
-			if file, ok := t.fileOf[step.Function]; ok && !isTestFile(file) && !slices.Contains(files, file) {
+			if file := t.fileOf(step.Function, step.File, step.Line); file != "" && !isTestFile(file) && !slices.Contains(files, file) {
 				files = append(files, file)
 			}
 		}

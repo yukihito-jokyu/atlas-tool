@@ -143,3 +143,31 @@ func tourSample() *Analysis {
 
 	return a
 }
+
+func TestTourFindsInitByLine(t *testing.T) {
+	t.Parallel()
+
+	a := &Analysis{
+		Files: []File{{Path: "a.go", Package: "app"}, {Path: "health.go", Package: "app"}, {Path: "z.go", Package: "app"}},
+		Functions: []Function{
+			{FullName: "app.init", Name: "init", File: "a.go", StartLine: 5, EndLine: 9},
+			{FullName: "app.checkHealth", Name: "checkHealth", File: "health.go", StartLine: 4, EndLine: 4, Comment: "checkHealth は状態を確かめる。"},
+			{FullName: "app.init", Name: "init", File: "z.go", StartLine: 4, EndLine: 6, Comment: "init は既定の値を決める。"},
+		},
+		Calls: []Call{{Caller: "app.init", Callee: "app.checkHealth", File: "a.go", Line: 7, Order: 1, Kind: CallDirect}},
+		Entries: []Entry{{
+			Path: "/health", Handler: "app.init", File: "a.go", Line: 6,
+			Literals: []Literal{{Function: "app.init", File: "a.go", StartLine: 6, EndLine: 8}},
+		}},
+	}
+
+	want := []TourFile{{"a.go", "入口を1つ登録しています"}, {"health.go", "checkHealth は状態を確かめる。"}}
+
+	for range 2 {
+		if got := Tour(a); !reflect.DeepEqual(got, want) {
+			t.Fatalf("Tour() of Functions %v = %q, want %q", a.Functions, got, want)
+		}
+
+		slices.Reverse(a.Functions)
+	}
+}
