@@ -21,6 +21,7 @@ import "./changes-map.css";
 import "./changed-files.css";
 import "./report.css";
 import "./hotspots.css";
+import "./tour.css";
 import "./copy-button.css";
 import "./search.css";
 import "./settings.css";

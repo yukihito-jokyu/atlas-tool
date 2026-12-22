@@ -7,6 +7,7 @@
 }
 
 .hotspots-head {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -171,5 +172,19 @@
     padding-inline: var(--space-xs);
     font-size: 13px;
     white-space: nowrap;
+  }
+}
+
+/* 狭い幅では期間のボタンが行の左へ折り返し、ボタンの右に揃えたメニューが画面の左へはみ出す。見出しの左に揃え、見出しの幅に収める */
+@media (max-width: 479px) {
+  .hotspots-head .switch {
+    position: static;
+  }
+
+  .hotspots-head .project-menu.choice-menu {
+    top: 100%;
+    left: 0;
+    right: auto;
+    width: min(312px, 100%);
   }
 }

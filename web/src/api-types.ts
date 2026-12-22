@@ -427,8 +427,17 @@ export type HotspotItem = {
 };
 
 export type HotspotsResponse = {
-  days: number;
+  period: string;
   hotspots: HotspotItem[] | null;
+};
+
+export type TourItem = {
+  path: string;
+  reason: string;
+};
+
+export type TourResponse = {
+  files: TourItem[] | null;
 };
 
 export type MarkedFunction = {
