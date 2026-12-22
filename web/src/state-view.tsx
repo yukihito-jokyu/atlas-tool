@@ -70,6 +70,8 @@ export function StateView(props: StateViewProps) {
 }
 
 export type Retry = { onRetry: () => void; focusRetry: boolean };
+// Reloadable で読み込みをやり直せる部品
+export type ReloadableView = ComponentType<Retry>;
 
 // 読み込む部品を view で、その部品に渡すものを args で受け取り、「もう一度読み込む」で作り直して、読み込みを初めからやり直す
 export function ReloadableWith<T extends object>({ view: View, args }: { view: ComponentType<Retry & T>; args: T }) {
@@ -89,6 +91,6 @@ export function ReloadableWith<T extends object>({ view: View, args }: { view: C
   );
 }
 
-export function Reloadable({ view }: { view: ComponentType<Retry> }) {
+export function Reloadable({ view }: { view: ReloadableView }) {
   return <ReloadableWith view={view} args={{}} />;
 }
