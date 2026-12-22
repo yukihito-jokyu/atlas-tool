@@ -101,7 +101,7 @@ func (s *entrySteps) visit(step EntryStep, link int) {
 func (s *entrySteps) visitCalls(step EntryStep, link int, next EntryStep) string {
 	for _, call := range s.callsOf[step.Function] {
 		switch {
-		case link >= 0 && s.isOutsideLiterals(step.Function, call):
+		case link >= 0 && s.entry.isOutsideLiterals(step.Function, call):
 		case next.Function != "" && call.Callee == next.Function:
 			s.visit(next, link+1)
 
@@ -117,9 +117,10 @@ func (s *entrySteps) visitCalls(step EntryStep, link int, next EntryStep) string
 	return next.Function
 }
 
-func (s *entrySteps) isOutsideLiterals(function string, call Call) bool {
+// isOutsideLiterals は、function が e の Literals のリテラルを持ち、call がそのどれの中にもないかを返す。
+func (e Entry) isOutsideLiterals(function string, call Call) bool {
 	literals := slices.DeleteFunc(
-		slices.Clone(s.entry.Literals),
+		slices.Clone(e.Literals),
 		func(l Literal) bool { return l.Function != function },
 	)
 

@@ -63,6 +63,7 @@ func TestLoadSample(t *testing.T) {
 		WidePackages    []wideCase
 		ReachedEntries  map[string][]string
 		EntrySteps      []entryStepsCase
+		Tour            []domain.TourFile
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -124,6 +125,7 @@ func TestLoadSample(t *testing.T) {
 	}
 
 	assertEntrySteps(t, got, want.EntrySteps)
+	assertSame(t, "tour", domain.Tour(got), want.Tour)
 
 	// サンプルのテストは、どれも HTTP のリクエストを送らない。
 	assertSame(t, "entry tests", testLines(got), nil)
