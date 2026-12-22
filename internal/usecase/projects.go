@@ -33,14 +33,18 @@ type ProjectStore interface {
 	Marks(id string) ([]domain.Mark, error)
 	SaveMarks(id string, marks []domain.Mark) error
 	RemoveMarks(id string) error
-	// ReadFiles は、読む順番で読んだファイルを返す。保存していなければ空を返す。SaveReadFiles は置き換え、RemoveReadFiles は消す。
-	ReadFiles(id string) ([]string, error)
-	SaveReadFiles(id string, files []string) error
-	RemoveReadFiles(id string) error
+	ReadFileStore
 	// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
 	ReposDir() string
 	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。ReposDir と同じボリュームにある。
 	TempDir() string
+}
+
+// ReadFileStore は、読む順番で読んだファイルを読み、置き換え、消す（TUR-06）。読むときは、保存していなければ空を返す。
+type ReadFileStore interface {
+	ReadFiles(id string) ([]string, error)
+	SaveReadFiles(id string, files []string) error
+	RemoveReadFiles(id string) error
 }
 
 // AnalysisRuns は、この起動で始めた解析の様子を返す。
