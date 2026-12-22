@@ -1,13 +1,11 @@
 // 画面ごとの中身。プロジェクトを選んでいなければ、project は空
-import { useEffect, useState } from "react";
 import type { ComponentType } from "react";
 
-import { fetchGitProblem } from "./api";
 import { Changes } from "./changes";
 import { cannotReview } from "./changes-failures";
 import { Connections } from "./connections";
 import { Entry } from "./entry";
-import { gitProblemText } from "./git-problems";
+import { gitProblemText, useGitProblem } from "./git-problems";
 import { Hotspots } from "./hotspots";
 import { Report } from "./report";
 import { screenTitles } from "./screens";
@@ -34,34 +32,6 @@ const gitUses: Partial<Record<ScreenId, { use: string; view: ComponentType<Retry
   report: { use: cannotReview, view: Report },
   hotspot: { use: "変更の回数を数えられません", view: Hotspots },
 };
-
-// 理由を読めないときは、git の外と言わずに、そのまま画面を出す。読み込みは、晴天の決まりで 0.3 秒までは何も出さない
-function useGitProblem(project: string) {
-  const [problem, setProblem] = useState<string | null>(null);
-
-  useEffect(() => {
-    let stopped = false;
-
-    async function check() {
-      let found = "";
-      try {
-        found = await fetchGitProblem(project);
-      } catch {
-        found = "";
-      }
-      if (!stopped) {
-        setProblem(found);
-      }
-    }
-    void check();
-
-    return () => {
-      stopped = true;
-    };
-  }, [project]);
-
-  return problem;
-}
 
 function NeedsGit({
   id,
