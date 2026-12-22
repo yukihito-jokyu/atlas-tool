@@ -137,7 +137,7 @@ test("深さを変えても図のままで、待つ間は前の段までを前�
 
   await expect(placeBoxes(page)).toHaveCount(1);
   await expect(changedBoxes(page)).toHaveCount(1);
-  await expect(changePlaces(page).locator(".place-count")).toHaveText("1 件 · 1 段だけ。その先に 6 件");
+  await expect(changePlaces(page).locator(".place-count")).toHaveText("確認した 0 / 1 件 · 1 段だけ。その先に 6 件");
   await expect(page.getByRole("status", { name: "図の倍率" })).toHaveText("100%");
   await page.goBack();
   await expect(placeBoxes(page)).toHaveCount(sampleRows);

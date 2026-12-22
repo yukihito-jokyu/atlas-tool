@@ -63,7 +63,7 @@ test("画面案と同じに、変更した関数を右端に、影響する関�
     "間接に影響",
     "呼ぶ側から呼ばれる側へ",
   ]);
-  await expect(changePlaces(page).locator(".place-count")).toHaveText("5 件 · 3 段まで。その先に 2 件");
+  await expect(changePlaces(page).locator(".place-count")).toHaveText("確認した 0 / 5 件 · 3 段まで。その先に 2 件");
 });
 
 test("列を開くと、一覧と同じ関数が、同じ段に 1 つずつ出る", async ({ page }) => {
