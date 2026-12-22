@@ -29,16 +29,16 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 
 	tip := string(bytes.TrimSpace(head))
 
-	// --since は秒しか受けないので、始まりより前のコミットを入れないよう、秒を切り上げる
+	// 期間は秒で渡すので、始まりより前のコミットを入れないよう、秒を切り上げる
 	from := since.Unix()
 	if since.Nanosecond() > 0 {
 		from++
 	}
 
 	list := []string{"rev-list", "--parents", "--topo-order"}
-	// 1970 年より前の秒は、--since が受けない
+	// --since は、8 桁までの数を秒ではなく日付として読むので、秒をそのまま受ける --max-age を使う。1970 年より前は、付けない
 	if from > 0 {
-		list = append(list, "--since="+strconv.FormatInt(from, 10))
+		list = append(list, "--max-age="+strconv.FormatInt(from, 10))
 	}
 
 	revs, err := output(dir, readCommand(ctx, append(list, tip, "--")...))

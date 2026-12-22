@@ -179,16 +179,16 @@ func TestChangeCountsOfTheSameChangeOnTwoBranches(t *testing.T) {
 	}
 }
 
-// 始まりがゼロ値か 1970 年より前なら、すべてのコミットを数える。
+// 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	gitOutput(t, dir, "init", "-q")
 	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
-	commitAt(t, dir, time.Now().AddDate(0, 0, -5))
+	commitAt(t, dir, time.Now().AddDate(0, 0, -60))
 
-	for _, since := range []time.Time{{}, time.Date(1960, 1, 1, 0, 0, 0, 0, time.UTC)} {
+	for _, since := range []time.Time{{}, time.Date(1960, 1, 1, 0, 0, 0, 0, time.UTC), time.Unix(1, 0)} {
 		if got, want := countsSince(t, dir, since), map[string]int{"a.go": 1}; !maps.Equal(got, want) {
 			t.Errorf("ChangeCounts(%v) = %v, want %v", since, got, want)
 		}
