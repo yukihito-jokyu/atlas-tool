@@ -69,15 +69,16 @@ class MarksLine {
     this.#failed = false;
     this.#publish();
     this.#enqueue(async () => {
-      try {
-        await saveMark(this.#project, this.#scope, { function: change.fullName, checked: change.checked });
-        if (this.#read.kind === "read") {
+      // 読めなかった後は送らない。送ると、読めなかったと出している画面と、保存先が食い違う
+      if (this.#read.kind === "read") {
+        try {
+          await saveMark(this.#project, this.#scope, { function: change.fullName, checked: change.checked });
           this.#read = { ...this.#read, marked: withChange(this.#read.marked, change) };
+        } catch {
+          // 付いたように見えて残らないことのないよう、後に押した分を送ってから読み直し、保存してある印に戻す
+          this.#failed = true;
+          this.read();
         }
-      } catch {
-        // 付いたように見えて残らないことのないよう、後に押した分を送ってから読み直し、保存してある印に戻す
-        this.#failed = true;
-        this.read();
       }
       this.#waiting.splice(this.#waiting.indexOf(change), 1);
       this.#publish();

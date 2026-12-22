@@ -322,3 +322,25 @@ test("保存できなかった後に開き直すと、読み終える前に知�
   await expect(changePlaces(page).getByRole("alert")).toHaveCount(0);
   reads.open();
 });
+
+test("開き直して読む前に押し、読めなかったら、押した印を送らない", async ({ page }) => {
+  await answerChanges(page, (_, { worktree }) => (worktree ? worktreeChanges() : sampleChanges));
+  const marks = await answerMarks(page);
+  const reads = await holdBranchReads(page, serverError);
+  await page.goto(changesHash);
+  await expect(check(page, "Quote")).toBeEnabled();
+  await page.goto(`${changesHash}&worktree=1`);
+  await expect(changeRows(page)).toHaveCount(sampleRows);
+
+  reads.hold();
+  const read = page.waitForRequest((request) => request.method() === "GET" && request.url().includes("/marks"));
+  await page.goto(changesHash);
+  await read;
+  await check(page, "Quote").check();
+  const sent = isSentWithin(page, isPut(quote, true));
+  reads.open();
+
+  await expect(changePlaces(page).getByRole("alert")).toHaveText(/読み込めませんでした/u);
+  expect(await sent).toBe(false);
+  expect(marks.sent).toStrictEqual([]);
+});
