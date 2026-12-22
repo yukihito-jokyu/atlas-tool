@@ -117,3 +117,26 @@ test("HOT-03。期間は URL に入れ、開き直しても戻る。壊れた値
   await expect(periodButton(page)).toHaveText("90日");
   expect(asked).toEqual(["1y", "90d"]);
 });
+
+// 画面のいちばん狭い幅と、よくある携帯の幅
+const narrowest = 320;
+const phone = 390;
+
+for (const width of [narrowest, phone]) {
+  test(`幅 ${width}px でも、期間のメニューは画面に収まり、選べる`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const { reply } = await answerByPeriod(page);
+    await page.goto(hash);
+    await reply();
+
+    await periodButton(page).click();
+    const menu = page.getByRole("menu", { name: "変更を数える期間" });
+    const box = await menu.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+
+    await menu.getByRole("menuitem", { name: "30日" }).click();
+    await reply();
+    await expect(page.getByText("変更は、この 30 日のコミットで数えています。")).toBeVisible();
+  });
+}
