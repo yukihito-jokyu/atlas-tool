@@ -357,14 +357,18 @@ test("HOT-04。履歴で並べ方が変わっても、フォーカスを置い�
   await expectShown(page, twoPages);
 });
 
+const narrow = 320;
+
 test("HOT-04。幅 320px でも、並べ方のボタンは画面に収まる", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
+  await page.setViewportSize({ width: narrow, height: 800 });
   await answer(page, sortResponse);
   await page.goto(hash);
   await expect(rows(page)).toHaveCount(firstRows);
 
-  const head = await page.locator(".hotspots-head").boundingBox();
-  const last = await sortButton(page, "変更の多さ").boundingBox();
-  expect(last!.x + last!.width).toBeLessThanOrEqual(head!.x + head!.width);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const right = async (selector: string) =>
+    await page.locator(selector).evaluate((element) => element.getBoundingClientRect().right);
+  expect(await right(".hotspots-head .unit-switch button:last-of-type")).toBeLessThanOrEqual(
+    await right(".hotspots-head"),
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(narrow);
 });
