@@ -1,4 +1,4 @@
-// Package store は、プロジェクトと解析結果を、端末のフォルダに保存する。
+// Package store は、プロジェクト、解析結果、確認した印を、端末のフォルダに保存する。
 package store
 
 import (
@@ -24,6 +24,7 @@ import (
 const (
 	AnalysisVersion uint32 = 4
 	ProjectsVersion uint32 = 3
+	MarksVersion    uint32 = 1
 )
 
 const (
@@ -31,6 +32,7 @@ const (
 	fileMode     = 0o600
 	projectsFile = "projects.gob"
 	analysesDir  = "analyses"
+	marksDir     = "marks"
 	reposDir     = "repos"
 	tempDir      = "tmp"
 	appDir       = "atlas-tool"
@@ -251,7 +253,57 @@ func (s *Store) Compared(id string, end domain.ChangeEnd) (*domain.Analysis, err
 	return loadAnalysis(id, comparedPath(path, end))
 }
 
+// SaveMarks は、プロジェクト id の確認した印を置き換える。
+func (s *Store) SaveMarks(id string, marks []domain.Mark) error {
+	path, err := s.projectPath(marksDir, id)
+	if err != nil {
+		return err
+	}
+
+	return save(path, MarksVersion, marks)
+}
+
+// Marks は、プロジェクト id の確認した印を返す。まだ保存していなければ、空を返す。
+// 版が今と違えば、空とせずにエラーにする。空として扱うと、次に印を付けたときに、作り直せない印が消えるからである。
+func (s *Store) Marks(id string) ([]domain.Mark, error) {
+	path, err := s.projectPath(marksDir, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var marks []domain.Mark
+
+	err = load(path, MarksVersion, &marks)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return marks, nil
+}
+
+// RemoveMarks は、プロジェクト id の確認した印を消す。なくてもエラーにしない。
+func (s *Store) RemoveMarks(id string) error {
+	path, err := s.projectPath(marksDir, id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove marks of %s: %w", id, err)
+	}
+
+	return nil
+}
+
 func (s *Store) analysisPath(id string) (string, error) {
+	return s.projectPath(analysesDir, id)
+}
+
+func (s *Store) projectPath(dir, id string) (string, error) {
 	if id == "" {
 		return "", errID
 	}
@@ -259,7 +311,7 @@ func (s *Store) analysisPath(id string) (string, error) {
 	// ID をそのまま名前にすると、macOS では大文字と小文字や正規化だけが違う ID が、同じファイルになる。
 	sum := sha256.Sum256([]byte(id))
 
-	return filepath.Join(s.dir, analysesDir, hex.EncodeToString(sum[:])+".gob"), nil
+	return filepath.Join(s.dir, dir, hex.EncodeToString(sum[:])+".gob"), nil
 }
 
 func (s *Store) unfinishedPath(id string) (string, error) {
@@ -301,7 +353,7 @@ func loadAnalysis(id, path string) (*domain.Analysis, error) {
 
 // 同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
 //
-//nolint:gosec // path は Store が組み立てる。プロジェクトの id は analysisPath でハッシュにしている
+//nolint:gosec // path は Store が組み立てる。プロジェクトの id は projectPath でハッシュにしている
 func save(path string, version uint32, value any) (err error) {
 	dir := filepath.Dir(path)
 	if err = os.MkdirAll(dir, folderMode); err != nil {

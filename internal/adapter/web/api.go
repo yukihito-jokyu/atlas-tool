@@ -67,6 +67,8 @@ type API struct {
 	Entries Entries
 	// Changes は、/api/projects/{id}/changes で、変更で確かめる場所を、branches で、比べるブランチの候補を返す。
 	Changes Changes
+	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
+	Marks Marks
 }
 
 // Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。

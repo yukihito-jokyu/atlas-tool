@@ -15,6 +15,8 @@ import type {
   FilesResponse,
   FunctionMapResponse,
   GitResponse,
+  MarkRequest,
+  MarksResponse,
   NamesResponse,
   OverviewResponse,
   PackagesProblem,
@@ -302,6 +304,37 @@ export async function fetchBranches(project: string, base: string): Promise<Bran
     throw new Error(`GET ${path}: ${response.status}`);
   }
   return response.json();
+}
+
+// DIF-10。印をまとめる単位。branch は、選んだ名前でなく、changes の応答の branch にする
+export type MarkScope = { branch: string; worktree: boolean };
+
+function marksPath(project: string, { branch, worktree }: MarkScope) {
+  return `/api/projects/${encodeURIComponent(project)}/marks${queryOf({ branch, worktree: worktreeQuery(worktree) })}`;
+}
+
+// 確認した関数の fullName を返す
+export async function fetchMarks(project: string, scope: MarkScope): Promise<string[]> {
+  const path = marksPath(project, scope);
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  const body: MarksResponse = await response.json();
+  return body.functions ?? [];
+}
+
+// 付けるか外すかを送るので、送り直しても同じ印になる
+export async function saveMark(project: string, scope: MarkScope, request: MarkRequest): Promise<void> {
+  const path = marksPath(project, scope);
+  const response = await fetch(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) {
+    throw new Error(`PUT ${path}: ${response.status}`);
+  }
 }
 
 // 登録できない理由は 422 で返るので、投げずに返す。ほかの失敗は投げる
