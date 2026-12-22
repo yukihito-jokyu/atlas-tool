@@ -209,9 +209,8 @@ test("TUR-06。読んだ印は保存先に送り、ページを読み込み直�
   await page.reload();
 
   await expect(row(page, service)).toHaveAttribute("aria-current", "step");
-  for (const path of [main, order]) {
-    await expect(row(page, path)).toHaveAttribute("data-read", "true");
-  }
+  await expect(row(page, main)).toHaveAttribute("data-read", "true");
+  await expect(row(page, order)).toHaveAttribute("data-read", "true");
   await expect(row(page, price)).not.toHaveAttribute("data-read");
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 3 / ${files.length}`);
 });

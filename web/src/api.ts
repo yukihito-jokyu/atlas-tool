@@ -23,8 +23,6 @@ import type {
   PackagesResponse,
   ProjectItem,
   ProjectsResponse,
-  ReadFileRequest,
-  ReadFilesResponse,
   SearchResponse,
   TourResponse,
   VersionResponse,
@@ -116,34 +114,6 @@ export async function fetchHotspots(project: string, period: string) {
 // TUR-01、TUR-02。初めて読む人がファイルを読む順番を返す
 export async function fetchTour(project: string) {
   return await fetchSaved<TourResponse>(`/api/projects/${encodeURIComponent(project)}/tour`);
-}
-
-function readFilesPath(project: string) {
-  return `/api/projects/${encodeURIComponent(project)}/tour/read`;
-}
-
-// TUR-04、TUR-06。読む順番で読んだファイルを、読んだ順に返す
-export async function fetchReadFiles(project: string): Promise<string[]> {
-  const path = readFilesPath(project);
-  const response = await fetch(path);
-  if (!response.ok) {
-    throw new Error(`GET ${path}: ${response.status}`);
-  }
-  const body: ReadFilesResponse = await response.json();
-  return body.files ?? [];
-}
-
-// 足すだけなので、送り直しても同じ記録になる
-export async function saveReadFile(project: string, request: ReadFileRequest): Promise<void> {
-  const path = readFilesPath(project);
-  const response = await fetch(path, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  if (!response.ok) {
-    throw new Error(`PUT ${path}: ${response.status}`);
-  }
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
