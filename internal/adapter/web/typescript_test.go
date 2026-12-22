@@ -52,6 +52,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[ChangedFilesResponse](),
 		reflect.TypeFor[WorktreeFilesResponse](),
 		reflect.TypeFor[FileDiffResponse](),
+		reflect.TypeFor[HotspotsResponse](),
 	)
 	if err != nil {
 		t.Fatal(err)

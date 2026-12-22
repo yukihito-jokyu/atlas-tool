@@ -373,3 +373,16 @@ export type FileDiffResponse = {
   omitted: number;
   replaced: boolean;
 };
+
+export type HotspotItem = {
+  path: string;
+  users: number;
+  changes: number;
+  tested: boolean;
+  score: string;
+};
+
+export type HotspotsResponse = {
+  days: number;
+  hotspots: HotspotItem[] | null;
+};

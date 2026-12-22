@@ -733,6 +733,9 @@ type projectList struct {
 	searching     chan struct{}
 	searchStopped chan struct{}
 	changes       *comparisons
+	hotspots      map[string][]domain.Hotspot
+	hotspotsErr   error
+	since         []time.Time
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {
