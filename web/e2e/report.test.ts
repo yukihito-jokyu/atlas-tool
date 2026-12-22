@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { ChangesResponse } from "../src/api-types";
-import { answerChanges, changesIn, madePlace, openChanges, sampleChanges } from "./changes-server";
+import { answerChanges, brokenIn, changesIn, madePlace, openChanges, sampleChanges } from "./changes-server";
 import { textProblemsIn } from "./overlaps";
 
 // ヘッドレスの Chromium のクリップボードは、ブラウザの中だけにあり、利用者のものを変えない
@@ -161,6 +161,14 @@ test("名前と場所の記号は、コードの書式に入れ、GitHub が表�
   expect(copied).toContain("````sh\ngo -C 'pkg/a|b' test -run '^TestX$' # ```\n````");
   await expect(draft(page).locator("code").filter({ hasText: "Odd" })).toHaveText("``Odd``");
   await expect(draft(page).locator("li").nth(0)).toHaveText(`List[T].Get（${oddFile}、追加）`);
+});
+
+test("変える前と後のどちらでも読めなかったパッケージは、変更の確認と同じく 1 件と数える", async ({ page }) => {
+  await openReport(page, { ...sampleChanges, unreadable: [brokenIn("before"), brokenIn("after")] });
+
+  expect(await copyReport(page)).toContain(
+    "\n\n読めなかったパッケージが 1 件あり、影響を見落としているかもしれません。\n\n",
+  );
 });
 
 test("変更した関数がなければ、報告の代わりに理由を出し、写せない", async ({ page }) => {

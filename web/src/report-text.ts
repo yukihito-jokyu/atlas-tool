@@ -2,6 +2,7 @@
 import type { ChangedFunction, ChangeEntry, ChangePlace, ChangesResponse } from "./api-types";
 import { nameOfEntry } from "./call-labels";
 import { filesOf, shownFilesOf } from "./changes-test-files";
+import { unreadableGroups } from "./changes-unreadable";
 import { cutOf } from "./map-views";
 
 // 解析したコードから来る名前と場所は、すべてコードの書式にする。<、*、_、[ を、GitHub が HTML や強調として読まない
@@ -30,15 +31,13 @@ function comparedInlines({ worktree, branch, base }: ChangesResponse) {
 
 // NAV-06。結果が途中までのことを、受け取った人にも伝える。名前は、書いた人が画面で確かめる
 function noticeBlocks(data: ChangesResponse) {
-  const lacks: Array<[string[] | unknown[] | null, string, string]> = [
-    [data.unread, "解析に入っていない Go のファイル", "変更した関数"],
-    [data.unreadable, "読めなかったパッケージ", "影響"],
-    [data.missing, "取得できなかった依存のパッケージ", "影響"],
+  const lacks: Array<[number, string, string]> = [
+    [(data.unread ?? []).length, "解析に入っていない Go のファイル", "変更した関数"],
+    [Object.values(unreadableGroups(data)).flat().length, "読めなかったパッケージ", "影響"],
+    [(data.missing ?? []).length, "取得できなかった依存のパッケージ", "影響"],
   ];
-  const texts = lacks.flatMap(([names, what, missed]) =>
-    (names ?? []).length > 0
-      ? [`${what}が ${(names ?? []).length.toLocaleString()} 件あり、${missed}を見落としているかもしれません。`]
-      : [],
+  const texts = lacks.flatMap(([count, what, missed]) =>
+    count > 0 ? [`${what}が ${count.toLocaleString()} 件あり、${missed}を見落としているかもしれません。`] : [],
   );
   if (data.uncommitted) {
     texts.unshift("まだコミットしていない変更は、結果に入っていません。");
