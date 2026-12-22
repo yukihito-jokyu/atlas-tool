@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { EntryItem } from "./api-types";
 import { nameOfEntry } from "./call-labels";
-import { entryHref, groupsOf, matchesEntry } from "./entry-model";
+import { entryHref, groupsOf, matchesEntry, placeAmong } from "./entry-model";
 import { CheckIcon, ChevronIcon } from "./icons";
 import { useMenuButton } from "./menu-button";
 import { useScreenParam } from "./screens";
@@ -56,7 +56,11 @@ function Items({ entries, selected, onItemClick }: ItemsProps) {
               >
                 <span className="switch-name">
                   {nameOfEntry(entry)}
-                  <span className="project-menu-hint">{entry.handler.name || "受け付ける関数はわかりません"}</span>
+                  <span className="project-menu-hint">
+                    {[entry.handler.name || "受け付ける関数はわかりません", placeAmong(entries, entry)]
+                      .filter(Boolean)
+                      .join(" ")}
+                  </span>
                 </span>
                 {index === selected && <CheckIcon />}
               </a>

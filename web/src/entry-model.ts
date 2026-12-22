@@ -20,6 +20,14 @@ export function choiceOf(at: string, method: string, path: string): EntryChoice 
   return { method, path, file: at.slice(0, colon), line: at.slice(colon + 1) };
 }
 
+// ENT-01。同じメソッドとパスの登録がほかにもあれば、登録の場所で見分ける
+export function placeAmong(entries: EntryItem[], entry: EntryItem) {
+  const twin = entries.some(
+    (other) => other !== entry && other.path !== "" && other.method === entry.method && other.path === entry.path,
+  );
+  return twin ? `${entry.file}:${entry.line}` : "";
+}
+
 export function entryHref(project: string, entry: Registered) {
   return screenHref("entry", { project, ...entryParams(entry) });
 }
