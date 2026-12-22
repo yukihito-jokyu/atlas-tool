@@ -211,3 +211,12 @@ test("抜粋を読み込むまでと、読み込めなかったときは、抜�
   await switchOf(page, "コードの抜粋").click();
   expect(await copyReport(page)).toBe(sampleReport);
 });
+
+test("差分の答えが 404 のときも、読み込めなかったことにして、抜粋のない文を写さない", async ({ page }) => {
+  await openWithDiff(page, sampleChanges, () => notFound);
+  await switchOf(page, "コードの抜粋").click();
+
+  await expect(draft(page)).toContainText("コードの抜粋を読み込めませんでした。抜粋を外せば、ほかを写せます。");
+  await expect(page.getByRole("button", { name: "写す", exact: true })).toBeDisabled();
+});
+

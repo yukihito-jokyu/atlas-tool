@@ -25,7 +25,7 @@ export type Block =
   | { kind: "diff"; lines: string[] };
 
 // REP-02。含める内容。excerpt は、抜粋を含めないときは undefined にする
-export type FileExcerpt = { file: string; diff: FileDiffResponse | null };
+export type FileExcerpt = { file: string; diff: FileDiffResponse };
 export type ReportOptions = { tested: boolean; entries: boolean; excerpt: Loaded<FileExcerpt[]> | undefined };
 export const defaultOptions: ReportOptions = { tested: true, entries: true, excerpt: undefined };
 
@@ -201,9 +201,6 @@ function hunkLines({ hunks }: FileDiffResponse) {
 
 function fileExcerptBlocks({ file, diff }: FileExcerpt): Block[] {
   const name = paragraph(code(file));
-  if (diff === null) {
-    return [name, paragraph(text("差分は、もうありません。"))];
-  }
   const lines: string[] = [];
   let rest = diff.omitted;
   for (const hunk of hunkLines(diff)) {

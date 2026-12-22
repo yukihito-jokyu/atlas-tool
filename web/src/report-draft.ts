@@ -37,9 +37,9 @@ function useExcerpt(project: string, data: ChangesResponse | undefined, on: bool
       await Promise.all(
         (files === "" ? [] : files.split("\n")).map(async (file): Promise<FileExcerpt> => {
           const diff = await fetchFileDiff(project, { baseCommit, headCommit, worktree }, file);
-          // 比べた結果がもうなければ、抜粋のない文を写さないよう、読めなかったことにする
-          if (diff?.problem) {
-            throw new Error(`diff ${file}: ${diff.problem}`);
+          // 比べた結果やプロジェクトがもうなければ、抜粋のない文を写さないよう、読めなかったことにする
+          if (!diff || diff.problem) {
+            throw new Error(`diff ${file}: ${diff?.problem ?? "not found"}`);
           }
           return { file, diff };
         }),
