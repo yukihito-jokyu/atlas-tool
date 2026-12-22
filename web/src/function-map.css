@@ -83,8 +83,8 @@
   white-space: nowrap;
 }
 
-/* 画面案 Fin-DepthMenu の幅。.project-menu と同じ詳細度だと、CSS を読む順で負ける。図の中のものより上に出す */
-.project-menu.depth-menu {
+/* 画面案 Fin-DepthMenu、Fin-PeriodMenu の幅。.project-menu と同じ詳細度だと、CSS を読む順で負ける。図の中のものより上に出す */
+.project-menu.choice-menu {
   z-index: 2;
   width: 312px;
 }
