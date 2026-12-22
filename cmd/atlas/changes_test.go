@@ -269,8 +269,8 @@ func TestRunShowsTheChangedFilesOfTheDesign(t *testing.T) {
 	}
 }
 
-// DIF-11。確認する場所の指紋は、たどって届く変更した関数を直すと変わり、関係のない変更と行のずれでは変わらない。
-// 確認する場所そのものを直したときは、domain のテストで確かめる。解析は重いので、ここでは比べ直す回数を減らす
+// DIF-11。確認する場所の指紋は、たどって届く関数を直すと変わり、関係のない変更と行のずれでは変わらない。
+// 解析は重いので、比べ直すのは 1 回にする。変更した関数をさらに直したときは、domain のテストで確かめる
 func TestRunDigestsThePlacesByTheCodeTheyDependOn(t *testing.T) {
 	t.Parallel()
 
@@ -311,34 +311,16 @@ func TestRunDigestsThePlacesByTheCodeTheyDependOn(t *testing.T) {
 		runGit(t, repo, "commit", "-q", "-a", "-m", "edit "+name)
 	}
 
-	all := []string{
-		"CalcTotal", "OrderHandler.Create", "QuoteHandler.Get", "RegisterRoutes", "Service.PlaceOrder", "main", "Quote",
-	}
+	before := digests()
 
-	last := digests()
+	// 届かない関数を足して上の行をずらし、Quote を直す。直した Quote は、変更した関数になり、確認する場所からなくなる
+	edit("internal/order/price.go", "import \"shop-api/internal/model\"\n",
+		"import \"shop-api/internal/model\"\n\nfunc unused() int { return 1 }\n")
+	edit("internal/order/quote.go", "Total: CalcTotal(lines),", "Total: CalcTotal(lines) + 0,")
 
-	for _, step := range []struct {
-		name, file, old, replaced string
-		changed                   []string
-	}{
-		{
-			"an unrelated function and lines above the places", "internal/order/price.go",
-			"import \"shop-api/internal/model\"\n",
-			"import \"shop-api/internal/model\"\n\nfunc unused() int { return 1 }\n",
-			nil,
-		},
-		{"the changed function", "internal/order/price.go", "sum * 90 / 100", "sum * 85 / 100", all},
-	} {
-		edit(step.file, step.old, step.replaced)
-
-		found := digests()
-
-		changed, want := changedDigests(last, found), slices.Sorted(slices.Values(step.changed))
-		if !slices.Equal(changed, want) {
-			t.Errorf("after editing %s, changed %q, want %q", step.name, changed, want)
-		}
-
-		last = found
+	want := []string{"Quote", "QuoteHandler.Get", "RegisterRoutes", "main"}
+	if changed := changedDigests(before, digests()); !slices.Equal(changed, want) {
+		t.Errorf("changed %q, want %q", changed, want)
 	}
 }
 
