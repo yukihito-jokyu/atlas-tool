@@ -13,7 +13,7 @@ const stacked = 1024;
 const height = 900;
 
 for (const width of [phone, stacked]) {
-  test(`幅 ${width} で、呼ばれる順の文字が重ならず、はみ出さない`, async ({ page }) => {
+  test(`幅 ${width} で、コードと呼ばれる順の文字が重ならず、はみ出さない`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await answer(page);
     await answerPackages(page);
@@ -24,7 +24,9 @@ for (const width of [phone, stacked]) {
       sampleSteps("POST /orders").length,
     );
 
-    const { problems } = await textProblemsIn(page, ".entry-card");
+    // コードを上に回したときも、送った先でコードと行が重ならない
+    await page.evaluate(() => globalThis.scrollTo(0, document.documentElement.scrollHeight));
+    const { problems } = await textProblemsIn(page, ".entry");
     expect(problems).toStrictEqual([]);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(wide).toBe(0);

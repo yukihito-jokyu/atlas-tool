@@ -9,9 +9,6 @@
 .entry-code {
   flex: 1 1 400px;
   min-width: 0;
-  /* 呼ばれる順を送っても、コードを見たままにする */
-  position: sticky;
-  top: var(--space-2xl);
 }
 
 .entry-code .code-body {
