@@ -31,7 +31,8 @@
     "firstFile は、ファイルを選ばずにファイルの単位を開いたときに選ぶファイル（MAP-14）。uses で、テスト以外の別のファイルから使われている数が最も多いもので、同じ数ならパスの順で先のもの。",
     "functionMaps には、from を選んだ関数の図に、呼んでいる側を limit の段まで描くものを書く。limit は、functionImpacts と同じく、0 ならすべて。functions は、段、name の順で、呼ばれる側だけの関数は depth を -1 にして最後に置く。links は、描く線を文字の順に並べたもので、呼び出しを書いた行と、その呼び出しで登録する、from から届く入口を添える。callers、tests、callees は、from を呼ぶ関数、呼ぶテストの関数、from が呼ぶ関数の数（FUN-06）。",
     "firstFunction は、関数を選ばずに関数の単位を開いたときに選ぶ関数（MAP-14）。テスト以外のほかの関数から呼ばれている数が最も多いもの。",
-    "hotspots には、テスト以外のファイルのすべてと、その注意度を、パスの順に書く（HOT-01、HOT-02）。users は、テスト以外の別のファイルで、uses から数える。サンプルには git の履歴がないので、changes には画面案の変更回数を写し、画面案にないファイルは 0 回とする。画面案は service.go と handler/quote.go を使っているファイル 1 としているが、uses のとおり 2 にする。"
+    "hotspots には、テスト以外のファイルのすべてと、その注意度を、パスの順に書く（HOT-01、HOT-02）。users は、テスト以外の別のファイルで、uses から数える。サンプルには git の履歴がないので、changes には画面案の変更回数を写し、画面案にないファイルは 0 回とする。画面案は service.go と handler/quote.go を使っているファイル 1 としているが、uses のとおり 2 にする。",
+    "tour は、読む順番（TUR-01、TUR-02）。path と、読む理由の reason を、読む順に書く。画面案の 6 ファイルと同じ。"
   ],
   "packages": [
     {
@@ -728,5 +729,13 @@
     {"path": "internal/order/service.go", "users": 2, "changes": 11, "tested": true, "score": 22},
     {"path": "internal/payment/client.go", "users": 2, "changes": 0, "tested": true, "score": 0},
     {"path": "internal/payment/post.go", "users": 2, "changes": 0, "tested": true, "score": 0}
+  ],
+  "tour": [
+    {"path": "cmd/api/main.go", "reason": "入口を3つ登録しています"},
+    {"path": "internal/handler/order.go", "reason": "Create は POST /orders を受け付ける。"},
+    {"path": "internal/order/service.go", "reason": "Service は注文の受付をまとめる。5つの関数を呼びます"},
+    {"path": "internal/order/price.go", "reason": "CalcTotal は明細の合計金額を返す(税込み)。"},
+    {"path": "internal/model/order.go", "reason": "Order は1件の注文。4ファイルが使っています"},
+    {"path": "internal/payment/client.go", "reason": "Client は外の決済サービスとやり取りする。"}
   ]
 }
