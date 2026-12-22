@@ -147,7 +147,13 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 		},
 		Unread: []string{}, Unreadable: []web.UnreadablePackage{}, Missing: []string{},
 	}
-	if got := readChanges(t, site, ""); !reflect.DeepEqual(got, want) {
+	got := readChanges(t, site, "")
+
+	for i := range got.Places {
+		got.Places[i].Digest = ""
+	}
+
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("GET changes =\n%+v\nwant\n%+v", got, want)
 	}
 
@@ -261,6 +267,98 @@ func TestRunShowsTheChangedFilesOfTheDesign(t *testing.T) {
 	if after := repositoryState(t, repo); after != before {
 		t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
 	}
+}
+
+// DIF-11。確認する場所の指紋は、その関数か、たどって届く関数を直すと変わり、関係のない変更と行のずれでは変わらない
+func TestRunDigestsThePlacesByTheCodeTheyDependOn(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	changeSample(t, repo)
+
+	site, _ := startRunIn(t, t.TempDir(), freeAddress(t), nil)
+	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
+		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
+	}
+
+	digests := func() map[string]string {
+		t.Helper()
+
+		if got := postJSON(t, site+"/api/projects/shop-api/changes", ""); got != http.StatusAccepted {
+			t.Fatalf("POST changes = %d, want %d", got, http.StatusAccepted)
+		}
+
+		waitCompared(t, site)
+
+		found := map[string]string{}
+		for _, place := range readChanges(t, site, "?depth=all").Places {
+			found[place.Name] = place.Digest
+		}
+
+		return found
+	}
+
+	edit := func(name, old, replaced string) {
+		t.Helper()
+
+		code := runGit(t, repo, "show", "HEAD:"+name)
+		if !strings.Contains(code, old) {
+			t.Fatalf("%s = %q, want it to contain %q", name, code, old)
+		}
+
+		write(t, repo, name, strings.Replace(code, old, replaced, 1))
+		runGit(t, repo, "commit", "-q", "-a", "-m", "edit "+name)
+	}
+
+	all := []string{
+		"CalcTotal", "OrderHandler.Create", "QuoteHandler.Get", "RegisterRoutes", "Service.PlaceOrder", "main", "Quote",
+	}
+
+	last := digests()
+
+	for _, step := range []struct {
+		name, file, old, replaced string
+		changed                   []string
+	}{
+		{
+			"an unrelated function and lines above the places", "internal/order/price.go",
+			"import \"shop-api/internal/model\"\n",
+			"import \"shop-api/internal/model\"\n\nfunc unused() int { return 1 }\n",
+			nil,
+		},
+		{"the changed function", "internal/order/price.go", "sum * 90 / 100", "sum * 85 / 100", all},
+		// 直した Quote は、変更した関数になり、確認する場所からなくなる
+		{
+			"a place", "internal/order/quote.go", "Total: CalcTotal(lines),", "Total: CalcTotal(lines) + 0,",
+			[]string{"Quote", "QuoteHandler.Get", "RegisterRoutes", "main"},
+		},
+	} {
+		edit(step.file, step.old, step.replaced)
+
+		found := digests()
+
+		changed, want := changedDigests(last, found), slices.Sorted(slices.Values(step.changed))
+		if !slices.Equal(changed, want) {
+			t.Errorf("after editing %s, changed %q, want %q", step.name, changed, want)
+		}
+
+		last = found
+	}
+}
+
+// changedDigests は、before から after で指紋が変わった名前を、名前の順に返す。after にない名前も入れる。
+func changedDigests(before, after map[string]string) []string {
+	var changed []string
+
+	for name, digest := range before {
+		if after[name] != digest {
+			changed = append(changed, name)
+		}
+	}
+
+	slices.Sort(changed)
+
+	return changed
 }
 
 func commitOf(t *testing.T, repo, branch string) string {

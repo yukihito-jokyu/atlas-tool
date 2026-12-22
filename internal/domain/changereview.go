@@ -2,7 +2,10 @@ package domain
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
+	"strings"
 )
 
 // ChangeReview は、変更で確かめる場所と、その数（DIF-07、DIF-08）。テストの関数は、Files のほかには入れない。
@@ -52,6 +55,9 @@ type ReviewPlace struct {
 	Callees []int
 	// Entries は、この関数が受け付ける入口の、ChangeReview の Entries の番号。
 	Entries []int
+	// Digest は、この関数と、Callees をたどって届く関数と変更した関数の、中身の指紋（DIF-11）。
+	// どれかの中身か変わり方が変わると変わり、届かない関数の変更と、行のずれでは変わらない。FullName が同じ関数は、同じ値にする。
+	Digest string
 }
 
 // ReviewCall は、File の Line 行目で、Callee を呼ぶこと。Callee は ShortName。
@@ -169,7 +175,61 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 		}
 	}
 
+	digestPlaces(review.Places, found.Functions)
+
 	return review
+}
+
+// digestPlaces は、places の Digest を入れる。呼ぶ関数は段が小さく、places の前にあるので、前から順に決まる。
+func digestPlaces(places []ReviewPlace, changed []FunctionChange) {
+	own := make([]string, len(places))
+	byName := map[string][]string{}
+
+	for i, place := range places {
+		parts := []string{place.Function.Digest}
+
+		for _, callee := range place.Callees {
+			if place.Depth == 1 {
+				change := changed[callee]
+				parts = append(
+					parts,
+					digestOf(string(change.Status), digestOfSide(change.Before), digestOfSide(change.After)),
+				)
+			} else {
+				parts = append(parts, own[callee])
+			}
+		}
+
+		own[i] = digestOf(parts...)
+		byName[place.FullName] = append(byName[place.FullName], own[i])
+	}
+
+	for i := range places {
+		digests := byName[places[i].FullName]
+		if len(digests) == 1 {
+			places[i].Digest = digests[0]
+
+			continue
+		}
+
+		slices.Sort(digests)
+
+		places[i].Digest = digestOf(digests...)
+	}
+}
+
+func digestOfSide(fn *Function) string {
+	if fn == nil {
+		return ""
+	}
+
+	return fn.Digest
+}
+
+func digestOf(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+
+	return hex.EncodeToString(sum[:])
 }
 
 // reviewEntries は、後のコードで届く入口と、前のコードでだけ届く入口を返す。

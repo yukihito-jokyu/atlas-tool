@@ -272,6 +272,7 @@ export type ChangePlace = {
   calls: ChangeCall[] | null;
   callees: number[] | null;
   entries: number[] | null;
+  digest: string;
 };
 
 export type ChangeEntry = {
@@ -374,11 +375,17 @@ export type FileDiffResponse = {
   replaced: boolean;
 };
 
+export type MarkedFunction = {
+  function: string;
+  digest: string;
+};
+
 export type MarksResponse = {
-  functions: string[] | null;
+  functions: MarkedFunction[] | null;
 };
 
 export type MarkRequest = {
   function: string;
   checked: boolean;
+  digest?: string;
 };

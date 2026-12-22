@@ -1,0 +1,8 @@
+[]Mark {
+  Scope MarkScope {
+    Branch string
+    Worktree bool
+  }
+  FullName string
+  Digest string
+}

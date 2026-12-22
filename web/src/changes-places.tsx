@@ -78,11 +78,23 @@ export function ChangePlaces({ data }: { data: ChangesResponse }) {
   const [view] = usePlacesView();
   // 選んだ名前でなく見つけた名前にする。選ばずに開いたときと、同じブランチを選んで開いたときで、印を分けない
   const { marks, mark } = useMarks({ branch: data.branch, worktree: data.worktree });
-  const marked = marks.kind === "read" ? marks.marked : undefined;
   const places = data.places ?? [];
+  // DIF-11。確認した後に、その関数か、たどって届く関数の中身が変わった印は出さない。深さを浅くしたときに、一覧にない関数の印も数えない
+  const marked =
+    marks.kind === "read"
+      ? new Set(
+          places
+            .filter(({ fullName, digest }) => marks.marked.get(fullName) === digest)
+            .map(({ fullName }) => fullName),
+        )
+      : undefined;
   const count = places.length;
-  // 深さを浅くしたときに、一覧にない関数の印を数えない
   const done = marked === undefined ? 0 : places.filter(({ fullName }) => marked.has(fullName)).length;
+  const digests = new Map(places.map(({ fullName, digest }) => [fullName, digest]));
+
+  function onMark(fullName: string, checked: boolean) {
+    mark(fullName, digests.get(fullName) ?? "", checked);
+  }
   const cut = data.deeper > 0 && `${cutOf(data.depth)}。その先に ${data.deeper.toLocaleString()} 件`;
 
   return (
@@ -109,7 +121,7 @@ export function ChangePlaces({ data }: { data: ChangesResponse }) {
       ) : (
         <>
           <Cautions data={data} view={view} />
-          <Places data={data} view={view} marked={marked} onMark={mark} />
+          <Places data={data} view={view} marked={marked} onMark={onMark} />
         </>
       )}
     </section>

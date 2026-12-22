@@ -117,6 +117,11 @@ func TestChangeReviewTellsWhereEachPlaceCalls(t *testing.T) {
 			Callees: []int{0, 1},
 		},
 	}
+
+	for i := range got.Places {
+		got.Places[i].Digest = ""
+	}
+
 	if !reflect.DeepEqual(got.Places, want) {
 		t.Errorf("places = %+v, want %+v", got.Places, want)
 	}
@@ -247,6 +252,68 @@ func TestChangesHaveGo(t *testing.T) {
 			t.Errorf("%s: HasGo() = %v, want %v", name, got, tc.want)
 		}
 	}
+}
+
+// DIF-11。指紋は、その関数か、たどって届く関数の中身が変わると変わり、届かない関数の変更と段の上限では変わらない
+func TestChangeReviewDigestsWhatEachPlaceDependsOn(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{"a.Total > b.Cut", "a.Place > a.Total", "a.Quote > c.Else"}
+	changes := Changes{Files: []ChangedFile{
+		{Path: "b.go", Status: ChangeModified, Lines: lineChanges(1, 1, 1, 1)},
+		{Path: "c.go", Status: ChangeModified, Lines: lineChanges(1, 1, 1, 1)},
+	}}
+
+	digests := func(limit int, edited ...string) map[string]string {
+		before, after := calling(calls), calling(calls)
+		for i, fn := range after.Functions {
+			after.Functions[i].Digest = fn.FullName
+			if slices.Contains(edited, fn.FullName) {
+				after.Functions[i].Digest += " edited"
+			}
+		}
+
+		found := map[string]string{}
+		for _, place := range ReviewOf(changes, before, after, limit).Places {
+			found[place.FullName] = place.Digest
+		}
+
+		return found
+	}
+
+	first := digests(0)
+
+	for _, tt := range []struct {
+		edited  string
+		changed []string
+	}{
+		{"b.Cut", []string{"a.Place", "a.Total"}},
+		{"c.Else", []string{"a.Quote"}},
+		{"a.Total", []string{"a.Place", "a.Total"}},
+	} {
+		if changed := changedDigests(first, digests(0, tt.edited)); !slices.Equal(changed, tt.changed) {
+			t.Errorf("editing %s changed %q, want %q", tt.edited, changed, tt.changed)
+		}
+	}
+
+	if got := digests(1)["a.Total"]; got != first["a.Total"] {
+		t.Errorf("a.Total up to 1 step = %s, want %s", got, first["a.Total"])
+	}
+}
+
+// changedDigests は、before から after で指紋が変わった名前を、名前の順に返す。after にない名前も入れる。
+func changedDigests(before, after map[string]string) []string {
+	var changed []string
+
+	for name, digest := range before {
+		if after[name] != digest {
+			changed = append(changed, name)
+		}
+	}
+
+	slices.Sort(changed)
+
+	return changed
 }
 
 func describePlaces(review ChangeReview) []string {

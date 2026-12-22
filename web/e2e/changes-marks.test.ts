@@ -11,6 +11,7 @@ import {
   changePlaces,
   changeRows,
   changesHash,
+  marksOf,
   sampleChanges,
   sampleRows,
   worktreeChanges,
@@ -43,6 +44,10 @@ function box(page: Page, name: string) {
 function changesTo(depth: string) {
   const places = (sampleChanges.places ?? []).filter((place) => depth !== "1" || place.depth === 1);
   return { ...sampleChanges, depth: Number(depth), deeper: depth === "1" ? 0 : sampleChanges.deeper, places };
+}
+
+function digestOf(fullName: string) {
+  return sampleChanges.places?.find((place) => place.fullName === fullName)?.digest ?? "";
 }
 
 async function open(page: Page) {
@@ -101,6 +106,37 @@ test("開き直しても、一覧と図を切り替えても、深さを変え�
   await chooseDepth(page, "1 段だけ");
   await expect(progress(page)).toHaveText("確認した 1 / 1 件");
   await chooseDepth(page, "3 段まで");
+  await expect(progress(page)).toContainText(`確認した 2 / ${sampleRows} 件`);
+});
+
+// DIF-11
+test("確認した後に中身が変わった関数の印は外れ、変わらない関数の印は残る", async ({ page }) => {
+  let changes = sampleChanges;
+  await answerChanges(page, () => changes);
+  const marks = await answerMarks(page);
+  await page.goto(changesHash);
+  await check(page, "CalcTotal").check();
+  await check(page, "Quote").check();
+  await expect.poll(() => marks.sent).toHaveLength(2);
+
+  const places = (sampleChanges.places ?? []).map((place) =>
+    place.fullName === calcTotal ? { ...place, digest: "edited" } : place,
+  );
+  changes = { ...sampleChanges, places };
+  await page.reload();
+  await expect(check(page, "Quote")).toBeChecked();
+  await expect(check(page, "CalcTotal")).not.toBeChecked();
+  await expect(progress(page)).toContainText(`確認した 1 / ${sampleRows} 件`);
+  await viewButton(page, "図").click();
+  await expect(box(page, "CalcTotal")).not.toContainText("確認した");
+  await expect(box(page, "Quote")).toContainText("確認した");
+
+  // 付け直すと、今の中身で確認したことになる
+  await viewButton(page, "一覧").click();
+  await check(page, "CalcTotal").check();
+  await expect.poll(() => marks.saved.get("feature/bulk-discount")?.get(calcTotal)).toBe("edited");
+  await page.reload();
+  await expect(check(page, "CalcTotal")).toBeChecked();
   await expect(progress(page)).toContainText(`確認した 2 / ${sampleRows} 件`);
 });
 
@@ -175,7 +211,7 @@ test("一覧を写すと、印と省いた行も含めて写し、写したこ�
 
 // 印の API。held が真の要求は、release を呼ぶまで答えない。止めた PUT は、failing なら 500 を返す
 async function holdMarks(page: Page, held: (method: string, name: string) => boolean, failing = false) {
-  const saved = new Map<string, Set<string>>();
+  const saved = new Map<string, Map<string, string>>();
   const sent: string[] = [];
   let release: (() => void) | undefined;
   const released = new Promise<void>((resolve) => {
@@ -184,14 +220,14 @@ async function holdMarks(page: Page, held: (method: string, name: string) => boo
   await page.route("/api/projects/*/marks*", async (route) => {
     const request = route.request();
     const branch = new URL(request.url()).searchParams.get("branch") ?? "";
-    const marked = saved.get(branch) ?? new Set();
+    const marked = saved.get(branch) ?? new Map<string, string>();
     saved.set(branch, marked);
     if (request.method() === "GET") {
       await (held("GET", "") && released);
-      await route.fulfill({ json: { functions: [...marked] } });
+      await route.fulfill({ json: { functions: marksOf(marked) } });
       return;
     }
-    const { function: name, checked }: MarkRequest = request.postDataJSON();
+    const { function: name, checked, digest = "" }: MarkRequest = request.postDataJSON();
     const isHeld = held("PUT", name);
     await (isHeld && released);
     sent.push(`${name} ${checked ? "付ける" : "外す"}`);
@@ -199,16 +235,24 @@ async function holdMarks(page: Page, held: (method: string, name: string) => boo
       await route.fulfill({ status: serverError });
       return;
     }
-    marked[checked ? "add" : "delete"](name);
+    if (checked) {
+      marked.set(name, digest);
+    } else {
+      marked.delete(name);
+    }
     await route.fulfill({ status: noContent });
   });
   return { saved, sent, release: () => release?.() };
 }
 
 function isPut(name: string, checked: boolean) {
-  return (request: Request) =>
-    request.method() === "PUT" &&
-    JSON.stringify(request.postDataJSON()) === JSON.stringify({ function: name, checked });
+  return (request: Request) => {
+    if (request.method() !== "PUT") {
+      return false;
+    }
+    const sent: MarkRequest = request.postDataJSON();
+    return sent.function === name && sent.checked === checked;
+  };
 }
 
 // 1 秒のうちに送れば真。前の PUT が終わるまで送らないときは、待ちきって偽を返す
@@ -241,7 +285,7 @@ test("送り終わらないうちにブランチを移って戻り、外した�
   marks.release();
 
   await expect.poll(() => marks.sent.at(-1)).toBe(`${quote} 外す`);
-  await expect.poll(() => [...(marks.saved.get("feature/bulk-discount") ?? [])]).toStrictEqual([]);
+  await expect.poll(() => [...(marks.saved.get("feature/bulk-discount")?.keys() ?? [])]).toStrictEqual([]);
   await page.reload();
   await expect(check(page, "Quote")).toBeEnabled();
   await expect(check(page, "Quote")).not.toBeChecked();
@@ -265,7 +309,7 @@ test("続けて押して前の分だけ保存できなくても、後で保存�
 test("印を読み終えるまでは、一覧を写せない", async ({ page }) => {
   await answerChanges(page, () => sampleChanges);
   const marks = await holdMarks(page, (method) => method === "GET");
-  marks.saved.set("feature/bulk-discount", new Set([quote]));
+  marks.saved.set("feature/bulk-discount", new Map([[quote, digestOf(quote)]]));
   await page.goto(changesHash);
   const copy = changePlaces(page).getByRole("button", { name: "一覧を写す", exact: true });
   await expect(changeRows(page)).toHaveCount(sampleRows);
