@@ -11,6 +11,8 @@ import {
   changePlaces,
   changeRows,
   changesHash,
+  keepMark,
+  marksOf,
   sampleChanges,
   sampleRows,
   worktreeChanges,
@@ -43,6 +45,10 @@ function box(page: Page, name: string) {
 function changesTo(depth: string) {
   const places = (sampleChanges.places ?? []).filter((place) => depth !== "1" || place.depth === 1);
   return { ...sampleChanges, depth: Number(depth), deeper: depth === "1" ? 0 : sampleChanges.deeper, places };
+}
+
+function digestOf(fullName: string) {
+  return sampleChanges.places?.find((place) => place.fullName === fullName)?.digest ?? "";
 }
 
 async function open(page: Page) {
@@ -176,7 +182,7 @@ test("一覧を写すと、印と省いた行も含めて写し、写したこ�
 
 // 印の API。held が真の要求は、release を呼ぶまで答えない。止めた PUT は、failing なら 500 を返す
 async function holdMarks(page: Page, held: (method: string, name: string) => boolean, failing = false) {
-  const saved = new Map<string, Set<string>>();
+  const saved = new Map<string, Map<string, string>>();
   const sent: string[] = [];
   let release: (() => void) | undefined;
   const released = new Promise<void>((resolve) => {
@@ -185,22 +191,22 @@ async function holdMarks(page: Page, held: (method: string, name: string) => boo
   await page.route("/api/projects/*/marks*", async (route) => {
     const request = route.request();
     const branch = new URL(request.url()).searchParams.get("branch") ?? "";
-    const marked = saved.get(branch) ?? new Set();
+    const marked = saved.get(branch) ?? new Map<string, string>();
     saved.set(branch, marked);
     if (request.method() === "GET") {
       await (held("GET", "") && released);
-      await route.fulfill({ json: { functions: [...marked] } });
+      await route.fulfill({ json: { functions: marksOf(marked) } });
       return;
     }
-    const { function: name, checked }: MarkRequest = request.postDataJSON();
-    const isHeld = held("PUT", name);
+    const mark: MarkRequest = request.postDataJSON();
+    const isHeld = held("PUT", mark.function);
     await (isHeld && released);
-    sent.push(`${name} ${checked ? "付ける" : "外す"}`);
+    sent.push(`${mark.function} ${mark.checked ? "付ける" : "外す"}`);
     if (isHeld && failing) {
       await route.fulfill({ status: serverError });
       return;
     }
-    marked[checked ? "add" : "delete"](name);
+    keepMark(marked, mark);
     await route.fulfill({ status: noContent });
   });
   return { saved, sent, release: () => release?.() };
@@ -209,7 +215,7 @@ async function holdMarks(page: Page, held: (method: string, name: string) => boo
 function isPut(name: string, checked: boolean) {
   return (request: Request) =>
     request.method() === "PUT" &&
-    JSON.stringify(request.postDataJSON()) === JSON.stringify({ function: name, checked });
+    JSON.stringify(request.postDataJSON()) === JSON.stringify({ function: name, checked, digest: digestOf(name) });
 }
 
 // 1 秒のうちに送れば真。前の PUT が終わるまで送らないときは、待ちきって偽を返す
@@ -242,7 +248,7 @@ test("送り終わらないうちにブランチを移って戻り、外した�
   marks.release();
 
   await expect.poll(() => marks.sent.at(-1)).toBe(`${quote} 外す`);
-  await expect.poll(() => [...(marks.saved.get("feature/bulk-discount") ?? [])]).toStrictEqual([]);
+  await expect.poll(() => [...(marks.saved.get("feature/bulk-discount")?.keys() ?? [])]).toStrictEqual([]);
   await page.reload();
   await expect(check(page, "Quote")).toBeEnabled();
   await expect(check(page, "Quote")).not.toBeChecked();
@@ -266,7 +272,7 @@ test("続けて押して前の分だけ保存できなくても、後で保存�
 test("印を読み終えるまでは、一覧を写せない", async ({ page }) => {
   await answerChanges(page, () => sampleChanges);
   const marks = await holdMarks(page, (method) => method === "GET");
-  marks.saved.set("feature/bulk-discount", new Set([quote]));
+  marks.saved.set("feature/bulk-discount", new Map([[quote, digestOf(quote)]]));
   await page.goto(changesHash);
   const copy = changePlaces(page).getByRole("button", { name: "一覧を写す", exact: true });
   await expect(changeRows(page)).toHaveCount(sampleRows);

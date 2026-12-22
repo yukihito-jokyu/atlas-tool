@@ -309,15 +309,15 @@ function marksPath(project: string, { branch, worktree }: MarkScope) {
   return `/api/projects/${encodeURIComponent(project)}/marks${queryOf({ branch, worktree: worktreeQuery(worktree) })}`;
 }
 
-// 確認した関数の fullName を返す
-export async function fetchMarks(project: string, scope: MarkScope): Promise<string[]> {
+// 確認した関数の fullName ごとに、確認したときの指紋を返す
+export async function fetchMarks(project: string, scope: MarkScope): Promise<Map<string, string>> {
   const path = marksPath(project, scope);
   const response = await fetch(path);
   if (!response.ok) {
     throw new Error(`GET ${path}: ${response.status}`);
   }
   const body: MarksResponse = await response.json();
-  return body.functions ?? [];
+  return new Map((body.functions ?? []).map(({ function: fullName, digest }) => [fullName, digest]));
 }
 
 // 付けるか外すかを送るので、送り直しても同じ印になる

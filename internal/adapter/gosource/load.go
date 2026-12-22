@@ -4,6 +4,8 @@ package gosource
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -502,6 +504,8 @@ type source struct {
 	fset   *token.FileSet
 	file   string
 	syntax *ast.File
+	// text は、syntax を読んだファイルの中身。
+	text []byte
 }
 
 // cgo を使うファイルの構文木は写しのもので、行が元のファイルとずれるので、元のファイルを読み直す。
@@ -509,14 +513,23 @@ func readSource(fset *token.FileSet, syntax *ast.File, files map[string]string) 
 	whole := fset.File(syntax.FileStart)
 	file, name := locate(whole, files)
 
-	if file != "" && name != whole.Name() {
+	if file == "" {
+		return source{}, nil
+	}
+
+	if name != whole.Name() {
 		var err error
 		if syntax, err = parser.ParseFile(fset, name, nil, parser.ParseComments); err != nil {
 			return source{}, fmt.Errorf("read %s: %w", file, errSyntax)
 		}
 	}
 
-	return source{fset: fset, file: file, syntax: syntax}, nil
+	text, err := os.ReadFile(name)
+	if err != nil {
+		return source{}, fmt.Errorf("read %s: %w", file, err)
+	}
+
+	return source{fset: fset, file: file, syntax: syntax, text: text}, nil
 }
 
 // cgo が書き換えた写しは、この行からが元の中身で、直前の //line が元のファイルを指す。
@@ -554,7 +567,20 @@ func newFunction(src source, decl *ast.FuncDecl, fn *types.Func) domain.Function
 		StartLine: src.line(decl.Pos()),
 		EndLine:   src.line(decl.End()),
 		Comment:   comment(decl.Doc),
+		Digest:    src.digest(decl),
 	}
+}
+
+// digest は、func から閉じ括弧までの中身の指紋を返す。
+func (s source) digest(decl *ast.FuncDecl) string {
+	start, end := s.fset.PositionFor(decl.Pos(), false).Offset, s.fset.PositionFor(decl.End(), false).Offset
+	if start < 0 || start > end || end > len(s.text) {
+		return ""
+	}
+
+	sum := sha256.Sum256(s.text[start:end])
+
+	return hex.EncodeToString(sum[:])
 }
 
 func newTypes(src source, decl *ast.GenDecl) []domain.Type {

@@ -8,8 +8,8 @@ import (
 )
 
 var savedMarks = []domain.Mark{
-	{Scope: domain.MarkScope{Branch: "feature/a"}, FullName: "m/order.CalcTotal"},
-	{Scope: domain.MarkScope{Branch: "feature/a", Worktree: true}, FullName: "m/order.Quote"},
+	{Scope: domain.MarkScope{Branch: "feature/a"}, FullName: "m/order.CalcTotal", Digest: "d1"},
+	{Scope: domain.MarkScope{Branch: "feature/a", Worktree: true}, FullName: "m/order.Quote", Digest: "d2"},
 }
 
 // DIF-10。開き直した Store でも、プロジェクトごとに読める
@@ -47,6 +47,26 @@ func TestMarksOfAnotherVersionAreAnError(t *testing.T) {
 
 	if got, err := s.Marks("p1"); err == nil {
 		t.Errorf("Marks() = %+v, nil, want an error", got)
+	}
+}
+
+// DIF-11。中身の指紋のない前の版の印は、今の中身と照らせないので、捨てる
+func TestMarksWithoutDigestsAreDropped(t *testing.T) {
+	t.Parallel()
+
+	s := New(t.TempDir())
+
+	path, err := s.projectPath(marksDir, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = save(path, marksVersionWithoutDigest, savedMarks); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := s.Marks("p1"); err != nil || len(got) != 0 {
+		t.Errorf("Marks() = %+v, %v, want none", got, err)
 	}
 }
 

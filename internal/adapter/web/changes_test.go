@@ -64,6 +64,7 @@ func TestChangesAPI(t *testing.T) {
 						{File: "order/old.go", Line: 23, Callee: "CalcTotal"},
 					},
 					Callees: []int{0},
+					Digest:  "d1",
 				},
 				{
 					FullName:  "app.Create",
@@ -76,6 +77,7 @@ func TestChangesAPI(t *testing.T) {
 					},
 					Callees: []int{0},
 					Entries: []int{0},
+					Digest:  "d2",
 				},
 			},
 			Deeper: 4,
@@ -132,9 +134,9 @@ func TestChangesAPI(t *testing.T) {
 		`{"fullName":"(*app/order.Service).PlaceOrder","name":"Service.PlaceOrder","file":"order/service.go",` +
 		`"line":18,"depth":1,"tested":true,"before":true,` +
 		`"calls":[{"file":"order/old.go","line":23,"name":"CalcTotal"}],` +
-		`"callees":[0],"entries":[]},` +
+		`"callees":[0],"entries":[],"digest":"d1"},` +
 		`{"fullName":"app.Create","name":"Create","file":"a.go","line":3,"depth":2,"tested":false,"before":false,` +
-		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"callees":[0],"entries":[0]}],` +
+		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"callees":[0],"entries":[0],"digest":"d2"}],` +
 		`"entries":[{"method":"POST","path":"/orders","file":"main.go","line":18,"before":true}],` +
 		`"unread":["gen_windows.go"],"unreadable":[` +
 		`{"package":"app/broken","end":"before","reason":"syntax","test":true,"file":"broken/a_test.go","line":3},` +
