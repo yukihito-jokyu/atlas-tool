@@ -38,7 +38,11 @@ test("送って見えなくなっても、フォーカスしている関数を�
   await expect(links.filter({ hasText: /^Use0$/u })).toBeFocused();
   // 次の行の印、名前の順に移る
   await page.keyboard.press("Tab");
-  await expect(changePlaces(page).getByRole("checkbox", { name: /^Use1\d+ を確認した$/u })).toBeFocused();
+  await expect(
+    changePlaces(page)
+      .getByRole("checkbox", { name: /^Use1\d+ を確認した$/u })
+      .and(page.locator(":focus")),
+  ).toHaveCount(1);
   await page.keyboard.press("Tab");
   await expect(links.filter({ hasText: /^Use1\d+$/u }).and(page.locator(":focus"))).toHaveCount(1);
 });
