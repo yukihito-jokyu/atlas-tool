@@ -307,6 +307,8 @@ test("HOT-04。総合、影響の広さ、変更の多さで並べ替え、数�
   await sortButton(page, "影響の広さ").click();
   await expectTop(page, [widePath, bothPath, busyPath]);
   await expectShown(page, twoPages);
+  // 使っているファイルの数が同じ行は、API の順のまま
+  await expect(row(page, churnPath).getByRole("cell").first()).toHaveText(String(churnRank));
 
   // 選んだファイルは、並べ替えても変えない。並べ替えのたびに、履歴を読み直さない
   await expect(row(page, bothPath)).toHaveAttribute("data-selected", "true");
