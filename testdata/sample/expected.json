@@ -31,6 +31,7 @@
     "firstFile は、ファイルを選ばずにファイルの単位を開いたときに選ぶファイル（MAP-14）。uses で、テスト以外の別のファイルから使われている数が最も多いもので、同じ数ならパスの順で先のもの。",
     "functionMaps には、from を選んだ関数の図に、呼んでいる側を limit の段まで描くものを書く。limit は、functionImpacts と同じく、0 ならすべて。functions は、段、name の順で、呼ばれる側だけの関数は depth を -1 にして最後に置く。links は、描く線を文字の順に並べたもので、呼び出しを書いた行と、その呼び出しで登録する、from から届く入口を添える。callers、tests、callees は、from を呼ぶ関数、呼ぶテストの関数、from が呼ぶ関数の数（FUN-06）。",
     "firstFunction は、関数を選ばずに関数の単位を開いたときに選ぶ関数（MAP-14）。テスト以外のほかの関数から呼ばれている数が最も多いもの。",
+    "hotspots には、テスト以外のファイルのすべてと、その注意度を、パスの順に書く（HOT-01、HOT-02）。users は、テスト以外の別のファイルで、uses から数える。サンプルには git の履歴がないので、changes には画面案の変更回数を写し、画面案にないファイルは 0 回とする。画面案は service.go と handler/quote.go を使っているファイル 1 としているが、uses のとおり 2 にする。",
     "tour は、読む順番（TUR-01、TUR-02）。path と、読む理由の reason を、読む順に書く。画面案の 6 ファイルと同じ。"
   ],
   "packages": [
@@ -710,6 +711,24 @@
         {"number": 1, "depth": 0, "function": "shop-api/internal/handler.Health", "file": "cmd/api/main.go", "line": 20}
       ]
     }
+  ],
+  "hotspots": [
+    {"path": "cmd/api/main.go", "users": 0, "changes": 0, "tested": false, "score": 0},
+    {"path": "internal/auth/auth.go", "users": 1, "changes": 0, "tested": true, "score": 0},
+    {"path": "internal/db/db.go", "users": 1, "changes": 0, "tested": true, "score": 0},
+    {"path": "internal/handler/health.go", "users": 1, "changes": 0, "tested": false, "score": 0},
+    {"path": "internal/handler/middleware.go", "users": 1, "changes": 0, "tested": false, "score": 0},
+    {"path": "internal/handler/order.go", "users": 2, "changes": 0, "tested": false, "score": 0},
+    {"path": "internal/handler/quote.go", "users": 2, "changes": 6, "tested": false, "score": 18},
+    {"path": "internal/model/item.go", "users": 4, "changes": 0, "tested": false, "score": 0},
+    {"path": "internal/model/order.go", "users": 4, "changes": 9, "tested": false, "score": 54},
+    {"path": "internal/order/input.go", "users": 2, "changes": 0, "tested": false, "score": 0},
+    {"path": "internal/order/price.go", "users": 2, "changes": 14, "tested": true, "score": 28},
+    {"path": "internal/order/quote.go", "users": 1, "changes": 8, "tested": false, "score": 12},
+    {"path": "internal/order/repository.go", "users": 2, "changes": 0, "tested": false, "score": 0},
+    {"path": "internal/order/service.go", "users": 2, "changes": 11, "tested": true, "score": 22},
+    {"path": "internal/payment/client.go", "users": 2, "changes": 0, "tested": true, "score": 0},
+    {"path": "internal/payment/post.go", "users": 2, "changes": 0, "tested": true, "score": 0}
   ],
   "tour": [
     {"path": "cmd/api/main.go", "reason": "入口を3つ登録しています"},
