@@ -49,7 +49,7 @@ func TestTour(t *testing.T) {
 			[]TourFile{
 				{"r.go", "入口を2つ登録しています"},
 				{"h.go", "1ファイルが使っています"},
-				{"s.go", "3つの関数を呼びます"},
+				{"s.go", "3つの関数を呼びます。ほかのファイルからは使われていません"},
 				{"t.go", "3ファイルが使っています"},
 				{"m.go", "ほかのファイルからは使われていません"},
 			},
@@ -181,5 +181,49 @@ func TestTourCountsOnlyCalledFunctions(t *testing.T) {
 	want := []TourFile{{"m.go", "main は後で呼ぶ関数を並べる。"}}
 	if got := Tour(a); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Tour() = %q, want %q", got, want)
+	}
+}
+
+func TestTourWithoutEntries(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		a    *Analysis
+		want []TourFile
+	}{
+		{
+			"最も使われるファイルは、コメントがなくても 1 番目に残す",
+			&Analysis{
+				Files:     []File{{Path: "a.go", Package: "app"}, {Path: "b.go", Package: "app"}},
+				Types:     []Type{{Name: "status", File: "a.go", Line: 3}},
+				Functions: []Function{{FullName: "app.current", Name: "current", File: "b.go", StartLine: 4, Comment: "current は今の状態を返す。"}},
+				Uses:      []Use{{File: "b.go", UsedFile: "a.go"}},
+			},
+			[]TourFile{{"a.go", "1ファイルが使っています"}, {"b.go", "current は今の状態を返す。"}},
+		},
+		{
+			"どのファイルも使われていなければ、1 番目もコメントのあるファイルにする",
+			&Analysis{
+				Files:     []File{{Path: "a.go", Package: "app"}, {Path: "b.go", Package: "app"}},
+				Functions: []Function{{FullName: "app.current", Name: "current", File: "b.go", StartLine: 4, Comment: "current は今の状態を返す。"}},
+			},
+			[]TourFile{{"b.go", "current は今の状態を返す。"}},
+		},
+		{
+			"コメントがなく、どのファイルも使わなければ、呼ぶ数に続けてそう書く",
+			calling([]string{"m.main > m.first", "m.main > m.second", "m.main > m.third"}),
+			[]TourFile{{"m.go", "3つの関数を呼びます。ほかのファイルからは使われていません"}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := Tour(tc.a); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("Tour() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

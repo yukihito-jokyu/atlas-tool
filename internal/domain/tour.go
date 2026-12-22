@@ -22,39 +22,35 @@ type TourFile struct {
 // 呼ばれる関数のファイルが最も多い入口を 1 つ選び、その入口を登録するファイルを先頭に置く。
 // 続けて、その入口から呼ばれる関数のファイルと、それと同じパッケージで manyThreshold 以上のファイルから使われるファイルを、
 // パッケージは呼ばれる順に、パッケージの中は使われる数の多い順、呼ばれる順、パスの順に並べる。
-// 入口がないか、入口から呼ばれる関数がリポジトリにないときは、テスト以外のファイルを、使われる数の多い順、パスの順に並べる。
+// 入口がないか、入口から呼ばれる関数がリポジトリにないときは、テスト以外のファイルを、使われる数の多い順、パスの順に並べ、
+// 先頭が 1 つ以上のファイルから使われていれば、それを先頭に置く。
 // 先頭のほかは、コメントのあるファイルだけを残す。残るものがなければ、コメントのないファイルも残す。
 func Tour(a *Analysis) []TourFile {
 	t := newTour(a)
 
-	var start string
+	var order []TourFile
 
 	var flow []string
 
 	if entry, files := t.widestEntry(); len(files) > 0 {
-		start = entry.File
-		flow = t.byPackage(files, start)
-	} else {
-		flow = t.byUsers()
+		entries := 0
+
+		for _, e := range a.Entries {
+			if e.File == entry.File {
+				entries++
+			}
+		}
+
+		order = append(order, TourFile{Path: entry.File, Reason: fmt.Sprintf("入口を%dつ登録しています", entries)})
+		flow = t.byPackage(files, entry.File)
+	} else if flow = t.byUsers(); len(flow) > 0 && t.users[flow[0]] > 0 {
+		order = append(order, TourFile{Path: flow[0], Reason: t.reason(flow[0])})
+		flow = flow[1:]
 	}
 
 	commented := slices.DeleteFunc(slices.Clone(flow), func(path string) bool { return t.comment[path] == "" })
 	if len(commented) > 0 {
 		flow = commented
-	}
-
-	var order []TourFile
-
-	if start != "" {
-		entries := 0
-
-		for _, entry := range a.Entries {
-			if entry.File == start {
-				entries++
-			}
-		}
-
-		order = append(order, TourFile{Path: start, Reason: fmt.Sprintf("入口を%dつ登録しています", entries)})
 	}
 
 	for _, path := range flow {
@@ -255,7 +251,7 @@ func (t *tour) reason(path string) string {
 	switch {
 	case n >= manyThreshold || t.comment[path] == "" && n > 0:
 		facts = append(facts, fmt.Sprintf("%dファイルが使っています", n))
-	case t.comment[path] == "" && len(facts) == 0:
+	case t.comment[path] == "":
 		facts = append(facts, "ほかのファイルからは使われていません")
 	}
 
