@@ -32,7 +32,7 @@ export function ChoiceMenu({ name, choices, value, onChoose, showName = false }:
   return (
     <span className="switch">
       <button type="button" className="project-button" aria-label={`${name} ${label}`} {...menu.buttonProps}>
-        {showName ? `${name}: ${label}` : label}
+        {showName ? <span className="choice-menu-label">{`${name}: ${label}`}</span> : label}
         <ChevronIcon />
       </button>
       {menu.isOpen && (

@@ -203,6 +203,23 @@
   }
 }
 
+/* 長いフォルダを選んでも、ボタンを行の幅で切る。名前は aria-label に切らずに入れてある */
+.hotspot-filters .switch,
+.hotspot-filters .project-button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.choice-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hotspot-filters .project-button svg {
+  flex: none;
+}
+
 /* 狭い幅では、ボタンの左に揃えたメニューが画面の右へはみ出す。期間のメニューと同じく、行の左に揃え、行の幅に収める */
 @media (max-width: 479px) {
   .hotspot-filters {

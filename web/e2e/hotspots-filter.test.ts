@@ -133,3 +133,15 @@ for (const name of ["フォルダ", "テスト"]) {
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
   });
 }
+
+test("幅 320px でも、長いフォルダを選んだボタンは画面に収まる", async ({ page }) => {
+  const width = 320;
+  await page.setViewportSize({ width, height: 640 });
+  await answer(page);
+  await page.goto(`${hash}&folder=internal%2Fhandler&tests=untested`);
+
+  await expect(menuButton(page, "フォルダ")).toHaveAccessibleName("フォルダ internal/handler");
+  const box = await menuButton(page, "フォルダ").boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+});
