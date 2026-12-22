@@ -54,10 +54,25 @@
   font-weight: 700;
 }
 
+/* 長いパスは省いて、狭い画面でもボタンを画面の中に収める。省いた分は、ボタンの名前で支援技術に伝える */
+.entry-head > .switch {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.entry-button {
+  max-width: 100%;
+}
+
 .entry-button b {
+  min-width: 0;
   max-width: 40ch;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.entry-button svg {
+  flex: none;
 }
 
 .entry-total {

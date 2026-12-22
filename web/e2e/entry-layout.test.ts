@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { answerCode, sampleCode } from "./code-server";
-import { answerEntry, sampleSteps } from "./entry-server";
+import { answerEntry, sampleEntries, sampleSteps } from "./entry-server";
 import { textProblemsIn } from "./overlaps";
 import { answerPackages } from "./packages-server";
 import { answer } from "./switch-server";
@@ -32,3 +32,25 @@ for (const width of [phone, stacked]) {
     expect(wide).toBe(0);
   });
 }
+
+// 長いパスは、ボタンの中で省き、画面の外へ出さない
+test("幅 375 で長いパスの入口を選んでも、入口のボタンがはみ出さない", async ({ page }) => {
+  const width = 375;
+  await page.setViewportSize({ width, height });
+  const path = `/${"registration".repeat(15)}`;
+  const [health] = sampleSteps("GET /health");
+  const at = sampleEntries.findIndex((entry) => entry.path === "/health");
+  const entries = sampleEntries.map((entry, index) => (index === at ? { ...entry, path } : entry));
+  await answer(page);
+  await answerPackages(page);
+  await answerCode(page, (file) => ({ status: ok, json: sampleCode(file) }));
+  await answerEntry(page, () => ({ entries, selected: at, steps: health ? [health] : [], tests: [], unsure: [] }));
+  await page.goto(`/#/entry?project=shop-api&at=cmd%2Fapi%2Fmain.go%3A20&method=GET&path=${encodeURIComponent(path)}`);
+
+  const button = page.getByRole("button", { name: `入口 GET ${path}` });
+  await expect(button).toBeVisible();
+  const right = await button.evaluate((el) => el.getBoundingClientRect().right);
+  expect(right).toBeLessThanOrEqual(width);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(wide).toBe(0);
+});
