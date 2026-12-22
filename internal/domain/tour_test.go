@@ -67,6 +67,22 @@ func TestTour(t *testing.T) {
 	}
 }
 
+func TestTourPicksEarlierEntryOnTie(t *testing.T) {
+	t.Parallel()
+
+	a := calling([]string{"h.A > a.f", "h.B > b.f"})
+	for i, fn := range a.Functions {
+		a.Functions[i].Comment = map[string]string{"a.f": "f は a。", "b.f": "f は b。"}[fn.FullName]
+	}
+
+	a.Entries = []Entry{{Handler: "h.A", File: "r.go", Line: 4}, {Handler: "h.B", File: "r.go", Line: 3}}
+
+	want := []TourFile{{"r.go", "入口を2つ登録しています"}, {"b.go", "f は b。"}}
+	if got := Tour(a); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Tour() = %q, want %q", got, want)
+	}
+}
+
 func TestTourIgnoresInputOrder(t *testing.T) {
 	t.Parallel()
 
