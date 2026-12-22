@@ -248,12 +248,14 @@ for (const { name, change, title } of [
 }
 
 // NAV-03。「ファイル:行」の形でない at は、ほかの入口に置き換えない
-test("URL の登録の場所が壊れていれば、解析の結果にないと出し、URL を書き換えない", async ({ page }) => {
-  await open(page, { ...healthAt, at: "deleted" });
+for (const at of ["deleted", ":18", ":"]) {
+  test(`URL の登録の場所が ${at} なら、解析の結果にないと出し、URL を書き換えない`, async ({ page }) => {
+    await open(page, { ...healthAt, at });
 
-  await expect(page.getByRole("heading", { name: "URL の入口が解析の結果にありません", level: 2 })).toBeVisible();
-  expect(hashParams(page)).toStrictEqual({ project: "shop-api", ...healthAt, at: "deleted" });
-});
+    await expect(page.getByRole("heading", { name: "URL の入口が解析の結果にありません", level: 2 })).toBeVisible();
+    expect(hashParams(page)).toStrictEqual({ project: "shop-api", ...healthAt, at });
+  });
+}
 
 // ENT-01。同じメソッドとパスを別の場所で登録していれば、登録の場所で見分ける
 test("同じパスの登録がいくつもあれば、メニューに登録の場所を添える", async ({ page }) => {

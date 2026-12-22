@@ -14,7 +14,8 @@ export function entryParams({ method, path, file, line }: Registered) {
 // at が「ファイル:行」の形でなくても、選んだものとして問い合わせ、解析の結果にないと出す。ほかの入口に置き換えない
 export function choiceOf(at: string, method: string, path: string): EntryChoice {
   const colon = at.lastIndexOf(":");
-  if (colon < 0) {
+  // ファイルの部分が空なら未選択と区別がつかないので、at 全体をファイルとして問い合わせる
+  if (colon <= 0) {
     return { method, path, file: at, line: "" };
   }
   return { method, path, file: at.slice(0, colon), line: at.slice(colon + 1) };
