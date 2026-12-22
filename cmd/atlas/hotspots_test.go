@@ -51,7 +51,7 @@ func TestHotspotsOfARepositoryWithNoCommits(t *testing.T) {
 		"test",
 		time.Now,
 	)
-	if _, err := analyze.Open(t.Context(), domain.Project{ID: id, Dir: dir}, func(domain.Progress) {}); err != nil {
+	if _, err = analyze.Open(t.Context(), domain.Project{ID: id, Dir: dir}, func(domain.Progress) {}); err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
 

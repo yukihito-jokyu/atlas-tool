@@ -25,17 +25,14 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 	}
 
 	// 読む間に HEAD が動いても、履歴とファイルの一覧を同じコミットから読む
-	// -q は、HEAD がまだどのコミットも指していないときだけ、終了コード 1 を返す
-	head, err := output(dir, readCommand(ctx, "rev-parse", "--verify", "-q", "HEAD"))
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return map[string]int{}, nil
-	}
-
+	tip, err := headCommit(ctx, dir)
 	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	tip := string(bytes.TrimSpace(head))
+	if tip == "" {
+		return map[string]int{}, nil
+	}
 
 	// 期間は秒で渡すので、始まりより前のコミットを入れないよう、秒を切り上げる
 	from := since.Unix()
@@ -76,17 +73,9 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	inHead := map[string]bool{}
-	if err := addPaths(ctx, dir, tip, inHead); err != nil {
+	inHead, earlier, err := pathsAround(ctx, dir, tip, commits)
+	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
-	}
-
-	earlier := map[string]bool{}
-
-	for _, rev := range outside(commits) {
-		if err := addPaths(ctx, dir, rev, earlier); err != nil {
-			return nil, gitError(ctx, "change counts", err)
-		}
 	}
 
 	folder := strings.TrimSuffix(string(prefix), "\n")
@@ -101,6 +90,21 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 	return counts, nil
 }
 
+// headCommit は、dir があるリポジトリの HEAD のコミットを返す。コミットがまだなければ、空を返す。
+func headCommit(ctx context.Context, dir string) (string, error) {
+	// -q は、HEAD がまだどのコミットも指していないときだけ、終了コード 1 を返す
+	head, err := output(dir, readCommand(ctx, "rev-parse", "--verify", "-q", "HEAD"))
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return "", nil
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	return string(bytes.TrimSpace(head)), nil
+}
+
 // commit は、rev-list --parents の 1 行。
 type commit struct {
 	id      string
@@ -109,6 +113,24 @@ type commit struct {
 
 func (c commit) merge() bool {
 	return len(c.parents) > 1
+}
+
+// pathsAround は、tip にあるファイルのパスと、期間の手前のコミットにあったパスを返す。
+func pathsAround(ctx context.Context, dir, tip string, commits []commit) (map[string]bool, map[string]bool, error) {
+	inHead := map[string]bool{}
+	if err := addPaths(ctx, dir, tip, inHead); err != nil {
+		return nil, nil, err
+	}
+
+	earlier := map[string]bool{}
+
+	for _, rev := range outside(commits) {
+		if err := addPaths(ctx, dir, rev, earlier); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	return inHead, earlier, nil
 }
 
 // addPaths は、rev にあるファイルのパスを、paths に足す。
