@@ -58,11 +58,14 @@ function Steps({ entry, data }: { entry: EntryItem; data: EntryResponse }) {
 
   if (steps.length === 0) {
     return (
-      <StateView
-        kind="empty"
-        title="この入口から呼ばれる関数は、リポジトリの中に見つかりません"
-        description="受け付ける関数が、標準ライブラリか外の部品の関数か、1 つに決められない登録です。"
-      />
+      <>
+        <StateView
+          kind="empty"
+          title="この入口から呼ばれる関数は、リポジトリの中に見つかりません"
+          description="受け付ける関数が、標準ライブラリか外の部品の関数か、1 つに決められない登録です。"
+        />
+        <EntryTests entry={entry} data={data} />
+      </>
     );
   }
 

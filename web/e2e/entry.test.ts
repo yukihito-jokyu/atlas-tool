@@ -19,6 +19,7 @@ const health = "shop-api/internal/handler.Health";
 const pages = 2;
 const ordersAt = { at: "cmd/api/main.go:18", method: "POST", path: "/orders" };
 const healthAt = { at: "cmd/api/main.go:20", method: "GET", path: "/health" };
+const choiceOfHealth = { method: "GET", path: "/health", file: "cmd/api/main.go", line: "20" };
 
 function entryHash(more: Record<string, string> = {}) {
   return `/#/entry?${new URLSearchParams({ project: "shop-api", ...more }).toString()}`;
@@ -245,6 +246,22 @@ for (const { name, change, title } of [
     await expect(page.getByRole("region", { name: "コード" })).toHaveCount(0);
   });
 }
+
+// ENT-05。呼ばれる関数がリポジトリになくても、テストの有無は出す
+test("呼ばれる関数がリポジトリにない入口でも、確かめるテストと Middleware を出す", async ({ page }) => {
+  await open(page, healthAt, () => ({
+    ...sampleEntry(choiceOfHealth),
+    steps: [],
+    tests: [{ fullName: "shop-api.TestMissing", name: "TestMissing", file: "a_test.go", line: 9 }],
+  }));
+
+  await expect(
+    page.getByRole("heading", { name: "この入口から呼ばれる関数は、リポジトリの中に見つかりません", level: 2 }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("この入口を通しで確かめるテストがあります。TestMissing Middleware は通りません。"),
+  ).toBeVisible();
+});
 
 // 4.3、FUN-04。届く入口の名前から「入口から見る」へ移る
 test("つながりの届く入口の名前を押すと、その入口を「入口から見る」で開く", async ({ page }) => {
