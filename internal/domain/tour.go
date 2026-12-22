@@ -114,7 +114,7 @@ func newTour(a *Analysis) *tour {
 	called := map[string]map[string]bool{}
 
 	for _, call := range a.Calls {
-		file := t.fileOf[call.Caller]
+		file := call.File
 		if call.Kind == CallFuncValue || isTestFile(file) || isTestFile(t.fileOf[call.Callee]) {
 			continue
 		}
