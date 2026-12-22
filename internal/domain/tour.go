@@ -3,6 +3,7 @@ package domain
 import (
 	"cmp"
 	"fmt"
+	"math/bits"
 	"slices"
 	"strings"
 )
@@ -110,17 +111,16 @@ func newTour(a *Analysis) *tour {
 	called := map[string]map[string]bool{}
 
 	for _, call := range a.Calls {
-		file := call.File
 		isCalled := call.Kind == CallDirect || call.Kind == CallInterface
-		if !isCalled || isTestFile(file) || isTestFile(t.fileOf(call.Callee, call.File, call.Line)) {
+		if !isCalled || isTestFile(call.File) || isTestFile(t.fileOf(call.Callee, call.File, call.Line)) {
 			continue
 		}
 
-		if called[file] == nil {
-			called[file] = map[string]bool{}
+		if called[call.File] == nil {
+			called[call.File] = map[string]bool{}
 		}
 
-		called[file][call.Callee] = true
+		called[call.File][call.Callee] = true
 	}
 
 	for file, callees := range called {
@@ -158,65 +158,205 @@ func (t *tour) widestEntry() (Entry, []string) {
 		)
 	})
 
+	r := t.newReach()
+
 	var widest Entry
 
-	var widestFiles []string
+	most := 0
 
 	for _, entry := range entries {
-		var files []string
-
-		for _, step := range EntrySteps(t.a, entry) {
-			if file := t.fileOf(step.Function, step.File, step.Line); file != "" && !isTestFile(file) && !slices.Contains(files, file) {
-				files = append(files, file)
-			}
-		}
-
-		if len(files) > len(widestFiles) {
-			widest, widestFiles = entry, files
+		if n := r.count(entry); n > most {
+			widest, most = entry, n
 		}
 	}
 
-	return widest, widestFiles
+	if most == 0 {
+		return Entry{}, nil
+	}
+
+	var files []string
+
+	seen := map[string]bool{}
+
+	for _, step := range EntrySteps(t.a, widest) {
+		if file := t.fileOf(step.Function, step.File, step.Line); r.has(file) && !seen[file] {
+			seen[file] = true
+			files = append(files, file)
+		}
+	}
+
+	return widest, files
+}
+
+// reach は、入口から呼ばれる関数のファイルを数える。入口ごとに EntrySteps でたどると、入口の数だけ呼び出しをたどり直すので、
+// 呼び出しの強連結成分ごとに、そこから呼ばれる関数のファイルを 1 度だけ求めて覚えておく。
+// Literals のある Handler か Middleware を、ほかの関数が名前で呼ぶときだけ、リテラルの外の呼び出しも数えるので、EntrySteps と数が違うことがある。
+type reach struct {
+	t         *tour
+	bit       map[string]int
+	calls     map[string][]Call
+	component map[string]int
+	members   map[int][]string
+	next      map[int][]int
+	files     map[int]fileSet
+}
+
+func (t *tour) newReach() *reach {
+	r := &reach{
+		t: t, bit: map[string]int{}, calls: map[string][]Call{},
+		members: map[int][]string{}, next: map[int][]int{}, files: map[int]fileSet{},
+	}
+
+	for i, size := range t.files {
+		r.bit[size.File.Path] = i
+	}
+
+	graph := nameGraph{}
+
+	for _, call := range t.a.Calls {
+		if call.Kind == CallFuncValue || isTestFile(t.fileOf(call.Callee, call.File, call.Line)) {
+			continue
+		}
+
+		r.calls[call.Caller] = append(r.calls[call.Caller], call)
+		graph[call.Caller] = append(graph[call.Caller], call.Callee)
+	}
+
+	r.component = graph.components()
+
+	for name, c := range r.component {
+		r.members[c] = append(r.members[c], name)
+	}
+
+	for from, callees := range graph {
+		for _, to := range callees {
+			if r.component[from] != r.component[to] {
+				r.next[r.component[from]] = append(r.next[r.component[from]], r.component[to])
+			}
+		}
+	}
+
+	return r
+}
+
+func (r *reach) has(file string) bool {
+	_, ok := r.bit[file]
+
+	return ok
+}
+
+func (r *reach) count(entry Entry) int {
+	chain := slices.Clone(entry.Middleware)
+	if entry.Handler != "" {
+		chain = append(chain, entry.Handler)
+	}
+
+	files := r.newFileSet()
+
+	for _, name := range chain {
+		files.add(r.bit, r.t.fileOf(name, entry.File, entry.Line))
+
+		for _, call := range r.calls[name] {
+			if slices.Contains(chain, call.Callee) || entry.isOutsideLiterals(name, call) {
+				continue
+			}
+
+			files.union(r.filesOf(r.component[call.Callee]))
+		}
+	}
+
+	return files.len()
+}
+
+// filesOf は、強連結成分 c の関数と、そこから呼ばれる関数のファイルを返す。
+func (r *reach) filesOf(c int) fileSet {
+	if files, ok := r.files[c]; ok {
+		return files
+	}
+
+	files := r.newFileSet()
+
+	for _, name := range r.members[c] {
+		files.add(r.bit, r.t.fileOf(name, "", 0))
+	}
+
+	for _, next := range r.next[c] {
+		files.union(r.filesOf(next))
+	}
+
+	r.files[c] = files
+
+	return files
+}
+
+func (r *reach) newFileSet() fileSet {
+	return make(fileSet, (len(r.bit)+bits.UintSize-1)/bits.UintSize)
+}
+
+// fileSet は、ファイルの集まり。i 番目のファイルを、i 番目のビットで表す。
+type fileSet []uint
+
+func (s fileSet) add(bit map[string]int, path string) {
+	if i, ok := bit[path]; ok {
+		s[i/bits.UintSize] |= 1 << (i % bits.UintSize)
+	}
+}
+
+func (s fileSet) union(other fileSet) {
+	for i, word := range other {
+		s[i] |= word
+	}
+}
+
+func (s fileSet) len() int {
+	n := 0
+	for _, word := range s {
+		n += bits.OnesCount(word)
+	}
+
+	return n
 }
 
 // byPackage は、called と、同じパッケージで多くのファイルから使われるファイルを、start を除いて並べる。
 func (t *tour) byPackage(called []string, start string) []string {
+	calledAt := map[string]int{}
+	for i, file := range called {
+		calledAt[file] = i
+	}
+
+	at := func(path string) int {
+		if i, ok := calledAt[path]; ok {
+			return i
+		}
+
+		return len(called)
+	}
+
+	filesOf := map[string][]string{}
+
+	for _, size := range t.files {
+		path := size.File.Path
+		if _, ok := calledAt[path]; path != start && (ok || size.Users >= manyThreshold) {
+			filesOf[size.File.Package] = append(filesOf[size.File.Package], path)
+		}
+	}
+
 	packageOf := map[string]string{}
 	for _, size := range t.files {
 		packageOf[size.File.Path] = size.File.Package
 	}
 
-	var packages []string
-
-	for _, file := range called {
-		if !slices.Contains(packages, packageOf[file]) {
-			packages = append(packages, packageOf[file])
-		}
-	}
-
 	var flow []string
 
-	for _, pkg := range packages {
-		var files []string
-
-		for _, size := range t.files {
-			path := size.File.Path
-			if size.File.Package == pkg && path != start &&
-				(slices.Contains(called, path) || size.Users >= manyThreshold) {
-				files = append(files, path)
-			}
+	for _, file := range called {
+		files, ok := filesOf[packageOf[file]]
+		if !ok {
+			continue
 		}
 
-		calledAt := func(path string) int {
-			if i := slices.Index(called, path); i >= 0 {
-				return i
-			}
-
-			return len(called)
-		}
-
+		delete(filesOf, packageOf[file])
 		slices.SortFunc(files, func(x, y string) int {
-			return cmp.Or(cmp.Compare(t.users[y], t.users[x]), cmp.Compare(calledAt(x), calledAt(y)), cmp.Compare(x, y))
+			return cmp.Or(cmp.Compare(t.users[y], t.users[x]), cmp.Compare(at(x), at(y)), cmp.Compare(x, y))
 		})
 
 		flow = append(flow, files...)
