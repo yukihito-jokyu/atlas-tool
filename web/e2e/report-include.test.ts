@@ -121,7 +121,7 @@ test("コードの抜粋を入れると、変更した関数のあるファイ�
   expect(await copyReport(page)).toBe(expected);
 });
 
-test("3 つとも外したまま開き直しても、同じ文を写す", async ({ page }) => {
+test("URL で選んだもの（テストの有無と届く入口を外し、抜粋を入れる）で開くと、その文を写す", async ({ page }) => {
   await openReport(page, sampleChanges);
   await page.goto(`${reportHash}&tested=hide&entries=hide&excerpt=show`);
   await expect(switchOf(page, "テストの有無")).not.toBeChecked();
