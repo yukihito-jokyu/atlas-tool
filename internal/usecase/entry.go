@@ -88,6 +88,7 @@ func (u *ProjectsUsecase) Entry(id string, choice EntryChoice) (EntryView, error
 	}
 
 	selected := view.Entries[view.Selected].Entry
+
 	steps := domain.EntrySteps(analysis, selected)
 	for i, fn := range domain.FunctionsOfSteps(analysis, selected.Literals, steps) {
 		view.Steps = append(view.Steps, EntryStepView{EntryStep: steps[i], Function: fn})

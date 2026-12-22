@@ -7,6 +7,8 @@ import (
 )
 
 func TestEntryMiddlewareLiteralInInitOfAnotherFile(t *testing.T) {
+	t.Parallel()
+
 	files := ginModule()
 	files["a.go"] = `package app
 
@@ -41,12 +43,15 @@ func register(r *gin.Engine) {
 
 func get(c *gin.Context) {}
 `
+
 	a, err := Load(t.Context(), writeModule(t, files), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	e := a.Entries[0]
 	steps := domain.EntrySteps(a, e)
+
 	fns := domain.FunctionsOfSteps(a, e.Literals, steps)
 	if fns[0].File != "z.go" {
 		t.Fatalf("step 1 (%s) resolved to %s:%d (comment=%q), want z.go:6 (comment=%q)",
