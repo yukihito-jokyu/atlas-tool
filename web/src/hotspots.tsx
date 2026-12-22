@@ -141,11 +141,7 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
             <th scope="col">注意度</th>
           </tr>
         </thead>
-        <tbody
-          ref={body}
-          onFocus={(event) => setFocused(event.target.textContent ?? "")}
-          onBlur={() => setFocused("")}
-        >
+        <tbody ref={body}>
           {hotspots.slice(0, shown).map((hotspot, i) => (
             <tr
               key={hotspot.path}
@@ -155,7 +151,12 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
             >
               <td className="hotspot-rank">{i + 1}</td>
               <td className="hotspot-file">
-                <button type="button" aria-current={hotspot.path === selected || undefined}>
+                <button
+                  type="button"
+                  aria-current={hotspot.path === selected || undefined}
+                  onFocus={() => setFocused(hotspot.path)}
+                  onBlur={() => setFocused("")}
+                >
                   {hotspot.path}
                 </button>
                 <span className="hotspot-calc">{calculationOf(hotspot)}</span>
