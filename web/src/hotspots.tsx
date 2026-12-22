@@ -202,7 +202,7 @@ function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string 
   return (
     <>
       <p className="hotspot-period">
-        変更は、この {periods.find(({ value }) => value === period)?.text} のコミットで数えています。
+        変更は、この {periods.find(({ value }) => value === period)?.text}のコミットで数えています。
       </p>
       <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} />
       {selected !== "" && (
