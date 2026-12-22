@@ -50,9 +50,12 @@ func TestEntryAPI(t *testing.T) {
 	status, contentType, body := get(t, base+"/api/projects/app/entry?method=POST&path=%2Forders&file=main.go&line=18")
 	want := `{"entries":[` +
 		`{"method":"POST","path":"/orders","file":"main.go","line":18,` +
-		`"handler":"OrderHandler.Create","middleware":1},` +
-		`{"method":"","path":"/x","file":"main.go","line":19,"handler":"x.Outside","middleware":0},` +
-		`{"method":"","path":"","file":"main.go","line":20,"handler":"","middleware":0}],"selected":0,"steps":[` +
+		`"handler":{"fullName":"(*m/api.OrderHandler).Create","name":"OrderHandler.Create","file":"api/order.go",` +
+		`"line":13},"middleware":1},` +
+		`{"method":"","path":"/x","file":"main.go","line":19,` +
+		`"handler":{"fullName":"x.Outside","name":"x.Outside","file":"","line":0},"middleware":0},` +
+		`{"method":"","path":"","file":"main.go","line":20,` +
+		`"handler":{"fullName":"","name":"","file":"","line":0},"middleware":0}],"selected":0,"steps":[` +
 		`{"number":1,"depth":0,"first":0,` +
 		`"fn":{"fullName":"(*m/api.OrderHandler).Create","name":"OrderHandler.Create",` +
 		`"file":"api/order.go","line":13},"comment":"POST /orders を受け付ける。","callFile":"main.go","callLine":18},` +

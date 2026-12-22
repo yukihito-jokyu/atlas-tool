@@ -29,9 +29,9 @@ type EntryItem struct {
 	Path   string `json:"path"`
 	File   string `json:"file"`
 	Line   int    `json:"line"`
-	// Handler は、受け付ける関数の短い名前。わからなければ空。
-	Handler    string `json:"handler"`
-	Middleware int    `json:"middleware"`
+	// Handler は、受け付ける関数。わからなければ、fullName も name も空。
+	Handler    EntryFunction `json:"handler"`
+	Middleware int           `json:"middleware"`
 }
 
 // EntryStepItem は、入口から呼ばれる関数の 1 行（ENT-02、ENT-03、ENT-06）。
@@ -87,9 +87,9 @@ func newEntryResponse(view usecase.EntryView) EntryResponse {
 	}
 
 	for _, entry := range view.Entries {
-		handler := ""
+		var handler EntryFunction
 		if entry.Handler != "" {
-			handler = entryFunctionOf(entry.Handler, entry.HandlerFunction).Name
+			handler = entryFunctionOf(entry.Handler, entry.HandlerFunction)
 		}
 
 		res.Entries = append(res.Entries, EntryItem{

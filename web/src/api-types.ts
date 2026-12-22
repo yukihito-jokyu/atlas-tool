@@ -193,20 +193,20 @@ export type FunctionMapResponse = {
   entries: ReachedEntry[] | null;
 };
 
-export type EntryItem = {
-  method: string;
-  path: string;
-  file: string;
-  line: number;
-  handler: string;
-  middleware: number;
-};
-
 export type EntryFunction = {
   fullName: string;
   name: string;
   file: string;
   line: number;
+};
+
+export type EntryItem = {
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  handler: EntryFunction;
+  middleware: number;
 };
 
 export type EntryStepItem = {
