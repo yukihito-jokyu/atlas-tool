@@ -213,3 +213,14 @@
 .entry-tests[data-kind="tested"] {
   background: var(--success-soft);
 }
+
+/* 関数の木（FUN-02）と同じく、狭い欄では字下げを縮め、場所を出さない。場所は、マウスを乗せると出て、支援技術には伝える */
+@container (max-width: 480px) {
+  .entry-row {
+    padding-left: calc(var(--space-sm) + var(--indent) * 2cqw);
+  }
+
+  .entry-place {
+    display: none;
+  }
+}
