@@ -374,3 +374,44 @@
 .changes-depth + .copy-button {
   margin-left: 0;
 }
+
+/* DIF-12。画面案 Fin-Diff の「流すテスト」 */
+.changes-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 10px var(--space-md);
+  background: var(--ground);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+}
+
+/* 長いコマンドも省かずに折り返し、送って読めるようにする */
+.changes-command code {
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 160px;
+  overflow: auto;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+
+.changes-tests-text {
+  margin: var(--space-sm) 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.changes-untested {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--warning);
+}
+
+.changes-untested svg {
+  flex: 0 0 auto;
+}

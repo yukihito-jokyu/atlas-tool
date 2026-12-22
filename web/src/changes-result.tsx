@@ -3,6 +3,7 @@ import type { ChangesResponse } from "./api-types";
 import { ChangeCounts } from "./changes-counts";
 import { useSelectedBranches } from "./changes-data";
 import { ChangePlaces } from "./changes-places";
+import { ChangeTests } from "./changes-tests";
 import { unchangedText } from "./changes-unchanged";
 import { namesOf, unreadableNotices } from "./changes-unreadable";
 import { WarningIcon } from "./icons";
@@ -66,6 +67,7 @@ function Result({ data }: { data: ChangesResponse }) {
     <>
       <ChangeCounts data={data} />
       <ChangePlaces data={data} />
+      <ChangeTests data={data} />
     </>
   );
 }
