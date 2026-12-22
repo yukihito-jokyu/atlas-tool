@@ -171,3 +171,15 @@ func TestTourFindsInitByLine(t *testing.T) {
 		slices.Reverse(a.Functions)
 	}
 }
+
+func TestTourCountsOnlyCalledFunctions(t *testing.T) {
+	t.Parallel()
+
+	a := calling([]string{"m.main > m.first passed", "m.main > m.second passed", "m.main > m.third passed"})
+	a.Functions[0].Comment = "main は後で呼ぶ関数を並べる。"
+
+	want := []TourFile{{"m.go", "main は後で呼ぶ関数を並べる。"}}
+	if got := Tour(a); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Tour() = %q, want %q", got, want)
+	}
+}

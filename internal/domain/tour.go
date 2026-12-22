@@ -115,7 +115,8 @@ func newTour(a *Analysis) *tour {
 
 	for _, call := range a.Calls {
 		file := call.File
-		if call.Kind == CallFuncValue || isTestFile(file) || isTestFile(t.fileOf(call.Callee, call.File, call.Line)) {
+		isCalled := call.Kind == CallDirect || call.Kind == CallInterface
+		if !isCalled || isTestFile(file) || isTestFile(t.fileOf(call.Callee, call.File, call.Line)) {
 			continue
 		}
 
