@@ -339,3 +339,32 @@ test("HOT-04。選んだ行が並べ替えで出した件数の外へ移った�
   await expect(row(page, churnPath).getByRole("cell").first()).toHaveText(String(churnRank));
   await expect(row(page, churnPath)).toHaveAttribute("data-selected", "true");
 });
+
+test("HOT-04。履歴で並べ方が変わっても、フォーカスを置いた行は出し続ける", async ({ page }) => {
+  await answer(page, sortResponse);
+  await page.goto(`${hash}&sort=changes`);
+  await sortButton(page, "総合").click();
+  await page.goBack();
+  await expectTop(page, [churnPath, busyPath, bothPath, widePath]);
+  const churn = row(page, churnPath).getByRole("button", { name: churnPath });
+  await churn.focus();
+
+  await page.goForward();
+
+  await expect(sortButton(page, "総合")).toHaveAttribute("aria-pressed", "true");
+  await expect(row(page, churnPath).getByRole("cell").first()).toHaveText(String(churnRank));
+  await expect(churn).toBeFocused();
+  await expectShown(page, twoPages);
+});
+
+test("HOT-04。幅 320px でも、並べ方のボタンは画面に収まる", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await answer(page, sortResponse);
+  await page.goto(hash);
+  await expect(rows(page)).toHaveCount(firstRows);
+
+  const head = await page.locator(".hotspots-head").boundingBox();
+  const last = await sortButton(page, "変更の多さ").boundingBox();
+  expect(last!.x + last!.width).toBeLessThanOrEqual(head!.x + head!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
