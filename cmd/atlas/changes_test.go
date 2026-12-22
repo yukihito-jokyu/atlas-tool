@@ -195,6 +195,8 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 		t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
 	}
 
+	assertDigestsFollowEdits(t, site, repo)
+
 	assertOnlyComparedFiles(t, dir)
 	removeProject(t, site)
 
@@ -269,59 +271,53 @@ func TestRunShowsTheChangedFilesOfTheDesign(t *testing.T) {
 	}
 }
 
-// DIF-11。確認する場所の指紋は、たどって届く関数を直すと変わり、関係のない変更と行のずれでは変わらない。
-// 解析は重いので、比べ直すのは 1 回にする。変更した関数をさらに直したときは、domain のテストで確かめる
-func TestRunDigestsThePlacesByTheCodeTheyDependOn(t *testing.T) {
-	t.Parallel()
+// assertDigestsFollowEdits は、DIF-11 の指紋が、たどって届く関数を直すと変わり、関係のない変更と行のずれでは変わらないことを確かめる。
+// 解析は重いので、画面案の変更を比べたテストの続きで、1 回だけ比べ直す。変更した関数をさらに直したときは、domain のテストで確かめる
+func assertDigestsFollowEdits(t *testing.T, site, repo string) {
+	t.Helper()
 
-	repo := filepath.Join(t.TempDir(), "shop-api")
-	changeSample(t, repo)
-
-	site, _ := startRunIn(t, t.TempDir(), freeAddress(t), nil)
-	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
-		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
-	}
-
-	digests := func() map[string]string {
-		t.Helper()
-
-		if got := postJSON(t, site+"/api/projects/shop-api/changes", ""); got != http.StatusAccepted {
-			t.Fatalf("POST changes = %d, want %d", got, http.StatusAccepted)
-		}
-
-		waitCompared(t, site)
-
-		found := map[string]string{}
-		for _, place := range readChanges(t, site, "?depth=all").Places {
-			found[place.Name] = place.Digest
-		}
-
-		return found
-	}
-
-	edit := func(name, old, replaced string) {
-		t.Helper()
-
-		code := runGit(t, repo, "show", "HEAD:"+name)
-		if !strings.Contains(code, old) {
-			t.Fatalf("%s = %q, want it to contain %q", name, code, old)
-		}
-
-		write(t, repo, name, strings.Replace(code, old, replaced, 1))
-		runGit(t, repo, "commit", "-q", "-a", "-m", "edit "+name)
-	}
-
-	before := digests()
+	digests := placeDigests(t, site)
 
 	// 届かない関数を足して上の行をずらし、Quote を直す。直した Quote は、変更した関数になり、確認する場所からなくなる
-	edit("internal/order/price.go", "import \"shop-api/internal/model\"\n",
+	commitEdit(t, repo, "internal/order/price.go", "import \"shop-api/internal/model\"\n",
 		"import \"shop-api/internal/model\"\n\nfunc unused() int { return 1 }\n")
-	edit("internal/order/quote.go", "Total: CalcTotal(lines),", "Total: CalcTotal(lines) + 0,")
+	commitEdit(t, repo, "internal/order/quote.go", "Total: CalcTotal(lines),", "Total: CalcTotal(lines) + 0,")
+
+	if got := postJSON(t, site+"/api/projects/shop-api/changes", ""); got != http.StatusAccepted {
+		t.Fatalf("POST changes after editing = %d, want %d", got, http.StatusAccepted)
+	}
+
+	waitCompared(t, site)
 
 	want := []string{"Quote", "QuoteHandler.Get", "RegisterRoutes", "main"}
-	if changed := changedDigests(before, digests()); !slices.Equal(changed, want) {
-		t.Errorf("changed %q, want %q", changed, want)
+	if changed := changedDigests(digests, placeDigests(t, site)); !slices.Equal(changed, want) {
+		t.Errorf("digests changed by editing = %q, want %q", changed, want)
 	}
+}
+
+// placeDigests は、すべての段の確認する場所の、名前ごとの指紋を返す。
+func placeDigests(t *testing.T, site string) map[string]string {
+	t.Helper()
+
+	found := map[string]string{}
+	for _, place := range readChanges(t, site, "?depth=all").Places {
+		found[place.Name] = place.Digest
+	}
+
+	return found
+}
+
+// commitEdit は、repo の name の old を replaced に置き換えて、コミットする。
+func commitEdit(t *testing.T, repo, name, old, replaced string) {
+	t.Helper()
+
+	code := runGit(t, repo, "show", "HEAD:"+name)
+	if !strings.Contains(code, old) {
+		t.Fatalf("%s = %q, want it to contain %q", name, code, old)
+	}
+
+	write(t, repo, name, strings.Replace(code, old, replaced, 1))
+	runGit(t, repo, "commit", "-q", "-a", "-m", "edit "+name)
 }
 
 // changedDigests は、before から after で指紋が変わった名前を、名前の順に返す。after にない名前も入れる。
