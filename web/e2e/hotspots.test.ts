@@ -2,34 +2,22 @@
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 
-import type { AnalysisResponse, HotspotItem, HotspotsResponse } from "../src/api-types";
-import { answerCode, sampleCode } from "./code-server";
+import type { HotspotItem, HotspotsResponse } from "../src/api-types";
+import {
+  answer,
+  codeHead,
+  fillerPath,
+  hash,
+  hotspot,
+  hotspotsAPI,
+  orderPath,
+  pricePath,
+  row,
+  rows,
+  sampleResponse,
+  total,
+} from "./hotspots-server";
 
-const analyzed: AnalysisResponse = {
-  state: "analyzed",
-  stage: "",
-  branch: "",
-  started: "",
-  reason: "",
-  failed: "",
-  previous: "",
-  files: 21,
-  functions: 31,
-  calls: 38,
-  percent: 0,
-  remaining: 0,
-};
-
-// counts は「使っているファイルの数 変更回数 テスト」
-function hotspot(path: string, counts: string, score: string): HotspotItem {
-  const [users, changes, tests] = counts.split(" ");
-  return { path, users: Number(users), changes: Number(changes), tested: tests === "あり", score };
-}
-
-const orderPath = "internal/model/order.go";
-const pricePath = "internal/order/price.go";
-const fillers = 44;
-const fillerPath = (n: number) => `internal/gen/f${n}.go`;
 const firstRows = 20;
 const twoPages = 40;
 // 2 ページ目の最初の行の、詰め物の番号
@@ -37,45 +25,6 @@ const firstOnPage2 = 15;
 // 2 ページ目に出る、詰め物の番号
 const onPage2 = 25;
 const serverError = 500;
-
-// testdata/sample に画面案の変更回数を渡したときの注意度（要件定義書の 5.10）と、半端な注意度の行と、注意度 0 の行
-const sampleHotspots: HotspotItem[] = [
-  hotspot(orderPath, "4 9 なし", "54"),
-  hotspot(pricePath, "2 14 あり", "28"),
-  hotspot("internal/order/service.go", "2 11 あり", "22"),
-  hotspot("internal/handler/quote.go", "2 6 なし", "18"),
-  hotspot("internal/order/quote.go", "1 8 なし", "12"),
-  hotspot("internal/order/discount.go", "1 7 なし", "10.5"),
-  ...Array.from({ length: fillers }, (_, i) => hotspot(fillerPath(i + 1), "0 0 なし", "0")),
-];
-const total = sampleHotspots.length;
-const hash = "/#/hotspot?project=shop-api";
-
-const sampleResponse: HotspotsResponse = { days: 90, hotspots: sampleHotspots };
-
-async function answer(page: Page, found: HotspotsResponse | number = sampleResponse) {
-  await page.route("/api/projects/shop-api/analysis", (route) => route.fulfill({ json: analyzed }));
-  await page.route("/api/projects/shop-api/git", (route) => route.fulfill({ json: { problem: "" } }));
-  const asked: string[] = [];
-  await page.route("/api/projects/shop-api/hotspots", async (route) => {
-    asked.push(route.request().url());
-    await (typeof found === "number" ? route.fulfill({ status: found }) : route.fulfill({ json: found }));
-  });
-  const code = await answerCode(page, (file) => ({ status: 200, json: sampleCode(file) }));
-  return { asked, code };
-}
-
-function rows(page: Page) {
-  return page.getByRole("table").locator("tbody tr");
-}
-
-function row(page: Page, path: string) {
-  return rows(page).filter({ has: page.getByRole("button", { name: path, exact: true }) });
-}
-
-function codeHead(page: Page) {
-  return page.getByRole("region", { name: "コード" }).getByRole("heading", { level: 2 });
-}
 
 test("HOT-07。行に、注意度とその計算を出す", async ({ page }) => {
   await answer(page);
@@ -209,7 +158,7 @@ test("NAV-03。表にないファイルは、注意度の最も高いファイ�
 });
 
 test("NAV-06。行にするファイルがなければ、ないことと理由を出す", async ({ page }) => {
-  await answer(page, { days: 90, hotspots: [] });
+  await answer(page, { period: "90d", hotspots: [] });
   await page.goto(hash);
 
   await expect(page.getByRole("heading", { name: "注意するファイルはありません", level: 2 })).toBeVisible();
@@ -223,8 +172,8 @@ test("履歴を読めなければ、理由の場所を出し、もう一度読�
 
   await expect(page.getByRole("heading", { name: "注意するファイルを読み込めませんでした", level: 2 })).toBeVisible();
 
-  await page.unroute("/api/projects/shop-api/hotspots");
-  await page.route("/api/projects/shop-api/hotspots", (route) => route.fulfill({ json: sampleResponse }));
+  await page.unroute(hotspotsAPI);
+  await page.route(hotspotsAPI, (route) => route.fulfill({ json: sampleResponse }));
   await page.getByRole("button", { name: "もう一度読み込む" }).click();
 
   await expect(rows(page)).toHaveCount(firstRows);
@@ -233,9 +182,9 @@ test("履歴を読めなければ、理由の場所を出し、もう一度読�
 
 test("履歴を読む間は、数えていることを出す", async ({ page }) => {
   await answer(page);
-  await page.unroute("/api/projects/shop-api/hotspots");
+  await page.unroute(hotspotsAPI);
   const held: Route[] = [];
-  await page.route("/api/projects/shop-api/hotspots", (route) => {
+  await page.route(hotspotsAPI, (route) => {
     held.push(route);
   });
   await page.goto(hash);
@@ -262,7 +211,7 @@ const sortHotspots: HotspotItem[] = [
 ];
 const sortTotal = sortHotspots.length;
 const churnRank = 25;
-const sortResponse: HotspotsResponse = { days: 90, hotspots: sortHotspots };
+const sortResponse: HotspotsResponse = { period: "90d", hotspots: sortHotspots };
 
 function sortButton(page: Page, name: string) {
   return page.getByRole("group", { name: "並べ方" }).getByRole("button", { name, exact: true });

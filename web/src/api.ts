@@ -105,9 +105,10 @@ export async function fetchFunctionMap(project: string, choice: FunctionChoice, 
   return await fetchSaved<FunctionMapResponse>(`/api/projects/${encodeURIComponent(project)}/function-map?${query}`);
 }
 
-// HOT-01、HOT-06。注意度の高い順に、テスト以外のすべてのファイルを返す
-export async function fetchHotspots(project: string) {
-  return await fetchSaved<HotspotsResponse>(`/api/projects/${encodeURIComponent(project)}/hotspots`);
+// HOT-01、HOT-03、HOT-06。注意度の高い順に、テスト以外のすべてのファイルを返す
+export async function fetchHotspots(project: string, period: string) {
+  const query = new URLSearchParams({ period }).toString();
+  return await fetchSaved<HotspotsResponse>(`/api/projects/${encodeURIComponent(project)}/hotspots?${query}`);
 }
 
 // TUR-01、TUR-02。初めて読む人がファイルを読む順番を返す

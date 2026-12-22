@@ -6,8 +6,9 @@ function itemsOf(menu: HTMLElement | null) {
   return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem], input") ?? [])];
 }
 
-// WAI-ARIA のメニューボタン。項目は矢印のほかに Tab でもたどれ、フォーカスがメニューの外へ出たら、ボタンへ戻るときも閉じる
-export function useMenuButton() {
+// WAI-ARIA のメニューボタン。項目は矢印のほかに Tab でもたどれ、フォーカスがメニューの外へ出たら、ボタンへ戻るときも閉じる。
+// value を渡すと、URL が変わっても閉じず、value が変わったときだけ閉じる。画面が URL を置き換えるだけで、選んでいる途中のメニューが閉じないように
+export function useMenuButton(value?: string) {
   const [open, setOpen] = useState<"closed" | "first" | "last">("closed");
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -28,7 +29,7 @@ export function useMenuButton() {
 
   // 履歴を戻ると、開いたまま中の項目が描き直されて、フォーカスが失われる
   useEffect(() => {
-    if (open === "closed") {
+    if (open === "closed" || value !== undefined) {
       return;
     }
     const onHash = () => {
@@ -37,7 +38,17 @@ export function useMenuButton() {
     };
     globalThis.addEventListener("hashchange", onHash);
     return () => globalThis.removeEventListener("hashchange", onHash);
-  }, [open]);
+  }, [open, value]);
+
+  const openedWith = useRef(value);
+  useEffect(() => {
+    if (open === "closed") {
+      openedWith.current = value;
+    } else if (value !== openedWith.current) {
+      setOpen("closed");
+      buttonRef.current?.focus();
+    }
+  }, [open, value]);
 
   function onButtonKey(event: KeyboardEvent) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
