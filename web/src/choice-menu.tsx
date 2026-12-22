@@ -20,11 +20,18 @@ export function ChoiceMenu({ name, choices, value, onChoose, showName = false }:
   const { isOpen } = menu;
   const menuRef = menu.menuProps.ref;
 
-  // ボタンが行の左へ折り返すと、右に揃えたメニューが画面の左へはみ出す。そのときだけボタンの左に揃える
+  // 開いた直後に測り、画面からはみ出す側と反対の、ボタンの端に揃える。右に揃えたメニューはボタンが行の左へ折り返すと左へ、
+  // 左に揃えたメニューはボタンが行の右にあると右へはみ出す
   useLayoutEffect(() => {
     const element = menuRef.current;
-    if (isOpen && element !== null && element.getBoundingClientRect().left < 0) {
+    if (!isOpen || element === null) {
+      return;
+    }
+    const { left, right } = element.getBoundingClientRect();
+    if (left < 0) {
       element.classList.add("choice-menu-start");
+    } else if (right > document.documentElement.clientWidth) {
+      element.classList.add("choice-menu-end");
     }
   }, [isOpen, menuRef]);
   const label = choices.find((choice) => choice.value === value)?.label;

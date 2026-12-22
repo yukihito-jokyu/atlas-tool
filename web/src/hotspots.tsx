@@ -1,5 +1,5 @@
 // 画面案 Fin-Hotspot。右に注意度の表、左に選んだファイルのコードを出す
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { fetchHotspots } from "./api";
 import type { HotspotItem } from "./api-types";
@@ -91,6 +91,7 @@ function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string 
   const [file, setFile] = useScreenParam("file", "", () => true);
   const [sort] = useSort();
   const filter = useHotspotFilter(hotspots);
+  const [count, setCount] = useState(0);
   const { matches } = filter;
   const rows = useMemo(
     () =>
@@ -128,7 +129,7 @@ function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string 
       {rows.length === 0 ? (
         <StateView kind="empty" title="条件に合うファイルはありません" description={emptyFilterText(filter)} />
       ) : (
-        <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} />
+        <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} count={count} setCount={setCount} />
       )}
       {selected !== "" && (
         <div className="hotspot-code">

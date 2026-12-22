@@ -112,6 +112,34 @@ test("NAV-06。絞り込んで 0 件のときは、そのことと条件を変�
   await expect(codeHead(page)).toHaveText(heading(orderPath));
 });
 
+test("HOT-06。絞り込みで一度 0 件になっても、出していた件数を減らさない", async ({ page }) => {
+  await answer(page);
+  await page.goto(`${hash}&folder=internal%2Fgen`);
+
+  await page.getByRole("button", { name: "続きを見る" }).click();
+  await expect(page.getByText("44ファイル中 40件")).toBeVisible();
+  await choose(page, "テスト", "あり");
+  await expect(page.getByText("条件に合うファイルはありません")).toBeVisible();
+  await choose(page, "テスト", "すべて");
+
+  await expect(page.getByText("44ファイル中 40件")).toBeVisible();
+});
+
+for (const [name, param] of [
+  ["テスト", "tests=hide"],
+  ["フォルダ", "folder=nothing"],
+] as const) {
+  test(`HOT-05。URL の ${param} を開いて「すべて」を選ぶと、URL から外す`, async ({ page }) => {
+    await answer(page);
+    await page.goto(`${hash}&${param}`);
+    await expect(rows(page).first()).toContainText(orderPath);
+
+    await choose(page, name, "すべて");
+
+    await expect(page).not.toHaveURL(new RegExp(param, "u"));
+  });
+}
+
 test("HOT-05。解析の結果にないフォルダは、すべてとして扱う", async ({ page }) => {
   await answer(page);
   await page.goto(`${hash}&folder=nothing`);
@@ -120,9 +148,21 @@ test("HOT-05。解析の結果にないフォルダは、すべてとして扱�
   await expect(rows(page).first()).toContainText(orderPath);
 });
 
-for (const name of ["フォルダ", "テスト"]) {
-  test(`幅 320px でも、${name}のメニューは画面に収まる`, async ({ page }) => {
-    const width = 320;
+// 画面のいちばん狭い幅と、メニューを行の左ではなくボタンの左に揃え始める幅から、テストのボタンが右に寄った幅まで
+const narrowest = 320;
+const buttonAligned = 480;
+const middle = 500;
+const wide = 540;
+
+for (const [name, width] of [
+  ["フォルダ", narrowest],
+  ["テスト", narrowest],
+  ["フォルダ", middle],
+  ["テスト", buttonAligned],
+  ["テスト", middle],
+  ["テスト", wide],
+] as const) {
+  test(`幅 ${width}px でも、${name}のメニューは画面に収まる`, async ({ page }) => {
     await page.setViewportSize({ width, height: 640 });
     await answer(page);
     await page.goto(hash);

@@ -32,11 +32,14 @@ type TableProps = {
   hotspots: RankedHotspot[];
   selected: string;
   onSelect: (path: string) => void;
+  // 絞り込んで 0 件になると表を外すので、出す件数は表の外で持つ。上位 20 件より少ない値は 20 件とする
+  count: number;
+  setCount: (count: number) => void;
 };
 
 // 選んだファイルが上位 20 件の外でも、開き直したときと「戻る」で、その行まで出す
-export function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
-  const [count, setCount] = useState(pageSize);
+export function HotspotTable({ hotspots, selected, onSelect, count: kept, setCount }: TableProps) {
+  const count = Math.max(kept, pageSize);
   const [focusAt, setFocusAt] = useState(-1);
   // 履歴の「戻る」「進む」で並べ方が変わっても、フォーカスを置いた行を消さない
   const [focused, setFocused] = useState("");
