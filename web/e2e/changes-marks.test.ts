@@ -137,7 +137,8 @@ test("保存できなければ、保存してある印に戻して知らせ、�
   await expect.poll(() => marks.sent).toHaveLength(1);
 
   failing = true;
-  await check(page, "Quote").check();
+  // 保存に失敗すると印はすぐ外れるので、押した後に付いたかを確かめる check() ではなく click() で押す
+  await check(page, "Quote").click();
   await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
   await expect(check(page, "Quote")).not.toBeChecked();
   await expect(check(page, "CalcTotal")).toBeChecked();
@@ -315,7 +316,8 @@ test("保存できなかった後に開き直すと、読み終える前に知�
   await answerMarks(page, () => failing);
   const reads = await holdBranchReads(page);
   await page.goto(changesHash);
-  await check(page, "Quote").check();
+  // 保存に失敗すると印はすぐ外れるので、押した後に付いたかを確かめる check() ではなく click() で押す
+  await check(page, "Quote").click();
   await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
 
   failing = false;

@@ -193,6 +193,40 @@ export type FunctionMapResponse = {
   entries: ReachedEntry[] | null;
 };
 
+export type EntryFunction = {
+  fullName: string;
+  name: string;
+  file: string;
+  line: number;
+};
+
+export type EntryItem = {
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  handler: EntryFunction;
+  middleware: number;
+};
+
+export type EntryStepItem = {
+  number: number;
+  depth: number;
+  first: number;
+  fn: EntryFunction;
+  comment: string;
+  callFile: string;
+  callLine: number;
+};
+
+export type EntryResponse = {
+  entries: EntryItem[] | null;
+  selected: number;
+  steps: EntryStepItem[] | null;
+  tests: EntryFunction[] | null;
+  unsure: EntryFunction[] | null;
+};
+
 export type NamedFile = {
   path: string;
   test: boolean;
@@ -293,6 +327,12 @@ export type UnreadablePackage = {
   cause?: string;
 };
 
+export type ChangeTest = {
+  file: string;
+  line: number;
+  name: string;
+};
+
 export type ChangesResponse = {
   state: string;
   worktree: boolean;
@@ -317,6 +357,8 @@ export type ChangesResponse = {
   unread: string[] | null;
   unreadable: UnreadablePackage[] | null;
   missing: string[] | null;
+  tests: ChangeTest[] | null;
+  testCommand: string;
 };
 
 export type BranchItem = {
@@ -373,6 +415,19 @@ export type FileDiffResponse = {
   hunks: DiffHunk[] | null;
   omitted: number;
   replaced: boolean;
+};
+
+export type HotspotItem = {
+  path: string;
+  users: number;
+  changes: number;
+  tested: boolean;
+  score: string;
+};
+
+export type HotspotsResponse = {
+  days: number;
+  hotspots: HotspotItem[] | null;
 };
 
 export type MarkedFunction = {

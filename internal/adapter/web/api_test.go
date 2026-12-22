@@ -724,15 +724,23 @@ type projectList struct {
 	functionMapErr error
 	chosen         []usecase.FunctionChoice
 	limits         []int
+	entries        map[string]usecase.EntryView
+	entryErr       error
+	entryChoices   []usecase.EntryChoice
 	names          map[string]usecase.Names
 	namesErr       error
 	searches       map[string]usecase.CodeSearch
 	searched       []string
-	searchErr      error
+	// outside は、GoWork が返すフォルダ。
+	outside   []string
+	searchErr error
 	// searching を決めると、SearchCode は、要求がやめられるまで返らない
 	searching     chan struct{}
 	searchStopped chan struct{}
 	changes       *comparisons
+	hotspots      map[string][]domain.Hotspot
+	hotspotsErr   error
+	since         []time.Time
 	marks         []domain.Mark
 	markErr       error
 }

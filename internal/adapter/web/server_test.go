@@ -170,7 +170,8 @@ func TestServeRecordsStartAndStop(t *testing.T) {
 	empty := &projectList{}
 	logger := slog.New(slog.NewTextHandler(&record, nil))
 
-	if err := Serve(ctx, logger, ln, testToken, API{empty, empty, empty, empty, &comparisons{}, empty}); err != nil {
+	api := API{empty, empty, empty, empty, nil, &comparisons{}, empty, empty, empty.goWork}
+	if err := Serve(ctx, logger, ln, testToken, api); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,7 +195,8 @@ func TestServeStopsAddingAndWaitsForItWhenStopped(t *testing.T) {
 
 	go func() {
 		logger := slog.New(slog.NewTextHandler(&record, nil))
-		served <- Serve(ctx, logger, ln, testToken, API{adding, adding, adding, adding, &comparisons{}, adding})
+		served <- Serve(ctx, logger, ln, testToken,
+			API{adding, adding, adding, adding, nil, &comparisons{}, adding, adding, adding.goWork})
 	}()
 
 	go func() {
@@ -255,7 +257,17 @@ func startServerWith(t *testing.T, logger *slog.Logger, projects *projectList) s
 	served := make(chan error, 1)
 
 	go func() {
-		api := API{projects, projects, projects, projects, projects.changes, projects}
+		api := API{
+			projects,
+			projects,
+			projects,
+			projects,
+			projects,
+			projects.changes,
+			projects,
+			projects,
+			projects.goWork,
+		}
 		served <- Serve(ctx, logger, ln, testToken, api)
 	}()
 

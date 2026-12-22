@@ -7,7 +7,8 @@ import { EmptyIcon, ErrorIcon } from "./icons";
 const loadingDelayMs = 300;
 
 export type StateViewProps =
-  | { kind: "empty"; title: string; description: string }
+  // children は、文の後に続ける説明で、一覧などに使う
+  | { kind: "empty"; title: string; description: string; children?: ReactNode }
   // children は、読み込んだ後に出る部品と同じ大きさの、中身のない要素。output の中に置くので span などにする
   | { kind: "loading"; label: string; children: ReactNode }
   // focusRetry は、読み直しても失敗したときに、押したボタンへフォーカスを戻すためのもの
@@ -58,6 +59,7 @@ export function StateView(props: StateViewProps) {
       <span className="state-icon">{isError ? <ErrorIcon /> : <EmptyIcon />}</span>
       <h2>{props.title}</h2>
       <p>{props.description}</p>
+      {props.kind === "empty" && props.children}
       {isError && (
         <button ref={retryRef} type="button" onClick={props.onRetry}>
           もう一度読み込む

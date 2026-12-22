@@ -235,6 +235,58 @@ func TestChangeReviewNamesTheCalledFunctionThatIsGone(t *testing.T) {
 	}
 }
 
+// DIF-12。流すテストは、変更した関数から届く、go test が名前で選べる後のコードのテストで、段の上限で切らない。
+func TestChangeReviewNamesTheTestsToRun(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{
+		"a.Place > a.Total",
+		"main.main > a.Place",
+		"a_test.TestTotal > a.Total",
+		"a_test.help > a.Total",
+		"a_test.TestHelped > a_test.help",
+		"a_test.ExampleTotal > a.Total",
+		"a_test.FuzzTotal > a.Total",
+		"a_test.BenchmarkTotal > a.Total",
+		"a_test.TestMain > a.Total",
+		"a_test.Testify > a.Total",
+		"z_test.TestMain2 > main.main",
+		"(a_test.suite).TestTotal > a.Total",
+	}
+	before := calling(append(calls, "b_test.TestStill > a.Total", "b_test.TestGone > a.Total"))
+	after := calling(append(calls, "b_test.TestStill > b.Other"))
+	changes := Changes{Files: []ChangedFile{{Path: "a.go", Status: ChangeModified, Lines: lineChanges(1, 9, 1, 9)}}}
+
+	want := []string{
+		"a_test.FuzzTotal", "a_test.TestHelped", "a_test.TestTotal", "b_test.TestStill", "z_test.TestMain2",
+	}
+
+	for _, limit := range []int{0, 1} {
+		var got []string
+		for _, fn := range ReviewOf(changes, before, after, limit).Tests {
+			got = append(got, fn.FullName)
+		}
+
+		if !slices.Equal(got, want) {
+			t.Errorf("limit %d: tests = %q, want %q", limit, got, want)
+		}
+	}
+}
+
+// 変えたテストも流す。消したテストは流せない。
+func TestChangeReviewRunsTheChangedTests(t *testing.T) {
+	t.Parallel()
+
+	before := analysisOf("app a_test.go 1-9 TestOld; app a_test.go 11-19 TestSame", "")
+	after := analysisOf("app a_test.go 1-9 TestNew; app a_test.go 11-19 TestSame", "")
+	changes := Changes{Files: modified("a_test.go", 1, 9, 1, 9)}
+
+	tests := ReviewOf(changes, before, after, 0).Tests
+	if len(tests) != 1 || tests[0].FullName != "app.TestNew" {
+		t.Errorf("tests = %+v, want only TestNew", tests)
+	}
+}
+
 func TestChangesHaveGo(t *testing.T) {
 	t.Parallel()
 

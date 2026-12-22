@@ -34,7 +34,7 @@ func TestComparisonOfSelectedBranches(t *testing.T) {
 
 			want := Comparison{
 				State: domain.ProjectAnalyzed, Branch: "other", Base: base, Commits: 3, Last: lastCommit,
-				Compared: CommitPair{Base: base + "-tip", Head: tipOther},
+				Compared: CommitPair{Base: base + "-tip", Head: tipOther}, Dir: c.projects[0].Dir,
 			}
 			if fmt.Sprint(got) != fmt.Sprint(want) {
 				t.Errorf("Read(%+v) = %+v, want %+v", selected, got, want)

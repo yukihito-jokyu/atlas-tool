@@ -3,6 +3,7 @@ import type { ChangesResponse } from "./api-types";
 import { ChangeCounts } from "./changes-counts";
 import { useSelectedBranches } from "./changes-data";
 import { ChangePlaces } from "./changes-places";
+import { ChangeTests } from "./changes-tests";
 import { unchangedText } from "./changes-unchanged";
 import { namesOf, unreadableNotices } from "./changes-unreadable";
 import { WarningIcon } from "./icons";
@@ -60,12 +61,19 @@ function Notices({ data }: { data: ChangesResponse }) {
 
 function Result({ data }: { data: ChangesResponse }) {
   if (data.counts.changed === 0) {
-    return <StateView kind="empty" {...unchangedText(data)} />;
+    return (
+      <>
+        <StateView kind="empty" {...unchangedText(data)} />
+        {/* テストの関数だけを変えたときも、変えたテストは流せる。消しただけなら、流すテストがないことを出す */}
+        {(data.functions?.length ?? 0) > 0 && <ChangeTests data={data} />}
+      </>
+    );
   }
   return (
     <>
       <ChangeCounts data={data} />
       <ChangePlaces data={data} />
+      <ChangeTests data={data} />
     </>
   );
 }

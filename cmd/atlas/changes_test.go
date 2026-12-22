@@ -3,8 +3,10 @@ package main
 import (
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,10 +85,16 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	}
 
 	want := web.ChangesResponse{
-		State: string(domain.ProjectAnalyzed), Branch: "feature/bulk-discount", Base: "main", Current: true, Depth: 3,
-		Commits: 1, Last: committed(t, repo, "feature/bulk-discount"),
+		State:      string(domain.ProjectAnalyzed),
+		Branch:     "feature/bulk-discount",
+		Base:       "main",
+		Current:    true,
+		Depth:      3,
+		Commits:    1,
+		Last:       committed(t, repo, "feature/bulk-discount"),
 		Counts:     web.ChangeCounts{Changed: 1, Impacts: 5, Untested: 3, Entries: 2},
-		BaseCommit: commitOf(t, repo, "main"), HeadCommit: commitOf(t, repo, "feature/bulk-discount"),
+		BaseCommit: commitOf(t, repo, "main"),
+		HeadCommit: commitOf(t, repo, "feature/bulk-discount"),
 		Functions: []web.FileFunctions{
 			{File: "internal/order/price.go", Functions: []web.ChangedFunction{
 				{Name: "applyDiscount", Status: "modified", Line: 16, OldLine: 16},
@@ -95,7 +103,8 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 				{ID: 1, Name: "TestBulkDiscount", Status: "added", Test: true, Line: 32},
 			}},
 		},
-		Files: 2, GoFiles: 2,
+		Files:   2,
+		GoFiles: 2,
 		// 4 段目の RegisterRoutes と、5 段目の main
 		Deeper: 2,
 		Places: []web.ChangePlace{
@@ -145,7 +154,17 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 			{Method: "POST", Path: "/orders", File: "cmd/api/main.go", Line: 18},
 			{Method: "GET", Path: "/quotes", File: "cmd/api/main.go", Line: 19},
 		},
-		Unread: []string{}, Unreadable: []web.UnreadablePackage{}, Missing: []string{},
+		Unread:     []string{},
+		Unreadable: []web.UnreadablePackage{},
+		Missing:    []string{},
+		// DIF-12。足したテストと、CalcTotal と Service.PlaceOrder をじかに呼ぶテスト
+		Tests: []web.ChangeTest{
+			{File: "internal/order/price_test.go", Line: 9, Name: "TestCalcTotal"},
+			{File: "internal/order/price_test.go", Line: 32, Name: "TestBulkDiscount"},
+			{File: "internal/order/service_test.go", Line: 14, Name: "TestPlaceOrder"},
+		},
+		TestCommand: "cd " + repo +
+			" && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
 	}
 	got := readChanges(t, site, "")
 
@@ -156,6 +175,8 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("GET changes =\n%+v\nwant\n%+v", got, want)
 	}
+
+	assertRunsTests(t, want.TestCommand, []string{"TestBulkDiscount", "TestCalcTotal", "TestPlaceOrder"})
 
 	if got := readChanges(t, site, "?depth=all"); got.Counts.Impacts != 7 || got.Deeper != 0 {
 		t.Errorf("GET changes?depth=all = %+v, want 7 impacts and none deeper", got)
@@ -333,6 +354,35 @@ func changedDigests(before, after map[string]string) []string {
 	slices.Sort(changed)
 
 	return changed
+}
+
+// assertRunsTests は、端末に貼ったときと同じく、ほかのフォルダの sh で command を動かし、names のテストだけを流すことを確かめる。
+// 画面案の変更は 5 点の割引をやめるので、TestCalcTotal は通らない。流すテストは、それを見つけるためのものである。
+func assertRunsTests(t *testing.T, command string, names []string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", command)
+	cmd.Dir = t.TempDir()
+	// 流したテストの名前を出させる。GOTOOLCHAIN は、ほかの版の go を取得しないため
+	cmd.Env = append(os.Environ(), "GOFLAGS=-v", "GOTOOLCHAIN=local")
+
+	out, err := cmd.CombinedOutput()
+
+	var ran, failed []string
+
+	for _, match := range regexp.MustCompile(`(?m)^--- (PASS|FAIL): (\S+)`).FindAllSubmatch(out, -1) {
+		ran = append(ran, string(match[2]))
+		if string(match[1]) == "FAIL" {
+			failed = append(failed, string(match[2]))
+		}
+	}
+
+	slices.Sort(ran)
+
+	if !slices.Equal(ran, names) || !slices.Equal(failed, []string{"TestCalcTotal"}) || err == nil {
+		t.Errorf("%s ran %q and failed %q (%v), want %q and only TestCalcTotal failed\n%s",
+			command, ran, failed, err, names, out)
+	}
 }
 
 func commitOf(t *testing.T, repo, branch string) string {

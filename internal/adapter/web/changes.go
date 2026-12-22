@@ -75,6 +75,18 @@ type ChangesResponse struct {
 	// どちらかがあれば、影響も見落としているかもしれない。Unreadable は、nothingReadable で failed のときも入れる。
 	Unreadable []UnreadablePackage `json:"unreadable"`
 	Missing    []string            `json:"missing"`
+	// Tests は、流すテスト（DIF-12）。変更したテストと、変更した関数から届くテストを、depth に関わらず、ファイル、行の順に並べる。
+	// 作業中のフォルダにあるとは限らない、後のコードのテストである。
+	Tests []ChangeTest `json:"tests"`
+	// TestCommand は、tests を流すコマンド。端末に貼れば、どのフォルダからでも、作業中のフォルダのコードで流す。tests がなければ空にする。
+	TestCommand string `json:"testCommand"`
+}
+
+// ChangeTest は、流すテストの関数。line は、始まる行。
+type ChangeTest struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Name string `json:"name"`
 }
 
 // UnreadablePackage は、読めなかったパッケージと、その理由。コードの中身と、go の出した文は入れない。
@@ -180,6 +192,7 @@ func handleChanges(
 	logger *slog.Logger,
 	status int,
 	read func(ctx context.Context, id string, selected usecase.Selection, limit int) (usecase.Comparison, error),
+	goWork GoWork,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
@@ -196,7 +209,12 @@ func handleChanges(
 			return
 		}
 
-		writeJSON(w, r, logger, status, newChangesResponse(found, limit))
+		var outside []string
+		if len(found.Review.Tests) > 0 {
+			outside = goWork(r.Context(), found.Dir, testFolders(found.Review.Tests))
+		}
+
+		writeJSON(w, r, logger, status, newChangesResponse(found, limit, outside))
 	}
 }
 
@@ -204,7 +222,7 @@ func isWorktree(query url.Values) bool {
 	return query.Get("worktree") == "1"
 }
 
-func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
+func newChangesResponse(found usecase.Comparison, limit int, outside []string) ChangesResponse {
 	review := found.Review
 	res := ChangesResponse{
 		State:       string(found.State),
@@ -226,13 +244,19 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 			Untested: review.Untested(),
 			Entries:  len(review.Entries),
 		},
-		Functions:  newFileFunctions(review.Files),
-		Deeper:     review.Deeper,
-		Places:     make([]ChangePlace, 0, len(review.Places)),
-		Entries:    make([]ChangeEntry, 0, len(review.Entries)),
-		Unread:     append([]string{}, review.Unread...),
-		Unreadable: newUnreadable(review.Unreadable),
-		Missing:    append([]string{}, review.Missing...),
+		Functions:   newFileFunctions(review.Files),
+		Deeper:      review.Deeper,
+		Places:      make([]ChangePlace, 0, len(review.Places)),
+		Entries:     make([]ChangeEntry, 0, len(review.Entries)),
+		Unread:      append([]string{}, review.Unread...),
+		Unreadable:  newUnreadable(review.Unreadable),
+		Missing:     append([]string{}, review.Missing...),
+		Tests:       make([]ChangeTest, 0, len(review.Tests)),
+		TestCommand: testCommand(found.Dir, review.Tests, outside),
+	}
+
+	for _, test := range review.Tests {
+		res.Tests = append(res.Tests, ChangeTest{File: test.File, Line: test.StartLine, Name: test.Name})
 	}
 
 	if found.State == domain.ProjectAnalyzing {

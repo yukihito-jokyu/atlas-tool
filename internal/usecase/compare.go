@@ -109,6 +109,8 @@ type Comparison struct {
 	Progress ComparisonProgress
 	// Review は、解析済みのときの結果。後のコードで 1 つも読めずに失敗したときは、Unreadable だけを入れる。
 	Review domain.ChangeReview
+	// Dir は、解析済みのときの、プロジェクトのフォルダ。Review のパスは、ここから数える。
+	Dir string
 }
 
 // BranchList は、比べるブランチの候補（DIF-01）。
@@ -240,6 +242,7 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	}
 
 	result.Review = domain.ReviewOf(changes, before, after, limit)
+	result.Dir = project.Dir
 
 	return result, nil
 }
