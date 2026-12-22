@@ -1,0 +1,186 @@
+package git
+
+import (
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+func TestChangeCountsOfEachPeriod(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+
+	for i, days := range []int{400, 200, 100, 60, 10} {
+		file := "hot.go"
+		if days == 100 {
+			file = "cold.go"
+		}
+
+		writeFile(t, filepath.Join(dir, file), strings.Repeat("// change\n", i+1))
+		commitAt(t, dir, now.AddDate(0, 0, -days))
+	}
+
+	cases := map[domain.ChurnPeriod]map[string]int{
+		domain.Churn30Days: {"hot.go": 1},
+		domain.Churn90Days: {"hot.go": 2},
+		domain.Churn1Year:  {"hot.go": 3, "cold.go": 1},
+	}
+	for period, want := range cases {
+		if got := changeCounts(t, dir, period.Since(now)); !maps.Equal(got, want) {
+			t.Errorf("ChangeCounts(%s) = %v, want %v", period, got, want)
+		}
+	}
+}
+
+func TestChangeCountsFollowRenames(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+
+	body := strings.Repeat("func f() {}\n", 20)
+	writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body)
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body+"// one\n")
+	commitAt(t, dir, now.AddDate(0, 0, -9))
+	gitOutput(t, dir, "mv", "old.go", "mid.go")
+	commitAt(t, dir, now.AddDate(0, 0, -8))
+	gitOutput(t, dir, "mv", "mid.go", "new.go")
+	writeFile(t, filepath.Join(dir, "new.go"), "package a\n"+body+"// one\n// two\n")
+	commitAt(t, dir, now.AddDate(0, 0, -7))
+	// 前の名前で作り直したファイルは、別のファイルとして数える
+	writeFile(t, filepath.Join(dir, "old.go"), "package b\n")
+	commitAt(t, dir, now.AddDate(0, 0, -6))
+
+	want := map[string]int{"new.go": 4, "old.go": 1}
+	if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+func TestChangeCountsSkipMergeCommits(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	writeFile(t, filepath.Join(dir, "b.go"), "package b\n")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+	gitOutput(t, dir, "switch", "-q", "-c", "side")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\n// side\n")
+	commitAt(t, dir, now.AddDate(0, 0, -4))
+	gitOutput(t, dir, "switch", "-q", "main")
+	writeFile(t, filepath.Join(dir, "b.go"), "package b\n\n// main\n")
+	commitAt(t, dir, now.AddDate(0, 0, -3))
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	// マージで変えたファイルも、マージの分は数えない
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\n// side\n// merged\n")
+	commitAt(t, dir, now.AddDate(0, 0, -2))
+
+	if parents := strings.Fields(gitOutput(t, dir, "log", "-1", "--format=%P")); len(parents) != 2 {
+		t.Fatalf("HEAD has parents %v, want a merge", parents)
+	}
+
+	want := map[string]int{"a.go": 2, "b.go": 2}
+	if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+func TestChangeCountsOfASubfolderCountPathsFromIt(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+
+	want := map[string]int{"sub.go": 1}
+	if got := changeCounts(t, filepath.Join(dir, "sub"), time.Now().AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+func TestChangeCountsIgnoreTheSettingsOfTheUser(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+
+	body := strings.Repeat("one\n", 30)
+	writeFile(t, filepath.Join(dir, "old1.go"), body)
+	writeFile(t, filepath.Join(dir, "old2.go"), strings.Repeat("two\n", 30))
+	commitAt(t, dir, now.AddDate(0, 0, -3))
+	gitOutput(t, dir, "mv", "old1.go", "new1.go")
+	gitOutput(t, dir, "mv", "old2.go", "new2.go")
+	commitAt(t, dir, now.AddDate(0, 0, -2))
+
+	ran := filepath.Join(t.TempDir(), "ran")
+	program := filepath.Join(t.TempDir(), "program")
+	writeFile(t, program, "#!/bin/sh\necho ran >> '"+ran+"'\n")
+
+	if err := os.Chmod(program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".gitconfig"), hostileConfig(program, filepath.Join(home, "order"))+
+		"[log]\n\tshowRoot = false\n\tfollow = true\n\tshowSignature = true\n[gpg]\n\tprogram = "+program+"\n")
+	writeFile(t, filepath.Join(dir, ".gitattributes"), "*.go diff=drv filter=drv\n")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("GIT_EXTERNAL_DIFF", program)
+
+	files := gitFiles(t, dir)
+
+	want := map[string]int{"new1.go": 2, "new2.go": 2}
+	if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+
+	if after := gitFiles(t, dir); after != files {
+		t.Errorf(".git changed\nbefore:\n%s\nafter:\n%s", files, after)
+	}
+
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("ChangeCounts() ran a program of the settings")
+	}
+}
+
+func changeCounts(t *testing.T, dir string, since time.Time) map[string]int {
+	t.Helper()
+
+	counts, err := ChangeCounts(t.Context(), dir, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return counts
+}
+
+// commitAt は、作業中のフォルダのすべてを、when に作ったコミットにする。
+func commitAt(t *testing.T, dir string, when time.Time) {
+	t.Helper()
+	gitOutput(t, dir, "add", "-A")
+
+	date := when.Format(time.RFC3339)
+	cmd := exec.CommandContext(t.Context(), "git", "commit", "-q", "-m", "change")
+	cmd.Env = append(os.Environ(),
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=atlas", "GIT_AUTHOR_EMAIL=atlas@example.com",
+		"GIT_COMMITTER_NAME=atlas", "GIT_COMMITTER_EMAIL=atlas@example.com",
+		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date,
+	)
+	cmd.Dir = dir
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v\n%s", err, out)
+	}
+}
