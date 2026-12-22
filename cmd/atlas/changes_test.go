@@ -269,7 +269,8 @@ func TestRunShowsTheChangedFilesOfTheDesign(t *testing.T) {
 	}
 }
 
-// DIF-11。確認する場所の指紋は、その関数か、たどって届く関数を直すと変わり、関係のない変更と行のずれでは変わらない
+// DIF-11。確認する場所の指紋は、たどって届く変更した関数を直すと変わり、関係のない変更と行のずれでは変わらない。
+// 確認する場所そのものを直したときは、domain のテストで確かめる。解析は重いので、ここでは比べ直す回数を減らす
 func TestRunDigestsThePlacesByTheCodeTheyDependOn(t *testing.T) {
 	t.Parallel()
 
@@ -327,11 +328,6 @@ func TestRunDigestsThePlacesByTheCodeTheyDependOn(t *testing.T) {
 			nil,
 		},
 		{"the changed function", "internal/order/price.go", "sum * 90 / 100", "sum * 85 / 100", all},
-		// 直した Quote は、変更した関数になり、確認する場所からなくなる
-		{
-			"a place", "internal/order/quote.go", "Total: CalcTotal(lines),", "Total: CalcTotal(lines) + 0,",
-			[]string{"Quote", "QuoteHandler.Get", "RegisterRoutes", "main"},
-		},
 	} {
 		edit(step.file, step.old, step.replaced)
 
