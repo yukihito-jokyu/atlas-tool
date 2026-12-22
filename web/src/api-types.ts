@@ -386,3 +386,12 @@ export type HotspotsResponse = {
   days: number;
   hotspots: HotspotItem[] | null;
 };
+
+export type MarksResponse = {
+  functions: string[] | null;
+};
+
+export type MarkRequest = {
+  function: string;
+  checked: boolean;
+};

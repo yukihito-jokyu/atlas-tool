@@ -736,6 +736,30 @@ type projectList struct {
 	hotspots      map[string][]domain.Hotspot
 	hotspotsErr   error
 	since         []time.Time
+	marks         []domain.Mark
+	markErr       error
+}
+
+func (p *projectList) Marked(id string, scope domain.MarkScope) ([]string, error) {
+	if !slices.Contains(p.registered, id) {
+		return nil, fmt.Errorf("read marks of %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return domain.MarkedIn(p.marks, scope), p.markErr
+}
+
+func (p *projectList) Mark(id string, mark domain.Mark, checked bool) error {
+	if !slices.Contains(p.registered, id) {
+		return fmt.Errorf("mark %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	if p.markErr != nil {
+		return p.markErr
+	}
+
+	p.marks = domain.WithMark(p.marks, mark, checked)
+
+	return nil
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {

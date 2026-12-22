@@ -343,3 +343,34 @@
   width: 14px;
   height: 14px;
 }
+
+/* DIF-10。箱は画面案の大きさにし、押せる所は指で押せる大きさにする */
+.changes-check {
+  flex: none;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  margin-left: calc(-1 * var(--space-md));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.changes-check input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: inherit;
+}
+
+.changes-marks-failed {
+  margin: 0 0 var(--space-xs);
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* 深さのメニューが右に寄せているので、その隣に並べる */
+.changes-depth + .copy-button {
+  margin-left: 0;
+}

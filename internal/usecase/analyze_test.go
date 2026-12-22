@@ -552,6 +552,18 @@ func (r *repository) SaveProjects(projects []domain.Project) error {
 	return nil
 }
 
+func (*repository) Marks(string) ([]domain.Mark, error) {
+	return nil, nil
+}
+
+func (*repository) SaveMarks(string, []domain.Mark) error {
+	return nil
+}
+
+func (*repository) RemoveMarks(string) error {
+	return nil
+}
+
 func (*repository) ReposDir() string {
 	return ""
 }

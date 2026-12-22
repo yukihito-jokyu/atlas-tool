@@ -7,6 +7,7 @@ import type {
   ChangePlace,
   ChangesProgress,
   ChangesResponse,
+  MarkRequest,
   UnreadablePackage,
 } from "../src/api-types";
 import { answerFiles } from "./diff-server";
@@ -155,6 +156,35 @@ export const sampleBranches: BranchesResponse = {
 
 type Answer = ChangesResponse | number;
 
+const noContent = 204;
+
+// 確認した印（#91）を、ページの中だけに覚える。開き直しても、同じページなら残る。
+// 送られた印を「branch 作業中 関数 付ける」の形で記録する。failing を返す間は、保存に失敗する
+export async function answerMarks(page: Page, failing: () => boolean = () => false) {
+  const saved = new Map<string, string[]>();
+  const sent: string[] = [];
+  await page.route("/api/projects/*/marks*", async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const scope = `${query.get("branch") ?? ""}${query.get("worktree") === "1" ? " 作業中" : ""}`;
+    const marked = saved.get(scope) ?? [];
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: { functions: marked } });
+      return;
+    }
+    const { function: name, checked }: MarkRequest = route.request().postDataJSON();
+    sent.push(`${scope} ${name} ${checked ? "付ける" : "外す"}`);
+    if (failing()) {
+      await route.fulfill({ status: 500 });
+      return;
+    }
+    if (!(checked && marked.includes(name))) {
+      saved.set(scope, [...marked.filter((other) => other !== name), ...(checked ? [name] : [])]);
+    }
+    await route.fulfill({ status: noContent });
+  });
+  return { saved, sent };
+}
+
 // 頼まれた比べる先を記録する
 export async function answerBranches(page: Page, found: BranchesResponse | number = sampleBranches) {
   const bases: string[] = [];
@@ -180,6 +210,7 @@ export async function answerChanges(
   await answerAll(page);
   await answerBranches(page);
   await answerFiles(page);
+  await answerMarks(page);
   // 今年でない日付には年を付けるので、年が変わっても同じになるようにする
   await page.clock.setFixedTime("2026-12-20T12:00:00Z");
   const asked: string[] = [];

@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { ChangeEntry, ChangePlace } from "./api-types";
 import { Badge } from "./call-badge";
-import { nameOfEntry } from "./call-labels";
+import { namesOf } from "./changes-place-texts";
 import { WarningIcon } from "./icons";
 import { Name } from "./map-parts";
 import { graphHref } from "./screens";
@@ -19,10 +19,6 @@ function callText(before: boolean, callee: string, entry: string) {
     return ` で ${callee} を呼んでいた`;
   }
   return entry === "" ? ` で ${callee} を呼ぶ` : "";
-}
-
-function namesOf(place: ChangePlace, entries: ChangeEntry[]) {
-  return (place.entries ?? []).flatMap((i) => (entries[i] ? [nameOfEntry(entries[i])] : []));
 }
 
 function noteOf(place: ChangePlace, entries: ChangeEntry[]) {
@@ -45,12 +41,28 @@ function titleOf(place: ChangePlace, entries: ChangeEntry[]) {
   return [place.fullName, ...names, calls].join(" ");
 }
 
-function Row({ place, entries, onFocus }: { place: ChangePlace; entries: ChangeEntry[]; onFocus: () => void }) {
+// checked は、確認した印。読めていなければ undefined で、押せない
+type Marking = { checked: boolean | undefined; onMark: (checked: boolean) => void };
+
+type RowProps = Marking & { place: ChangePlace; entries: ChangeEntry[]; onFocus: () => void };
+
+function Row({ place, entries, checked, onMark, onFocus }: RowProps) {
   const { at, rest } = noteOf(place, entries);
   const title = titleOf(place, entries);
   const { file, fullName, line, name, depth, tested } = place;
   return (
     <>
+      {/* 箱より広い所を押せるようにする */}
+      <label className="changes-check">
+        <input
+          type="checkbox"
+          aria-label={`${name} を確認した`}
+          checked={checked ?? false}
+          disabled={checked === undefined}
+          onChange={(event) => onMark(event.target.checked)}
+          onFocus={onFocus}
+        />
+      </label>
       <span className="changes-text">
         <a
           href={graphHref({ unit: "function", file, function: fullName, line: String(line) })}
@@ -77,8 +89,15 @@ function Row({ place, entries, onFocus }: { place: ChangePlace; entries: ChangeE
   );
 }
 
+type RowsProps = {
+  places: ChangePlace[];
+  entries: ChangeEntry[];
+  marked: ReadonlySet<string> | undefined;
+  onMark: (fullName: string, checked: boolean) => void;
+};
+
 // 見えている行だけを描く（NFR-01）。行の中はふつうのリンクなので、Tab で移り、修飾キーで別のタブに開ける
-export function ChangeRows({ places, entries }: { places: ChangePlace[]; entries: ChangeEntry[] }) {
+export function ChangeRows({ places, entries, marked, onMark }: RowsProps) {
   const { setElement, first, last, onScroll } = useWindow(places.length, rowHeight, overscan);
   const [focused, setFocused] = useState(0);
 
@@ -105,7 +124,13 @@ export function ChangeRows({ places, entries }: { places: ChangePlace[]; entries
                 aria-posinset={i + 1}
                 style={{ top: i * rowHeight }}
               >
-                <Row place={place} entries={entries} onFocus={() => setFocused(i)} />
+                <Row
+                  place={place}
+                  entries={entries}
+                  checked={marked?.has(place.fullName)}
+                  onMark={(checked) => onMark(place.fullName, checked)}
+                  onFocus={() => setFocused(i)}
+                />
               </li>
             )
           );

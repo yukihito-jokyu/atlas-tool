@@ -67,6 +67,8 @@ type API struct {
 	Changes Changes
 	// Hotspots は、/api/projects/{id}/hotspots で、注意するファイルを返す。
 	Hotspots Hotspots
+	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
+	Marks Marks
 }
 
 // Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
