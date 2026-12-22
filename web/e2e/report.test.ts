@@ -163,6 +163,15 @@ test("名前と場所の記号は、コードの書式に入れ、GitHub が表�
   await expect(draft(page).locator("li").nth(0)).toHaveText(`List[T].Get（${oddFile}、追加）`);
 });
 
+test("ほかのブランチを調べたときは、テストを流す前に切り替えることも書く", async ({ page }) => {
+  await openReport(page, { ...sampleChanges, current: false });
+  const said =
+    "`feature/bulk-discount` に切り替えてから、プロジェクトのフォルダで流します。`internal/order/price_test.go`（2 件）、`internal/order/service_test.go`（1 件）が対象です。";
+
+  expect(await copyReport(page)).toContain(`\n\n${said}\n\n`);
+  await expect(draft(page).locator("p").filter({ hasText: "に切り替えてから" })).toHaveText(said.replaceAll("`", ""));
+});
+
 test("変える前と後のどちらでも読めなかったパッケージは、変更の確認と同じく 1 件と数える", async ({ page }) => {
   await openReport(page, { ...sampleChanges, unreadable: [brokenIn("before"), brokenIn("after")] });
 

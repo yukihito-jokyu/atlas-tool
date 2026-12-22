@@ -121,6 +121,11 @@ function filesInlines(files: Array<[string, number]>) {
   return inlines.concat(text(`${rest > 0 ? `、ほか ${rest.toLocaleString()} ファイル` : ""}が対象です。`));
 }
 
+function whereInlines({ worktree, current, branch }: ChangesResponse) {
+  const here = "プロジェクトのフォルダで流します。";
+  return worktree || current ? [text(here)] : [code(branch), text(` に切り替えてから、${here}`)];
+}
+
 function testBlocks(data: ChangesResponse): Block[] {
   const tests = data.tests ?? [];
   const files = filesOf(tests);
@@ -132,7 +137,8 @@ function testBlocks(data: ChangesResponse): Block[] {
       heading(`流すテスト ${files.length.toLocaleString()} ファイル · ${tests.length.toLocaleString()} 件`),
       // 書いた人の作業中のフォルダの場所は、読む人の手元では違うので書かない
       { kind: "command", value: data.testRun },
-      paragraph(text("プロジェクトのフォルダで流します。"), ...filesInlines(files)),
+      // 変更の確認（DIF-12）と同じく、今いないブランチのテストは、切り替えてから流す
+      paragraph(...whereInlines(data), ...filesInlines(files)),
     );
   }
   const { untested } = data.counts;
