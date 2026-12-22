@@ -280,10 +280,10 @@ test("印を読み終えるまでは、一覧を写せない", async ({ page }) 
   );
 });
 
-// 作業中の変更でない GET を、open を呼ぶまで止める。answer があれば、止めた GET にその番号で答える
+// 作業中の変更でない GET を、release を呼ぶまで止める。answer があれば、止めた GET にその番号で答える
 async function holdBranchReads(page: Page, answer?: number) {
   let holding = false;
-  let open: (() => void) | undefined;
+  let unblock: (() => void) | undefined;
   await page.route("/api/projects/*/marks*", async (route) => {
     const request = route.request();
     if (!holding || request.method() !== "GET" || new URL(request.url()).searchParams.get("worktree") === "1") {
@@ -291,7 +291,7 @@ async function holdBranchReads(page: Page, answer?: number) {
       return;
     }
     await new Promise<void>((resolve) => {
-      open = resolve;
+      unblock = resolve;
     });
     await (answer === undefined ? route.fallback() : route.fulfill({ status: answer }));
   });
@@ -299,7 +299,7 @@ async function holdBranchReads(page: Page, answer?: number) {
     hold: () => {
       holding = true;
     },
-    open: () => open?.(),
+    release: () => unblock?.(),
   };
 }
 
@@ -320,7 +320,7 @@ test("保存できなかった後に開き直すと、読み終える前に知�
   await page.goto(changesHash);
   await read;
   await expect(changePlaces(page).getByRole("alert")).toHaveCount(0);
-  reads.open();
+  reads.release();
 });
 
 test("開き直して読む前に押し、読めなかったら、押した印を送らない", async ({ page }) => {
@@ -338,7 +338,7 @@ test("開き直して読む前に押し、読めなかったら、押した印�
   await read;
   await check(page, "Quote").check();
   const sent = isSentWithin(page, isPut(quote, true));
-  reads.open();
+  reads.release();
 
   await expect(changePlaces(page).getByRole("alert")).toHaveText(/読み込めませんでした/u);
   expect(await sent).toBe(false);
