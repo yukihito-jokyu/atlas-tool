@@ -19,6 +19,7 @@ func testCommand(dir string, tests []domain.Function) string {
 	}
 
 	names := map[string][]string{}
+
 	for _, test := range tests {
 		folder := path.Dir(test.File)
 		names[folder] = append(names[folder], test.Name)
@@ -48,7 +49,9 @@ func testCommand(dir string, tests []domain.Function) string {
 // shellQuote は、s を、sh で 1 つの語として読める形にする。記号のない語は、読みやすいようにそのまま返す。
 func shellQuote(s string) string {
 	isPlain := s != "" && !strings.ContainsFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_./-+,:@", r))
+		isWord := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+
+		return !isWord && !strings.ContainsRune("_./-+,:@", r)
 	})
 	if isPlain {
 		return s

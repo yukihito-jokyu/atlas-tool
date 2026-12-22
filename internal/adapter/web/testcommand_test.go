@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -68,7 +69,9 @@ func TestTestCommandRunsOnlyTheTests(t *testing.T) {
 			ran = append(ran, string(match[1]))
 		}
 
-		if slices.Sort(ran); !slices.Equal(ran, want) {
+		slices.Sort(ran)
+
+		if !slices.Equal(ran, want) {
 			t.Errorf("%s ran %q, want %q\n%s", shell, ran, want, out)
 		}
 	}
@@ -83,10 +86,13 @@ func TestTestCommandOfNoTests(t *testing.T) {
 }
 
 func testFile(pkg string, names ...string) string {
-	body := "package " + pkg + "\n\nimport \"testing\"\n"
+	var body strings.Builder
+
+	body.WriteString("package " + pkg + "\n\nimport \"testing\"\n")
+
 	for _, name := range names {
-		body += "\nfunc " + name + "(t *testing.T) {}\n"
+		body.WriteString("\nfunc " + name + "(t *testing.T) {}\n")
 	}
 
-	return body
+	return body.String()
 }

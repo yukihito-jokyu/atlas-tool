@@ -85,10 +85,16 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	}
 
 	want := web.ChangesResponse{
-		State: string(domain.ProjectAnalyzed), Branch: "feature/bulk-discount", Base: "main", Current: true, Depth: 3,
-		Commits: 1, Last: committed(t, repo, "feature/bulk-discount"),
+		State:      string(domain.ProjectAnalyzed),
+		Branch:     "feature/bulk-discount",
+		Base:       "main",
+		Current:    true,
+		Depth:      3,
+		Commits:    1,
+		Last:       committed(t, repo, "feature/bulk-discount"),
 		Counts:     web.ChangeCounts{Changed: 1, Impacts: 5, Untested: 3, Entries: 2},
-		BaseCommit: commitOf(t, repo, "main"), HeadCommit: commitOf(t, repo, "feature/bulk-discount"),
+		BaseCommit: commitOf(t, repo, "main"),
+		HeadCommit: commitOf(t, repo, "feature/bulk-discount"),
 		Functions: []web.FileFunctions{
 			{File: "internal/order/price.go", Functions: []web.ChangedFunction{
 				{Name: "applyDiscount", Status: "modified", Line: 16, OldLine: 16},
@@ -97,7 +103,8 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 				{ID: 1, Name: "TestBulkDiscount", Status: "added", Test: true, Line: 32},
 			}},
 		},
-		Files: 2, GoFiles: 2,
+		Files:   2,
+		GoFiles: 2,
 		// 4 段目の RegisterRoutes と、5 段目の main
 		Deeper: 2,
 		Places: []web.ChangePlace{
@@ -147,14 +154,17 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 			{Method: "POST", Path: "/orders", File: "cmd/api/main.go", Line: 18},
 			{Method: "GET", Path: "/quotes", File: "cmd/api/main.go", Line: 19},
 		},
-		Unread: []string{}, Unreadable: []web.UnreadablePackage{}, Missing: []string{},
+		Unread:     []string{},
+		Unreadable: []web.UnreadablePackage{},
+		Missing:    []string{},
 		// DIF-12。足したテストと、CalcTotal と Service.PlaceOrder をじかに呼ぶテスト
 		Tests: []web.ChangeTest{
 			{File: "internal/order/price_test.go", Line: 9, Name: "TestCalcTotal"},
 			{File: "internal/order/price_test.go", Line: 32, Name: "TestBulkDiscount"},
 			{File: "internal/order/service_test.go", Line: 14, Name: "TestPlaceOrder"},
 		},
-		TestCommand: "cd " + repo + " && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
+		TestCommand: "cd " + repo +
+			" && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
 	}
 	if got := readChanges(t, site, ""); !reflect.DeepEqual(got, want) {
 		t.Errorf("GET changes =\n%+v\nwant\n%+v", got, want)
@@ -295,7 +305,9 @@ func assertRunsTests(t *testing.T, command string, names []string) {
 		}
 	}
 
-	if slices.Sort(ran); !slices.Equal(ran, names) || !slices.Equal(failed, []string{"TestCalcTotal"}) || err == nil {
+	slices.Sort(ran)
+
+	if !slices.Equal(ran, names) || !slices.Equal(failed, []string{"TestCalcTotal"}) || err == nil {
 		t.Errorf("%s ran %q and failed %q (%v), want %q and only TestCalcTotal failed\n%s",
 			command, ran, failed, err, names, out)
 	}

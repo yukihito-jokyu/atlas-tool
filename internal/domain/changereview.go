@@ -195,7 +195,11 @@ func reviewTests(found FunctionChanges, news reviewSide) []Function {
 	}
 
 	slices.SortFunc(tests, func(x, y Function) int {
-		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.StartLine, y.StartLine), cmp.Compare(x.FullName, y.FullName))
+		return cmp.Or(
+			cmp.Compare(x.File, y.File),
+			cmp.Compare(x.StartLine, y.StartLine),
+			cmp.Compare(x.FullName, y.FullName),
+		)
 	})
 
 	return slices.CompactFunc(tests, func(x, y Function) bool { return x.FullName == y.FullName })

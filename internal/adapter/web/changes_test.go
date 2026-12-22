@@ -104,7 +104,12 @@ func TestChangesAPI(t *testing.T) {
 			Missing:      []string{"example.com/lib"},
 			Tests: []domain.Function{
 				{FullName: "app.TestA", Name: "TestA", File: "a_test.go", StartLine: 4},
-				{FullName: "app/order.TestPlaceOrder", Name: "TestPlaceOrder", File: "order/service_test.go", StartLine: 9},
+				{
+					FullName:  "app/order.TestPlaceOrder",
+					Name:      "TestPlaceOrder",
+					File:      "order/service_test.go",
+					StartLine: 9,
+				},
 			},
 		},
 		Dir: "/work/app",
@@ -133,7 +138,8 @@ func TestChangesAPI(t *testing.T) {
 		`"missing":["example.com/lib"],` +
 		`"tests":[{"file":"a_test.go","line":4,"name":"TestA"},` +
 		`{"file":"order/service_test.go","line":9,"name":"TestPlaceOrder"}],` +
-		`"testCommand":"cd /work/app \u0026\u0026 go test -run '^TestA$' \u0026\u0026 go -C order test -run '^TestPlaceOrder$'"}` + "\n"
+		`"testCommand":"cd /work/app \u0026\u0026 go test -run '^TestA$' \u0026\u0026 ` +
+		`go -C order test -run '^TestPlaceOrder$'"}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET changes = %d %s\n%s\nwant\n%s", status, contentType, body, want)
