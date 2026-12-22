@@ -91,3 +91,35 @@ test("別のタブで選び直すと、開いているタブの色も替わる",
 
   await expect.poll(() => ground(page)).toBe(dark);
 });
+
+test("別のタブで保存領域を消すと、開いているタブも端末に合わせる", async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/#/settings");
+  await choice(page, "暗").check();
+  await expect.poll(() => ground(page)).toBe(dark);
+
+  const other = await context.newPage();
+  await other.goto("/#/projects");
+  await other.evaluate(() => localStorage.clear());
+
+  await expect.poll(() => ground(page)).toBe(light);
+  await expect(choice(page, "端末に合わせる")).toBeChecked();
+});
+
+test("覚えられないブラウザでも、開いている間は選んだ明暗にする", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("quota", "QuotaExceededError");
+    };
+  });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/#/settings");
+
+  await choice(page, "暗").check();
+  await expect(choice(page, "暗")).toBeChecked();
+  await expect.poll(() => ground(page)).toBe(dark);
+
+  await page.reload();
+  await expect(choice(page, "端末に合わせる")).toBeChecked();
+  await expect.poll(() => ground(page)).toBe(light);
+});
