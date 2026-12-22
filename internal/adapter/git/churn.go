@@ -48,13 +48,16 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	changes := countChanges(out)
+	inHead := map[string]bool{}
+	for path := range strings.SplitSeq(strings.TrimSuffix(string(files), "\x00"), "\x00") {
+		inHead[path] = true
+	}
+
 	folder := strings.TrimSuffix(string(prefix), "\n")
 	counts := map[string]int{}
 
-	for path := range strings.SplitSeq(strings.TrimSuffix(string(files), "\x00"), "\x00") {
-		shown := relativePath(folder, path)
-		if count := changes[path]; count > 0 && !strings.HasPrefix(shown, "../") {
+	for path, count := range countChanges(out, inHead) {
+		if shown := relativePath(folder, path); !strings.HasPrefix(shown, "../") {
 			counts[shown] = count
 		}
 	}
@@ -63,9 +66,9 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 }
 
 // countChanges は、子が親より先に並んだ diff-tree --stdin -z --name-status の出力を読み、
-// HEAD でのパスごとに、変えたコミットの数を返す。HEAD にないファイルの数も返す。
+// inHead にある、HEAD でのパスごとに、変えたコミットの数を返す。
 // 出力は、コミットごとに、コミットの名前と、変わったファイルの「状態、パス」が NUL で区切られて続く。名前を変えたときは、前と後のパスが続く。
-func countChanges(out []byte) map[string]int {
+func countChanges(out []byte, inHead map[string]bool) map[string]int {
 	// current は、読んでいるコミットでのパスから、HEAD でのパスへの対応。空は、HEAD にないファイル。対応がなければ、同じパス
 	current := map[string]string{}
 	headPath := func(path string) string {
@@ -78,6 +81,8 @@ func countChanges(out []byte) map[string]int {
 
 	counts := map[string]int{}
 	counted := map[string]bool{}
+	// renamed は、前のパスから、名前を変えた後のパスへの対応
+	renamed := map[string]string{}
 	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
 
 	for i := 0; i < len(fields); i++ {
@@ -100,6 +105,7 @@ func countChanges(out []byte) map[string]int {
 			// 前のパスは、このコミットより古いコミットでは、後のパスのファイルを指す
 			current[path] = now
 			current[fields[i]] = ""
+			renamed[path] = fields[i]
 		case 'A':
 			// このコミットより古いコミットの同じパスは、別のファイル
 			current[path] = ""
@@ -111,5 +117,18 @@ func countChanges(out []byte) map[string]int {
 		}
 	}
 
-	return counts
+	// 別のブランチで名前を変えたときは、前の名前のまま変えたコミットを、名前を変えたコミットより先に読むことがある
+	inHeadCounts := map[string]int{}
+
+	for path, count := range counts {
+		for seen := map[string]bool{}; !inHead[path] && renamed[path] != "" && !seen[path]; path = renamed[path] {
+			seen[path] = true
+		}
+
+		if inHead[path] {
+			inHeadCounts[path] += count
+		}
+	}
+
+	return inHeadCounts
 }

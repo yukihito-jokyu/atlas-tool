@@ -68,6 +68,40 @@ func TestChangeCountsFollowRenames(t *testing.T) {
 	}
 }
 
+// 名前を変えたブランチと、前の名前のまま変えたブランチを、どちらへマージしても、前の名前の分を数える。
+func TestChangeCountsFollowRenamesOnAnotherBranch(t *testing.T) {
+	t.Parallel()
+
+	for _, into := range []string{"main", "side"} {
+		t.Run("into "+into, func(t *testing.T) {
+			t.Parallel()
+
+			now := time.Now()
+			dir := t.TempDir()
+			body := strings.Repeat("func f() {}\n", 20)
+			gitOutput(t, dir, "init", "-q", "-b", "main")
+			writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body)
+			commitAt(t, dir, now.AddDate(0, 0, -5))
+			gitOutput(t, dir, "branch", "side")
+			writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body+"// main\n")
+			commitAt(t, dir, now.AddDate(0, 0, -4))
+			gitOutput(t, dir, "switch", "-q", "side")
+			gitOutput(t, dir, "mv", "old.go", "new.go")
+			commitAt(t, dir, now.AddDate(0, 0, -3))
+
+			other := map[string]string{"main": "side", "side": "main"}[into]
+			gitOutput(t, dir, "switch", "-q", into)
+			gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", other)
+			commitAt(t, dir, now.AddDate(0, 0, -2))
+
+			want := map[string]int{"new.go": 3}
+			if got := changeCounts(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+				t.Errorf("ChangeCounts() = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestChangeCountsSkipMergeCommits(t *testing.T) {
 	t.Parallel()
 
@@ -114,12 +148,13 @@ func TestChangeCountsIgnoreTheSettingsOfTheUser(t *testing.T) {
 	dir := t.TempDir()
 	gitOutput(t, dir, "init", "-q")
 
-	body := strings.Repeat("one\n", 30)
-	writeFile(t, filepath.Join(dir, "old1.go"), body)
+	writeFile(t, filepath.Join(dir, "old1.go"), strings.Repeat("one\n", 30))
 	writeFile(t, filepath.Join(dir, "old2.go"), strings.Repeat("two\n", 30))
 	commitAt(t, dir, now.AddDate(0, 0, -3))
-	gitOutput(t, dir, "mv", "old1.go", "new1.go")
-	gitOutput(t, dir, "mv", "old2.go", "new2.go")
+	// 中身も変えると、git は名前を変えたかを、数を限って探す
+	gitOutput(t, dir, "rm", "-q", "old1.go", "old2.go")
+	writeFile(t, filepath.Join(dir, "new1.go"), strings.Repeat("one\n", 31))
+	writeFile(t, filepath.Join(dir, "new2.go"), strings.Repeat("two\n", 31))
 	commitAt(t, dir, now.AddDate(0, 0, -2))
 
 	ran := filepath.Join(t.TempDir(), "ran")
