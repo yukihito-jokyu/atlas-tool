@@ -33,7 +33,7 @@ import { App } from "./app";
 import { applyTheme, followOtherTabs } from "./theme";
 import { ToastView } from "./toast-view";
 
-// 描く前に明暗を決め、明るい色で一度出てから替わるのを防ぐ
+// 中身を描く前に明暗を決め、描いた後に色が替わるのを防ぐ
 applyTheme();
 followOtherTabs();
 
