@@ -49,6 +49,7 @@ class MarksLine {
   // 開き直したら、前に保存できなかったことは出さない
   open() {
     this.#failed = false;
+    this.#publish();
     this.read();
   }
 

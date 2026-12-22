@@ -279,3 +279,46 @@ test("印を読み終えるまでは、一覧を写せない", async ({ page }) 
     "- Quote · internal/order/quote.go:41 で CalcTotal を呼ぶ · 2 段 · テストなし · 確認した",
   );
 });
+
+// 作業中の変更でない GET を、open を呼ぶまで止める。answer があれば、止めた GET にその番号で答える
+async function holdBranchReads(page: Page, answer?: number) {
+  let holding = false;
+  let open: (() => void) | undefined;
+  await page.route("/api/projects/*/marks*", async (route) => {
+    const request = route.request();
+    if (!holding || request.method() !== "GET" || new URL(request.url()).searchParams.get("worktree") === "1") {
+      await route.fallback();
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    await (answer === undefined ? route.fallback() : route.fulfill({ status: answer }));
+  });
+  return {
+    hold: () => {
+      holding = true;
+    },
+    open: () => open?.(),
+  };
+}
+
+test("保存できなかった後に開き直すと、読み終える前に知らせを消す", async ({ page }) => {
+  await answerChanges(page, (_, { worktree }) => (worktree ? worktreeChanges() : sampleChanges));
+  let failing = true;
+  await answerMarks(page, () => failing);
+  const reads = await holdBranchReads(page);
+  await page.goto(changesHash);
+  await check(page, "Quote").check();
+  await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
+
+  failing = false;
+  reads.hold();
+  await page.goto(`${changesHash}&worktree=1`);
+  await expect(changeRows(page)).toHaveCount(sampleRows);
+  const read = page.waitForRequest((request) => request.method() === "GET" && request.url().includes("/marks"));
+  await page.goto(changesHash);
+  await read;
+  await expect(changePlaces(page).getByRole("alert")).toHaveCount(0);
+  reads.open();
+});
