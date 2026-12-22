@@ -38,10 +38,14 @@ async function answerByPeriod(page: Page) {
     asked.push(period);
     held.push(route);
   });
+  // 次に届いた要求に、その期間の答えを返す
   async function reply() {
+    await expect.poll(() => held.length).toBeGreaterThan(0);
     const route = held.shift();
-    const period = new URL(route?.request().url() ?? "http://x").searchParams.get("period") ?? "";
-    await route?.fulfill({ json: periodResponses[period] ?? sampleResponse });
+    if (route) {
+      const period = new URL(route.request().url()).searchParams.get("period") ?? "";
+      await route.fulfill({ json: periodResponses[period] ?? sampleResponse });
+    }
   }
   return { asked, reply };
 }
