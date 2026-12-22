@@ -102,7 +102,12 @@ func TestChangesAPI(t *testing.T) {
 			ChangedFiles: 5,
 			GoFiles:      4,
 			Missing:      []string{"example.com/lib"},
+			Tests: []domain.Function{
+				{FullName: "app.TestA", Name: "TestA", File: "a_test.go", StartLine: 4},
+				{FullName: "app/order.TestPlaceOrder", Name: "TestPlaceOrder", File: "order/service_test.go", StartLine: 9},
+			},
 		},
+		Dir: "/work/app",
 	}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), &projectList{changes: changes})
 
@@ -125,7 +130,10 @@ func TestChangesAPI(t *testing.T) {
 		`"unread":["gen_windows.go"],"unreadable":[` +
 		`{"package":"app/broken","end":"before","reason":"syntax","test":true,"file":"broken/a_test.go","line":3},` +
 		`{"package":"app/use","end":"after","reason":"type","cause":"app/broken"}],` +
-		`"missing":["example.com/lib"]}` + "\n"
+		`"missing":["example.com/lib"],` +
+		`"tests":[{"file":"a_test.go","line":4,"name":"TestA"},` +
+		`{"file":"order/service_test.go","line":9,"name":"TestPlaceOrder"}],` +
+		`"testCommand":"cd /work/app \u0026\u0026 go test -run '^TestA$' \u0026\u0026 go -C order test -run '^TestPlaceOrder$'"}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET changes = %d %s\n%s\nwant\n%s", status, contentType, body, want)
@@ -176,7 +184,7 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 				`"uncommitted":false,"files":0,"goFiles":0,"depth":3,`+
 				`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"functions":[],`+
 				`"deeper":0,"places":[],"entries":[],`+
-				`"unread":[],"unreadable":[],"missing":[]}`+"\n",
+				`"unread":[],"unreadable":[],"missing":[],"tests":[],"testCommand":""}`+"\n",
 			state,
 			problem,
 		)

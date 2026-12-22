@@ -292,6 +292,12 @@ export type UnreadablePackage = {
   cause?: string;
 };
 
+export type ChangeTest = {
+  file: string;
+  line: number;
+  name: string;
+};
+
 export type ChangesResponse = {
   state: string;
   worktree: boolean;
@@ -316,6 +322,8 @@ export type ChangesResponse = {
   unread: string[] | null;
   unreadable: UnreadablePackage[] | null;
   missing: string[] | null;
+  tests: ChangeTest[] | null;
+  testCommand: string;
 };
 
 export type BranchItem = {

@@ -75,6 +75,18 @@ type ChangesResponse struct {
 	// どちらかがあれば、影響も見落としているかもしれない。Unreadable は、nothingReadable で failed のときも入れる。
 	Unreadable []UnreadablePackage `json:"unreadable"`
 	Missing    []string            `json:"missing"`
+	// Tests は、流すテスト（DIF-12）。変更したテストと、変更した関数から届くテストを、depth に関わらず、ファイル、行の順に並べる。
+	// 作業中のフォルダにあるとは限らない、後のコードのテストである。
+	Tests []ChangeTest `json:"tests"`
+	// TestCommand は、tests を流すコマンド。端末に貼れば、どのフォルダからでも、作業中のフォルダのコードで流す。tests がなければ空にする。
+	TestCommand string `json:"testCommand"`
+}
+
+// ChangeTest は、流すテストの関数。line は、始まる行。
+type ChangeTest struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Name string `json:"name"`
 }
 
 // UnreadablePackage は、読めなかったパッケージと、その理由。コードの中身と、go の出した文は入れない。
@@ -224,13 +236,19 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 			Untested: review.Untested(),
 			Entries:  len(review.Entries),
 		},
-		Functions:  newFileFunctions(review.Files),
-		Deeper:     review.Deeper,
-		Places:     make([]ChangePlace, 0, len(review.Places)),
-		Entries:    make([]ChangeEntry, 0, len(review.Entries)),
-		Unread:     append([]string{}, review.Unread...),
-		Unreadable: newUnreadable(review.Unreadable),
-		Missing:    append([]string{}, review.Missing...),
+		Functions:   newFileFunctions(review.Files),
+		Deeper:      review.Deeper,
+		Places:      make([]ChangePlace, 0, len(review.Places)),
+		Entries:     make([]ChangeEntry, 0, len(review.Entries)),
+		Unread:      append([]string{}, review.Unread...),
+		Unreadable:  newUnreadable(review.Unreadable),
+		Missing:     append([]string{}, review.Missing...),
+		Tests:       make([]ChangeTest, 0, len(review.Tests)),
+		TestCommand: testCommand(found.Dir, review.Tests),
+	}
+
+	for _, test := range review.Tests {
+		res.Tests = append(res.Tests, ChangeTest{File: test.File, Line: test.StartLine, Name: test.Name})
 	}
 
 	if found.State == domain.ProjectAnalyzing {

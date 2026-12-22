@@ -27,6 +27,9 @@ type ChangeReview struct {
 	// ChangedFiles は、変わったファイルの数。GoFiles は、そのうち、前か後が Go のファイルの数。
 	ChangedFiles int
 	GoFiles      int
+	// Tests は、流すテスト（DIF-12）。後のコードの、go test が名前で選べるテストの関数（IsTestEntry）のうち、
+	// 変更したものと、変更した関数から届くもの。届くものは、段の上限で切らない。並びは、ファイル、行の順。
+	Tests []Function
 }
 
 // UnreadableEnd は、変更の End の側のコードで、読めなかったパッケージ。
@@ -169,7 +172,33 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 		}
 	}
 
+	review.Tests = reviewTests(found, news)
+
 	return review
+}
+
+// reviewTests は、found のうち、後のコードにある、テストの関数を返す。
+func reviewTests(found FunctionChanges, news reviewSide) []Function {
+	var tests []Function
+
+	for _, change := range found.Functions {
+		if change.After != nil && change.After.IsTestEntry() {
+			tests = append(tests, *change.After)
+		}
+	}
+
+	for _, impact := range found.Impacts {
+		// 前のコードでだけ届くテストも、後のコードにあれば流す。消した関数を呼んだままで、通らないかもしれない
+		if fn := news.functions[impact.Target.FullName]; fn != nil && fn.IsTestEntry() {
+			tests = append(tests, *fn)
+		}
+	}
+
+	slices.SortFunc(tests, func(x, y Function) int {
+		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.StartLine, y.StartLine), cmp.Compare(x.FullName, y.FullName))
+	})
+
+	return slices.CompactFunc(tests, func(x, y Function) bool { return x.FullName == y.FullName })
 }
 
 // reviewEntries は、後のコードで届く入口と、前のコードでだけ届く入口を返す。
