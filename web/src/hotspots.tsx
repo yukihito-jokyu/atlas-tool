@@ -1,5 +1,5 @@
 // 画面案 Fin-Hotspot。右に注意度の表、左に選んだファイルのコードを出す
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchHotspots } from "./api";
 import type { CodeResponse, HotspotItem } from "./api-types";
@@ -14,6 +14,38 @@ import type { Retry } from "./state-view";
 
 // HOT-06。先に出す件数と、「続きを見る」で足す件数
 const pageSize = 20;
+
+// HOT-04。総合は API の順（注意度の高い順）のまま。ほかは、同じ値のときに API の順を残すよう、安定な並べ替えをする
+const sorts = [
+  { value: "score", label: "総合" },
+  { value: "users", label: "影響の広さ" },
+  { value: "changes", label: "変更の多さ" },
+] as const;
+type Sort = (typeof sorts)[number]["value"];
+
+function useSort() {
+  const [param, setSort] = useScreenParam("sort", "score", (value) => sorts.some((sort) => sort.value === value));
+  const sort: Sort = sorts.find(({ value }) => value === param)?.value ?? "score";
+  return [sort, setSort] as const;
+}
+
+function sortedBy(hotspots: HotspotItem[], sort: Sort) {
+  return sort === "score" ? hotspots : hotspots.toSorted((a, b) => b[sort] - a[sort]);
+}
+
+function SortSwitch() {
+  const [sort, setSort] = useSort();
+  return (
+    <fieldset className="unit-switch">
+      <legend>並べ方</legend>
+      {sorts.map(({ value, label }) => (
+        <button key={value} type="button" aria-pressed={value === sort} onClick={() => setSort(value)}>
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
 
 const problems = {
   missing: {
@@ -80,8 +112,10 @@ type TableProps = {
 function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
   const [count, setCount] = useState(pageSize);
   const [focusAt, setFocusAt] = useState(-1);
+  // 履歴の「戻る」「進む」で並べ方が変わっても、フォーカスを置いた行を消さない
+  const [focused, setFocused] = useState("");
   const body = useRef<HTMLTableSectionElement>(null);
-  const index = hotspots.findIndex(({ path }) => path === selected);
+  const index = Math.max(...[selected, focused].map((file) => hotspots.findIndex(({ path }) => path === file)));
   const needed = Math.ceil((index + 1) / pageSize) * pageSize;
   // 一度出した行は、選び直しても履歴を行き来しても減らさない。減らすと、行に置いたフォーカスが消える
   if (needed > count) {
@@ -117,7 +151,12 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
             >
               <td className="hotspot-rank">{i + 1}</td>
               <td className="hotspot-file">
-                <button type="button" aria-current={hotspot.path === selected || undefined}>
+                <button
+                  type="button"
+                  aria-current={hotspot.path === selected || undefined}
+                  onFocus={() => setFocused(hotspot.path)}
+                  onBlur={() => setFocused("")}
+                >
                   {hotspot.path}
                 </button>
                 <span className="hotspot-calc">{calculationOf(hotspot)}</span>
@@ -150,6 +189,8 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
 
 function Loaded({ hotspots, days }: { hotspots: HotspotItem[]; days: number }) {
   const [file, setFile] = useScreenParam("file", "", () => true);
+  const [sort] = useSort();
+  const rows = useMemo(() => sortedBy(hotspots, sort), [hotspots, sort]);
   // NAV-03。URL のファイルが表にないときは、初めの値として、注意度の最も高いファイルを選ぶ
   const selected = hotspots.some(({ path }) => path === file) ? file : (hotspots[0]?.path ?? "");
 
@@ -171,7 +212,7 @@ function Loaded({ hotspots, days }: { hotspots: HotspotItem[]; days: number }) {
   return (
     <>
       <p className="hotspot-period">変更は、この {days} 日のコミットで数えています。</p>
-      <HotspotTable hotspots={hotspots} selected={selected} onSelect={setFile} />
+      <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} />
       {selected !== "" && (
         <div className="hotspot-code">
           <ReloadableWith key={selected} view={HotspotCode} args={{ file: selected }} />
@@ -222,7 +263,10 @@ export function Hotspots({ onRetry, focusRetry }: Retry) {
 
   return (
     <section className="hotspots" aria-labelledby="hotspots-title">
-      <h1 id="hotspots-title">{screenTitles.hotspot}</h1>
+      <div className="hotspots-head">
+        <h1 id="hotspots-title">{screenTitles.hotspot}</h1>
+        <SortSwitch />
+      </div>
       <Body project={project} onRetry={onRetry} focusRetry={focusRetry} />
     </section>
   );

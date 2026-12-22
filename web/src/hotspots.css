@@ -6,6 +6,13 @@
   gap: var(--space-lg) var(--space-2xl);
 }
 
+.hotspots-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
 .hotspots h1 {
   margin: 0;
   font-size: 26px;
@@ -155,4 +162,14 @@
   font-size: 14px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* 幅 320px で 3 つのボタンが見出しの幅に収まるよう、狭い幅でだけ、ほかの画面と同じ最小幅を外す */
+@media (max-width: 479px) {
+  .hotspots-head .unit-switch button {
+    min-width: 0;
+    padding-inline: var(--space-xs);
+    font-size: 13px;
+    white-space: nowrap;
+  }
 }
