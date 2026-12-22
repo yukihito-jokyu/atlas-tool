@@ -5,6 +5,7 @@ import { fetchGitProblem } from "./api";
 import { Changes } from "./changes";
 import { cannotReview } from "./changes-failures";
 import { Connections } from "./connections";
+import { Entry } from "./entry";
 import { gitProblemText } from "./git-problems";
 import { Hotspots } from "./hotspots";
 import { screenTitles } from "./screens";
@@ -18,7 +19,7 @@ function NotYet({ id }: { id: ScreenId }) {
       <StateView
         kind="empty"
         title="この画面はまだありません"
-        description="今は「つながり」「変更の確認」「注意するファイル」「プロジェクト」の画面だけを使えます。"
+        description="今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「プロジェクト」の画面だけを使えます。"
       />
     </>
   );
@@ -88,7 +89,10 @@ export function ScreenContent({ id, project }: { id: ScreenId; project: string }
   if (id === "graph") {
     return <Connections project={project} />;
   }
-  if (use !== undefined) {
+  if (id === "entry" && project !== "") {
+    return <Reloadable view={Entry} />;
+  }
+  if (use !== undefined || id === "entry") {
     return (
       <>
         <h1>{screenTitles[id]}</h1>

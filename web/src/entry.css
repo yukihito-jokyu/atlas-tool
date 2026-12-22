@@ -1,0 +1,238 @@
+/* ENT-01〜ENT-07。画面案 Fin-Entry。幅が足りなければ、コードを上に、呼ばれる順を下に回す */
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2xl);
+}
+
+.entry-code {
+  flex: 1 1 400px;
+  min-width: 0;
+}
+
+.entry-code .code-body {
+  max-height: calc(100vh - 260px);
+}
+
+.entry-code-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.entry-code-foot a {
+  margin-left: auto;
+  color: var(--link);
+}
+
+.entry-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.entry-head h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+/* 長いパスは省いて、狭い画面でもボタンを画面の中に収める。省いた分は、ボタンの名前で支援技術に伝える */
+.entry-head > .switch {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.entry-button {
+  max-width: 100%;
+}
+
+.entry-button b {
+  min-width: 0;
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-button svg {
+  flex: none;
+}
+
+.entry-total {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.project-menu.entry-menu {
+  width: 372px;
+  max-width: calc(100vw - 64px - 2 * var(--space-2xl));
+}
+
+/* 多くても、絞り込む欄が画面の外へ出ないよう、入口の部分だけを送る */
+.entry-list {
+  max-height: min(400px, 50vh);
+  overflow-y: auto;
+}
+
+.entry-group {
+  padding: var(--space-sm) 10px 2px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.entry-card {
+  container-type: inline-size;
+  padding: var(--space-lg) var(--space-xl);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.entry-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  margin-bottom: var(--space-xs);
+}
+
+.entry-card-head h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.entry-hint,
+.entry-count {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.entry-count {
+  margin-left: auto;
+}
+
+.entry-card .tree {
+  margin: 0;
+  max-height: max(240px, calc(100vh - 330px));
+}
+
+/* 画面案の、深さ 1 つごとに 28px の字下げ */
+.entry-row {
+  height: 48px;
+  gap: var(--space-md);
+  padding: 0 var(--space-md) 0 calc(var(--space-sm) + var(--indent) * min(28px, 4cqw));
+  border-radius: 10px;
+}
+
+.entry-number {
+  flex: 0 0 auto;
+  min-width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 var(--space-xs);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 左にコードを出している行。地の色に加えて、番号の塗りでも示す */
+.entry-row[aria-current="true"] {
+  background: var(--tint);
+}
+
+.entry-row[aria-current="true"] .entry-number {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.entry-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-comment {
+  flex: 1 1000 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.entry-level,
+.entry-same,
+.entry-place {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.entry-same {
+  padding: 2px var(--space-sm);
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-sm);
+}
+
+.entry-tests {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 10px var(--space-md);
+  background: var(--warning-soft);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.entry-tests > svg {
+  flex: 0 0 auto;
+  color: var(--warning);
+}
+
+.entry-tests[data-kind="tested"] {
+  background: var(--success-soft);
+}
+
+/* 関数の木（FUN-02）と同じく、狭い欄では字下げを縮め、場所を出さない。場所は、マウスを乗せると出て、支援技術には伝える */
+@container (max-width: 480px) {
+  .entry-row {
+    padding-left: calc(var(--space-sm) + var(--indent) * 2cqw);
+  }
+
+  .entry-place {
+    display: none;
+  }
+}
