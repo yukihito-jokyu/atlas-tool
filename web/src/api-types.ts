@@ -326,6 +326,12 @@ export type UnreadablePackage = {
   cause?: string;
 };
 
+export type ChangeTest = {
+  file: string;
+  line: number;
+  name: string;
+};
+
 export type ChangesResponse = {
   state: string;
   worktree: boolean;
@@ -350,6 +356,8 @@ export type ChangesResponse = {
   unread: string[] | null;
   unreadable: UnreadablePackage[] | null;
   missing: string[] | null;
+  tests: ChangeTest[] | null;
+  testCommand: string;
 };
 
 export type BranchItem = {
@@ -406,6 +414,19 @@ export type FileDiffResponse = {
   hunks: DiffHunk[] | null;
   omitted: number;
   replaced: boolean;
+};
+
+export type HotspotItem = {
+  path: string;
+  users: number;
+  changes: number;
+  tested: boolean;
+  score: string;
+};
+
+export type HotspotsResponse = {
+  days: number;
+  hotspots: HotspotItem[] | null;
 };
 
 export type MarksResponse = {

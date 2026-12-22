@@ -708,6 +708,46 @@ func TestFindGoModFollowsLinkedFolder(t *testing.T) {
 	}
 }
 
+// DIF-12。流すテストのコマンドに GOWORK=off を付けるフォルダは、効く go.work の use にないモジュールのものだけにする。
+func TestOutsideWorkspace(t *testing.T) {
+	t.Setenv("GOWORK", "")
+
+	parent := writeModule(t, map[string]string{
+		"project/go.mod":       "module example.com/root\n\ngo 1.22\n",
+		"project/go.work":      "go 1.22\n\nuse (\n\t.\n\t./lib\n)\n",
+		"project/a/a.go":       "package a\n",
+		"project/lib/go.mod":   "module example.com/lib\n\ngo 1.22\n",
+		"project/tools/go.mod": "module example.com/tools\n\ngo 1.22\n",
+		"project/tools/x/x.go": "package x\n",
+		"other/go.mod":         "module example.com/other\n\ngo 1.22\n",
+	})
+	dir := filepath.Join(parent, "project")
+
+	got := OutsideWorkspace(t.Context(), dir, []string{".", "a", "lib", "tools/x", "missing"})
+	if want := []string{"tools/x"}; !slices.Equal(got, want) {
+		t.Errorf("OutsideWorkspace = %q, want %q", got, want)
+	}
+
+	if err := os.Remove(filepath.Join(dir, "go.work")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(parent, "go.work"), []byte("go 1.22\n\nuse ./other\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got = OutsideWorkspace(t.Context(), dir, []string{".", "lib"})
+	if want := []string{".", "lib"}; !slices.Equal(got, want) {
+		t.Errorf("OutsideWorkspace, go.work above = %q, want %q", got, want)
+	}
+
+	t.Setenv("GOWORK", "off")
+
+	if got := OutsideWorkspace(t.Context(), dir, []string{".", "lib"}); len(got) != 0 {
+		t.Errorf("OutsideWorkspace, GOWORK=off = %q, want none", got)
+	}
+}
+
 func writeProxy(t *testing.T) string {
 	t.Helper()
 

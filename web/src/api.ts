@@ -15,6 +15,7 @@ import type {
   FilesResponse,
   FunctionMapResponse,
   GitResponse,
+  HotspotsResponse,
   MarkRequest,
   MarksResponse,
   NamesResponse,
@@ -111,6 +112,11 @@ export type EntryChoice = { method: string; path: string; file: string; line: st
 export async function fetchEntry(project: string, choice: EntryChoice) {
   const query = choice.file === "" ? "" : `?${new URLSearchParams(choice).toString()}`;
   return await fetchSaved<EntryResponse>(`/api/projects/${encodeURIComponent(project)}/entry${query}`);
+}
+
+// HOT-01、HOT-06。注意度の高い順に、テスト以外のすべてのファイルを返す
+export async function fetchHotspots(project: string) {
+  return await fetchSaved<HotspotsResponse>(`/api/projects/${encodeURIComponent(project)}/hotspots`);
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
