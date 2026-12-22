@@ -144,6 +144,44 @@ func TestEntryStepsByOrder(t *testing.T) {
 	}
 }
 
+func TestWidestEntry(t *testing.T) {
+	t.Parallel()
+
+	a := calling([]string{"h.A > a.f", "h.B > b.f", "b.f > c.f"})
+	a.Entries = []Entry{{Handler: "h.A", File: "r.go", Line: 3}, {Handler: "h.B", File: "r.go", Line: 4}}
+
+	if got, ok := WidestEntry(a); !ok || got.Handler != "h.B" {
+		t.Fatalf("WidestEntry() = %v, %v, want h.B", got, ok)
+	}
+
+	a.Entries = []Entry{{Handler: "x.Outside", File: "r.go", Line: 3}}
+
+	if got, ok := WidestEntry(a); ok {
+		t.Fatalf("WidestEntry() of an entry without functions = %v, want false", got)
+	}
+}
+
+func TestFunctionsOfSteps(t *testing.T) {
+	t.Parallel()
+
+	first := Function{FullName: "app.init", File: "z.go", StartLine: 4, EndLine: 6}
+	registering := Function{FullName: "app.init", File: "a.go", StartLine: 5, EndLine: 9}
+	health := Function{FullName: "app.health", File: "h.go", StartLine: 1, EndLine: 3}
+	a := &Analysis{Functions: []Function{first, registering, health}}
+
+	steps := []EntryStep{
+		{Function: "app.init", File: "a.go", Line: 6},
+		{Function: "app.init", File: "r.go", Line: 1},
+		{Function: "app.health", File: "a.go", Line: 7},
+		{Function: "app.gone", File: "a.go", Line: 8},
+	}
+	want := []Function{registering, registering, health, {}}
+
+	if got := FunctionsOfSteps(a, steps); !reflect.DeepEqual(got, want) {
+		t.Fatalf("FunctionsOfSteps() = %v, want %v", got, want)
+	}
+}
+
 func describeSteps(a *Analysis, entry Entry) []string {
 	var lines []string
 	for _, step := range EntrySteps(a, entry) {
