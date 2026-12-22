@@ -63,6 +63,7 @@ func TestLoadSample(t *testing.T) {
 		WidePackages    []wideCase
 		ReachedEntries  map[string][]string
 		EntrySteps      []entryStepsCase
+		Hotspots        []hotspotCase
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -124,6 +125,7 @@ func TestLoadSample(t *testing.T) {
 	}
 
 	assertEntrySteps(t, got, want.EntrySteps)
+	assertHotspots(t, got, want.Hotspots)
 
 	// サンプルのテストは、どれも HTTP のリクエストを送らない。
 	assertSame(t, "entry tests", testLines(got), nil)
@@ -1411,6 +1413,30 @@ func assertFileSizes(
 	}
 
 	assertSame(t, "file sizes", sizes, want)
+}
+
+type hotspotCase struct {
+	Path    string
+	Users   int
+	Changes int
+	Tested  bool
+	Score   float64
+}
+
+func assertHotspots(t *testing.T, got *domain.Analysis, want []hotspotCase) {
+	t.Helper()
+
+	changes := map[string]int{}
+	for _, hotspot := range want {
+		changes[hotspot.Path] = hotspot.Changes
+	}
+
+	var hotspots []hotspotCase
+	for _, h := range domain.HotspotsOf(got, changes) {
+		hotspots = append(hotspots, hotspotCase{h.Path, h.Users, h.Changes, h.Tested, h.Score()})
+	}
+
+	assertSame(t, "hotspots", hotspots, want)
 }
 
 type entryStepsCase struct {
