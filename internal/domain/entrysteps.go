@@ -136,9 +136,10 @@ func WidestEntry(a *Analysis) (Entry, bool) {
 }
 
 // FunctionsOfSteps は、steps の関数の宣言を、steps と同じ並びで返す。解析結果になければ、ゼロ値にする。
-// init のように同じ名前の関数がいくつもあれば、step の行を含むものにする。入口の Middleware と Handler の行は登録の行なので、
-// init の中のリテラルで登録していれば、その init になる。含むものがなければ、ファイル、行の順で先のものにする。
-func FunctionsOfSteps(a *Analysis, steps []EntryStep) []Function {
+// init のように同じ名前の関数がいくつもあれば、step の行か、literals のうちその関数のリテラルを含むものにする。
+// 入口の Middleware と Handler の行は登録の行なので、別の init のリテラルで登録していれば、literals で決まる。
+// 含むものがなければ、ファイル、行の順で先のものにする。
+func FunctionsOfSteps(a *Analysis, literals []Literal, steps []EntryStep) []Function {
 	byName := functionsByName(a)
 	found := make([]Function, len(steps))
 
@@ -154,7 +155,10 @@ func FunctionsOfSteps(a *Analysis, steps []EntryStep) []Function {
 		}
 
 		at := slices.IndexFunc(candidates, func(fn Function) bool {
-			return fn.contains(Call{File: step.File, Line: step.Line})
+			return fn.contains(Call{File: step.File, Line: step.Line}) ||
+				slices.ContainsFunc(literals, func(l Literal) bool {
+					return l.Function == step.Function && fn.contains(Call{File: l.File, Line: l.StartLine})
+				})
 		})
 		if at < 0 {
 			found[i] = slices.MinFunc(candidates, comparePlaces)

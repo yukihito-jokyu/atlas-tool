@@ -177,7 +177,7 @@ func TestFunctionsOfSteps(t *testing.T) {
 	}
 	want := []Function{registering, registering, health, {}}
 
-	if got := FunctionsOfSteps(a, steps); !reflect.DeepEqual(got, want) {
+	if got := FunctionsOfSteps(a, nil, steps); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FunctionsOfSteps() = %v, want %v", got, want)
 	}
 }

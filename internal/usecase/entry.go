@@ -62,15 +62,13 @@ func (u *ProjectsUsecase) Entry(id string, choice EntryChoice) (EntryView, error
 		}
 	}
 
-	// 受け付ける関数は、呼ばれる順の行と同じく、登録の行で決める。init のリテラルで登録すれば、その init にする
-	handlers := make([]domain.EntryStep, len(tests))
-	for i, found := range tests {
-		handlers[i] = domain.EntryStep{Function: found.Entry.Handler, File: found.Entry.File, Line: found.Entry.Line}
-	}
-
+	// 受け付ける関数は、呼ばれる順の行と同じく、登録の行とリテラルで決める。init のリテラルで登録すれば、その init にする
 	view := EntryView{Entries: make([]MenuEntry, 0, len(tests)), Selected: -1}
-	for i, fn := range domain.FunctionsOfSteps(analysis, handlers) {
-		view.Entries = append(view.Entries, MenuEntry{Entry: tests[i].Entry, HandlerFunction: fn})
+	for _, found := range tests {
+		e := found.Entry
+		handler := domain.EntryStep{Function: e.Handler, File: e.File, Line: e.Line}
+		fn := domain.FunctionsOfSteps(analysis, e.Literals, []domain.EntryStep{handler})[0]
+		view.Entries = append(view.Entries, MenuEntry{Entry: e, HandlerFunction: fn})
 	}
 
 	if choice.File == "" {
@@ -89,8 +87,9 @@ func (u *ProjectsUsecase) Entry(id string, choice EntryChoice) (EntryView, error
 		return view, nil
 	}
 
-	steps := domain.EntrySteps(analysis, view.Entries[view.Selected].Entry)
-	for i, fn := range domain.FunctionsOfSteps(analysis, steps) {
+	selected := view.Entries[view.Selected].Entry
+	steps := domain.EntrySteps(analysis, selected)
+	for i, fn := range domain.FunctionsOfSteps(analysis, selected.Literals, steps) {
 		view.Steps = append(view.Steps, EntryStepView{EntryStep: steps[i], Function: fn})
 	}
 
