@@ -165,8 +165,15 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 		},
 		TestCommand: "cd " + repo +
 			" && go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
+		TestRun: "go -C internal/order test -run '^(TestBulkDiscount|TestCalcTotal|TestPlaceOrder)$'",
 	}
-	if got := readChanges(t, site, ""); !reflect.DeepEqual(got, want) {
+	got := readChanges(t, site, "")
+
+	for i := range got.Places {
+		got.Places[i].Digest = ""
+	}
+
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("GET changes =\n%+v\nwant\n%+v", got, want)
 	}
 
@@ -209,6 +216,8 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 	if after := repositoryState(t, repo); after != before {
 		t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
 	}
+
+	assertDigestsFollowEdits(t, site, repo)
 
 	assertOnlyComparedFiles(t, dir)
 	removeProject(t, site)
@@ -282,6 +291,70 @@ func TestRunShowsTheChangedFilesOfTheDesign(t *testing.T) {
 	if after := repositoryState(t, repo); after != before {
 		t.Errorf("the repository changed\nbefore:\n%s\nafter:\n%s", before, after)
 	}
+}
+
+// assertDigestsFollowEdits は、DIF-11 の指紋が、たどって届く関数を直すと変わり、関係のない変更と行のずれでは変わらないことを確かめる。
+// 解析は重いので、画面案の変更を比べたテストの続きで、1 回だけ比べ直す。変更した関数をさらに直したときは、domain のテストで確かめる
+func assertDigestsFollowEdits(t *testing.T, site, repo string) {
+	t.Helper()
+
+	digests := placeDigests(t, site)
+
+	// 届かない関数を足して上の行をずらし、Quote を直す。直した Quote は、変更した関数になり、確認する場所からなくなる
+	commitEdit(t, repo, "internal/order/price.go", "import \"shop-api/internal/model\"\n",
+		"import \"shop-api/internal/model\"\n\nfunc unused() int { return 1 }\n")
+	commitEdit(t, repo, "internal/order/quote.go", "Total: CalcTotal(lines),", "Total: CalcTotal(lines) + 0,")
+
+	if got := postJSON(t, site+"/api/projects/shop-api/changes", ""); got != http.StatusAccepted {
+		t.Fatalf("POST changes after editing = %d, want %d", got, http.StatusAccepted)
+	}
+
+	waitCompared(t, site)
+
+	want := []string{"Quote", "QuoteHandler.Get", "RegisterRoutes", "main"}
+	if changed := changedDigests(digests, placeDigests(t, site)); !slices.Equal(changed, want) {
+		t.Errorf("digests changed by editing = %q, want %q", changed, want)
+	}
+}
+
+// placeDigests は、すべての段の確認する場所の、名前ごとの指紋を返す。
+func placeDigests(t *testing.T, site string) map[string]string {
+	t.Helper()
+
+	found := map[string]string{}
+	for _, place := range readChanges(t, site, "?depth=all").Places {
+		found[place.Name] = place.Digest
+	}
+
+	return found
+}
+
+// commitEdit は、repo の name の old を replaced に置き換えて、コミットする。
+func commitEdit(t *testing.T, repo, name, old, replaced string) {
+	t.Helper()
+
+	code := runGit(t, repo, "show", "HEAD:"+name)
+	if !strings.Contains(code, old) {
+		t.Fatalf("%s = %q, want it to contain %q", name, code, old)
+	}
+
+	write(t, repo, name, strings.Replace(code, old, replaced, 1))
+	runGit(t, repo, "commit", "-q", "-a", "-m", "edit "+name)
+}
+
+// changedDigests は、before から after で指紋が変わった名前を、名前の順に返す。after にない名前も入れる。
+func changedDigests(before, after map[string]string) []string {
+	var changed []string
+
+	for name, digest := range before {
+		if after[name] != digest {
+			changed = append(changed, name)
+		}
+	}
+
+	slices.Sort(changed)
+
+	return changed
 }
 
 // assertRunsTests は、端末に貼ったときと同じく、ほかのフォルダの sh で command を動かし、names のテストだけを流すことを確かめる。

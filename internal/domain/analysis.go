@@ -102,6 +102,8 @@ type Function struct {
 	StartLine int
 	EndLine   int
 	Comment   string
+	// Digest は、func から閉じ括弧までの中身の指紋。中身が 1 バイトでも違えば違う値になり、行がずれただけでは変わらない（DIF-11）。
+	Digest string
 }
 
 // Type は、パッケージの直下で宣言した型。

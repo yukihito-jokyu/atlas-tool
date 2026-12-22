@@ -26,6 +26,7 @@ Analysis {
     StartLine int
     EndLine int
     Comment string
+    Digest string
   }
   Types []Type {
     Name string

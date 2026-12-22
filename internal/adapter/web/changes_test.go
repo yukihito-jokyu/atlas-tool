@@ -64,6 +64,7 @@ func TestChangesAPI(t *testing.T) {
 						{File: "order/old.go", Line: 23, Callee: "CalcTotal"},
 					},
 					Callees: []int{0},
+					Digest:  "d1",
 				},
 				{
 					FullName:  "app.Create",
@@ -76,6 +77,7 @@ func TestChangesAPI(t *testing.T) {
 					},
 					Callees: []int{0},
 					Entries: []int{0},
+					Digest:  "d2",
 				},
 			},
 			Deeper: 4,
@@ -132,9 +134,9 @@ func TestChangesAPI(t *testing.T) {
 		`{"fullName":"(*app/order.Service).PlaceOrder","name":"Service.PlaceOrder","file":"order/service.go",` +
 		`"line":18,"depth":1,"tested":true,"before":true,` +
 		`"calls":[{"file":"order/old.go","line":23,"name":"CalcTotal"}],` +
-		`"callees":[0],"entries":[]},` +
+		`"callees":[0],"entries":[],"digest":"d1"},` +
 		`{"fullName":"app.Create","name":"Create","file":"a.go","line":3,"depth":2,"tested":false,"before":false,` +
-		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"callees":[0],"entries":[0]}],` +
+		`"calls":[{"file":"a.go","line":4,"name":"Service.PlaceOrder"}],"callees":[0],"entries":[0],"digest":"d2"}],` +
 		`"entries":[{"method":"POST","path":"/orders","file":"main.go","line":18,"before":true}],` +
 		`"unread":["gen_windows.go"],"unreadable":[` +
 		`{"package":"app/broken","end":"before","reason":"syntax","test":true,"file":"broken/a_test.go","line":3},` +
@@ -143,7 +145,8 @@ func TestChangesAPI(t *testing.T) {
 		`"tests":[{"file":"a_test.go","line":4,"name":"TestA"},` +
 		`{"file":"order/service_test.go","line":9,"name":"TestPlaceOrder"}],` +
 		`"testCommand":"cd /work/app \u0026\u0026 go test -run '^TestA$' \u0026\u0026 ` +
-		`GOWORK=off go -C order test -run '^TestPlaceOrder$'"}` + "\n"
+		`GOWORK=off go -C order test -run '^TestPlaceOrder$'",` +
+		`"testRun":"go test -run '^TestA$' \u0026\u0026 GOWORK=off go -C order test -run '^TestPlaceOrder$'"}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET changes = %d %s\n%s\nwant\n%s", status, contentType, body, want)
@@ -194,7 +197,7 @@ func TestChangesAPIWithoutResult(t *testing.T) {
 				`"uncommitted":false,"files":0,"goFiles":0,"depth":3,`+
 				`"counts":{"changed":0,"impacts":0,"untested":0,"entries":0},"functions":[],`+
 				`"deeper":0,"places":[],"entries":[],`+
-				`"unread":[],"unreadable":[],"missing":[],"tests":[],"testCommand":""}`+"\n",
+				`"unread":[],"unreadable":[],"missing":[],"tests":[],"testCommand":"","testRun":""}`+"\n",
 			state,
 			problem,
 		)

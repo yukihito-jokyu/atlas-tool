@@ -1,6 +1,8 @@
 package gosource
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -92,7 +94,7 @@ func TestLoadSample(t *testing.T) {
 	}
 
 	assertSame(t, "unreadable", got.Unreadable, nil)
-	assertSame(t, "functions", got.Functions, want.Functions)
+	assertSame(t, "functions", withoutDigests(got.Functions), want.Functions)
 	assertSame(t, "types", got.Types, want.Types)
 	assertSame(t, "imports", got.Imports, want.Imports)
 	assertSame(t, "uses", got.Uses, want.Uses)
@@ -436,7 +438,7 @@ func Top() {}
 		{Path: "main.go", Package: app},
 		{Path: "only/only_test.go", Package: app + "/only"},
 	})
-	assertSame(t, "functions", got.Functions, []domain.Function{
+	assertSame(t, "functions", withoutDigests(got.Functions), []domain.Function{
 		{
 			FullName: app + "/gen.Parse", Name: "Parse",
 			File: "gen/gen.go", StartLine: 8, EndLine: 9, Comment: "Parse is generated.",
@@ -519,7 +521,7 @@ func (n *Num) Add() {}
 		{Path: "c.go", Package: "example.com/app"},
 		{Path: "gen.go", Package: "example.com/app"},
 	})
-	assertSame(t, "functions", got.Functions, []domain.Function{
+	assertSame(t, "functions", withoutDigests(got.Functions), []domain.Function{
 		{
 			FullName: "example.com/app.One", Name: "One",
 			File: "c.go", StartLine: 7, EndLine: 9, Comment: "One calls C.",
@@ -1239,7 +1241,7 @@ func B() { two.A() }
 		{Path: "a/two/two.go", Package: app + "/a/two"},
 		{Path: "b/two/two.go", Package: app + "/b/two"},
 	})
-	assertSame(t, "functions", got.Functions, []domain.Function{
+	assertSame(t, "functions", withoutDigests(got.Functions), []domain.Function{
 		{FullName: app + "/a/one.A", Name: "A", File: "a/one/one.go", StartLine: 5, EndLine: 5},
 		{FullName: app + "/a/two.A", Name: "A", File: "a/two/two.go", StartLine: 3, EndLine: 3},
 		{FullName: app + "/b/two.B", Name: "B", File: "b/two/two.go", StartLine: 5, EndLine: 5},
@@ -1302,6 +1304,113 @@ func TestLoadSkipUnlistable(t *testing.T) {
 	}
 }
 
+// DIF-11。解析した中身の指紋は、行がずれても変わらず、中身を変えると変わる
+func TestLoadDigestsFunctionBodies(t *testing.T) {
+	t.Parallel()
+
+	digests := func(code string) map[string]string {
+		got, err := Load(t.Context(), writeModule(t, map[string]string{"go.mod": goMod, "a.go": code}), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		found := map[string]string{}
+		for _, fn := range got.Functions {
+			found[fn.Name] = fn.Digest
+		}
+
+		return found
+	}
+
+	before := digests("package app\n\nfunc Kept() int { return 1 }\n\nfunc Edited() int { return 1 }\n")
+	after := digests("package app\n\n// Kept moved down.\nfunc Other() {}\n\n" +
+		"func Kept() int { return 1 }\n\nfunc Edited() int { return 2 }\n")
+
+	if sum := sha256.Sum256([]byte("func Kept() int { return 1 }")); before["Kept"] != hex.EncodeToString(sum[:]) {
+		t.Errorf("Kept = %s, want the digest of its text", before["Kept"])
+	}
+
+	if after["Kept"] != before["Kept"] {
+		t.Errorf("Kept after moving = %s, want %s", after["Kept"], before["Kept"])
+	}
+
+	if after["Edited"] == before["Edited"] {
+		t.Errorf("Edited after editing = %s, want another digest", after["Edited"])
+	}
+}
+
+// DIF-11。確認する場所の指紋は、変更した関数を通って届く関数と、前のコードの段で並ぶ関数が後のコードで届く関数の、
+// 中身が変わると変わる
+func TestLoadDigestsWhatPlacesReach(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct{ before, after string }{
+		"through the changed function": {
+			"package app\n\nfunc H() int { return 10 }\n\n" +
+				"func C() int { return H() + 1 }\n\nfunc A() int { return C() }\n",
+			"package app\n\nfunc H() int { return 10 }\n\n" +
+				"func C() int { return H() + 2 }\n\nfunc A() int { return C() }\n",
+		},
+		"in the code after": {
+			"package app\n\ntype Runner interface {\n\tRun() int\n\tTag() string\n}\n\ntype S1 struct{}\n\n" +
+				"func (S1) Run() int { return 1 }\nfunc (S1) Tag() string { return \"s1\" }\n\ntype S2 struct{}\n\n" +
+				"func (S2) Run() int { return H() }\nfunc (S2) Other() {}\n\nfunc H() int { return 10 }\n\n" +
+				"func A(r Runner) int { return r.Run() }\n\nfunc Use() int { return A(S1{}) }\n",
+			"package app\n\ntype Runner interface {\n\tRun() int\n\tTag() string\n}\n\ntype S1 struct{}\n\n" +
+				"func (S1) Gone() {}\nfunc (S1) Tag() string { return \"s1\" }\n\ntype S2 struct{}\n\n" +
+				"func (S2) Run() int { return H() }\nfunc (S2) Tag() string { return \"s2\" }\n\n" +
+				"func H() int { return 10 }\n\n" +
+				"func A(r Runner) int { return r.Run() }\n\nfunc Use() int { return A(S2{}) }\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			edited := strings.Replace(tc.after, "return 10", "return 99", 1)
+			if first, second := digestOfA(t, tc.before, tc.after), digestOfA(t, tc.before, edited); first == second {
+				t.Errorf("A after editing H = %s, want another digest", second)
+			}
+		})
+	}
+}
+
+// digestOfA は、before から after への変更で、確認する場所の A の指紋を返す。before と after は、同じ行の数にする。
+func digestOfA(t *testing.T, before, after string) string {
+	t.Helper()
+
+	var analyses []*domain.Analysis
+
+	for _, code := range []string{before, after} {
+		a, err := Load(t.Context(), writeModule(t, map[string]string{"go.mod": goMod, "a.go": code}), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		analyses = append(analyses, a)
+	}
+
+	file := domain.ChangedFile{Path: "a.go", Status: domain.ChangeModified}
+	olds, news := strings.Split(before, "\n"), strings.Split(after, "\n")
+
+	for i := range olds {
+		if olds[i] != news[i] {
+			lines := domain.LineRange{Start: i + 1, Count: 1}
+			file.Lines = append(file.Lines, domain.LineChange{Old: lines, New: lines})
+		}
+	}
+
+	review := domain.ReviewOf(domain.Changes{Files: []domain.ChangedFile{file}}, analyses[0], analyses[1], 0)
+	for _, place := range review.Places {
+		if place.Name == "A" {
+			return place.Digest
+		}
+	}
+
+	t.Fatalf("A is not a place: %+v", review.Places)
+
+	return ""
+}
+
 func filesOf(a *domain.Analysis) []string {
 	var found []string
 	for _, file := range a.Files {
@@ -1325,6 +1434,15 @@ func importsOf(a *domain.Analysis, pkg domain.Package, test, inside bool) []stri
 	slices.Sort(found)
 
 	return slices.Compact(found)
+}
+
+func withoutDigests(functions []domain.Function) []domain.Function {
+	found := slices.Clone(functions)
+	for i := range found {
+		found[i].Digest = ""
+	}
+
+	return found
 }
 
 func writeModule(t *testing.T, files map[string]string) string {

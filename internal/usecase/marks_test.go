@@ -16,7 +16,7 @@ var (
 	inWorktree = domain.MarkScope{Branch: "feature/a", Worktree: true}
 )
 
-// DIF-10、DIF-11。印は、ブランチと作業中の変更で分かれ、何度付けても外しても、同じ印になる
+// DIF-10、DIF-11。印は、ブランチと作業中の変更で分かれ、何度付けても外しても、同じ印になる。付け直すと、指紋を変える
 func TestMarksAreKeptPerScope(t *testing.T) {
 	t.Parallel()
 
@@ -24,26 +24,32 @@ func TestMarksAreKeptPerScope(t *testing.T) {
 	u := newProjects(saved, "")
 
 	for _, step := range []struct {
-		scope    domain.MarkScope
-		name     string
-		checked  bool
-		repeated int
+		scope        domain.MarkScope
+		name, digest string
+		checked      bool
+		repeated     int
 	}{
-		{onBranch, "m.A", true, 2},
-		{onBranch, "m.B", true, 1},
-		{inWorktree, "m.A", true, 1},
-		{onBranch, "m.A", false, 2},
+		{onBranch, "m.A", "a1", true, 2},
+		{onBranch, "m.B", "b1", true, 1},
+		{onBranch, "m.C", "c1", true, 1},
+		{onBranch, "m.B", "b2", true, 1},
+		{inWorktree, "m.A", "a1", true, 1},
+		{onBranch, "m.A", "", false, 2},
 	} {
 		for range step.repeated {
-			if err := u.Mark("p1", domain.Mark{Scope: step.scope, FullName: step.name}, step.checked); err != nil {
+			mark := domain.Mark{Scope: step.scope, FullName: step.name, Digest: step.digest}
+			if err := u.Mark("p1", mark, step.checked); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 
-	for scope, want := range map[domain.MarkScope][]string{
-		onBranch:         {"m.B"},
-		inWorktree:       {"m.A"},
+	for scope, want := range map[domain.MarkScope][]domain.Mark{
+		onBranch: {
+			{Scope: onBranch, FullName: "m.B", Digest: "b2"},
+			{Scope: onBranch, FullName: "m.C", Digest: "c1"},
+		},
+		inWorktree:       {{Scope: inWorktree, FullName: "m.A", Digest: "a1"}},
 		{Branch: "main"}: {},
 	} {
 		if got, err := u.Marked("p1", scope); err != nil || !reflect.DeepEqual(got, want) {

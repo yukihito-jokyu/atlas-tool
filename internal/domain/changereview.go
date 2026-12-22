@@ -2,7 +2,10 @@ package domain
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
+	"strings"
 )
 
 // ChangeReview は、変更で確かめる場所と、その数（DIF-07、DIF-08）。テストの関数は、Files のほかには入れない。
@@ -55,6 +58,9 @@ type ReviewPlace struct {
 	Callees []int
 	// Entries は、この関数が受け付ける入口の、ChangeReview の Entries の番号。
 	Entries []int
+	// Digest は、この関数と、前か後のコードで呼ぶ関数をたどって届く関数の、前と後の中身の指紋（DIF-11）。段に関係なくたどる。
+	// どれかの中身が変わると変わり、届かない関数の変更と、行のずれでは変わらない。FullName が同じ関数は、同じ値にする。
+	Digest string
 }
 
 // ReviewCall は、File の Line 行目で、Callee を呼ぶこと。Callee は ShortName。
@@ -174,7 +180,131 @@ func ReviewOf(changes Changes, before, after *Analysis, limit int) ChangeReview 
 
 	review.Tests = reviewTests(found, news)
 
+	digests := newDigests(before, after)
+	for i := range review.Places {
+		review.Places[i].Digest = digests.of(review.Places[i].FullName)
+	}
+
 	return review
+}
+
+// digests は、ReviewPlace の Digest を、FullName ごとに求めるもの。
+// 前と後のコードの呼び出しを合わせて、FullName をつなぐグラフにする。互いに呼び合う関数（強連結成分）は 1 つにまとめ、
+// 呼ばれる側から順に、まとめた関数の中身と、呼ぶ先の Digest を重ねる。どの関数も 1 度ずつしか重ねない。
+type digests struct {
+	// before と after は、FullName ごとの関数の中身の指紋。init のように、同じ FullName の関数がいくつもある。
+	before, after map[string][]string
+	// callees は、FullName ごとの、前か後のコードで呼ぶ関数の FullName。ImpactOfFunctions がたどらない呼び出しは入れない。
+	callees map[string][]string
+	found   map[string]string
+	// order、low、stack は、Tarjan の方法でたどるためのもの。order にあって found にない関数は、stack にある
+	order, low map[string]int
+	stack      []string
+}
+
+func newDigests(before, after *Analysis) *digests {
+	d := &digests{
+		before:  map[string][]string{},
+		after:   map[string][]string{},
+		callees: map[string][]string{},
+		found:   map[string]string{},
+		order:   map[string]int{},
+		low:     map[string]int{},
+	}
+
+	d.add(before, d.before)
+	d.add(after, d.after)
+
+	return d
+}
+
+// add は、a の関数の中身の指紋を contents に、呼び出しを callees に足す。
+func (d *digests) add(a *Analysis, contents map[string][]string) {
+	functions := map[string][]Function{}
+	for _, fn := range a.Functions {
+		functions[fn.FullName] = append(functions[fn.FullName], fn)
+		contents[fn.FullName] = append(contents[fn.FullName], fn.Digest)
+	}
+
+	for _, call := range a.Calls {
+		followed := func(callee Function) bool { return isFollowed(call, callee) }
+		if functions[call.Caller] != nil && slices.ContainsFunc(functions[call.Callee], followed) {
+			d.callees[call.Caller] = append(d.callees[call.Caller], call.Callee)
+		}
+	}
+}
+
+// of は、name の Digest を返す。
+func (d *digests) of(name string) string {
+	if _, seen := d.order[name]; !seen {
+		d.visit(name)
+	}
+
+	return d.found[name]
+}
+
+func (d *digests) visit(name string) {
+	d.order[name], d.low[name] = len(d.order), len(d.order)
+	d.stack = append(d.stack, name)
+
+	for _, callee := range d.callees[name] {
+		if _, seen := d.order[callee]; !seen {
+			d.visit(callee)
+
+			d.low[name] = min(d.low[name], d.low[callee])
+		} else if _, done := d.found[callee]; !done {
+			d.low[name] = min(d.low[name], d.order[callee])
+		}
+	}
+
+	if d.low[name] == d.order[name] {
+		d.seal(name)
+	}
+}
+
+// seal は、stack の name から上を、互いに呼び合う関数として 1 つにまとめ、その Digest を求める。
+func (d *digests) seal(name string) {
+	i := len(d.stack) - 1
+	for d.stack[i] != name {
+		i--
+	}
+
+	group := d.stack[i:]
+	d.stack = d.stack[:i]
+
+	var contents, callees []string
+
+	for _, member := range group {
+		contents = append(contents, d.contentOf(member))
+
+		for _, callee := range d.callees[member] {
+			if digest, done := d.found[callee]; done {
+				callees = append(callees, digest)
+			}
+		}
+	}
+
+	// ファイルの並びで順が変わらないよう、指紋で並べる
+	slices.Sort(contents)
+	slices.Sort(callees)
+
+	digest := digestOf(append([]string{digestOf(contents...)}, slices.Compact(callees)...)...)
+	for _, member := range group {
+		d.found[member] = digest
+	}
+}
+
+// contentOf は、name の関数の、前と後の中身を合わせた指紋を返す。
+func (d *digests) contentOf(name string) string {
+	before, after := slices.Sorted(slices.Values(d.before[name])), slices.Sorted(slices.Values(d.after[name]))
+
+	return digestOf(digestOf(before...), digestOf(after...))
+}
+
+func digestOf(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+
+	return hex.EncodeToString(sum[:])
 }
 
 // reviewTests は、found のうち、後のコードにある、テストの関数を返す。

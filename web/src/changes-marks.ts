@@ -5,16 +5,16 @@ import { fetchMarks, saveMark } from "./api";
 import type { MarkScope } from "./api";
 import { useScreenParam } from "./screens";
 
-// failed は、保存できずに、保存してある印に戻したこと
+// marked は、確認した関数の fullName ごとの、確認したときの指紋。failed は、保存できずに、保存してある印に戻したこと
 export type Marks =
-  { kind: "loading" } | { kind: "unreadable" } | { kind: "read"; marked: ReadonlySet<string>; failed: boolean };
+  { kind: "loading" } | { kind: "unreadable" } | { kind: "read"; marked: ReadonlyMap<string, string>; failed: boolean };
 
-type Change = { fullName: string; checked: boolean };
+type Change = { fullName: string; digest: string; checked: boolean };
 
-function withChange(marked: ReadonlySet<string>, { fullName, checked }: Change) {
-  const next = new Set(marked);
+function withChange(marked: ReadonlyMap<string, string>, { fullName, digest, checked }: Change) {
+  const next = new Map(marked);
   if (checked) {
-    next.add(fullName);
+    next.set(fullName, digest);
   } else {
     next.delete(fullName);
   }
@@ -56,7 +56,7 @@ class MarksLine {
   read() {
     this.#enqueue(async () => {
       try {
-        this.#read = { kind: "read", marked: new Set(await fetchMarks(this.#project, this.#scope)), failed: false };
+        this.#read = { kind: "read", marked: await fetchMarks(this.#project, this.#scope), failed: false };
       } catch {
         this.#read = { kind: "unreadable" };
       }
@@ -72,7 +72,11 @@ class MarksLine {
       // 読めなかった後は送らない。送ると、読めなかったと出している画面と、保存先が食い違う
       if (this.#read.kind === "read") {
         try {
-          await saveMark(this.#project, this.#scope, { function: change.fullName, checked: change.checked });
+          await saveMark(this.#project, this.#scope, {
+            function: change.fullName,
+            checked: change.checked,
+            digest: change.digest,
+          });
           this.#read = { ...this.#read, marked: withChange(this.#read.marked, change) };
         } catch {
           // 付いたように見えて残らないことのないよう、後に押した分を送ってから読み直し、保存してある印に戻す
@@ -132,8 +136,8 @@ export function useMarks({ branch, worktree }: MarkScope) {
     line.open();
   }, [line]);
 
-  function mark(fullName: string, checked: boolean) {
-    line.mark({ fullName, checked });
+  function mark(fullName: string, digest: string, checked: boolean) {
+    line.mark({ fullName, digest, checked });
   }
 
   return { marks, mark };

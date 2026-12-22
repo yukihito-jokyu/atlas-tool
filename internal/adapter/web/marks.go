@@ -17,21 +17,32 @@ const maxMarkRequest = 16 << 10
 
 // Marks は、変更の確認で確認した印を読み、付け外す（DIF-10）。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
 type Marks interface {
-	Marked(id string, scope domain.MarkScope) ([]string, error)
+	Marked(id string, scope domain.MarkScope) ([]domain.Mark, error)
 	Mark(id string, mark domain.Mark, checked bool) error
 }
 
 // MarksResponse は、GET /api/projects/{id}/marks?branch=<ブランチ> の応答。作業中の変更は、worktree=1 も付ける。
 // branch は、changes の応答の branch で、選んだ名前でなく、見つけた名前を使う。
 type MarksResponse struct {
-	// Functions は、確認した関数の、changes の places の fullName。付けた順に並べる。
-	Functions []string `json:"functions"`
+	// Functions は、確認した関数。付けた順に並べる。
+	Functions []MarkedFunction `json:"functions"`
 }
 
-// MarkRequest は、PUT /api/projects/{id}/marks?branch=<ブランチ> の要求。何度送っても、同じ印になる。function か checked がなければ、400 を返す。
+// MarkedFunction は、確認した関数。digest が、今の changes の places の digest と違えば、確認した後に中身が変わっている（DIF-11）。
+type MarkedFunction struct {
+	// Function は、changes の places の fullName。
+	Function string `json:"function"`
+	// Digest は、確認したときの、places の digest。
+	Digest string `json:"digest"`
+}
+
+// MarkRequest は、PUT /api/projects/{id}/marks?branch=<ブランチ> の要求。何度送っても、同じ印になる。
+// function か checked がないときと、印を付けるのに digest がないときは、400 を返す。
 type MarkRequest struct {
 	Function string `json:"function"`
 	Checked  bool   `json:"checked"`
+	// Digest は、付ける印の、places の digest。外すときは見ない。
+	Digest string `json:"digest,omitempty"`
 }
 
 func markScope(query url.Values) domain.MarkScope {
@@ -47,7 +58,12 @@ func handleMarked(logger *slog.Logger, marks Marks) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, r, logger, http.StatusOK, MarksResponse{Functions: found})
+		res := MarksResponse{Functions: make([]MarkedFunction, 0, len(found))}
+		for _, mark := range found {
+			res.Functions = append(res.Functions, MarkedFunction{Function: mark.FullName, Digest: mark.Digest})
+		}
+
+		writeJSON(w, r, logger, http.StatusOK, res)
 	}
 }
 
@@ -57,6 +73,7 @@ func handleMark(logger *slog.Logger, marks Marks) http.HandlerFunc {
 		var req struct {
 			Function string `json:"function"`
 			Checked  *bool  `json:"checked"`
+			Digest   string `json:"digest"`
 		}
 
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMarkRequest))
@@ -64,13 +81,13 @@ func handleMark(logger *slog.Logger, marks Marks) http.HandlerFunc {
 			err = json.Unmarshal(body, &req)
 		}
 
-		if err != nil || req.Function == "" || req.Checked == nil {
+		if err != nil || req.Function == "" || req.Checked == nil || *req.Checked && req.Digest == "" {
 			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 
 			return
 		}
 
-		mark := domain.Mark{Scope: markScope(r.URL.Query()), FullName: req.Function}
+		mark := domain.Mark{Scope: markScope(r.URL.Query()), FullName: req.Function, Digest: req.Digest}
 		if err = marks.Mark(r.PathValue("id"), mark, *req.Checked); err != nil {
 			failMarks(w, r, logger, err)
 

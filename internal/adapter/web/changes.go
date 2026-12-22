@@ -80,6 +80,9 @@ type ChangesResponse struct {
 	Tests []ChangeTest `json:"tests"`
 	// TestCommand は、tests を流すコマンド。端末に貼れば、どのフォルダからでも、作業中のフォルダのコードで流す。tests がなければ空にする。
 	TestCommand string `json:"testCommand"`
+	// TestRun は、TestCommand から、作業中のフォルダへ移る cd を除いたもの。PR に貼る報告（REP-01）に書く。
+	// 読む人の手元では、作業中のフォルダの場所が違い、場所を書くと、利用者のフォルダの名前が人に伝わる。
+	TestRun string `json:"testRun"`
 }
 
 // ChangeTest は、流すテストの関数。line は、始まる行。
@@ -167,6 +170,8 @@ type ChangePlace struct {
 	Callees []int `json:"callees"`
 	// Entries は、この関数が受け付ける入口の、entries の番号。
 	Entries []int `json:"entries"`
+	// Digest は、この関数と、前か後のコードで呼ぶ関数をたどって届く関数の中身の指紋（DIF-11）。確認した印は、これが同じときだけ出す。depth を変えても変わらない。
+	Digest string `json:"digest"`
 }
 
 // ChangeCall は、file の line 行目で、name の関数を呼ぶこと。
@@ -251,6 +256,7 @@ func newChangesResponse(found usecase.Comparison, limit int, outside []string) C
 		Missing:     append([]string{}, review.Missing...),
 		Tests:       make([]ChangeTest, 0, len(review.Tests)),
 		TestCommand: testCommand(found.Dir, review.Tests, outside),
+		TestRun:     testRun(review.Tests, outside),
 	}
 
 	for _, test := range review.Tests {
@@ -285,6 +291,7 @@ func newChangesResponse(found usecase.Comparison, limit int, outside []string) C
 			Calls:    calls,
 			Callees:  append([]int{}, place.Callees...),
 			Entries:  append([]int{}, place.Entries...),
+			Digest:   place.Digest,
 		})
 	}
 
