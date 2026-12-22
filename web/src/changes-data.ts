@@ -42,12 +42,11 @@ type Visit = { key: string; again: boolean; asked: boolean; taken?: ChangesRespo
 // shown は、作業中の変更で、ほかの画面が出した結果。渡すと、解析を頼まずに、その結果を読む
 export function useChanges(
   project: string,
-  chosen: SelectedBranches,
+  chosen: SelectedBranches & { shown?: ComparedCommits },
   depth: string,
   again: boolean,
-  shown?: ComparedCommits,
 ): Watch {
-  const { branch, base, worktree } = chosen;
+  const { branch, base, worktree, shown } = chosen;
   const shownBase = shown?.baseCommit ?? "";
   const shownHead = shown?.headCommit ?? "";
   const key = JSON.stringify([project, branch, base, worktree, shownBase, shownHead]);
@@ -77,16 +76,27 @@ export function useChanges(
       }
     }
 
+    const given = shownHead === "" ? undefined : { baseCommit: shownBase, headCommit: shownHead, worktree };
+
+    // 出した結果を読む。解析は頼まない
+    async function readShown(commits: ComparedCommits) {
+      const data = await fetchChanges(project, selected, depth, commits);
+      const { taken } = visit;
+      // API は今いるブランチを返すので、比べた後に切り替えていると、違う名前になる
+      return {
+        data: taken && data ? { ...data, branch: taken.branch, current: taken.current } : data,
+        justStarted: false,
+      };
+    }
+
     async function read() {
       await settle();
-      const { taken } = visit;
-      const given = shownHead === "" ? undefined : { baseCommit: shownBase, headCommit: shownHead, worktree };
-      const data = await fetchChanges(project, selected, depth, taken ?? given);
-      if (taken) {
-        // API は今いるブランチを返すので、比べた後に切り替えていると、違う名前になる
-        return { data: data && { ...data, branch: taken.branch, current: taken.current }, justStarted: false };
+      const fixed = visit.taken ?? given;
+      if (fixed) {
+        return await readShown(fixed);
       }
-      if (stopped || data === null || visit.asked || given) {
+      const data = await fetchChanges(project, selected, depth);
+      if (stopped || data === null || visit.asked) {
         return { data, justStarted: false };
       }
       // ほかのタブが頼んだものも、頼んだこととする。止められたときに頼み直すと、止めたほうの解析をやめさせる

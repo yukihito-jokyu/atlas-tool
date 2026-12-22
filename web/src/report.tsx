@@ -92,7 +92,7 @@ export function Report({ onRetry, focusRetry }: Retry) {
   const [baseCommit] = useScreenParam("baseCommit", "", isCommit);
   const [headCommit] = useScreenParam("headCommit", "", isCommit);
   const shown = selected.worktree && headCommit !== "" ? { baseCommit, headCommit, worktree: true } : undefined;
-  const watch = useChanges(project, selected, depth, focusRetry, shown);
+  const watch = useChanges(project, { ...selected, shown }, depth, focusRetry);
   const data = watch.kind === "read" ? watch.data : undefined;
 
   return (
