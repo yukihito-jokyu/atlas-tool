@@ -247,6 +247,21 @@ for (const { name, change, title } of [
   });
 }
 
+// NAV-06、ANA-07、ANA-08。入口がないときは、解析が探す登録の書き方を出す
+test("入口がないときは、対応している登録の書き方を出す", async ({ page }) => {
+  await open(page, {}, made({ entries: [], selected: -1, steps: [] }));
+
+  await expect(
+    page.getByText("次の書き方の登録を探しましたが、読み取れる登録はありませんでした。", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("definition")).toHaveText([
+    "http.Handle、http.HandleFuncと、ServeMuxのHandle、HandleFunc",
+    /^GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS、Any、Handle、Match、Static、StaticFile、NoRoute、NoMethod。Groupの接頭辞はパスにつなげます$/u,
+  ]);
+  await expect(page.getByRole("term")).toHaveText(["net/http", "Gin"]);
+  await expect(page.getByRole("button", { name: /^入口 /u })).toHaveCount(0);
+});
+
 // NAV-03。「ファイル:行」の形でない at は、ほかの入口に置き換えない
 for (const at of ["deleted", ":18", ":"]) {
   test(`URL の登録の場所が ${at} なら、解析の結果にないと出し、URL を書き換えない`, async ({ page }) => {

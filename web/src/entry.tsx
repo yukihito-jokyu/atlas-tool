@@ -84,6 +84,26 @@ function Steps({ entry, data }: { entry: EntryItem; data: EntryResponse }) {
   );
 }
 
+// NAV-06、ANA-07、ANA-08。解析（internal/adapter/gosource）が見つけられる登録の書き方。解析で増やしたら、ここも増やす
+function EntryForms() {
+  return (
+    <dl className="entry-forms">
+      <dt>net/http</dt>
+      <dd>
+        <code>http.Handle</code>、<code>http.HandleFunc</code>と、<code>ServeMux</code>の<code>Handle</code>、
+        <code>HandleFunc</code>
+      </dd>
+      <dt>Gin</dt>
+      <dd>
+        <code>GET</code>、<code>POST</code>、<code>PUT</code>、<code>PATCH</code>、<code>DELETE</code>、
+        <code>HEAD</code>、<code>OPTIONS</code>、<code>Any</code>、<code>Handle</code>、<code>Match</code>、
+        <code>Static</code>、<code>StaticFile</code>、<code>NoRoute</code>、<code>NoMethod</code>。<code>Group</code>
+        の接頭辞はパスにつなげます
+      </dd>
+    </dl>
+  );
+}
+
 function Body({ data }: { data: EntryResponse }) {
   const entries = data.entries ?? [];
   const entry = entries[data.selected];
@@ -92,8 +112,10 @@ function Body({ data }: { data: EntryResponse }) {
       <StateView
         kind="empty"
         title="入口が見つかりません"
-        description="net/http の Handle、HandleFunc と、Gin の GET、POST などで登録した入口を探しましたが、読み取れる登録はありませんでした。読み取れない書き方で登録した入口は、ここに出ません。"
-      />
+        description="次の書き方の登録を探しましたが、読み取れる登録はありませんでした。ほかの書き方で登録した入口は、ここに出ません。"
+      >
+        <EntryForms />
+      </StateView>
     );
   }
   if (entry === undefined) {

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { EntryItem } from "./api-types";
 import { nameOfEntry } from "./call-labels";
 import { entryHref, groupsOf, matchesEntry, placeAmong } from "./entry-model";
-import { CheckIcon, ChevronIcon } from "./icons";
+import { CheckIcon, ChevronIcon, SearchIcon } from "./icons";
 import { useMenuButton } from "./menu-button";
 import { useScreenParam } from "./screens";
 
@@ -23,20 +23,22 @@ function Items({ entries, selected, onItemClick }: ItemsProps) {
 
   return (
     <div className="entry-choices">
-      <input
-        type="search"
-        className="branch-filter"
-        aria-label="入口を絞り込む"
-        placeholder="パスの一部で絞る"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          // 日本語の変換の確定と取り消し、文字の中の移動を、メニューの操作にしない
-          if (event.nativeEvent.isComposing || event.key === "Home" || event.key === "End") {
-            event.stopPropagation();
-          }
-        }}
-      />
+      <label className="entry-filter">
+        <SearchIcon />
+        <input
+          type="search"
+          aria-label="入口を絞り込む"
+          placeholder="パスの一部で絞る"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // 日本語の変換の確定と取り消し、文字の中の移動を、メニューの操作にしない
+            if (event.nativeEvent.isComposing || event.key === "Home" || event.key === "End") {
+              event.stopPropagation();
+            }
+          }}
+        />
+      </label>
       <output className="branch-empty">{shown.length === 0 && "当てはまる入口がありません"}</output>
       <div role="menu" aria-label={label} className="entry-list">
         {groupsOf(shown).map(({ path, items }) => (
