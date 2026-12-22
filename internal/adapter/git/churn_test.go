@@ -481,3 +481,16 @@ func commitAt(t *testing.T, dir string, when time.Time) {
 		t.Fatalf("git commit: %v\n%s", err, out)
 	}
 }
+
+// コミットがまだないリポジトリでは、どのファイルも変えていない。
+func TestChangeCountsWithNoCommits(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+	writeFile(t, filepath.Join(dir, "main.go"), "package main\n")
+
+	if got := countsSince(t, dir, time.Now().AddDate(0, 0, -90)); len(got) != 0 {
+		t.Errorf("ChangeCounts() = %v, want empty", got)
+	}
+}

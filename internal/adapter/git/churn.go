@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 )
 
 // ChangeCounts は、dir があるリポジトリで、since から HEAD までにファイルを変えたコミットの数を、今のパスごとに返す（HOT-03、HOT-10）。
+// コミットがまだないリポジトリでは、空を返す。
 // マージコミットは数えない。名前を変えたファイルは、変える前のコミットも今のパスで数える。
 // パスは dir から数え、dir の外のファイルと、HEAD にないファイルは返さない。
 // 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
@@ -23,7 +25,12 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 	}
 
 	// 読む間に HEAD が動いても、履歴とファイルの一覧を同じコミットから読む
-	head, err := output(dir, readCommand(ctx, "rev-parse", "--verify", "HEAD"))
+	// -q は、HEAD がまだどのコミットも指していないときだけ、終了コード 1 を返す
+	head, err := output(dir, readCommand(ctx, "rev-parse", "--verify", "-q", "HEAD"))
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return map[string]int{}, nil
+	}
+
 	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
