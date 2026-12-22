@@ -184,6 +184,22 @@ test("NAV-03。上位 20 件の外のファイルを開き直すと、その行�
   await expect(codeHead(page)).toHaveText(`internal / gen / f${onPage2}.go`);
 });
 
+test("一度出した行は、上の行を選び直しても、履歴を行き来しても減らさない", async ({ page }) => {
+  await answer(page);
+  await page.goto(`${hash}&file=${encodeURIComponent(fillerPath(onPage2))}`);
+  await expect(rows(page)).toHaveCount(twoPages);
+
+  await row(page, pricePath).getByRole("button").click();
+  await expect(rows(page)).toHaveCount(twoPages);
+
+  await page.goBack();
+  const far = row(page, fillerPath(onPage2)).getByRole("button");
+  await far.focus();
+  await page.goForward();
+  await expect(rows(page)).toHaveCount(twoPages);
+  await expect(far).toBeFocused();
+});
+
 test("NAV-03。表にないファイルは、注意度の最も高いファイルに置き換える", async ({ page }) => {
   await answer(page);
   await page.goto(`${hash}&file=missing.go`);

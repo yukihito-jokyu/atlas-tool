@@ -82,7 +82,12 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
   const [focusAt, setFocusAt] = useState(-1);
   const body = useRef<HTMLTableSectionElement>(null);
   const index = hotspots.findIndex(({ path }) => path === selected);
-  const shown = Math.min(hotspots.length, Math.max(count, Math.ceil((index + 1) / pageSize) * pageSize));
+  const needed = Math.ceil((index + 1) / pageSize) * pageSize;
+  // 一度出した行は、選び直しても履歴を行き来しても減らさない。減らすと、行に置いたフォーカスが消える
+  if (needed > count) {
+    setCount(needed);
+  }
+  const shown = Math.min(hotspots.length, Math.max(count, needed));
 
   // 押したボタンは、続きを出し切ると消えるので、足した最初の行へフォーカスを移す
   useEffect(() => {
