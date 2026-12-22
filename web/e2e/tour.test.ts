@@ -7,9 +7,11 @@ import type { TourResponse } from "../src/api-types";
 import { answerCode, sampleCode } from "./code-server";
 import { code, hashParams, tree } from "./file-map-helpers";
 import { answerPackages } from "./packages-server";
+import { answer as answerRemove, menu, moreButton } from "./project-server";
 import { answer } from "./switch-server";
 
 const ok = 200;
+const unprocessable = 422;
 const serverError = 500;
 const hash = "/#/tour?project=shop-api";
 const files = expected.tour;
@@ -21,7 +23,14 @@ const price = "internal/order/price.go";
 const last = "internal/payment/client.go";
 const sampleTour: TourResponse = { files };
 
-async function open(page: Page, found: TourResponse | number = sampleTour, more = "") {
+type CodeAnswer = Parameters<typeof answerCode>[1];
+
+async function open(
+  page: Page,
+  found: TourResponse | number = sampleTour,
+  more = "",
+  codeAnswer: CodeAnswer = (file) => ({ status: ok, json: sampleCode(file) }),
+) {
   await answer(page);
   await answerPackages(page);
   const asked: string[] = [];
@@ -29,7 +38,7 @@ async function open(page: Page, found: TourResponse | number = sampleTour, more 
     asked.push(route.request().url());
     await (typeof found === "number" ? route.fulfill({ status: found }) : route.fulfill({ json: found }));
   });
-  const opened = await answerCode(page, (file) => ({ status: ok, json: sampleCode(file) }));
+  const opened = await answerCode(page, codeAnswer);
   await page.goto(`${hash}${more}`);
   return { asked, opened };
 }
@@ -143,6 +152,42 @@ test("読んだ印は、ほかの画面へ移って戻っても残る", async ({
   await expect(row(page, order)).toHaveAttribute("aria-current", "step");
   await expect(row(page, main)).toHaveAttribute("data-read", "true");
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
+});
+
+test("コードを出せなかったファイルは、移っても読んだとしない", async ({ page }) => {
+  await open(page, sampleTour, "", (file) =>
+    file === main ? { status: unprocessable, json: { problem: "unreadable" } } : { status: ok, json: sampleCode(file) },
+  );
+  await expect(page.getByRole("heading", { name: "ファイルを読めませんでした", level: 2 })).toBeVisible();
+
+  await page.getByRole("button", { name: "次へ" }).click();
+
+  await expect(row(page, order)).toHaveAttribute("aria-current", "step");
+  await expect(row(page, main)).not.toHaveAttribute("data-read");
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 0 / ${files.length}`);
+});
+
+test("一覧から外すと、そのプロジェクトの読んだ印も消える", async ({ page }) => {
+  // 解析の状態は open の答えで上書きし、外すことだけを答えさせる
+  const server = await answerRemove(page);
+  await open(page);
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
+
+  // ページを読み込み直すと印は消えるので、ページの中で移る
+  await page.evaluate(() => (location.hash = "#/projects"));
+  await moreButton(page, "shop-api").click();
+  await menu(page, "shop-api")
+    .getByRole("menuitem", { name: /一覧から外す/u })
+    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "一覧から外す" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(server.deletes).toStrictEqual(["shop-api"]);
+  await page.evaluate(() => (location.hash = "#/tour?project=shop-api"));
+
+  await expect(row(page, main)).toHaveAttribute("aria-current", "step");
+  await expect(row(page, main)).not.toHaveAttribute("data-read");
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 0 / ${files.length}`);
 });
 
 // NAV-08

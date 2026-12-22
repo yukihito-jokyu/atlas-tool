@@ -7,6 +7,7 @@ import { CodeView } from "./code-view";
 import { CodeOf } from "./file-code";
 import { CheckIcon, InfoIcon } from "./icons";
 import { useLoaded } from "./loaded";
+import { readFiles } from "./read-files";
 import { graphHref, replaceScreenParams, screenTitles, useScreenParam } from "./screens";
 import { ReloadableWith, StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -22,20 +23,28 @@ const problems = {
   },
 };
 
-// TUR-04。プロジェクトごとの読んだファイル。端末への保存は #105 で作るので、ページを開き直すまで持つ
-const readFiles = new Map<string, ReadonlySet<string>>();
-
-// 開いたファイルから別のファイルへ移ったときに、開いていたファイルを読んだとする。画面案は、開いているファイルを数えない
+// 開いたファイルから別のファイルへ移ったときに、開いていたファイルを読んだとする。画面案は、開いているファイルを数えない。
+// コードを出せなかったファイルは、読めていないので数えない
 function useReadFiles(project: string, opened: string) {
   const [read, setRead] = useState(() => readFiles.get(project) ?? new Set<string>());
   const [last, setLast] = useState(opened);
+  const [shown, setShown] = useState(false);
   if (last !== opened) {
     setLast(opened);
-    const next = new Set(read).add(last);
-    readFiles.set(project, next);
-    setRead(next);
+    setShown(false);
+    if (shown) {
+      const next = new Set(read).add(last);
+      readFiles.set(project, next);
+      setRead(next);
+    }
   }
-  return read;
+  const onShown = useCallback(() => setShown(true), []);
+  return { read, onShown };
+}
+
+function Shown({ onShown }: { onShown: () => void }) {
+  useEffect(onShown, [onShown]);
+  return null;
 }
 
 function showCode(code: CodeResponse, file: string) {
@@ -56,8 +65,17 @@ function showCode(code: CodeResponse, file: string) {
   );
 }
 
-function TourCode({ file, ...retry }: Retry & { file: string }) {
-  return <CodeOf {...retry} file={file} show={showCode} />;
+function TourCode({ file, onShown, ...retry }: Retry & { file: string; onShown: () => void }) {
+  const show = useCallback(
+    (code: CodeResponse, path: string) => (
+      <>
+        {showCode(code, path)}
+        <Shown onShown={onShown} />
+      </>
+    ),
+    [onShown],
+  );
+  return <CodeOf {...retry} file={file} show={show} />;
 }
 
 type StepProps = { files: TourItem[]; at: number; onSelect: (path: string) => void };
@@ -145,7 +163,7 @@ function Loaded({ project, files }: { project: string; files: TourItem[] }) {
   const found = files.findIndex(({ path }) => path === file);
   const at = Math.max(found, 0);
   const selected = files[at]?.path ?? "";
-  const read = useReadFiles(project, selected);
+  const { read, onShown } = useReadFiles(project, selected);
 
   useEffect(() => {
     if (selected !== file) {
@@ -172,7 +190,7 @@ function Loaded({ project, files }: { project: string; files: TourItem[] }) {
         </span>
       </p>
       <div className="tour-code">
-        <ReloadableWith key={selected} view={TourCode} args={{ file: selected }} />
+        <ReloadableWith key={selected} view={TourCode} args={{ file: selected, onShown }} />
         <StepBar files={files} at={at} onSelect={setFile} />
       </div>
     </>
