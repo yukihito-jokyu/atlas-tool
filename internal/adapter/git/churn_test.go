@@ -321,6 +321,32 @@ func TestChangeCountsOfAChangeUndoneOnABranch(t *testing.T) {
 	}
 }
 
+// 期間の前からあるファイルと同じファイルを、期間の中でブランチに足してマージしても、ブランチのコミットを数える。
+func TestChangeCountsOfAFileAddedOnABranchAsItIsBeforeThePeriod(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -60))
+	gitOutput(t, dir, "branch", "side")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -50))
+	gitOutput(t, dir, "switch", "-q", "side")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	gitOutput(t, dir, "switch", "-q", "main")
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+
+	want := map[string]int{"a.go": 1}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
 // 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()

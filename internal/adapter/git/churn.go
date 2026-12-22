@@ -69,20 +69,23 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	files, err := output(dir, readCommand(ctx, "ls-tree", "-r", "-z", "--name-only", "--full-tree", tip))
-	if err != nil {
+	inHead := map[string]bool{}
+	if err := addPaths(ctx, dir, tip, inHead); err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	inHead := map[string]bool{}
-	for path := range strings.SplitSeq(strings.TrimSuffix(string(files), "\x00"), "\x00") {
-		inHead[path] = true
+	earlier := map[string]bool{}
+
+	for _, rev := range outside(commits) {
+		if err := addPaths(ctx, dir, rev, earlier); err != nil {
+			return nil, gitError(ctx, "change counts", err)
+		}
 	}
 
 	folder := strings.TrimSuffix(string(prefix), "\n")
 	counts := map[string]int{}
 
-	for path, count := range countChanges(commits, changes, tip, inHead) {
+	for path, count := range countChanges(commits, changes, tip, inHead, earlier) {
 		if shown := relativePath(folder, path); !strings.HasPrefix(shown, "../") {
 			counts[shown] = count
 		}
@@ -99,6 +102,41 @@ type commit struct {
 
 func (c commit) merge() bool {
 	return len(c.parents) > 1
+}
+
+// addPaths は、rev にあるファイルのパスを、paths に足す。
+func addPaths(ctx context.Context, dir, rev string, paths map[string]bool) error {
+	out, err := output(dir, readCommand(ctx, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev))
+	if err != nil {
+		return err
+	}
+
+	for path := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		paths[path] = true
+	}
+
+	return nil
+}
+
+// outside は、commits の親で、commits にないコミット。期間の手前のコミット。
+func outside(commits []commit) []string {
+	listed := map[string]bool{}
+	for _, c := range commits {
+		listed[c.id] = true
+	}
+
+	var revs []string
+
+	for _, c := range commits {
+		for _, p := range c.parents {
+			if !listed[p] {
+				listed[p] = true
+				revs = append(revs, p)
+			}
+		}
+	}
+
+	return revs
 }
 
 // edgeLines は、diff-tree --stdin に渡す、コミットと親を 1 つずつ書いた行。
@@ -209,25 +247,36 @@ type files struct {
 	parent []int
 	// before は、期間の始まりより前からあるファイルの、パスごとの番号。tree にないパスは、このファイル
 	before map[string]int
+	// earlier は、期間の手前のコミットにあったパス。期間の前のファイルは、ここにあるパスにしかない
+	earlier map[string]bool
 	// first は、パスごとの、最初にそのパスにあったファイル。shared は、そのあとで別のファイルもあったパス。
 	// どの親とも同じ中身なのに、親ごとに違うファイルがあるのは、shared のパスだけ
 	first  map[string]int
 	shared map[string]bool
 }
 
-func newFiles() *files {
-	return &files{before: map[string]int{}, first: map[string]int{}, shared: map[string]bool{}}
+func newFiles(earlier map[string]bool) *files {
+	return &files{before: map[string]int{}, earlier: earlier, first: map[string]int{}, shared: map[string]bool{}}
 }
 
 // place は、id のファイルが path にあったことを覚え、id を返す。
+// 期間の手前にあったパスなら、だれも変えていなくても、期間の前のファイルもあったものとする。
 func (f *files) place(path string, id int) int {
+	if f.earlier[path] {
+		f.at(nil, path)
+	}
+
+	f.record(path, id)
+
+	return id
+}
+
+func (f *files) record(path string, id int) {
 	if first, ok := f.first[path]; !ok {
 		f.first[path] = id
 	} else if f.find(first) != f.find(id) {
 		f.shared[path] = true
 	}
-
-	return id
 }
 
 func (f *files) add() int {
@@ -265,8 +314,9 @@ func (f *files) at(t tree, path string) int {
 
 	id, ok := f.before[path]
 	if !ok {
-		id = f.place(path, f.add())
+		id = f.add()
 		f.before[path] = id
+		f.record(path, id)
 	}
 
 	return id
@@ -276,9 +326,9 @@ func (f *files) at(t tree, path string) int {
 type tree map[string]int
 
 // countChanges は、子が親より先に並んだ commits と、コミットごと、親ごとの変更 changes を、古いコミットから読み、
-// inHead にある、tip でのパスごとに、変えたコミットの数を返す。
-func countChanges(commits []commit, changes [][][]change, tip string, inHead map[string]bool) map[string]int {
-	f := newFiles()
+// inHead にある、tip でのパスごとに、変えたコミットの数を返す。earlier は、期間の手前のコミットにあったパス。
+func countChanges(commits []commit, changes [][][]change, tip string, inHead, earlier map[string]bool) map[string]int {
+	f := newFiles(earlier)
 	h := newHistory(commits)
 	// touched は、マージでないコミットごとの、変えたファイルの番号。組がそろってから数える
 	var touched [][]int
