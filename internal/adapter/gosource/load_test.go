@@ -1339,6 +1339,78 @@ func TestLoadDigestsFunctionBodies(t *testing.T) {
 	}
 }
 
+// DIF-11。確認する場所の指紋は、変更した関数を通って届く関数と、前のコードの段で並ぶ関数が後のコードで届く関数の、
+// 中身が変わると変わる
+func TestLoadDigestsWhatPlacesReach(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct{ before, after string }{
+		"through the changed function": {
+			"package app\n\nfunc H() int { return 10 }\n\n" +
+				"func C() int { return H() + 1 }\n\nfunc A() int { return C() }\n",
+			"package app\n\nfunc H() int { return 10 }\n\n" +
+				"func C() int { return H() + 2 }\n\nfunc A() int { return C() }\n",
+		},
+		"in the code after": {
+			"package app\n\ntype Runner interface {\n\tRun() int\n\tTag() string\n}\n\ntype S1 struct{}\n\n" +
+				"func (S1) Run() int { return 1 }\nfunc (S1) Tag() string { return \"s1\" }\n\ntype S2 struct{}\n\n" +
+				"func (S2) Run() int { return H() }\nfunc (S2) Other() {}\n\nfunc H() int { return 10 }\n\n" +
+				"func A(r Runner) int { return r.Run() }\n\nfunc Use() int { return A(S1{}) }\n",
+			"package app\n\ntype Runner interface {\n\tRun() int\n\tTag() string\n}\n\ntype S1 struct{}\n\n" +
+				"func (S1) Gone() {}\nfunc (S1) Tag() string { return \"s1\" }\n\ntype S2 struct{}\n\n" +
+				"func (S2) Run() int { return H() }\nfunc (S2) Tag() string { return \"s2\" }\n\n" +
+				"func H() int { return 10 }\n\n" +
+				"func A(r Runner) int { return r.Run() }\n\nfunc Use() int { return A(S2{}) }\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			edited := strings.Replace(tc.after, "return 10", "return 99", 1)
+			if first, second := digestOfA(t, tc.before, tc.after), digestOfA(t, tc.before, edited); first == second {
+				t.Errorf("A after editing H = %s, want another digest", second)
+			}
+		})
+	}
+}
+
+// digestOfA は、before から after への変更で、確認する場所の A の指紋を返す。before と after は、同じ行の数にする。
+func digestOfA(t *testing.T, before, after string) string {
+	t.Helper()
+
+	var analyses []*domain.Analysis
+
+	for _, code := range []string{before, after} {
+		a, err := Load(t.Context(), writeModule(t, map[string]string{"go.mod": goMod, "a.go": code}), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		analyses = append(analyses, a)
+	}
+
+	file := domain.ChangedFile{Path: "a.go", Status: domain.ChangeModified}
+	olds, news := strings.Split(before, "\n"), strings.Split(after, "\n")
+
+	for i := range olds {
+		if olds[i] != news[i] {
+			lines := domain.LineRange{Start: i + 1, Count: 1}
+			file.Lines = append(file.Lines, domain.LineChange{Old: lines, New: lines})
+		}
+	}
+
+	review := domain.ReviewOf(domain.Changes{Files: []domain.ChangedFile{file}}, analyses[0], analyses[1], 0)
+	for _, place := range review.Places {
+		if place.Name == "A" {
+			return place.Digest
+		}
+	}
+
+	t.Fatalf("A is not a place: %+v", review.Places)
+
+	return ""
+}
+
 func filesOf(a *domain.Analysis) []string {
 	var found []string
 	for _, file := range a.Files {
