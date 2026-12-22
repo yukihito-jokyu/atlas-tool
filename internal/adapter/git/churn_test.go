@@ -179,6 +179,148 @@ func TestChangeCountsOfTheSameChangeOnTwoBranches(t *testing.T) {
 	}
 }
 
+// ブランチで前の名前のファイルを作り直してマージしても、作り直す前のコミットは、作り直したファイルに数えない。
+func TestChangeCountsOfAFileMadeAgainOnABranch(t *testing.T) {
+	t.Parallel()
+
+	body := strings.Repeat("func f() {}\n", 20)
+
+	cases := map[string]struct {
+		remove func(t *testing.T, dir string)
+		want   map[string]int
+	}{
+		"rename": {
+			remove: func(t *testing.T, dir string) {
+				t.Helper()
+				gitOutput(t, dir, "mv", "old.go", "new.go")
+			},
+			want: map[string]int{"new.go": 3, "old.go": 1},
+		},
+		"delete": {
+			remove: func(t *testing.T, dir string) {
+				t.Helper()
+				gitOutput(t, dir, "rm", "-q", "old.go")
+			},
+			want: map[string]int{"old.go": 1},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			now := time.Now()
+			dir := t.TempDir()
+
+			gitOutput(t, dir, "init", "-q", "-b", "main")
+			writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body)
+			commitAt(t, dir, now.AddDate(0, 0, -10))
+			writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body+"// edit\n")
+			commitAt(t, dir, now.AddDate(0, 0, -9))
+			gitOutput(t, dir, "switch", "-q", "-c", "side")
+			c.remove(t, dir)
+			commitAt(t, dir, now.AddDate(0, 0, -8))
+			writeFile(t, filepath.Join(dir, "old.go"), "package b\n")
+			commitAt(t, dir, now.AddDate(0, 0, -7))
+			gitOutput(t, dir, "switch", "-q", "main")
+			gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+			commitAt(t, dir, now.AddDate(0, 0, -6))
+
+			if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, c.want) {
+				t.Errorf("ChangeCounts() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// 別のブランチで名前を変えたファイルは、マージの後に前の名前でファイルを足しても、マージの前に前の名前で変えた分を数える。
+func TestChangeCountsOfANameUsedAgainAfterAMergedRename(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	body := strings.Repeat("func f() {}\n", 20)
+
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body)
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	gitOutput(t, dir, "branch", "side")
+	writeFile(t, filepath.Join(dir, "old.go"), "package a\n"+body+"// main\n")
+	commitAt(t, dir, now.AddDate(0, 0, -9))
+	gitOutput(t, dir, "switch", "-q", "side")
+	gitOutput(t, dir, "mv", "old.go", "new.go")
+	commitAt(t, dir, now.AddDate(0, 0, -8))
+	gitOutput(t, dir, "switch", "-q", "main")
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	commitAt(t, dir, now.AddDate(0, 0, -7))
+	writeFile(t, filepath.Join(dir, "old.go"), "package b\n")
+	commitAt(t, dir, now.AddDate(0, 0, -6))
+
+	want := map[string]int{"new.go": 3, "old.go": 1}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+// 同じ前の名前から、時期を変えて別の名前に変えた 2 つのファイルを、それぞれ数える。
+func TestChangeCountsOfTwoFilesRenamedFromTheSameName(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	first := "package a\n" + strings.Repeat("func first() {}\n", 20)
+	second := "package b\n" + strings.Repeat("func second() {}\n", 20)
+
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "old.go"), first)
+	commitAt(t, dir, now.AddDate(0, 0, -20))
+	gitOutput(t, dir, "mv", "old.go", "first.go")
+	commitAt(t, dir, now.AddDate(0, 0, -19))
+	writeFile(t, filepath.Join(dir, "old.go"), second)
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	gitOutput(t, dir, "branch", "side")
+	writeFile(t, filepath.Join(dir, "old.go"), second+"// main\n")
+	commitAt(t, dir, now.AddDate(0, 0, -9))
+	gitOutput(t, dir, "switch", "-q", "side")
+	gitOutput(t, dir, "mv", "old.go", "second.go")
+	commitAt(t, dir, now.AddDate(0, 0, -8))
+	gitOutput(t, dir, "switch", "-q", "main")
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	commitAt(t, dir, now.AddDate(0, 0, -7))
+
+	want := map[string]int{"first.go": 2, "second.go": 3}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+// ブランチで変えて元に戻したファイルも、そのブランチのコミットを数える。マージの結果は、もう片方のブランチと同じになる。
+func TestChangeCountsOfAChangeUndoneOnABranch(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	gitOutput(t, dir, "branch", "side")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\n// main\n")
+	commitAt(t, dir, now.AddDate(0, 0, -9))
+	gitOutput(t, dir, "switch", "-q", "side")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\n// side\n")
+	commitAt(t, dir, now.AddDate(0, 0, -8))
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -7))
+	gitOutput(t, dir, "switch", "-q", "main")
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	commitAt(t, dir, now.AddDate(0, 0, -6))
+
+	want := map[string]int{"a.go": 4}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
 // 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()
@@ -188,7 +330,7 @@ func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
 	commitAt(t, dir, time.Now().AddDate(0, 0, -60))
 
-	for _, since := range []time.Time{{}, time.Date(1960, 1, 1, 0, 0, 0, 0, time.UTC), time.Unix(1, 0)} {
+	for _, since := range []time.Time{{}, time.Date(1960, time.January, 1, 0, 0, 0, 0, time.UTC), time.Unix(1, 0)} {
 		if got, want := countsSince(t, dir, since), map[string]int{"a.go": 1}; !maps.Equal(got, want) {
 			t.Errorf("ChangeCounts(%v) = %v, want %v", since, got, want)
 		}

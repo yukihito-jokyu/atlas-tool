@@ -3,6 +3,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -47,24 +48,25 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 	}
 
 	commits := parseCommits(revs)
-
-	// マージコミットは数えないので、diff-tree に渡さない
-	var singles bytes.Buffer
-
-	for _, c := range commits {
-		if !c.merge() {
-			singles.WriteString(c.id + "\n")
-		}
+	if len(commits) == 0 {
+		return map[string]int{}, nil
 	}
 
 	// diff-tree は、git log と違い、利用者の log.* と diff.renames などの設定を使わない。名前を変えたかは、ここで決める
-	cmd := readCommand(ctx, "diff-tree", "--stdin", "-r", "-z", "--root", "--name-status", "-M50%", "-l1000")
+	// --always は、親と同じ中身の行にも、コミットの名前を出す。出力を行に合わせるため
+	cmd := readCommand(ctx, "diff-tree", "--stdin", "--always", "-r", "-z", "--root",
+		"--name-status", "-M50%", "-l1000")
 	cmd.Dir = dir
-	cmd.Stdin = &singles
+	cmd.Stdin = edgeLines(commits)
 
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, gitError(ctx, "change counts", fmt.Errorf("diff-tree: %w", err))
+	}
+
+	changes, err := parseEdges(commits, out)
+	if err != nil {
+		return nil, gitError(ctx, "change counts", err)
 	}
 
 	files, err := output(dir, readCommand(ctx, "ls-tree", "-r", "-z", "--name-only", "--full-tree", tip))
@@ -80,7 +82,7 @@ func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]
 	folder := strings.TrimSuffix(string(prefix), "\n")
 	counts := map[string]int{}
 
-	for path, count := range countChanges(commits, out, inHead) {
+	for path, count := range countChanges(commits, changes, tip, inHead) {
 		if shown := relativePath(folder, path); !strings.HasPrefix(shown, "../") {
 			counts[shown] = count
 		}
@@ -97,6 +99,24 @@ type commit struct {
 
 func (c commit) merge() bool {
 	return len(c.parents) > 1
+}
+
+// edgeLines は、diff-tree --stdin に渡す、コミットと親を 1 つずつ書いた行。
+// マージコミットも、親ごとに読む。マージの中で何が起きたかで、どのファイルがつながるかが決まるため。
+func edgeLines(commits []commit) *bytes.Buffer {
+	var lines bytes.Buffer
+
+	for _, c := range commits {
+		if len(c.parents) == 0 {
+			lines.WriteString(c.id + "\n")
+		}
+
+		for _, p := range c.parents {
+			lines.WriteString(c.id + " " + p + "\n")
+		}
+	}
+
+	return &lines
 }
 
 func parseCommits(out []byte) []commit {
@@ -118,19 +138,54 @@ type change struct {
 	path   string
 }
 
-// parseChanges は、diff-tree --stdin -z --name-status の出力を、コミットごとに分ける。
-// 出力は、コミットごとに、コミットの名前と、変わったファイルの「状態、パス」が NUL で区切られて続く。名前を変えたときは、前と後のパスが続く。
-func parseChanges(out []byte) map[string][]change {
-	changes := map[string][]change{}
-	id := ""
-	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+// parseEdges は、diff-tree --stdin --always -z --name-status の出力を、commits のコミットごと、親ごとの変更に分ける。
+func parseEdges(commits []commit, out []byte) ([][][]change, error) {
+	ids, blocks, err := parseBlocks(out)
+	if err != nil {
+		return nil, err
+	}
 
+	edges := make([][][]change, len(commits))
+	next := 0
+
+	for k, c := range commits {
+		for range max(len(c.parents), 1) {
+			if next >= len(ids) || ids[next] != c.id {
+				return nil, errUnexpectedDiff
+			}
+
+			edges[k] = append(edges[k], blocks[next])
+			next++
+		}
+	}
+
+	if next != len(ids) {
+		return nil, errUnexpectedDiff
+	}
+
+	return edges, nil
+}
+
+// parseBlocks は、diff-tree の出力を、入れた行ごとに、コミットの名前と変更に分ける。
+// 出力は、行ごとに、コミットの名前と、変わったファイルの「状態、パス」が NUL で区切られて続く。名前を変えたときは、前と後のパスが続く。
+func parseBlocks(out []byte) ([]string, [][]change, error) {
+	var (
+		ids    []string
+		blocks [][]change
+	)
+
+	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
 	for i := 0; i < len(fields); i++ {
 		status := fields[i]
 		if status == "" || status[0] < 'A' || status[0] > 'Z' {
-			id = status
+			ids = append(ids, status)
+			blocks = append(blocks, nil)
 
 			continue
+		}
+
+		if len(blocks) == 0 || i+1 >= len(fields) || (status[0] == 'R' && i+2 >= len(fields)) {
+			return nil, nil, errUnexpectedDiff
 		}
 
 		c := change{status: status[0], path: fields[i+1]}
@@ -141,198 +196,346 @@ func parseChanges(out []byte) map[string][]change {
 			i++
 		}
 
-		changes[id] = append(changes[id], c)
+		blocks[len(blocks)-1] = append(blocks[len(blocks)-1], c)
 	}
 
-	return changes
+	return ids, blocks, nil
 }
 
-// headPaths は、あるコミットでのパスから、HEAD でのパスの候補への対応。対応がなければ、同じパス。空は、HEAD にないファイル。
-// ブランチが分かれる前のコミットは、ブランチごとに対応が違うことがあるので、候補を複数持つ。
-type headPaths struct {
-	of map[string][]string
-	// holders は、この対応をまだ読んでいないコミットの数。1 のときだけ、写さずに書き換える
-	holders int
+var errUnexpectedDiff = errors.New("diff-tree: output does not match the commits")
+
+// files は、ファイルの組。名前を変えても、ブランチで分かれても、同じファイルは同じ番号の組にする。組は union-find でまとめる。
+type files struct {
+	parent []int
+	// before は、期間の始まりより前からあるファイルの、パスごとの番号。tree にないパスは、このファイル
+	before map[string]int
+	// first は、パスごとの、最初にそのパスにあったファイル。shared は、そのあとで別のファイルもあったパス。
+	// どの親とも同じ中身なのに、親ごとに違うファイルがあるのは、shared のパスだけ
+	first  map[string]int
+	shared map[string]bool
 }
 
-func newHeadPaths() *headPaths {
-	return &headPaths{of: map[string][]string{}, holders: 1}
+func newFiles() *files {
+	return &files{before: map[string]int{}, first: map[string]int{}, shared: map[string]bool{}}
 }
 
-func (h *headPaths) lookup(path string) []string {
-	if now, ok := h.of[path]; ok {
-		return now
+// place は、id のファイルが path にあったことを覚え、id を返す。
+func (f *files) place(path string, id int) int {
+	if first, ok := f.first[path]; !ok {
+		f.first[path] = id
+	} else if f.find(first) != f.find(id) {
+		f.shared[path] = true
 	}
 
-	return []string{path}
+	return id
 }
 
-// parent は、親から changes だけ変えたコミットの対応から、親の対応を作る。
-func (h *headPaths) parent(changes []change) *headPaths {
-	type move struct {
-		from string
-		now  []string
+func (f *files) add() int {
+	f.parent = append(f.parent, len(f.parent))
+
+	return len(f.parent) - 1
+}
+
+func (f *files) find(id int) int {
+	for f.parent[id] != id {
+		f.parent[id] = f.parent[f.parent[id]]
+		id = f.parent[id]
 	}
 
-	var (
-		gone  []string
-		moves []move
-	)
+	return id
+}
 
-	for _, c := range changes {
-		switch c.status {
-		case 'R':
-			// 前のパスは、親より古いコミットでは、後のパスのファイルを指す
-			moves = append(moves, move{c.from, h.lookup(c.path)})
-			gone = append(gone, c.path)
+// unite は、a と b を同じファイルにする。a が負なら、b を返す。
+func (f *files) unite(a, b int) int {
+	if a < 0 {
+		return b
+	}
 
-		case 'A':
-			// 親より古いコミットの同じパスは、別のファイル
-			gone = append(gone, c.path)
+	a, b = f.find(a), f.find(b)
+	f.parent[b] = a
+
+	return a
+}
+
+// at は、t のコミットで path にあるファイルの番号。
+func (f *files) at(t tree, path string) int {
+	if id, ok := t[path]; ok {
+		return id
+	}
+
+	id, ok := f.before[path]
+	if !ok {
+		id = f.place(path, f.add())
+		f.before[path] = id
+	}
+
+	return id
+}
+
+// tree は、あるコミットにあるファイルの、パスから番号への対応。期間の中で足したか、名前を変えたか、マージで決めたパスだけを持つ。
+type tree map[string]int
+
+// countChanges は、子が親より先に並んだ commits と、コミットごと、親ごとの変更 changes を、古いコミットから読み、
+// inHead にある、tip でのパスごとに、変えたコミットの数を返す。
+func countChanges(commits []commit, changes [][][]change, tip string, inHead map[string]bool) map[string]int {
+	f := newFiles()
+	h := newHistory(commits)
+	// touched は、マージでないコミットごとの、変えたファイルの番号。組がそろってから数える
+	var touched [][]int
+
+	for k, c := range slices.Backward(commits) {
+		parents := h.parents(c)
+
+		var paths map[string]int
+
+		if c.merge() {
+			paths = merged(f, parents, changes[k])
+		} else {
+			var ids []int
+
+			paths, ids = changed(f, parents[0], changes[k][0])
+			touched = append(touched, ids)
 		}
-	}
 
-	if len(gone) == 0 {
-		return h
-	}
-
-	parent := h
-	if h.holders > 1 {
-		h.holders--
-		parent = &headPaths{of: maps.Clone(h.of), holders: 1}
-	}
-
-	for _, path := range gone {
-		parent.of[path] = nil
-	}
-
-	for _, m := range moves {
-		parent.of[m.from] = m.now
-	}
-
-	return parent
-}
-
-// join は、同じ親を持つ 2 つの子から来た対応を、1 つにする。
-func join(a, b *headPaths) *headPaths {
-	if a == b {
-		a.holders--
-
-		return a
-	}
-
-	joined := newHeadPaths()
-
-	for _, side := range []*headPaths{a, b} {
-		for path := range side.of {
-			if _, done := joined.of[path]; done {
-				continue
-			}
-
-			now := slices.Concat(a.lookup(path), b.lookup(path))
-			slices.Sort(now)
-
-			joined.of[path] = slices.Compact(now)
+		t := h.release(c)
+		for path := range sources(changes[k][0]) {
+			delete(t, path)
 		}
+
+		maps.Copy(t, paths)
+
+		h.trees[c.id] = t
 	}
 
-	a.holders--
-	b.holders--
-
-	return joined
+	return tally(f, touched, h.trees[tip], inHead)
 }
 
-// countChanges は、子が親より先に並んだ commits と、そのうちマージでないコミットの diff-tree の出力を読み、
-// inHead にある、HEAD でのパスごとに、変えたコミットの数を返す。
-func countChanges(commits []commit, out []byte, inHead map[string]bool) map[string]int {
-	changes := parseChanges(out)
+// history は、古いコミットから読むときの、子がまだ読んでいないコミットの対応。
+type history struct {
+	trees map[string]tree
+	// readers は、期間の中の親ごとの、まだ読んでいない子の数
+	readers map[string]int
+}
 
+func newHistory(commits []commit) *history {
 	listed := map[string]bool{}
 	for _, c := range commits {
 		listed[c.id] = true
 	}
 
-	// pending は、まだ読んでいないコミットごとの、読んだ子から見た対応
-	pending := map[string]*headPaths{}
-	// renamed は、前のパスから、名前を変えた後のパスへの対応
-	renamed := map[string]string{}
-	// touched は、マージでないコミットごとの、変えたファイルの HEAD でのパスの候補。renamed がそろってから数える
-	var touched [][]string
+	h := &history{trees: map[string]tree{}, readers: map[string]int{}}
 
 	for _, c := range commits {
-		paths, ok := pending[c.id]
-		if !ok {
-			paths = newHeadPaths()
-		}
-
-		delete(pending, c.id)
-
-		if !c.merge() {
-			touched = append(touched, touch(paths, changes[c.id], renamed))
-			paths = paths.parent(changes[c.id])
-		}
-
-		paths.holders--
-
 		for _, p := range c.parents {
 			if listed[p] {
-				pending[p] = pass(pending[p], paths)
+				h.readers[p]++
 			}
 		}
 	}
 
-	return tally(touched, renamed, inHead)
+	return h
 }
 
-// tally は、コミットごとに、touched の候補を renamed でたどった先の、inHead にあるパスを 1 回ずつ数える。
-func tally(touched [][]string, renamed map[string]string, inHead map[string]bool) map[string]int {
+// parents は、c の親ごとの対応。期間の外の親は nil。親のないコミットは、空の親を 1 つ持つ。
+func (h *history) parents(c commit) []tree {
+	parents := make([]tree, max(len(c.parents), 1))
+	for i, p := range c.parents {
+		parents[i] = h.trees[p]
+	}
+
+	return parents
+}
+
+// release は、c が親の対応を読み終えたことにし、c の対応の元にする、最初の親の対応を返す。
+// 最初の親を最後に読む子は、写さずに受け取る。
+func (h *history) release(c commit) tree {
+	t := tree{}
+
+	for i, p := range c.parents {
+		n, listed := h.readers[p]
+		if !listed {
+			continue
+		}
+
+		if n > 1 {
+			h.readers[p] = n - 1
+
+			if i == 0 {
+				t = maps.Clone(h.trees[p])
+			}
+
+			continue
+		}
+
+		if i == 0 {
+			t = h.trees[p]
+		}
+
+		delete(h.readers, p)
+		delete(h.trees, p)
+	}
+
+	return t
+}
+
+// sources は、changes で、コミットにはもうない、親のパス。
+func sources(changes []change) map[string]bool {
+	gone := map[string]bool{}
+
+	for _, c := range changes {
+		switch c.status {
+		case 'D':
+			gone[c.path] = true
+		case 'R':
+			gone[c.from] = true
+		}
+	}
+
+	return gone
+}
+
+// changed は、親の対応 parent から changes だけ変えたコミットで、足したか名前を変えたファイルのパスと番号と、変えたファイルの番号を返す。
+func changed(f *files, parent tree, changes []change) (map[string]int, []int) {
+	paths := map[string]int{}
+	ids := make([]int, 0, len(changes))
+
+	for _, c := range changes {
+		switch c.status {
+		case 'A':
+			// 親より古いコミットの同じパスは、別のファイル
+			paths[c.path] = f.place(c.path, f.add())
+			ids = append(ids, paths[c.path])
+		case 'R':
+			paths[c.path] = f.place(c.path, f.at(parent, c.from))
+			ids = append(ids, paths[c.path])
+		default:
+			ids = append(ids, f.at(parent, c.path))
+		}
+	}
+
+	return paths, ids
+}
+
+// merged は、親の対応 parents と、親ごとの変更 edges から、マージコミットで親と違うファイルのパスと番号を返す。
+// マージのファイルは、同じパスに同じ中身がある親から来たものとする。git log が TREESAME の親だけをたどるのと同じ考え方。
+// 同じ中身の親がなければ、そのパスを変えたか、そのパスへ名前を変えた親から来たものとする。
+func merged(f *files, parents []tree, edges [][]change) map[string]int {
+	diff := make([]map[string]change, len(edges))
+	gone := make([]map[string]bool, len(edges))
+
+	for i, e := range edges {
+		diff[i] = map[string]change{}
+		gone[i] = sources(e)
+
+		for _, c := range e {
+			if c.status != 'D' {
+				diff[i][c.path] = c
+			}
+		}
+	}
+
+	paths := map[string]int{}
+
+	for _, d := range diff {
+		for path := range d {
+			if _, done := paths[path]; !done {
+				paths[path] = f.place(path, arrived(f, parents, diff, path))
+			}
+		}
+	}
+
+	uniteShared(f, parents, gone, paths)
+
+	return paths
+}
+
+// uniteShared は、マージで変わらなかったパスで、親ごとに違うファイルを 1 つにする。ブランチごとに同じファイルを足したときに起きる。
+func uniteShared(f *files, parents []tree, gone []map[string]bool, changed map[string]int) {
+	for path := range f.shared {
+		if _, done := changed[path]; done || !present(parents, gone, path) {
+			continue
+		}
+
+		id := -1
+		for _, p := range parents {
+			id = f.unite(id, f.at(p, path))
+		}
+	}
+}
+
+// present は、マージで変わらなかった path が、マージコミットにあるか。ないパスは、どの親にも、その対応がないか、消えている。
+func present(parents []tree, gone []map[string]bool, path string) bool {
+	for i, t := range parents {
+		if _, ok := t[path]; ok && !gone[i][path] {
+			return true
+		}
+	}
+
+	return false
+}
+
+// arrived は、マージで親のどれかと違う path のファイルの番号を返す。
+func arrived(f *files, parents []tree, diff []map[string]change, path string) int {
+	id := -1
+
+	for i, p := range parents {
+		if _, changed := diff[i][path]; !changed {
+			id = f.unite(id, f.at(p, path))
+		}
+	}
+
+	if id >= 0 {
+		return id
+	}
+
+	for i, p := range parents {
+		switch c := diff[i][path]; c.status {
+		case 'A':
+		case 'R':
+			id = f.unite(id, f.at(p, c.from))
+		default:
+			id = f.unite(id, f.at(p, path))
+		}
+	}
+
+	if id < 0 {
+		return f.add()
+	}
+
+	return id
+}
+
+// tally は、コミットごとに、touched のファイルの組を 1 回ずつ数え、head にある、inHead のパスごとの数を返す。
+func tally(f *files, touched [][]int, head tree, inHead map[string]bool) map[string]int {
+	byFile := map[int]int{}
+
+	for _, ids := range touched {
+		counted := map[int]bool{}
+
+		for _, id := range ids {
+			if root := f.find(id); !counted[root] {
+				counted[root] = true
+				byFile[root]++
+			}
+		}
+	}
+
 	counts := map[string]int{}
 
-	for _, now := range touched {
-		counted := map[string]bool{}
+	for path := range inHead {
+		id, ok := head[path]
+		if !ok {
+			id, ok = f.before[path]
+		}
 
-		for _, path := range now {
-			if path = followRenames(path, renamed, inHead); inHead[path] && !counted[path] {
-				counted[path] = true
-				counts[path]++
-			}
+		if !ok {
+			continue
+		}
+
+		if n := byFile[f.find(id)]; n > 0 {
+			counts[path] = n
 		}
 	}
 
 	return counts
-}
-
-// touch は、paths から見た、changes で変えたファイルの HEAD でのパスの候補を返し、名前の変更を renamed に足す。
-func touch(paths *headPaths, changes []change, renamed map[string]string) []string {
-	var now []string
-
-	for _, c := range changes {
-		now = append(now, paths.lookup(c.path)...)
-
-		if c.status == 'R' {
-			renamed[c.from] = c.path
-		}
-	}
-
-	return now
-}
-
-// pass は、子から見た対応 paths を、親がもう持っている対応 prev に加える。
-func pass(prev, paths *headPaths) *headPaths {
-	paths.holders++
-	if prev == nil {
-		return paths
-	}
-
-	return join(prev, paths)
-}
-
-// followRenames は、HEAD にないパスを、renamed をたどった先のパスにする。
-// 名前を変えたブランチをマージすると、もう片方のブランチのコミットからは、前の名前しか分からない。マージの中の名前の変更は読まないため。
-func followRenames(path string, renamed map[string]string, inHead map[string]bool) string {
-	for seen := map[string]bool{}; !inHead[path] && renamed[path] != "" && !seen[path]; path = renamed[path] {
-		seen[path] = true
-	}
-
-	return path
 }
