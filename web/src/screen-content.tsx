@@ -6,6 +6,7 @@ import { Changes } from "./changes";
 import { cannotReview } from "./changes-failures";
 import { Connections } from "./connections";
 import { gitProblemText } from "./git-problems";
+import { Hotspots } from "./hotspots";
 import { screenTitles } from "./screens";
 import type { ScreenId } from "./screens";
 import { Reloadable, StateView } from "./state-view";
@@ -17,7 +18,7 @@ function NotYet({ id }: { id: ScreenId }) {
       <StateView
         kind="empty"
         title="この画面はまだありません"
-        description="今は「つながり」「変更の確認」「プロジェクト」の画面だけを使えます。"
+        description="今は「つながり」「変更の確認」「注意するファイル」「プロジェクト」の画面だけを使えます。"
       />
     </>
   );
@@ -69,7 +70,7 @@ function NeedsGit({ id, use, project }: { id: ScreenId; use: string; project: st
   }
   const reason = gitProblemText(problem, use);
   if (reason === undefined) {
-    return id === "diff" ? <Reloadable view={Changes} /> : <NotYet id={id} />;
+    return <Reloadable view={id === "diff" ? Changes : Hotspots} />;
   }
   return (
     <>
@@ -87,14 +88,14 @@ export function ScreenContent({ id, project }: { id: ScreenId; project: string }
   if (id === "graph") {
     return <Connections project={project} />;
   }
-  if (id === "diff") {
+  if (use !== undefined) {
     return (
       <>
         <h1>{screenTitles[id]}</h1>
         <StateView
           kind="empty"
           title="プロジェクトを選んでいません"
-          description="プロジェクトの一覧からプロジェクトを開いて、左のメニューの「変更の確認」を押してください。"
+          description={`プロジェクトの一覧からプロジェクトを開いて、左のメニューの「${screenTitles[id]}」を押してください。`}
         />
       </>
     );
