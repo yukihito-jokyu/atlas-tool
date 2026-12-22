@@ -39,6 +39,7 @@ function select(step: EntryStepItem) {
 }
 
 function Steps({ entry, data }: { entry: EntryItem; data: EntryResponse }) {
+  const [file] = useScreenParam("file", "", () => true);
   const [fn] = useScreenParam("function", "", () => true);
   const [line] = useScreenParam("line", "", () => true);
   const steps = data.steps ?? [];
@@ -47,12 +48,13 @@ function Steps({ entry, data }: { entry: EntryItem; data: EntryResponse }) {
     ({ fn: { fullName, line: start } }) => fullName === fn && (line === "" || String(start) === line),
   );
 
-  // 初めは、受け付ける関数のコードを出す。開いたときに画面が決めるので、履歴に積まない
+  // 初めは、受け付ける関数のコードを出す。開いたときに画面が決めるので、履歴に積まない。
+  // コードの型の名前を押すと、関数を選ばずにファイルを開くので、ファイルがあれば決め直さない
   useEffect(() => {
-    if (fn === "" && first !== undefined && first.fn.file !== "") {
+    if (file === "" && first !== undefined && first.fn.file !== "") {
       replaceScreenParams(stepParams(first));
     }
-  }, [fn, first]);
+  }, [file, first]);
 
   if (steps.length === 0) {
     return (

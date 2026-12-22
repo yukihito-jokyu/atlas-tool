@@ -105,6 +105,23 @@ test("行を押すと、左にその関数のコードを出し、Enter でも�
   await expect(code(page).getByRole("heading")).toHaveText("internal / order / price.go");
 });
 
+test("左のコードで型の名前を押すと、その定義のファイルを出したままにする", async ({ page }) => {
+  await open(page, ordersAt);
+  await row(page, /^4 Service\.PlaceOrder/u).click();
+  await expect(code(page).getByRole("heading")).toHaveText("internal / order / service.go");
+
+  await code(page).getByRole("link", { name: "Repository", exact: true }).click();
+
+  await expect(code(page).getByRole("heading")).toHaveText("internal / order / repository.go");
+  expect(hashParams(page)).toStrictEqual({
+    project: "shop-api",
+    ...ordersAt,
+    file: "internal/order/repository.go",
+    line: "11",
+  });
+  await expect(steps(page).locator('[aria-current="true"]')).toHaveCount(0);
+});
+
 // 画面案 Fin-EntryHealth
 test("関数を 1 つだけ使う入口も出す", async ({ page }) => {
   await open(page, healthAt);
