@@ -257,7 +257,17 @@ func startServerWith(t *testing.T, logger *slog.Logger, projects *projectList) s
 	served := make(chan error, 1)
 
 	go func() {
-		api := API{projects, projects, projects, projects, projects, projects.changes, projects, projects, projects.goWork}
+		api := API{
+			projects,
+			projects,
+			projects,
+			projects,
+			projects,
+			projects.changes,
+			projects,
+			projects,
+			projects.goWork,
+		}
 		served <- Serve(ctx, logger, ln, testToken, api)
 	}()
 
