@@ -203,3 +203,9 @@
 .tour-step a {
   color: var(--link);
 }
+
+.tour-read-failed {
+  margin: 0 0 var(--space-xs);
+  font-size: 13px;
+  color: var(--danger);
+}

@@ -7,7 +7,8 @@ import { CodeView } from "./code-view";
 import { CodeOf } from "./file-code";
 import { CheckIcon, InfoIcon } from "./icons";
 import { useLoaded } from "./loaded";
-import { readFiles } from "./read-files";
+import { useReadFiles } from "./read-files";
+import type { ReadFiles } from "./read-files";
 import { graphHref, replaceScreenParams, screenTitles, useScreenParam } from "./screens";
 import { ReloadableWith, StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -25,19 +26,22 @@ const problems = {
 
 // 開いたファイルから別のファイルへ移ったときに、開いていたファイルを読んだとする。画面案は、開いているファイルを数えない。
 // コードを出せなかったファイルは、読めていないので数えない
-function useReadFiles(project: string, opened: string) {
-  const [read, setRead] = useState(() => readFiles.get(project) ?? new Set<string>());
+function useTourRead(project: string, opened: string) {
+  const { read, add } = useReadFiles(project);
   const [last, setLast] = useState(opened);
   const [shown, setShown] = useState(false);
+  const [left, setLeft] = useState<string | null>(null);
   if (last !== opened) {
     setLast(opened);
     setShown(false);
-    if (shown) {
-      const next = new Set(read).add(last);
-      readFiles.set(project, next);
-      setRead(next);
-    }
+    setLeft(shown ? last : null);
   }
+  // 保存先に送るのは、描く間でなく、描いた後にする
+  useEffect(() => {
+    if (left !== null) {
+      add(left);
+    }
+  }, [left, add]);
   const onShown = useCallback(() => setShown(true), []);
   return { read, onShown };
 }
@@ -110,17 +114,45 @@ function StepBar({ files, at, onSelect }: StepProps) {
   );
 }
 
-function TourList({ project, files, at, read, onSelect }: StepProps & { project: string; read: ReadonlySet<string> }) {
+function ReadProblem({ read }: { read: ReadFiles }) {
+  if (read.kind === "unreadable") {
+    return (
+      <p className="tour-read-failed" role="alert">
+        読んだ印を読み込めませんでした。atlas が動いているかを確かめて、開き直してください。
+      </p>
+    );
+  }
+  if (read.kind === "read" && read.failed) {
+    return (
+      <p className="tour-read-failed" role="alert">
+        読んだ印を保存できなかったので、保存してある印に戻しました。もう一度そのファイルを開いてから移ってください。
+      </p>
+    );
+  }
+  return null;
+}
+
+const noFiles: ReadonlySet<string> = new Set();
+
+function TourList({ project, files, at, read: found, onSelect }: StepProps & { project: string; read: ReadFiles }) {
+  const read = found.kind === "read" ? found.files : noFiles;
+  // 解析し直して順番から外れたファイルは数えない
   const readCount = files.filter(({ path }) => read.has(path)).length;
   return (
     <section className="tour-card" aria-labelledby="tour-list-title">
       <div className="tour-card-head">
         <h2 id="tour-list-title">{project} を読む順番</h2>
         <span className="tour-count">
-          {files.length.toLocaleString()}ファイル · 読んだ {readCount.toLocaleString()} /{" "}
-          {files.length.toLocaleString()}
+          {files.length.toLocaleString()}ファイル
+          {found.kind === "read" && (
+            <>
+              {" "}
+              · 読んだ {readCount.toLocaleString()} / {files.length.toLocaleString()}
+            </>
+          )}
         </span>
       </div>
+      <ReadProblem read={found} />
       <ol className="tour-files">
         {files.map(({ path, reason }, i) => {
           const isCurrent = i === at;
@@ -163,7 +195,7 @@ function Loaded({ project, files }: { project: string; files: TourItem[] }) {
   const found = files.findIndex(({ path }) => path === file);
   const at = Math.max(found, 0);
   const selected = files[at]?.path ?? "";
-  const { read, onShown } = useReadFiles(project, selected);
+  const { read, onShown } = useTourRead(project, selected);
 
   useEffect(() => {
     if (selected !== file) {
