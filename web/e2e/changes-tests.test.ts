@@ -44,11 +44,13 @@ test("図のときも出す", async ({ page }) => {
 });
 
 test("確かめるテストが 1 つもなければ、そのことを出し、写すボタンを出さない", async ({ page }) => {
-  await openChanges(page, { ...sampleChanges, tests: [], testCommand: "" });
+  await openChanges(page, { ...sampleChanges, tests: [], testCommand: "", current: false });
 
   await expect(tests(page)).toContainText("変更を確かめるテストは、見つかりませんでした。");
   await expect(tests(page).locator(".place-count")).toHaveCount(0);
   await expect(tests(page).getByRole("button")).toHaveCount(0);
+  // 流すコマンドがないので、切り替えるようにも書かない
+  await expect(tests(page)).not.toContainText("切り替えて");
   await expect(tests(page)).toContainText("テストがない 3 か所（3 段まで）は、手で動かして確かめてください。");
 });
 
