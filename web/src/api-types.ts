@@ -193,6 +193,40 @@ export type FunctionMapResponse = {
   entries: ReachedEntry[] | null;
 };
 
+export type EntryItem = {
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  handler: string;
+  middleware: number;
+};
+
+export type EntryFunction = {
+  fullName: string;
+  name: string;
+  file: string;
+  line: number;
+};
+
+export type EntryStepItem = {
+  number: number;
+  depth: number;
+  first: number;
+  fn: EntryFunction;
+  comment: string;
+  callFile: string;
+  callLine: number;
+};
+
+export type EntryResponse = {
+  entries: EntryItem[] | null;
+  selected: number;
+  steps: EntryStepItem[] | null;
+  tests: EntryFunction[] | null;
+  unsure: EntryFunction[] | null;
+};
+
 export type NamedFile = {
   path: string;
   test: boolean;

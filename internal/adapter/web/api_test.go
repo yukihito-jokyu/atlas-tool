@@ -724,6 +724,9 @@ type projectList struct {
 	functionMapErr error
 	chosen         []usecase.FunctionChoice
 	limits         []int
+	entries        map[string]usecase.EntryView
+	entryErr       error
+	entryChoices   []usecase.EntryChoice
 	names          map[string]usecase.Names
 	namesErr       error
 	searches       map[string]usecase.CodeSearch

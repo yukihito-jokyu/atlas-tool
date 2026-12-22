@@ -213,7 +213,8 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	})
 
 	served := web.Serve(working, logger, ln, token, web.API{
-		Projects: projects, Analyses: analyses, Names: projects, CodeSearcher: projects, Changes: changes,
+		Projects: projects, Analyses: analyses, Names: projects, CodeSearcher: projects, Entries: projects,
+		Changes: changes,
 	})
 
 	stop()

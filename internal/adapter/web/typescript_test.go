@@ -45,6 +45,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[CodeProblem](),
 		reflect.TypeFor[FileMapResponse](),
 		reflect.TypeFor[FunctionMapResponse](),
+		reflect.TypeFor[EntryResponse](),
 		reflect.TypeFor[NamesResponse](),
 		reflect.TypeFor[SearchResponse](),
 		reflect.TypeFor[ChangesResponse](),
