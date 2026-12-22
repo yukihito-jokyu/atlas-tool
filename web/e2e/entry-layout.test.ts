@@ -34,13 +34,18 @@ for (const width of [phone, stacked]) {
 }
 
 // 長いパスは、ボタンの中で省き、画面の外へ出さない
+const repeats = 15;
 test("幅 375 で長いパスの入口を選んでも、入口のボタンがはみ出さない", async ({ page }) => {
   const width = 375;
   await page.setViewportSize({ width, height });
-  const path = `/${"registration".repeat(15)}`;
+  const path = `/${"registration".repeat(repeats)}`;
   const [health] = sampleSteps("GET /health");
   const at = sampleEntries.findIndex((entry) => entry.path === "/health");
-  const entries = sampleEntries.map((entry, index) => (index === at ? { ...entry, path } : entry));
+  const registered = sampleEntries[at];
+  if (registered === undefined) {
+    throw new Error("sample has GET /health");
+  }
+  const entries = sampleEntries.with(at, { ...registered, path });
   await answer(page);
   await answerPackages(page);
   await answerCode(page, (file) => ({ status: ok, json: sampleCode(file) }));

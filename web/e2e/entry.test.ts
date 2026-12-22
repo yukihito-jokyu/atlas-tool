@@ -258,11 +258,11 @@ test("URL の登録の場所が壊れていれば、解析の結果にないと�
 // ENT-01。同じメソッドとパスを別の場所で登録していれば、登録の場所で見分ける
 test("同じパスの登録がいくつもあれば、メニューに登録の場所を添える", async ({ page }) => {
   const at = sampleEntries.findIndex(({ path }) => path === "/health");
-  const health = sampleEntries[at];
-  if (health === undefined) {
+  const registered = sampleEntries[at];
+  if (registered === undefined) {
     throw new Error("sample has GET /health");
   }
-  const entries = sampleEntries.toSpliced(at + 1, 0, { ...health, file: "internal/x.go", line: 5 });
+  const entries = sampleEntries.toSpliced(at + 1, 0, { ...registered, file: "internal/x.go", line: 5 });
   await open(page, healthAt, () => ({ ...sampleEntry(choiceOfHealth), entries, selected: at }));
 
   await page.getByRole("button", { name: "入口 GET /health" }).click();
