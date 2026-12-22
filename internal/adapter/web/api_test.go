@@ -727,6 +727,8 @@ type projectList struct {
 	entries        map[string]usecase.EntryView
 	entryErr       error
 	entryChoices   []usecase.EntryChoice
+	tours          map[string][]domain.TourFile
+	tourErr        error
 	names          map[string]usecase.Names
 	namesErr       error
 	searches       map[string]usecase.CodeSearch

@@ -216,6 +216,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		Projects: projects, Analyses: analyses, Names: projects, CodeSearcher: projects, Entries: projects,
 		Changes:  changes,
 		Hotspots: projects,
+		Tours:    projects,
 		Marks:    projects,
 		GoWork:   gosource.OutsideWorkspace,
 	})

@@ -1,6 +1,4 @@
 // 画面ごとの中身。プロジェクトを選んでいなければ、project は空
-import type { ComponentType } from "react";
-
 import { Changes } from "./changes";
 import { cannotReview } from "./changes-failures";
 import { Connections } from "./connections";
@@ -11,7 +9,8 @@ import { Report } from "./report";
 import { screenTitles } from "./screens";
 import type { ScreenId } from "./screens";
 import { Reloadable, StateView } from "./state-view";
-import type { Retry } from "./state-view";
+import type { ReloadableView } from "./state-view";
+import { Tour } from "./tour";
 
 function NotYet({ id }: { id: ScreenId }) {
   return (
@@ -20,30 +19,23 @@ function NotYet({ id }: { id: ScreenId }) {
       <StateView
         kind="empty"
         title="この画面はまだありません"
-        description="今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「プロジェクト」の画面だけを使えます。"
+        description="今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「読む順番」「プロジェクト」の画面だけを使えます。"
       />
     </>
   );
 }
 
 // ANA-24。変更の確認と注意するファイルは git を使うので、git を使えないプロジェクトでは、画面の代わりに理由を出す
-const gitUses: Partial<Record<ScreenId, { use: string; view: ComponentType<Retry> }>> = {
+const gitUses: Partial<Record<ScreenId, { use: string; view: ReloadableView }>> = {
   diff: { use: cannotReview, view: Changes },
   report: { use: cannotReview, view: Report },
   hotspot: { use: "変更の回数を数えられません", view: Hotspots },
 };
 
-function NeedsGit({
-  id,
-  use,
-  view,
-  project,
-}: {
-  id: ScreenId;
-  use: string;
-  view: ComponentType<Retry>;
-  project: string;
-}) {
+// git を使わず、プロジェクトの解析の結果だけで出す画面
+const needsProject: Partial<Record<ScreenId, ReloadableView>> = { entry: Entry, tour: Tour };
+
+function NeedsGit({ id, use, view, project }: { id: ScreenId; use: string; view: ReloadableView; project: string }) {
   const problem = useGitProblem(project);
 
   if (problem === null) {
@@ -73,10 +65,11 @@ export function ScreenContent({ id, project }: { id: ScreenId; project: string }
   if (id === "graph") {
     return <Connections project={project} />;
   }
-  if (id === "entry" && project !== "") {
-    return <Reloadable view={Entry} />;
+  const view = needsProject[id];
+  if (view !== undefined && project !== "") {
+    return <Reloadable view={view} />;
   }
-  if (git !== undefined || id === "entry") {
+  if (git !== undefined || view !== undefined) {
     return (
       <>
         <h1>{screenTitles[id]}</h1>

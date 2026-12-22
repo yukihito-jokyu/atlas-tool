@@ -233,6 +233,16 @@ export function ErrorIcon() {
   );
 }
 
+// 説明の印。画面案の読む順番の、下の説明と同じ形
+export function InfoIcon() {
+  return (
+    <Icon size={menuIconSize}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v5M12 16h.01" />
+    </Icon>
+  );
+}
+
 // 「要確認」の印。画面案のつながりの図と同じ形
 export function WarningIcon() {
   return (
