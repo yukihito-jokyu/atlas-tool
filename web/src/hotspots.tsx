@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchHotspots } from "./api";
-import type { CodeResponse, HotspotItem } from "./api-types";
+import type { HotspotItem } from "./api-types";
 import { Badge } from "./call-badge";
-import { CodeView } from "./code-view";
-import { CodeOf } from "./file-code";
+import { ChoiceMenu } from "./choice-menu";
+import { HotspotCode } from "./hotspot-code";
 import { WarningIcon } from "./icons";
 import { useLoaded } from "./loaded";
-import { graphHref, replaceScreenParams, screenTitles, useScreenParam } from "./screens";
+import { replaceScreenParams, screenTitles, useScreenParam } from "./screens";
 import { ReloadableWith, StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
@@ -47,6 +47,23 @@ function SortSwitch() {
   );
 }
 
+// HOT-03。値は、API の period と同じ。text は「変更は、この 90 日の…」に入れる
+const periods = [
+  { value: "30d", label: "30日", text: "30 日" },
+  { value: "90d", label: "90日", text: "90 日" },
+  { value: "1y", label: "1年", text: "1 年" },
+] as const;
+
+function usePeriod() {
+  return useScreenParam("period", "90d", (value) => periods.some((period) => period.value === value));
+}
+
+// 画面案 Fin-PeriodMenu
+function PeriodMenu() {
+  const [period, setPeriod] = usePeriod();
+  return <ChoiceMenu name="変更を数える期間" choices={periods} value={period} onChoose={setPeriod} />;
+}
+
 const problems = {
   missing: {
     title: "プロジェクトが見つかりません",
@@ -73,33 +90,6 @@ function TestBadge({ tested }: { tested: boolean }) {
       なし
     </span>
   );
-}
-
-function showCode(code: CodeResponse, file: string) {
-  return (
-    <CodeView
-      path={file}
-      lines={code.lines ?? []}
-      functions={code.functions?.length ?? 0}
-      types={code.types}
-      selected={null}
-      line={0}
-      changed={code.changed}
-      // 下線の名前は、右の図で定義先を選ぶものなので、図のないこの画面では付けない
-      definitions={[]}
-      paramsOf={() => ({})}
-      hint=""
-      foot={
-        <p className="hotspot-code-foot">
-          <a href={graphHref({ unit: "file", file })}>つながりで見る</a>
-        </p>
-      }
-    />
-  );
-}
-
-function HotspotCode({ file, ...retry }: Retry & { file: string }) {
-  return <CodeOf {...retry} file={file} show={showCode} />;
 }
 
 type TableProps = {
@@ -187,7 +177,7 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
   );
 }
 
-function Loaded({ hotspots, days }: { hotspots: HotspotItem[]; days: number }) {
+function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string }) {
   const [file, setFile] = useScreenParam("file", "", () => true);
   const [sort] = useSort();
   const rows = useMemo(() => sortedBy(hotspots, sort), [hotspots, sort]);
@@ -211,7 +201,9 @@ function Loaded({ hotspots, days }: { hotspots: HotspotItem[]; days: number }) {
   }
   return (
     <>
-      <p className="hotspot-period">変更は、この {days} 日のコミットで数えています。</p>
+      <p className="hotspot-period">
+        変更は、この {periods.find(({ value }) => value === period)?.text} のコミットで数えています。
+      </p>
       <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} />
       {selected !== "" && (
         <div className="hotspot-code">
@@ -223,8 +215,9 @@ function Loaded({ hotspots, days }: { hotspots: HotspotItem[]; days: number }) {
 }
 
 function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
-  // 行を選ぶたびに履歴を読み直さないよう、プロジェクトだけで読む
-  const load = useCallback(async () => await fetchHotspots(project), [project]);
+  const [period] = usePeriod();
+  // 行を選ぶたびと並べ方を変えるたびに履歴を読み直さないよう、プロジェクトと期間だけで読む
+  const load = useCallback(async () => await fetchHotspots(project, period), [project, period]);
   const state = useLoaded(load);
 
   if (state.kind === "loading") {
@@ -253,7 +246,7 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
     <>
       {/* 履歴を読むのに時間がかかることがあるので、読み終えたことを支援技術に知らせる */}
       <output className="visually-hidden">{`${hotspots.length.toLocaleString()} ファイルの注意度を出しました`}</output>
-      <Loaded hotspots={hotspots} days={state.value.days} />
+      <Loaded hotspots={hotspots} period={state.value.period} />
     </>
   );
 }
@@ -266,6 +259,7 @@ export function Hotspots({ onRetry, focusRetry }: Retry) {
       <div className="hotspots-head">
         <h1 id="hotspots-title">{screenTitles.hotspot}</h1>
         <SortSwitch />
+        <PeriodMenu />
       </div>
       <Body project={project} onRetry={onRetry} focusRetry={focusRetry} />
     </section>

@@ -9,13 +9,10 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
-// 期間を選べるようにするまでの、変更を数える期間（HOT-03）。画面案の初めの値
-const hotspotDays = 90
-
-// HotspotsResponse は、GET /api/projects/{id}/hotspots の応答（HOT-01、HOT-06、HOT-07）。
+// HotspotsResponse は、GET /api/projects/{id}/hotspots?period=<期間> の応答（HOT-01、HOT-03、HOT-06、HOT-07）。
 type HotspotsResponse struct {
-	// Days は、変更を数えた期間の日数。
-	Days int `json:"days"`
+	// Period は、変更を数えた期間。30d、90d、1y のどれか。
+	Period domain.ChurnPeriod `json:"period"`
 	// Hotspots は、解析したファイルのうちテスト以外のすべてを、注意度の高い順に並べる。注意度が同じファイルは、パスの順にする。
 	Hotspots []HotspotItem `json:"hotspots"`
 }
@@ -35,8 +32,8 @@ type HotspotItem struct {
 
 func handleHotspots(logger *slog.Logger, projects Hotspots) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		since := time.Now().AddDate(0, 0, -hotspotDays)
-		hotspots, err := projects.Hotspots(r.Context(), r.PathValue("id"), since)
+		period := churnPeriod(r.URL.Query().Get("period"))
+		hotspots, err := projects.Hotspots(r.Context(), r.PathValue("id"), period.Since(time.Now()))
 
 		switch {
 		case r.Context().Err() != nil:
@@ -44,13 +41,23 @@ func handleHotspots(logger *slog.Logger, projects Hotspots) http.HandlerFunc {
 		case err != nil:
 			failSaved(w, r, logger, err)
 		default:
-			writeJSON(w, r, logger, http.StatusOK, newHotspotsResponse(hotspots))
+			writeJSON(w, r, logger, http.StatusOK, newHotspotsResponse(period, hotspots))
 		}
 	}
 }
 
-func newHotspotsResponse(hotspots []domain.Hotspot) HotspotsResponse {
-	res := HotspotsResponse{Days: hotspotDays, Hotspots: make([]HotspotItem, 0, len(hotspots))}
+// ないときと知らない値のときは、画面案の初めの値の 90 日にする。たどる深さと同じ扱い
+func churnPeriod(param string) domain.ChurnPeriod {
+	switch period := domain.ChurnPeriod(param); period {
+	case domain.Churn30Days, domain.Churn1Year:
+		return period
+	default:
+		return domain.Churn90Days
+	}
+}
+
+func newHotspotsResponse(period domain.ChurnPeriod, hotspots []domain.Hotspot) HotspotsResponse {
+	res := HotspotsResponse{Period: period, Hotspots: make([]HotspotItem, 0, len(hotspots))}
 
 	for _, h := range hotspots {
 		res.Hotspots = append(res.Hotspots, HotspotItem{
