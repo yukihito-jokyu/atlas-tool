@@ -69,6 +69,8 @@ type API struct {
 	Changes Changes
 	// Hotspots は、/api/projects/{id}/hotspots で、注意するファイルを返す。
 	Hotspots Hotspots
+	// Tours は、/api/projects/{id}/tour で、読む順番を返す。
+	Tours Tours
 	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
 	Marks Marks
 	// GoWork は、/api/projects/{id}/changes の流すテストのコマンドで、GOWORK=off で流すパッケージを選ぶ。
@@ -103,6 +105,12 @@ type Entries interface {
 // 登録していなければ usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
 type Hotspots interface {
 	Hotspots(ctx context.Context, id string, since time.Time) ([]domain.Hotspot, error)
+}
+
+// Tours は、保存した解析結果から、初めて読む人がファイルを読む順番を返す（TUR-01〜TUR-03）。
+// 登録していなければ usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
+type Tours interface {
+	Tour(id string) ([]domain.TourFile, error)
 }
 
 // ProjectsResponse は、GET /api/projects の応答。
@@ -186,7 +194,7 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map、hotspots で、
+// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map、hotspots、tour で、
 // 使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。
