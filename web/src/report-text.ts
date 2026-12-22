@@ -1,8 +1,7 @@
 // REP-01。PR に貼る報告。画面の下書きと、写す Markdown を、同じ並びから作るので、2 つは食い違わない
-import type { ChangeEntry, ChangePlace, ChangesResponse } from "./api-types";
+import type { ChangedFunction, ChangeEntry, ChangePlace, ChangesResponse } from "./api-types";
 import { nameOfEntry } from "./call-labels";
 import { filesOf, shownFilesOf } from "./changes-test-files";
-import { howChanged } from "./diff-rows";
 import { cutOf } from "./map-views";
 
 // 解析したコードから来る名前と場所は、すべてコードの書式にする。<、*、_、[ を、GitHub が HTML や強調として読まない
@@ -47,15 +46,26 @@ function noticeBlocks(data: ChangesResponse) {
   return texts.map((lack) => paragraph(text(lack)));
 }
 
-function functionBlocks({ functions }: ChangesResponse): Block[] {
-  const changed = (functions ?? []).flatMap(({ file, functions: inFile }) => {
-    const counted = (inFile ?? []).filter(({ test }) => !test);
-    return counted.map((fn) => {
-      const how = howChanged(fn);
-      return [code(fn.name), text("（"), code(file), text(how === "" ? "）" : `、${how}）`)];
-    });
-  });
-  return [heading(`変更した関数 ${changed.length.toLocaleString()} 件`), { kind: "list", items: changed }];
+// 文は「変更した関数」の欄（DIF-05）と同じ。移した先と元のファイル、前の名前も、コードの書式にする
+function howInlines({ status, oldName, otherFile, line }: ChangedFunction) {
+  if (otherFile !== undefined) {
+    return [text("、"), code(otherFile), text(line === undefined ? " へ移した）" : " から移した）")];
+  }
+  if (oldName !== undefined) {
+    return [text("、"), code(oldName), text(" から変更）")];
+  }
+  const how = { added: "追加", deleted: "削除" }[status];
+  return [text(how === undefined ? "）" : `、${how}）`)];
+}
+
+// 移した関数は、前と後のファイルに 1 行ずつ出す。件数は「変更の確認」の数と同じにする
+function functionBlocks({ functions, counts }: ChangesResponse): Block[] {
+  const changed = (functions ?? []).flatMap(({ file, functions: inFile }) =>
+    (inFile ?? [])
+      .filter(({ test }) => !test)
+      .map((fn) => [code(fn.name), text("（"), code(file)].concat(howInlines(fn))),
+  );
+  return [heading(`変更した関数 ${counts.changed.toLocaleString()} 件`), { kind: "list", items: changed }];
 }
 
 function entryInlines({ method, path, file, line, before }: ChangeEntry) {

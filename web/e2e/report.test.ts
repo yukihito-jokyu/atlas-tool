@@ -54,7 +54,17 @@ const oddFile = "pkg/a|b/`x`<y>.go";
 const oddChanges: ChangesResponse = {
   ...sampleChanges,
   branch: "fix/*a*_b_",
-  functions: [{ file: oddFile, functions: [{ id: 0, name: "List[T].Get", status: "added", line: 3 }] }],
+  functions: [
+    { file: oddFile, functions: [{ id: 0, name: "List[T].Get", status: "added", line: 3 }] },
+    {
+      file: "a/@me.go",
+      functions: [
+        { id: 1, name: "Move", status: "deleted", oldLine: 3, otherFile: "b/www.x.com.go" },
+        { id: 2, name: "New", status: "modified", oldName: "Old_<x>", line: 5, oldLine: 5 },
+      ],
+    },
+    { file: "b/www.x.com.go", functions: [{ id: 3, name: "Move", status: "added", line: 1, otherFile: "a/@me.go" }] },
+  ],
   places: [
     madePlace("``Odd``", {
       calls: [{ file: oddFile, line: 7, name: "<script>" }],
@@ -62,7 +72,7 @@ const oddChanges: ChangesResponse = {
     }),
   ],
   deeper: 0,
-  counts: { ...sampleChanges.counts, impacts: 1, untested: 1, entries: 1 },
+  counts: { changed: 3, impacts: 1, untested: 1, entries: 1 },
   entries: [{ method: "GET", path: "/a|b/#x", file: "main.go", line: 1, before: true }],
   tests: [{ file: oddFile, line: 1, name: "TestX" }],
   testRun: "go -C 'pkg/a|b' test -run '^TestX$' # ```",
@@ -133,7 +143,17 @@ test("名前と場所の記号は、コードの書式に入れ、GitHub が表�
   const copied = await copyReport(page);
 
   expect(copied).toContain("`fix/*a*_b_` → `main`");
-  expect(copied).toContain("- `List[T].Get`（``pkg/a|b/`x`<y>.go``、追加）");
+  // 移した関数は、前と後のファイルに 1 行ずつ出すが、数は「変更の確認」と同じにする
+  expect(copied).toContain(
+    [
+      "### 変更した関数 3 件",
+      "",
+      "- `List[T].Get`（``pkg/a|b/`x`<y>.go``、追加）",
+      "- `Move`（`a/@me.go`、`b/www.x.com.go` へ移した）",
+      "- `New`（`a/@me.go`、`Old_<x>` から変更）",
+      "- `Move`（`b/www.x.com.go`、`a/@me.go` から移した）",
+    ].join("\n"),
+  );
   expect(copied).toContain("- `GET /a|b/#x`（変える前の登録）");
   expect(copied).toContain(
     "- ``` ``Odd`` ``` · ``pkg/a|b/`x`<y>.go:7`` で `<script>` を呼ぶ · 入口 `GET /a|b/#x`（変える前の登録） · 1 段 · テストなし",
