@@ -9,6 +9,7 @@ import (
 )
 
 // DIF-10。付けた印は、同じブランチと作業中の変更かどうかの組でだけ読める。ほかのサイトからは付けられない
+// 付けてある印を付け直しても、並びは変わらない
 func TestMarksAPI(t *testing.T) {
 	t.Parallel()
 
@@ -24,7 +25,9 @@ func TestMarksAPI(t *testing.T) {
 		{branch, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.B","checked":true}`, "same-origin", http.StatusNoContent},
-		{branch, `{"function":"m.B","checked":false}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.A","checked":true}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.E","checked":true}`, "same-origin", http.StatusNoContent},
+		{branch, `{"function":"m.E","checked":false}`, "same-origin", http.StatusNoContent},
 		{branch + "&worktree=1", `{"function":"m.C","checked":true}`, "same-origin", http.StatusNoContent},
 		{branch, `{"function":"m.D","checked":true}`, "cross-site", http.StatusForbidden},
 		{branch, `{"function":"","checked":true}`, "same-origin", http.StatusBadRequest},
@@ -37,7 +40,7 @@ func TestMarksAPI(t *testing.T) {
 	}
 
 	for url, want := range map[string]string{
-		branch:                 `{"functions":["m.A"]}`,
+		branch:                 `{"functions":["m.A","m.B"]}`,
 		branch + "&worktree=1": `{"functions":["m.C"]}`,
 		base + "?branch=main":  `{"functions":[]}`,
 		missing:                "404 page not found",
