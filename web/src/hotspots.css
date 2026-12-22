@@ -21,6 +21,20 @@
   font-weight: 700;
 }
 
+.hotspot-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+/* フォルダが多いリポジトリでも画面に収まるよう、高さに上限を付けてスクロールする。ボタンは行の左にあるので、左に揃える */
+.hotspot-filters .project-menu.choice-menu {
+  left: 0;
+  right: auto;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+
 .hotspot-period {
   margin: 0;
   font-size: 14px;
@@ -31,7 +45,7 @@
 @media (min-width: 1200px) {
   .hotspots:has(> .hotspot-code) {
     grid-template-columns: minmax(400px, 1fr) minmax(0, 722px);
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
   }
 
   .hotspots:has(> .hotspot-code) > :not(.hotspot-code) {
@@ -39,7 +53,7 @@
   }
 
   .hotspot-code {
-    grid-area: 1 / 1 / span 3;
+    grid-area: 1 / 1 / span 4;
   }
 }
 
@@ -185,6 +199,21 @@
     top: 100%;
     left: 0;
     right: auto;
+    width: min(312px, 100%);
+  }
+}
+
+/* 狭い幅では、ボタンの左に揃えたメニューが画面の右へはみ出す。期間のメニューと同じく、行の左に揃え、行の幅に収める */
+@media (max-width: 479px) {
+  .hotspot-filters {
+    position: relative;
+  }
+
+  .hotspot-filters .switch {
+    position: static;
+  }
+
+  .hotspot-filters .project-menu.choice-menu {
     width: min(312px, 100%);
   }
 }

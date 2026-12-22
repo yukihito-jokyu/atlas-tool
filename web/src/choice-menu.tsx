@@ -10,10 +10,12 @@ type Props = {
   choices: readonly Choice[];
   value: string;
   onChoose: (value: string) => void;
+  // 画面案 Fin-Hotspot の「フォルダ: すべて」のように、ボタンに名前も出す
+  showName?: boolean;
 };
 
 // ボタンに今の値を出し、押すと選べる値を並べるメニュー。画面案 Fin-DepthMenu、Fin-PeriodMenu
-export function ChoiceMenu({ name, choices, value, onChoose }: Props) {
+export function ChoiceMenu({ name, choices, value, onChoose, showName = false }: Props) {
   const menu = useMenuButton(value);
   const { isOpen } = menu;
   const menuRef = menu.menuProps.ref;
@@ -30,7 +32,7 @@ export function ChoiceMenu({ name, choices, value, onChoose }: Props) {
   return (
     <span className="switch">
       <button type="button" className="project-button" aria-label={`${name} ${label}`} {...menu.buttonProps}>
-        {label}
+        {showName ? `${name}: ${label}` : label}
         <ChevronIcon />
       </button>
       {menu.isOpen && (
