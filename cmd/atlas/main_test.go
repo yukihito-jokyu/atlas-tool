@@ -31,6 +31,18 @@ var (
 	errNotFound  = errors.New("not found")
 )
 
+// プロキシの設定があると、0.0.0.0 などへの問い合わせがプロキシに向かい、テストが確かめたい相手に届かない。
+// net/http はこの値をプロセスで一度しか読まないので、t.Setenv ではなく、テストを始める前に消す
+func TestMain(m *testing.M) {
+	for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "REQUEST_METHOD"} {
+		if err := os.Unsetenv(name); err != nil {
+			panic(err)
+		}
+	}
+
+	os.Exit(m.Run())
+}
+
 func TestRunOpensPrintedURL(t *testing.T) {
 	t.Parallel()
 
