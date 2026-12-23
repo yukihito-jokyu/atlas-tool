@@ -434,7 +434,7 @@ func (u *CompareUsecase) saved(project domain.Project, end domain.ChangeEnd, com
 }
 
 func (u *CompareUsecase) condition(project domain.Project) domain.Condition {
-	return domain.Condition{Skip: project.Skip, Analyzer: u.analyzer}
+	return project.Condition(u.analyzer)
 }
 
 // failedComparison は、利用者に見分けて出す理由なら失敗した Comparison を、ほかの理由なら err を返す。

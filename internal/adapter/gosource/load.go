@@ -60,13 +60,16 @@ var (
 // 当たるフォルダの壊れたパッケージは、残したパッケージが直接 import しているものだけを Unreadable に入れる。
 // go は ./... に vendor、testdata、_ か . で始まるフォルダを含めないので、それらは skip になくても結果に入らない。
 func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, error) {
-	return LoadWithProgress(ctx, dir, skip, func(domain.Progress) {})
+	return LoadWithProgress(ctx, dir, domain.Scope{Skip: skip}, func(domain.Progress) {})
 }
 
-// LoadWithProgress は、Load と同じく解析し、段階に入るたびに、進み具合を report で知らせる。
+// LoadWithProgress は、Load と同じく scope.Skip を除いて解析し、段階に入るたびに、進み具合を report で知らせる。
+// scope.SkipTests なら、テストのファイルを読まない（SET-03）。
 func LoadWithProgress(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error) {
+	skip := scope.Skip
+
 	report(domain.Progress{Stage: domain.StageReadFiles})
 
 	root, err := resolveFolder(dir)
@@ -79,7 +82,7 @@ func LoadWithProgress(
 		return nil, err
 	}
 
-	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}}
+	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}, tests: !scope.SkipTests}
 	if len(modules) == 1 {
 		r.dir = modules[0].dir
 	}
@@ -191,7 +194,7 @@ func resolveFolder(dir string) (string, error) {
 
 func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, error) {
 	config := &packages.Config{
-		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true,
+		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: r.tests,
 		Env: append(exec.CommandContext(ctx, "go").Environ(), noTelemetryUpload),
 	}
 

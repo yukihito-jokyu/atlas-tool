@@ -42,7 +42,18 @@ type CloneFunc func(ctx context.Context, url, branch, dir string) error
 // フォルダは作業中のブランチのまま解析するので、branch を使わない。
 func (u *ProjectsUsecase) Add(ctx context.Context, location, branch string, skip []string) (string, error) {
 	location = strings.TrimSpace(location)
+	folders := cleanFolders(skip)
 
+	if strings.Contains(location, "://") || strings.HasPrefix(location, "git@") ||
+		strings.HasPrefix(location, "github.com/") {
+		return u.addRepo(ctx, location, strings.TrimSpace(branch), folders)
+	}
+
+	return u.addFolder(location, folders)
+}
+
+// cleanFolders は、解析しないフォルダの指定から、前後の空白と、空の指定を除く。
+func cleanFolders(skip []string) []string {
 	var folders []string
 
 	for _, folder := range skip {
@@ -51,12 +62,7 @@ func (u *ProjectsUsecase) Add(ctx context.Context, location, branch string, skip
 		}
 	}
 
-	if strings.Contains(location, "://") || strings.HasPrefix(location, "git@") ||
-		strings.HasPrefix(location, "github.com/") {
-		return u.addRepo(ctx, location, strings.TrimSpace(branch), folders)
-	}
-
-	return u.addFolder(location, folders)
+	return folders
 }
 
 // フォルダは、絶対パスか、~ から書いた場所にする。atlas を起動したフォルダは画面からわからないので、相対パスは受け付けない。

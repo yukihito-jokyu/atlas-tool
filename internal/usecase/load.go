@@ -36,7 +36,7 @@ func (l commitLoader) loadCommit(
 		return nil, fmt.Errorf("write out %s: %w", commit, err)
 	}
 
-	return l.load(ctx, dir, project.Skip, report)
+	return l.load(ctx, dir, project.Scope(), report)
 }
 
 // OneAtATime は、load を、ほかの呼び出しが終わるのを待って 1 つずつ動かす LoadFunc を返す。
@@ -46,7 +46,7 @@ func OneAtATime(load LoadFunc) LoadFunc {
 	running := make(chan struct{}, 1)
 
 	return func(
-		ctx context.Context, dir string, skip []string, report func(domain.Progress),
+		ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 	) (*domain.Analysis, error) {
 		select {
 		case running <- struct{}{}:
@@ -62,7 +62,7 @@ func OneAtATime(load LoadFunc) LoadFunc {
 
 		defer func() { <-running }()
 
-		return load(ctx, dir, skip, report)
+		return load(ctx, dir, scope, report)
 	}
 }
 

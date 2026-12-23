@@ -58,6 +58,8 @@ type Analysis struct {
 type Condition struct {
 	// Skip は、解析しなかったフォルダ。書き方は Project の Skip と同じ。
 	Skip []string
+	// SkipTests は、テストのファイルを解析しなかったこと。
+	SkipTests bool
 	// Analyzer は、解析したプログラムを見分ける値。わからなければ空にする。
 	Analyzer string
 }
@@ -65,7 +67,7 @@ type Condition struct {
 // IsOf は、a が、commit を condition で解析したものかを返す。
 func (a *Analysis) IsOf(commit string, condition Condition) bool {
 	return a.Commit == commit && a.Condition.Analyzer == condition.Analyzer &&
-		slices.Equal(a.Condition.Skip, condition.Skip)
+		a.Condition.SkipTests == condition.SkipTests && slices.Equal(a.Condition.Skip, condition.Skip)
 }
 
 // Reusable は、commit と condition で解析し直す代わりに、a を使えるかを返す。

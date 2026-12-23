@@ -278,7 +278,7 @@ func TestComparisonFailsWhenNothingAfterIsReadable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := newComparing(t)
 		broken := domain.Unreadable{Package: "app", Reason: domain.ReasonSyntax, File: "a.go", Line: 3}
-		empty := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+		empty := func(context.Context, string, domain.Scope, func(domain.Progress)) (*domain.Analysis, error) {
 			return &domain.Analysis{Unreadable: []domain.Unreadable{broken}}, nil
 		}
 		u := startComparing(t, c, empty, func(string, error) {})
@@ -302,13 +302,13 @@ func TestComparisonUsesTheCodeAfterWhenNothingBeforeIsReadable(t *testing.T) {
 		c := newComparing(t)
 		broken := domain.Unreadable{Package: "app", Reason: domain.ReasonType}
 		load := func(
-			ctx context.Context, dir string, skip []string, report func(domain.Progress),
+			ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 		) (*domain.Analysis, error) {
 			if filepath.Base(dir) == forked {
 				return &domain.Analysis{Unreadable: []domain.Unreadable{broken}}, nil
 			}
 
-			return c.load(ctx, dir, skip, report)
+			return c.load(ctx, dir, scope, report)
 		}
 		u := startComparing(t, c, load, nil)
 

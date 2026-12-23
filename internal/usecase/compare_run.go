@@ -292,14 +292,14 @@ func (u *CompareUsecase) loadEnd(
 	ctx context.Context, run *comparisonRun, side changeSide, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	load := func(
-		ctx context.Context, dir string, skip []string, report func(domain.Progress),
+		ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 	) (*domain.Analysis, error) {
 		// プロジェクトのフォルダを後から作ったコミットや、消したコミットでは、書き出した中にフォルダがない
 		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 			return nil, domain.ErrNoGoMod
 		}
 
-		return u.load(ctx, dir, skip, report)
+		return u.load(ctx, dir, scope, report)
 	}
 
 	export := u.git.Export

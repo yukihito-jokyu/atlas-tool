@@ -18,10 +18,10 @@ type pacedLoad struct {
 }
 
 func (p pacedLoad) load(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	if p.c.loadErrs[filepath.Base(dir)] != nil {
-		return p.c.load(ctx, dir, skip, report)
+		return p.c.load(ctx, dir, scope, report)
 	}
 
 	for _, step := range []struct {
@@ -38,7 +38,7 @@ func (p pacedLoad) load(
 		}
 	}
 
-	return p.c.load(ctx, dir, skip, report)
+	return p.c.load(ctx, dir, scope, report)
 }
 
 // DIF-16。前と後の解析を合わせて 1 つの割合にし、残り時間は、後のつながりを調べ始めてから出す。
@@ -158,7 +158,7 @@ func TestComparisonProgressWhileWaitingForAnotherAnalysis(t *testing.T) {
 		c := newComparing(t)
 		load := OneAtATime(pacedLoad{c, 2 * time.Second, 2 * time.Second}.load)
 		other := func() {
-			if _, err := load(t.Context(), t.TempDir(), nil, func(domain.Progress) {}); err != nil {
+			if _, err := load(t.Context(), t.TempDir(), domain.Scope{}, func(domain.Progress) {}); err != nil {
 				t.Error(err)
 			}
 		}

@@ -51,9 +51,9 @@ type AnalysisStore interface {
 	TempDir() string
 }
 
-// LoadFunc は、dir のリポジトリを、skip のフォルダを除いて解析し、段階に入るたびに、進み具合を report で知らせる。
+// LoadFunc は、dir のリポジトリを、scope の範囲で解析し、段階に入るたびに、進み具合を report で知らせる。
 type LoadFunc func(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error)
 
 // CommitFunc は、dir の今のコミットを返す。中身がコミットと同じと言えなければ、空を返す。
@@ -352,7 +352,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 		u.analyzingWorkingFolder(project.ID)
 	}
 
-	condition := domain.Condition{Skip: project.Skip, Analyzer: u.analyzer}
+	condition := project.Condition(u.analyzer)
 
 	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) {
 		return saved, nil
@@ -366,7 +366,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 	if exported {
 		analysis, err = commitLoader{u.store.TempDir(), u.git.Export, u.load}.loadCommit(ctx, project, commit, report)
 	} else {
-		analysis, err = u.load(ctx, project.Dir, project.Skip, report)
+		analysis, err = u.load(ctx, project.Dir, project.Scope(), report)
 	}
 
 	if err != nil {

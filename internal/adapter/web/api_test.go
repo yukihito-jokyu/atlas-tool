@@ -695,6 +695,7 @@ func TestDisplayVersion(t *testing.T) {
 }
 
 type projectList struct {
+	settings       map[string]usecase.ProjectSettings
 	summaries      []usecase.ProjectSummary
 	err            error
 	added          string
@@ -814,6 +815,25 @@ func (p *projectList) Add(_ context.Context, location, branch string, skip []str
 	p.adding = append([]string{location, branch}, skip...)
 
 	return p.added, p.addErr
+}
+
+func (p *projectList) Settings(id string) (usecase.ProjectSettings, error) {
+	settings, ok := p.settings[id]
+	if !ok {
+		return usecase.ProjectSettings{}, fmt.Errorf("find project %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return settings, nil
+}
+
+func (p *projectList) SaveSettings(id string, settings usecase.ProjectSettings) error {
+	if _, ok := p.settings[id]; !ok {
+		return fmt.Errorf("save settings of %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	p.settings[id] = settings
+
+	return nil
 }
 
 func (p *projectList) Remove(id string) error {

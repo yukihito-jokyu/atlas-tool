@@ -119,11 +119,11 @@ func openTwice(t *testing.T, dir string) int {
 
 	loads := 0
 	load := func(
-		ctx context.Context, dir string, skip []string, report func(domain.Progress),
+		ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 	) (*domain.Analysis, error) {
 		loads++
 
-		return gosource.LoadWithProgress(ctx, dir, skip, report)
+		return gosource.LoadWithProgress(ctx, dir, scope, report)
 	}
 	u := usecase.NewAnalyzeUsecase(store.New(t.TempDir()), load, usecase.Git{
 		Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update,

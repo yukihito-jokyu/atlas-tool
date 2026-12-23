@@ -189,7 +189,7 @@ func (w comparingTree) Forget(dir string) { w.c.forgotten = append(w.c.forgotten
 
 // load は、A が B を呼ぶコードの解析結果を返す。
 func (c *comparing) load(
-	ctx context.Context, dir string, _ []string, _ func(domain.Progress),
+	ctx context.Context, dir string, _ domain.Scope, _ func(domain.Progress),
 ) (*domain.Analysis, error) {
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("load: %w", ctx.Err())
@@ -269,14 +269,14 @@ type stuckLoad struct {
 }
 
 func (s *stuckLoad) load(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	commit := filepath.Base(dir)
 	s.started = append(s.started, commit)
 
 	select {
 	case <-s.next:
-		return s.c.load(ctx, dir, skip, report)
+		return s.c.load(ctx, dir, scope, report)
 	case <-ctx.Done():
 		// 止めても、後片付けに時間がかかることがある
 		time.Sleep(time.Second)

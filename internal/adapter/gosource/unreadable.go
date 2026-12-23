@@ -20,6 +20,8 @@ type repository struct {
 	modules  []module
 	packages map[string]bool
 	work     workspace
+	// tests は、テストのファイルも読むこと。
+	tests bool
 }
 
 func (r repository) splitUnreadable(
