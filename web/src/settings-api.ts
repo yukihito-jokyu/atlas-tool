@@ -11,6 +11,16 @@ export class BadBranchError extends Error {
 // 送った順に保存先に残るよう、プロジェクトごとに 1 つずつ送る。画面を開き直しても前の保存を待つよう、画面の外に持つ
 const saving = new Map<string, Promise<void>>();
 
+// ヘッダーは画面を移ったときしか一覧を読み直さないので、設定の画面で保存したら読み直させる（SET-05）
+const savedListeners = new Set<(project: string) => void>();
+
+export function onSettingsSaved(listener: (project: string) => void) {
+  savedListeners.add(listener);
+  return () => {
+    savedListeners.delete(listener);
+  };
+}
+
 // 送った保存がすべて終わるのを待つ。失敗は送った側が知らせるので、ここでは待ち終えるだけにする
 export async function settled(project: string) {
   try {
@@ -46,6 +56,9 @@ async function putSettings(project: string, settings: ProjectSettings) {
   }
   if (!response.ok) {
     throw new Error(`PUT ${path}: ${response.status}`);
+  }
+  for (const listener of savedListeners) {
+    listener(project);
   }
 }
 

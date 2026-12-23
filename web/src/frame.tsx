@@ -20,6 +20,7 @@ import { ProjectSwitch } from "./project-switch";
 import { screenHref, screenTitles, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
 import { Search } from "./search";
+import { onSettingsSaved } from "./settings-api";
 import { formatTime } from "./time";
 
 const menuItems: Array<{ id: ScreenId; icon: ReactNode }> = [
@@ -83,10 +84,16 @@ function useProjects(project: string) {
     }
     void load();
     globalThis.addEventListener("hashchange", reload);
+    const stopListening = onSettingsSaved((saved) => {
+      if (saved === project) {
+        void load();
+      }
+    });
 
     return () => {
       stopped = true;
       globalThis.removeEventListener("hashchange", reload);
+      stopListening();
     };
   }, [project]);
 
@@ -122,7 +129,8 @@ function AnalyzeButton({ project }: { project: string }) {
 function ProjectHeader() {
   const [project] = useScreenParam("project", "", () => true);
   const projects = useProjects(project);
-  const finished = projects?.find(({ name }) => name === project)?.finished ?? "";
+  const item = projects?.find(({ name }) => name === project);
+  const finished = item?.finished ?? "";
 
   return (
     <header className="header">
@@ -133,6 +141,8 @@ function ProjectHeader() {
       {/* 前のプロジェクトの文字、候補、読み込みの結果を引き継がない */}
       <Search key={project} project={project} />
       <div className="header-actions">
+        {/* SET-05。直すのは隣の「解析する」なので、その前に出す */}
+        {item?.stale === true && <span className="stale-result">設定を変える前の結果です</span>}
         {finished !== "" && <span className="last-analyzed">最終解析 {formatTime(finished)}</span>}
         {project === "" ? (
           // プロジェクトを選んでいなければ、「解析しています」が一覧から開くよう案内する

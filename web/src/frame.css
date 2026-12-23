@@ -140,6 +140,11 @@
   color: var(--muted);
 }
 
+.stale-result {
+  font-size: 13px;
+  color: var(--warning);
+}
+
 .header-actions [role="alert"] {
   margin: 0;
   font-size: 13px;
