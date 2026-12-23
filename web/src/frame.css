@@ -170,6 +170,7 @@
   font: inherit;
   font-size: 19px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
