@@ -1,4 +1,4 @@
-// Package store は、プロジェクト、解析結果、確認した印を、端末のフォルダに保存する。
+// Package store は、プロジェクト、解析結果、確認した印、読んだ記録を、端末のフォルダに保存する。
 package store
 
 import (
@@ -25,6 +25,7 @@ const (
 	AnalysisVersion uint32 = 6
 	ProjectsVersion uint32 = 3
 	MarksVersion    uint32 = 2
+	ReadVersion     uint32 = 1
 	// 中身の指紋のない印の版。今の中身と照らせないので、読むと空にする（DIF-11）
 	marksVersionWithoutDigest uint32 = 1
 )
@@ -35,6 +36,7 @@ const (
 	projectsFile = "projects.gob"
 	analysesDir  = "analyses"
 	marksDir     = "marks"
+	readDir      = "read"
 	reposDir     = "repos"
 	tempDir      = "tmp"
 	appDir       = "atlas-tool"
@@ -298,6 +300,52 @@ func (s *Store) RemoveMarks(id string) error {
 
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove marks of %s: %w", id, err)
+	}
+
+	return nil
+}
+
+// SaveReadFiles は、プロジェクト id の読む順番で読んだファイルを置き換える（TUR-06）。
+func (s *Store) SaveReadFiles(id string, files []string) error {
+	path, err := s.projectPath(readDir, id)
+	if err != nil {
+		return err
+	}
+
+	return save(path, ReadVersion, files)
+}
+
+// ReadFiles は、プロジェクト id の読む順番で読んだファイルを返す。まだ保存していなければ、空を返す。
+// 版が今と違えば、確認した印と同じく、空とせずにエラーにする。
+func (s *Store) ReadFiles(id string) ([]string, error) {
+	path, err := s.projectPath(readDir, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var files []string
+
+	err = load(path, ReadVersion, &files)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return files, nil
+}
+
+// RemoveReadFiles は、プロジェクト id の読んだ記録を消す。なくてもエラーにしない。
+func (s *Store) RemoveReadFiles(id string) error {
+	path, err := s.projectPath(readDir, id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove read files of %s: %w", id, err)
 	}
 
 	return nil
