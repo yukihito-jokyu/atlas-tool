@@ -137,6 +137,7 @@ export type CodeUse = {
   line: number;
   users: number;
   unused: boolean;
+  function: string;
 };
 
 export type CodeResponse = {

@@ -72,6 +72,7 @@ Analysis {
     Line int
     Users int
     Unused bool
+    Function string
   }
   Calls []Call {
     Caller string

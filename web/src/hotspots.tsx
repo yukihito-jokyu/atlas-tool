@@ -4,13 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchHotspots } from "./api";
 import type { HotspotItem } from "./api-types";
 import { ChoiceMenu } from "./choice-menu";
-import { HotspotCode } from "./hotspot-code";
+import { HotspotSelected } from "./hotspot-code";
 import { emptyFilterText, periods, testChoices, useHotspotFilter, usePeriod } from "./hotspot-filter";
 import type { HotspotFilter } from "./hotspot-filter";
 import { HotspotTable } from "./hotspot-table";
 import { useLoaded } from "./loaded";
 import { replaceScreenParams, screenTitles, useScreenParam } from "./screens";
-import { ReloadableWith, StateView } from "./state-view";
+import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
 
 // HOT-04。総合は API の順（注意度の高い順）のまま。ほかは、同じ値のときに API の順を残すよう、安定な並べ替えをする
@@ -94,6 +94,8 @@ function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string 
     ? file
     : (hotspots.find((hotspot) => matches(hotspot))?.path ?? "");
 
+  const hotspot = hotspots.find(({ path }) => path === selected);
+
   useEffect(() => {
     if (selected !== file) {
       replaceScreenParams({ file: selected });
@@ -120,11 +122,7 @@ function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string 
       ) : (
         <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} count={count} setCount={setCount} />
       )}
-      {selected !== "" && (
-        <div className="hotspot-code">
-          <ReloadableWith key={selected} view={HotspotCode} args={{ file: selected }} />
-        </div>
-      )}
+      {hotspot !== undefined && <HotspotSelected key={hotspot.path} hotspot={hotspot} />}
     </>
   );
 }
