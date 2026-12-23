@@ -54,9 +54,8 @@ func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[st
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	// 数えるのは期間の中のマージでないコミットだけなので、それがなければ、子孫の差分も読まない
 	commits := inPeriod(listed, from)
-	if !slices.ContainsFunc(commits, func(c commit) bool { return c.recent && !c.merge() }) {
+	if len(commits) == 0 {
 		return map[string]int{}, nil
 	}
 
@@ -217,13 +216,20 @@ var errUnexpectedRevs = errors.New("rev-list: output is not a timestamp and comm
 // inPeriod は、子が親より先に並んだ commits から、日付が from 以降のコミットと、その子孫を返す。
 // 子孫も読むのは、期間の中のファイルが、日付の古いコミットで名前を変えてもつながるようにするため。
 // 返すコミットの親で、返さないものは、どれも期間の中のコミットを先祖に持たない。
+// 数えるのは期間の中のマージでないコミットだけなので、それがなければ、子孫の差分も読まないよう、何も返さない。
 func inPeriod(commits []commit, from int64) []commit {
 	kept := map[string]bool{}
+	counted := false
 
 	for i := len(commits) - 1; i >= 0; i-- {
 		c := &commits[i]
 		c.recent = c.date >= from
+		counted = counted || c.recent && !c.merge()
 		kept[c.id] = c.recent || slices.ContainsFunc(c.parents, func(p string) bool { return kept[p] })
+	}
+
+	if !counted {
+		return nil
 	}
 
 	return slices.DeleteFunc(commits, func(c commit) bool { return !kept[c.id] })
