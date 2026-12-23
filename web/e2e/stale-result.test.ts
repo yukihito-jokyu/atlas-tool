@@ -97,3 +97,17 @@ test("解析しないフォルダを変えた後、ほかの画面でも出し�
   await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   await expect(stale(page)).toHaveCount(0);
 });
+
+test("幅 320px でも、知らせを横にはみ出さずに出す", async ({ page }) => {
+  const width = 320;
+  await page.setViewportSize({ width, height: 900 });
+  await answer(page);
+  await page.goto("/#/project-settings?project=shop-api");
+  await testsSwitch(page).click();
+  await expect(stale(page)).toBeVisible();
+
+  const box = await stale(page).boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+});
