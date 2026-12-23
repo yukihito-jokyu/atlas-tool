@@ -447,6 +447,14 @@ export type TourResponse = {
   files: TourItem[] | null;
 };
 
+export type ReadFilesResponse = {
+  files: string[] | null;
+};
+
+export type ReadFileRequest = {
+  file: string;
+};
+
 export type MarkedFunction = {
   function: string;
   digest: string;

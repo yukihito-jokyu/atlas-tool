@@ -746,6 +746,8 @@ type projectList struct {
 	since         []time.Time
 	marks         []domain.Mark
 	markErr       error
+	read          []string
+	readErr       error
 }
 
 func (p *projectList) Marked(id string, scope domain.MarkScope) ([]domain.Mark, error) {

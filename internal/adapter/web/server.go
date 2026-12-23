@@ -49,6 +49,8 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 	mux.HandleFunc("GET /api/projects/{id}/entry", handleEntry(logger, api.Entries))
 	mux.HandleFunc("GET /api/projects/{id}/hotspots", handleHotspots(logger, api.Hotspots))
 	mux.HandleFunc("GET /api/projects/{id}/tour", handleTour(logger, api.Tours))
+	mux.HandleFunc("GET /api/projects/{id}/tour/read", handleReadFiles(logger, api.Tours))
+	mux.HandleFunc("PUT /api/projects/{id}/tour/read", handleMarkRead(logger, api.Tours))
 	mux.HandleFunc("GET /api/projects/{id}/changes", handleChanges(logger, http.StatusOK, api.Changes.Read, api.GoWork))
 	// GET で始めると、ほかのサイトのページから、重い解析を始められる（NFR-05）
 	mux.HandleFunc("POST /api/projects/{id}/changes", handleChanges(logger, http.StatusAccepted,

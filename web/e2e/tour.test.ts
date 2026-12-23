@@ -1,62 +1,27 @@
-// 「読む順番」（#12）。画面案 Fin-Tour
+// 「読む順番」（#12、#105）。画面案 Fin-Tour
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { TourResponse } from "../src/api-types";
-import { answerCode, sampleCode } from "./code-server";
+import { sampleCode } from "./code-server";
 import { code, hashParams, tree } from "./file-map-helpers";
-import { answerPackages } from "./packages-server";
-import { answer as answerRemove, menu, moreButton } from "./project-server";
-import { answer } from "./switch-server";
+import {
+  count,
+  files,
+  hash,
+  last,
+  list,
+  main,
+  ok,
+  open,
+  order,
+  price,
+  row,
+  sampleTour,
+  serverError,
+  service,
+} from "./tour-helpers";
 
-const ok = 200;
 const unprocessable = 422;
-const serverError = 500;
-const hash = "/#/tour?project=shop-api";
-const files = expected.tour;
-// testdata/sample の読む順番（expected.json の tour）のうち、テストで移るファイル
-const main = "cmd/api/main.go";
-const order = "internal/handler/order.go";
-const service = "internal/order/service.go";
-const price = "internal/order/price.go";
-const last = "internal/payment/client.go";
-const sampleTour: TourResponse = { files };
-
-type CodeAnswer = Parameters<typeof answerCode>[1];
-
-async function open(
-  page: Page,
-  found: TourResponse | number = sampleTour,
-  more = "",
-  codeAnswer: CodeAnswer = (file) => ({ status: ok, json: sampleCode(file) }),
-) {
-  await answer(page);
-  await answerPackages(page);
-  const asked: string[] = [];
-  await page.route("/api/projects/shop-api/tour", async (route) => {
-    asked.push(route.request().url());
-    await (typeof found === "number" ? route.fulfill({ status: found }) : route.fulfill({ json: found }));
-  });
-  const opened = await answerCode(page, codeAnswer);
-  await page.goto(`${hash}${more}`);
-  return { asked, opened };
-}
-
-function list(page: Page) {
-  return page.getByRole("region", { name: "shop-api を読む順番" });
-}
-
-function row(page: Page, path: string) {
-  return list(page)
-    .getByRole("listitem")
-    .filter({ has: page.getByText(path, { exact: true }) })
-    .getByRole("button");
-}
-
-function count(page: Page) {
-  return list(page).getByText(/ファイル · 読んだ/u);
-}
 
 function step(page: Page) {
   return page.locator(".tour-step-text");
@@ -167,27 +132,34 @@ test("コードを出せなかったファイルは、移っても読んだと�
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 0 / ${files.length}`);
 });
 
-test("一覧から外すと、そのプロジェクトの読んだ印も消える", async ({ page }) => {
-  // 解析の状態は open の答えで上書きし、外すことだけを答えさせる
-  const server = await answerRemove(page);
-  await open(page);
+test("TUR-06。読んだ印は保存先に送り、ページを読み込み直しても残る", async ({ page }) => {
+  const { read } = await open(page);
   await page.getByRole("button", { name: "次へ" }).click();
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 2 / ${files.length}`);
+  // 戻って移り直しても、送るのは 1 回だけにする
+  await page.getByRole("button", { name: "前へ" }).click();
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 3 / ${files.length}`);
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(row(page, service)).toHaveAttribute("aria-current", "step");
+  await expect.poll(() => read.sent).toStrictEqual([main, order, service]);
+
+  await page.reload();
+
+  await expect(row(page, service)).toHaveAttribute("aria-current", "step");
+  await expect(row(page, main)).toHaveAttribute("data-read", "true");
+  await expect(row(page, order)).toHaveAttribute("data-read", "true");
+  await expect(row(page, price)).not.toHaveAttribute("data-read");
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 3 / ${files.length}`);
+});
+
+test("解析し直して順番から外れたファイルは、保存してあっても数えない", async ({ page }) => {
+  const { read } = await open(page);
+  read.saved.push("internal/gone.go", main);
+  await page.reload();
+
+  await expect(row(page, main)).toHaveAttribute("data-read", "true");
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
-
-  // ページを読み込み直すと印は消えるので、ページの中で移る
-  await page.evaluate(() => (location.hash = "#/projects"));
-  await moreButton(page, "shop-api").click();
-  await menu(page, "shop-api")
-    .getByRole("menuitem", { name: /一覧から外す/u })
-    .click();
-  await page.getByRole("dialog").getByRole("button", { name: "一覧から外す" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(server.deletes).toStrictEqual(["shop-api"]);
-  await page.evaluate(() => (location.hash = "#/tour?project=shop-api"));
-
-  await expect(row(page, main)).toHaveAttribute("aria-current", "step");
-  await expect(row(page, main)).not.toHaveAttribute("data-read");
-  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 0 / ${files.length}`);
 });
 
 // NAV-08
