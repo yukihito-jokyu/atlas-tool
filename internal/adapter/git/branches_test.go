@@ -247,13 +247,9 @@ func TestIsBranchNameAgreesWithGit(t *testing.T) {
 		"release\nnext", "a\tb", "a\x7fb", "a b", "a..b", "a.lock", "a.lock/b", "a/b.lock", ".a", "a/.b", "a.",
 		"a/", "/a", "a//b", "a@{b", "@{-1}", "a\\b", "-a", "-", "a~", "a^", "a:", "a?", "a*", "a[", "HEAD", ".", "..",
 	} {
-		cmd := exec.CommandContext(t.Context(), "git", "check-ref-format", "--branch", name)
-		cmd.Dir = dir
-
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
-
-		if got, want := domain.IsBranchName(name), cmd.Run() == nil; got != want {
-			t.Errorf("IsBranchName(%q) = %v, git check-ref-format --branch accepts it: %v", name, got, want)
+		accepted := testGit(t, dir, "check-ref-format", "--branch", name).Run() == nil
+		if got := domain.IsBranchName(name); got != accepted {
+			t.Errorf("IsBranchName(%q) = %v, git check-ref-format --branch accepts it: %v", name, got, accepted)
 		}
 	}
 }
