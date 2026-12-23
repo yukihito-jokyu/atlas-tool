@@ -12,6 +12,8 @@ const half = 2;
 const third = 2;
 const inside = 4;
 const dragSteps = 8;
+// 1 番目を下へ動かした後も、3 番目からは変わらない
+const unmoved = 2;
 
 function editor(page: Page) {
   return page.getByRole("region", { name: "順番を変える" });
@@ -234,14 +236,14 @@ test("前に外したファイルは外したまま、欄を開いた後に増�
   await startEditing(page);
   // 欄を開いた後に、ほかのタブで解析し直してファイルが増える
   const added = { path: "internal/order/added.go", reason: "増えたファイル" };
-  arranged.tour = { files: [], original: [...sampleTour.files ?? [], added] };
+  arranged.tour = { files: [], original: [...(sampleTour.files ?? []), added] };
   await editor(page)
     .getByRole("button", { name: `${main} を下へ` })
     .click();
   await editor(page).getByRole("button", { name: "保存する" }).click();
 
   expect(arranged.removed).toStrictEqual([[price], [price]]);
-  const kept = [order, main, ...paths.slice(2).filter((path) => path !== price)];
+  const kept = [order, main, ...paths.slice(unmoved).filter((path) => path !== price)];
   await expect(listed(page)).toHaveText([...kept, added.path]);
 });
 
@@ -254,7 +256,7 @@ test("保存の答えを待つ間は、並べ替えも「やめる」もでき�
   await editor(page)
     .getByRole("button", { name: `${main} を下へ` })
     .click();
-  const want = [order, main, ...paths.slice(2)];
+  const want = [order, main, ...paths.slice(unmoved)];
   await editor(page).getByRole("button", { name: "保存する" }).click();
   await expect(editor(page).getByText("順番を保存しています")).toBeAttached();
 
