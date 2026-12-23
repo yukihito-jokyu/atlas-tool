@@ -346,6 +346,53 @@ func TestChangeCountsOfAFileAddedOnABranchAsItIsBeforeThePeriod(t *testing.T) {
 	}
 }
 
+// 期間より古い日付のコミットの先にある、期間の中のコミットも数える。古い日付のコミットは数えない（#227）。
+func TestChangeCountsBehindAnOlderDate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+	writeFile(t, filepath.Join(dir, "store.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n// old\n")
+	commitAt(t, dir, now.AddDate(0, 0, -100))
+	writeFile(t, filepath.Join(dir, "b.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+
+	want := map[string]int{"store.go": 1, "b.go": 1}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+// 期間の中で変えたファイルを、期間より古い日付のコミットで名前を変えても、今のパスで数える。
+func TestChangeCountsFollowRenamesInAnOlderDate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+
+	body := "package a\n" + strings.Repeat("func f() {}\n", 20)
+	writeFile(t, filepath.Join(dir, "old.go"), body)
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+	writeFile(t, filepath.Join(dir, "old.go"), body+"// one\n")
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	gitOutput(t, dir, "mv", "old.go", "new.go")
+	commitAt(t, dir, now.AddDate(0, 0, -100))
+	writeFile(t, filepath.Join(dir, "new.go"), body+"// one\n// two\n")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+
+	want := map[string]int{"new.go": 2}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
 // 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()
