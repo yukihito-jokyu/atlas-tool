@@ -12,6 +12,12 @@ function isExported(name: string) {
   return /^\p{Lu}/u.test(name);
 }
 
+// "(*example/internal/model.Order).ItemCount" を "Order.ItemCount" にする。レシーバーのない関数は、そのまま name を返す
+function receiverName(fullName: string, name: string) {
+  const receiver = /^\(\*?(?:.*\/)?[^./[]+\.([^)]+)\)\./u.exec(fullName)?.[1];
+  return receiver === undefined ? name : `${receiver}.${name}`;
+}
+
 function actionsOf({ path, users, tested }: HotspotItem, code: CodeResponse): Action[] {
   const functions = code.functions ?? [];
   const actions: Action[] = [];
@@ -26,14 +32,18 @@ function actionsOf({ path, users, tested }: HotspotItem, code: CodeResponse): Ac
     });
   }
   // 解析の後に書き換えたファイルでも出す。行は解析したときのもので、移る先の「つながり」も解析の結果で開くからである
-  for (const { name, line, unused, function: fullName } of code.uses ?? []) {
-    if (!unused) {
-      continue;
-    }
+  const unusedUses = (code.uses ?? []).filter(({ unused }) => unused);
+  const counts = new Map<string, number>();
+  for (const { name } of unusedUses) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  for (const { name, line, function: fullName } of unusedUses) {
+    // 画面案のとおり名前だけで書き、同じ名前が並ぶときだけ、区別できるように型を添える
+    const shown = (counts.get(name) ?? 0) > 1 ? receiverName(fullName, name) : name;
     actions.push({
       key: fullName,
       kind: "unused",
-      title: `${name} を消せるか確かめる`,
+      title: `${shown} を消せるか確かめる`,
       text: isExported(name)
         ? "どのファイルからも呼ばれていません。外のリポジトリから使われていなければ消せます"
         : "どのファイルからも呼ばれていません。export していないので、外のリポジトリからも使えません",

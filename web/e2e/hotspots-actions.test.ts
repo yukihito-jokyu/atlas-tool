@@ -148,8 +148,9 @@ test("同じ行に宣言した関数と、別の型の同じ名前のメソッ�
     .toEqual([
       "First を消せるか確かめる → shop-api/internal/gen.First 3",
       "Second を消せるか確かめる → shop-api/internal/gen.Second 3",
-      "Reset を消せるか確かめる → (*shop-api/internal/gen.B[T]).Reset 6",
-      "Reset を消せるか確かめる → (*shop-api/internal/gen.C[T]).Reset 6",
+      // 同じ名前が並ぶときだけ、リンクの名前で区別できるように型を添える
+      "B[T].Reset を消せるか確かめる → (*shop-api/internal/gen.B[T]).Reset 6",
+      "C[T].Reset を消せるか確かめる → (*shop-api/internal/gen.C[T]).Reset 6",
     ]);
 });
 
