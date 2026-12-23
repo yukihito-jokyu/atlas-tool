@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,6 +176,138 @@ func TestAnalyzeAgainFollowsTheProjectSettings(t *testing.T) {
 
 	if got, want := open(), []string{"main.go"}; !slices.Equal(got, want) {
 		t.Errorf("files after = %v, want %v", got, want)
+	}
+}
+
+// PRJ-18。設定でブランチを変えて解析し直すと、そのブランチの結果になる。HEAD がブランチでなくても、名前を入れたブランチを読む
+func TestAnalyzeAgainFollowsTheBranchSetting(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module example.com/app\n\ngo 1.23\n")
+	write(t, dir, "main.go", "package main\n\nfunc main() {}\n")
+	runGit(t, dir, "init", "-q", "-b", "main")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", "first")
+	runGit(t, dir, "switch", "-q", "-c", "feature")
+	write(t, dir, "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", "feature")
+	runGit(t, dir, "switch", "-q", "main")
+
+	saved := store.New(t.TempDir())
+	if err := saved.SaveProjects([]domain.Project{{ID: "app", Dir: dir}}); err != nil {
+		t.Fatal(err)
+	}
+
+	analyses := usecase.NewAnalyzeUsecase(saved, gosource.LoadWithProgress, usecase.Git{
+		Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update,
+	}, "test", time.Now)
+	projects := usecase.NewProjectsUsecase(
+		saved, gosource.FindGoMod, usecase.ProjectGit{
+			ChangeCounts: git.ChangeCounts,
+			OpenCommit: func(ctx context.Context, dir, commit string) (usecase.CommitFiles, error) {
+				return git.OpenCommit(ctx, dir, commit)
+			},
+		}, "", analyses,
+	)
+
+	analyzeOn := func(branch string, detach bool) ([]string, error) {
+		t.Helper()
+
+		if detach {
+			runGit(t, dir, "switch", "-q", "--detach", "main")
+		}
+
+		return analyzeOnBranch(t, saved, projects, analyses, branch)
+	}
+
+	mainFiles, featureFiles := []string{"main.go"}, []string{"feature.go", "main.go"}
+
+	for _, c := range []struct {
+		name, branch string
+		detach       bool
+		want         []string
+	}{
+		{"空なら作業中のフォルダ", "", false, mainFiles},
+		{"ほかのブランチ", "feature", false, featureFiles},
+		{"今いるブランチ", "main", false, mainFiles},
+		{"HEAD がブランチでなく、空", "", true, mainFiles},
+		{"HEAD がブランチでなく、ほかのブランチ", "feature", true, featureFiles},
+	} {
+		got, err := analyzeOn(c.branch, c.detach)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%s: files = %v, %v, want %v", c.name, got, err, c.want)
+		}
+
+		// 作業中のフォルダは main なので、ほかのブランチのコードは、解析したコミットから読む
+		if slices.Contains(c.want, "feature.go") {
+			checkFeatureCode(t, c.name, projects)
+		}
+	}
+
+	if _, err := analyzeOn("gone", false); !errors.Is(err, domain.ErrBranchNotFound) {
+		t.Errorf("missing branch: error = %v, want ErrBranchNotFound", err)
+	}
+}
+
+// analyzeOnBranch は、設定でブランチを branch にしてから解析し、結果のファイルを返す。
+func analyzeOnBranch(
+	t *testing.T,
+	saved *store.Store,
+	projects *usecase.ProjectsUsecase,
+	analyses *usecase.AnalyzeUsecase,
+	branch string,
+) ([]string, error) {
+	t.Helper()
+
+	settings := usecase.ProjectSettings{Branch: branch, Skip: domain.DefaultSkippedFolders()}
+	if err := projects.SaveSettings("app", settings); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := saved.Projects()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	analysis, err := analyses.Open(t.Context(), list[0], func(domain.Progress) {})
+	if err != nil {
+		return nil, err
+	}
+
+	files := make([]string, 0, len(analysis.Files))
+	for _, f := range analysis.Files {
+		files = append(files, f.Path)
+	}
+
+	return files, nil
+}
+
+func checkFeatureCode(t *testing.T, name string, projects *usecase.ProjectsUsecase) {
+	t.Helper()
+
+	code, err := projects.Code(t.Context(), "app", "feature.go")
+	if err != nil || len(code.Lines) != 3 || code.Changed {
+		t.Errorf(
+			"%s: Code(feature.go) = %d lines, changed %v, %v, want 3 lines",
+			name,
+			len(code.Lines),
+			code.Changed,
+			err,
+		)
+	}
+
+	found, err := projects.SearchCode(t.Context(), "app", []string{"OnlyInFeature"})
+	if err != nil || found.Count != 1 || found.Unread != 0 {
+		t.Errorf("%s: SearchCode() = %+v, %v, want 1 hit", name, found, err)
+	}
+
+	// 変更の回数も、作業中のフォルダの HEAD でなく、解析したコミットまでの履歴で数える
+	hotspots, err := projects.Hotspots(t.Context(), "app", time.Now().AddDate(-1, 0, 0))
+	if i := slices.IndexFunc(hotspots, func(h domain.Hotspot) bool { return h.Path == "feature.go" }); err != nil ||
+		i < 0 || hotspots[i].Changes != 1 {
+		t.Errorf("%s: Hotspots() = %+v, %v, want feature.go changed once", name, hotspots, err)
 	}
 }
 

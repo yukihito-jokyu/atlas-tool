@@ -8,11 +8,17 @@ import { hashParams } from "./file-map-helpers";
 import { answerAll, chooseDepth, chosen, depthButton, functionHash } from "./function-map-helpers";
 import { answerFunctionMap, calcTotal, sampleFunctionMap } from "./function-server";
 import { answer as answerHotspots, hash as hotspotHash, sampleResponse } from "./hotspots-server";
-import { answer as answerProjects, newApi, serverError, shopApi } from "./project-server";
+import { answer as answerProjects, mailWorker, newApi, serverError, shopApi } from "./project-server";
 
 const noContent = 204;
 const settingsAPI = "/api/projects/shop-api/settings";
-const initial: ProjectSettings = { skip: ["vendor/", "testdata/"], tests: true, depth: "3", period: "90d" };
+const initial: ProjectSettings = {
+  branch: "",
+  skip: ["vendor/", "testdata/"],
+  tests: true,
+  depth: "3",
+  period: "90d",
+};
 
 // 本物の atlas には保存させない。PUT で送られた設定を覚えて、次の GET で返す
 async function answerSettings(page: Page, settings: ProjectSettings = initial) {
@@ -41,6 +47,10 @@ function skipInput(page: Page) {
   return page.getByRole("textbox", { name: "解析しないフォルダ" });
 }
 
+function branchInput(page: Page) {
+  return page.getByRole("textbox", { name: "解析するブランチ" });
+}
+
 function testsSwitch(page: Page) {
   return page.getByRole("switch", { name: /^テストも解析する/u });
 }
@@ -64,7 +74,7 @@ test("SET-03。保存した設定を出し、変えるたびに、すべての�
   await skipInput(page).fill(" vendor/, internal/db/ ,, ");
   await skipInput(page).press("Enter");
   await expect(page.locator(".toast")).toHaveText(
-    "保存しました。解析しないフォルダとテストは、次に解析したときに効きます",
+    "保存しました。ブランチ、解析しないフォルダ、テストは、次に解析したときに効きます",
   );
   await testsSwitch(page).click();
   await choose(page, "たどる深さの初めの値", "1 段だけ");
@@ -75,8 +85,8 @@ test("SET-03。保存した設定を出し、変えるたびに、すべての�
     .toStrictEqual([
       { ...initial, skip: ["vendor/", "internal/db/"] },
       { ...initial, skip: ["vendor/", "internal/db/"], tests: false },
-      { skip: ["vendor/", "internal/db/"], tests: false, depth: "1", period: "90d" },
-      { skip: ["vendor/", "internal/db/"], tests: false, depth: "1", period: "1y" },
+      { branch: "", skip: ["vendor/", "internal/db/"], tests: false, depth: "1", period: "90d" },
+      { branch: "", skip: ["vendor/", "internal/db/"], tests: false, depth: "1", period: "1y" },
     ]);
 
   // 開き直しても、保存した設定が出る
@@ -96,6 +106,45 @@ test("解析しないフォルダは、欄を離れたときにも保存し、�
   await testsSwitch(page).focus();
 
   await expect.poll(() => server.puts).toStrictEqual([{ ...initial, skip: ["vendor/"] }]);
+});
+
+test("PRJ-18。解析するブランチは、前後の空白を除き、Enter と欄を離れたときに保存する", async ({ page }) => {
+  const { server } = await openSettings(page);
+
+  await expect(branchInput(page)).toHaveValue("");
+  await expect(branchInput(page)).toHaveAccessibleDescription("空なら、作業中のフォルダをそのまま解析します");
+  await branchInput(page).fill(" feature/pay ");
+  await branchInput(page).press("Enter");
+  await expect(page.locator(".toast")).toHaveText(
+    "保存しました。ブランチ、解析しないフォルダ、テストは、次に解析したときに効きます",
+  );
+  // 変えていなければ送らない
+  await testsSwitch(page).focus();
+  await branchInput(page).fill("feature/pay");
+  await testsSwitch(page).focus();
+  await branchInput(page).fill("");
+  await testsSwitch(page).focus();
+
+  await expect
+    .poll(() => server.puts)
+    .toStrictEqual([
+      { ...initial, branch: "feature/pay" },
+      { ...initial, branch: "" },
+    ]);
+
+  await page.reload();
+  await expect(branchInput(page)).toHaveValue("");
+});
+
+test("URL から追加したプロジェクトでは、空のときに取得したブランチを解析すると出す", async ({ page }) => {
+  await answerProjects(page, [mailWorker]);
+  await page.route("/api/projects/mail-worker/settings", (route) =>
+    route.fulfill({ json: { ...initial, branch: "develop" } }),
+  );
+  await page.goto("/#/project-settings?project=mail-worker");
+
+  await expect(branchInput(page)).toHaveValue("develop");
+  await expect(branchInput(page)).toHaveAccessibleDescription("空なら、追加したときに取得したブランチを解析します");
 });
 
 test("保存できなければ、その理由を出す", async ({ page }) => {
@@ -184,6 +233,30 @@ test("解析しないフォルダを変えてすぐ「解析する」を押す�
   server.release();
 
   await expect.poll(() => analyzed).toStrictEqual([["internal/db/"]]);
+});
+
+test("ブランチを変えてすぐ「解析する」を押すと、保存してから、そのブランチの解析を頼む", async ({ page }) => {
+  await answerProjects(page, [shopApi]);
+  const server = await holdFirstSave(page);
+  const analyzed: string[] = [];
+  await page.route("/api/projects/shop-api/analysis", async (route) => {
+    if (route.request().method() === "POST") {
+      analyzed.push(server.settings.branch);
+    }
+    await route.fallback();
+  });
+  await page.goto("/#/project-settings?project=shop-api");
+
+  await branchInput(page).fill("feature/pay");
+  await page.getByRole("button", { name: "解析する", exact: true }).click();
+  await page
+    .waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/analysis"), {
+      timeout: 1000,
+    })
+    .catch(() => null);
+  server.release();
+
+  await expect.poll(() => analyzed).toStrictEqual(["feature/pay"]);
 });
 
 test("解析しないフォルダを保存できなければ、同じ値でも送り直せる", async ({ page }) => {

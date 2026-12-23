@@ -22,6 +22,7 @@ export type GitResponse = {
 };
 
 export type ProjectSettings = {
+  branch: string;
   skip: string[] | null;
   tests: boolean;
   depth: string;

@@ -8,7 +8,7 @@ import (
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
 
-// SET-03。設定は、ほかのプロジェクトと登録の中身を変えずに、そのプロジェクトにだけ保存する
+// SET-03、PRJ-18。設定は、ほかのプロジェクトと登録の中身を変えずに、そのプロジェクトにだけ保存する
 func TestSaveSettingsKeepsTheOtherProjects(t *testing.T) {
 	t.Parallel()
 
@@ -19,7 +19,8 @@ func TestSaveSettingsKeepsTheOtherProjects(t *testing.T) {
 	projects := newProjects(saved, "")
 
 	settings := ProjectSettings{
-		Skip: []string{" internal/db/ ", "", "vendor/"}, SkipTests: true, Depth: "all", Period: domain.Churn1Year,
+		Branch: " feature/pay ", Skip: []string{" internal/db/ ", "", "vendor/"}, SkipTests: true,
+		Depth: "all", Period: domain.Churn1Year,
 	}
 	if err := projects.SaveSettings("shop-api", settings); err != nil {
 		t.Fatal(err)
@@ -27,7 +28,7 @@ func TestSaveSettingsKeepsTheOtherProjects(t *testing.T) {
 
 	want := []domain.Project{
 		{
-			ID: "shop-api", Dir: "/src/shop-api", Branch: "dev", Skip: []string{"internal/db/", "vendor/"},
+			ID: "shop-api", Dir: "/src/shop-api", Branch: "feature/pay", Skip: []string{"internal/db/", "vendor/"},
 			SkipTests: true, Depth: "all", Period: domain.Churn1Year,
 		},
 		saved.projects[1],
@@ -44,7 +45,11 @@ func TestSaveSettingsKeepsTheOtherProjects(t *testing.T) {
 	}
 
 	wantSettings := ProjectSettings{
-		Skip: []string{"internal/db/", "vendor/"}, SkipTests: true, Depth: "all", Period: domain.Churn1Year,
+		Branch:    "feature/pay",
+		Skip:      []string{"internal/db/", "vendor/"},
+		SkipTests: true,
+		Depth:     "all",
+		Period:    domain.Churn1Year,
 	}
 	if !reflect.DeepEqual(got, wantSettings) {
 		t.Errorf("Settings() = %+v, want %+v", got, wantSettings)

@@ -24,9 +24,11 @@ type Settings interface {
 	SaveSettings(id string, settings usecase.ProjectSettings) error
 }
 
-// ProjectSettings は、GET /api/projects/{id}/settings の応答と、PUT で送る設定（SET-03）。
+// ProjectSettings は、GET /api/projects/{id}/settings の応答と、PUT で送る設定（SET-03、PRJ-18）。
 type ProjectSettings struct {
-	Skip []string `json:"skip"`
+	// Branch は、解析するブランチ。空なら作業中のフォルダを解析する。
+	Branch string   `json:"branch"`
+	Skip   []string `json:"skip"`
 	// Tests は、テストのファイルも解析すること。
 	Tests bool `json:"tests"`
 	// Depth は、たどる深さの初めの値。1、3、all のどれか。
@@ -45,6 +47,7 @@ func handleSettings(logger *slog.Logger, projects Settings) http.HandlerFunc {
 		}
 
 		writeJSON(w, r, logger, http.StatusOK, ProjectSettings{
+			Branch: settings.Branch,
 			Skip:   append([]string{}, settings.Skip...),
 			Tests:  !settings.SkipTests,
 			Depth:  cmp.Or(settings.Depth, "3"),
@@ -55,8 +58,9 @@ func handleSettings(logger *slog.Logger, projects Settings) http.HandlerFunc {
 
 func handleSaveSettings(logger *slog.Logger, projects Settings) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// tests がない要求を、テストを解析しない要求と取り違えないよう、ポインターで読む
+		// tests と branch がない要求を、テストを解析しない、作業中のフォルダを解析する要求と取り違えないよう、ポインターで読む
 		var req struct {
+			Branch *string            `json:"branch"`
 			Skip   []string           `json:"skip"`
 			Tests  *bool              `json:"tests"`
 			Depth  string             `json:"depth"`
@@ -68,7 +72,7 @@ func handleSaveSettings(logger *slog.Logger, projects Settings) http.HandlerFunc
 			err = json.Unmarshal(body, &req)
 		}
 
-		if err != nil || req.Tests == nil || !slices.Contains(depthNames, req.Depth) ||
+		if err != nil || req.Tests == nil || req.Branch == nil || !slices.Contains(depthNames, req.Depth) ||
 			churnPeriod(string(req.Period)) != req.Period {
 			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 
@@ -76,7 +80,7 @@ func handleSaveSettings(logger *slog.Logger, projects Settings) http.HandlerFunc
 		}
 
 		err = projects.SaveSettings(r.PathValue("id"), usecase.ProjectSettings{
-			Skip: req.Skip, SkipTests: !*req.Tests, Depth: req.Depth, Period: req.Period,
+			Branch: *req.Branch, Skip: req.Skip, SkipTests: !*req.Tests, Depth: req.Depth, Period: req.Period,
 		})
 		if err != nil {
 			failSettings(w, r, logger, err)
