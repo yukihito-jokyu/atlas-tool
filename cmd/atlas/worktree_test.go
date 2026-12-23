@@ -46,7 +46,7 @@ func TestRunShowsTheWorktreeChanges(t *testing.T) {
 
 	before := everyFile(t, repo)
 	dir := t.TempDir()
-	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+	site, _ := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
 		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
@@ -112,7 +112,7 @@ func TestRunKeepsTheWorktreeResultAfterEdits(t *testing.T) {
 	t.Parallel()
 
 	repo, dir := editedRepository(t), t.TempDir()
-	site, _, stop := startRunWith(t, dir, freeAddress(t), nil, gosource.LoadWithProgress)
+	site, _, stop := startRunWith(t, dir, anyLoopbackPort, nil, gosource.LoadWithProgress)
 
 	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
 		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
@@ -173,7 +173,7 @@ func TestRunKeepsTheWorktreeResultAfterEdits(t *testing.T) {
 	// 起動し直すと写しは消え、保存した結果だけが残る
 	stop()
 
-	site, _ = startRunIn(t, dir, freeAddress(t), nil)
+	site, _ = startRunIn(t, dir, anyLoopbackPort, nil)
 
 	if got := readChanges(t, site, commits); got.Problem != "worktreeMoved" {
 		t.Errorf("GET changes of contents that are gone = %+v, want worktreeMoved", got)
