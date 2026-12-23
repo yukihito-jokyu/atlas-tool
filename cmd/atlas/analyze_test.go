@@ -240,6 +240,7 @@ func TestCodeOfTheCommitFindsTheRenamedFolder(t *testing.T) {
 	t.Parallel()
 
 	repo := branchProject(t, "feature", "feature.go", "package main\n")
+
 	sub := filepath.Join(repo.dir, "Service")
 	if err := os.Mkdir(sub, 0o700); err != nil {
 		t.Fatal(err)

@@ -112,12 +112,9 @@ func TestSaveSettingsAPIRefusesABadBranchName(t *testing.T) {
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 
 	body := `{"branch":"release\nnext","skip":[],"tests":true,"depth":"3","period":"90d"}`
-	if got := putSettings(
-		t,
-		base+"/api/projects/shop-api/settings",
-		body,
-		"same-origin",
-	); got != http.StatusBadRequest {
+
+	got := putSettings(t, base+"/api/projects/shop-api/settings", body, "same-origin")
+	if got != http.StatusBadRequest {
 		t.Errorf("status %d, want %d", got, http.StatusBadRequest)
 	}
 }
