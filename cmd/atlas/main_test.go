@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -29,6 +30,27 @@ var (
 	errNoBrowser = errors.New("no browser")
 	errNotFound  = errors.New("not found")
 )
+
+// プロキシの設定があると、0.0.0.0 などへの問い合わせがプロキシに向かい、テストが確かめたい相手に届かない。
+// net/http はこの値をプロセスで一度しか読まないので、t.Setenv ではなく、テストを始める前に消す
+func TestMain(m *testing.M) {
+	proxies := []string{
+		"HTTP_PROXY",
+		"http_proxy",
+		"HTTPS_PROXY",
+		"https_proxy",
+		"NO_PROXY",
+		"no_proxy",
+		"REQUEST_METHOD",
+	}
+	for _, name := range proxies {
+		if err := os.Unsetenv(name); err != nil {
+			panic(err)
+		}
+	}
+
+	m.Run()
+}
 
 func TestRunOpensPrintedURL(t *testing.T) {
 	t.Parallel()
@@ -256,6 +278,7 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	t.Parallel()
 
 	other, _ := startRun(t, anyLoopbackPort, nil)
+	answering := answeringToken(t, "token")
 
 	tests := []struct {
 		name     string
@@ -263,7 +286,9 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	}{
 		{"closed port", store.Instance{Address: closedAddress(t), Token: "token"}},
 		{"atlas of another folder", store.Instance{Address: strings.TrimPrefix(other, "http://"), Token: "token"}},
-		{"not loopback", store.Instance{Address: "example.com:80", Token: "token"}},
+		{"not an address", store.Instance{Address: "example.com:80", Token: "token"}},
+		// 0.0.0.0 はループバックではないが、つなぐとこの PC に届く。判定を外すと、印を返す相手を開いてしまう
+		{"not loopback", store.Instance{Address: "0.0.0.0:" + answering.Port(), Token: "token"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -275,6 +300,10 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 			}
 
 			printed, opened := startRunIn(t, dir, anyLoopbackPort, nil)
+			if recorded := "http://" + tt.instance.Address; printed == recorded {
+				t.Errorf("printed %q, want a new atlas, not the recorded one", printed)
+			}
+
 			if opened != printed {
 				t.Errorf("opened %q, want printed %q", opened, printed)
 			}
@@ -798,4 +827,23 @@ func otherHostAddresses(t *testing.T) []string {
 	}
 
 	return others
+}
+
+// answeringToken は、ループバックで待ち受け、/api/instance に token を返す相手を立てる。
+func answeringToken(t *testing.T, token string) *url.URL {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := io.WriteString(w, token); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	site, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return site
 }
