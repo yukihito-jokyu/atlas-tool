@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -318,7 +317,8 @@ func gitOutput(t *testing.T, dir string, args ...string) string {
 func testGit(t *testing.T, dir string, args ...string) *exec.Cmd {
 	t.Helper()
 
-	cmd := exec.CommandContext(t.Context(), "git", slices.Concat([]string{"-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args)...)
+	args = append([]string{"-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)
+	cmd := exec.CommandContext(t.Context(), "git", args...)
 
 	cmd.Env = append(os.Environ(),
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
