@@ -354,7 +354,9 @@ func (u *AnalyzeUsecase) openAnalysis(
 
 	condition := project.Condition(u.analyzer)
 
-	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) {
+	// 中身が同じでも、コードを読む場所が違うので、作業中のフォルダとコミットの結果は使い回さない
+	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) &&
+		saved.FromCommit == exported {
 		return saved, nil
 	}
 
@@ -390,6 +392,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 	defer u.endSave(ctx)
 
 	analysis.Commit = commit
+	analysis.FromCommit = exported
 	analysis.Condition = condition
 	analysis.Finished = u.now()
 

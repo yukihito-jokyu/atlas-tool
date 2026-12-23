@@ -13,21 +13,23 @@ import (
 	"time"
 )
 
-// ChangeCounts は、dir があるリポジトリで、since から HEAD までにファイルを変えたコミットの数を、今のパスごとに返す（HOT-03、HOT-10）。
+// ChangeCounts は、dir があるリポジトリで、since から tip までにファイルを変えたコミットの数を、tip のパスごとに返す（HOT-03、HOT-10）。
+// tip が空なら、HEAD にする。
 // コミットがまだないリポジトリでは、空を返す。
 // マージコミットは数えない。名前を変えたファイルは、変える前のコミットも今のパスで数える。
-// パスは dir から数え、dir の外のファイルと、HEAD にないファイルは返さない。
+// パスは dir から数え、dir の外のファイルと、tip にないファイルは返さない。
 // 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
-func ChangeCounts(ctx context.Context, dir string, since time.Time) (map[string]int, error) {
+func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[string]int, error) {
 	prefix, err := output(dir, readCommand(ctx, "rev-parse", "--show-prefix"))
 	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
 
 	// 読む間に HEAD が動いても、履歴とファイルの一覧を同じコミットから読む
-	tip, err := headCommit(ctx, dir)
-	if err != nil {
-		return nil, gitError(ctx, "change counts", err)
+	if tip == "" {
+		if tip, err = headCommit(ctx, dir); err != nil {
+			return nil, gitError(ctx, "change counts", err)
+		}
 	}
 
 	if tip == "" {

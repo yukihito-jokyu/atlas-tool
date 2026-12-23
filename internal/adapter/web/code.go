@@ -66,7 +66,7 @@ var codeProblems = []struct {
 
 func handleCode(logger *slog.Logger, projects Projects) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		code, err := projects.Code(r.PathValue("id"), r.URL.Query().Get("file"))
+		code, err := projects.Code(r.Context(), r.PathValue("id"), r.URL.Query().Get("file"))
 		if problem := codeProblem(err); problem != "" {
 			// 消えたのか、リポジトリの外を指すリンクなのかを調べられるよう、記録に出す
 			logger.WarnContext(r.Context(), "code not shown", "path", r.URL.Path, "error", err)

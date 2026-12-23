@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -105,7 +106,7 @@ func TestCodeAPIProblems(t *testing.T) {
 	}
 }
 
-func (p *projectList) Code(id, path string) (usecase.Code, error) {
+func (p *projectList) Code(_ context.Context, id, path string) (usecase.Code, error) {
 	if err, ok := p.codeErrs[id+" "+path]; ok {
 		return usecase.Code{}, err
 	}
