@@ -151,3 +151,46 @@ test("幅 320px でも、知らせを横にはみ出さずに出す", async ({ p
   expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 });
+
+// 「解析する」の文字が、何行に折れて、ボタンからはみ出していないか
+function analyzeLines(page: Page) {
+  return page
+    .getByRole("banner")
+    .getByRole("button", { name: "解析する" })
+    .evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const rects = [...range.getClientRects()];
+      const inside = button.getBoundingClientRect();
+      const fits = rects.every(
+        ({ left, right, top, bottom }) =>
+          left >= inside.left && right <= inside.right && top >= inside.top && bottom <= inside.bottom,
+      );
+      return `${new Set(rects.map(({ top }) => Math.round(top))).size} 行${fits ? "" : "、はみ出す"}`;
+    });
+}
+
+test("知らせを出しても、「解析する」の文字の折れ方を変えない", async ({ page }) => {
+  const widths = [320, 352, 384, 416, 448, 480, 512, 544, 576, 640, 768, 1024];
+  await answer(page);
+  await page.goto("/#/project-settings?project=shop-api");
+  await expect(page.getByRole("banner").getByText(/最終解析/u)).toBeVisible();
+  await page.evaluate(async () => await document.fonts.ready);
+
+  async function measure() {
+    const lines: Record<number, string> = {};
+    for (const width of widths) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.setViewportSize({ width, height: 900 });
+      // oxlint-disable-next-line no-await-in-loop
+      lines[width] = await analyzeLines(page);
+    }
+    return lines;
+  }
+
+  const without = await measure();
+  await testsSwitch(page).click();
+  await expect(stale(page)).toBeVisible();
+
+  expect(await measure()).toEqual(without);
+});
