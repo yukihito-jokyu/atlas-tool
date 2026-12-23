@@ -131,12 +131,20 @@ export type CodeDefinition = {
   function: string;
 };
 
+export type CodeUse = {
+  name: string;
+  line: number;
+  users: number;
+  unused: boolean;
+};
+
 export type CodeResponse = {
   lines: Array<CodeToken[] | null> | null;
   functions: CodeFunction[] | null;
   types: number;
   changed: boolean;
   definitions: CodeDefinition[] | null;
+  uses: CodeUse[] | null;
 };
 
 export type CodeProblem = {

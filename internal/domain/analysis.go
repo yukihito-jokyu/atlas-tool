@@ -44,8 +44,12 @@ type Analysis struct {
 	Refs []FileRefs
 	// Definitions は、Refs が指す定義。同じ定義は 1 件だけにする。
 	Definitions []Definition
-	Calls       []Call
-	Entries     []Entry
+	// Fields は、構造体のフィールドのうち、宣言したファイルとは別のファイルで名前を書いたもの（HOT-08）。
+	Fields []Field
+	// NameUses は、Refs、Fields、Calls、Entries から NameUses で数えた、ファイルで宣言した名前の印（HOT-08）。
+	NameUses []NameUse
+	Calls    []Call
+	Entries  []Entry
 	// Requests は、テストが送るリクエスト。ほかのテストの関数から呼ばれる補助の関数が送るものは、呼ぶ側のテストの関数ごとに入れる。
 	Requests []Request
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
@@ -110,6 +114,9 @@ type Function struct {
 	Comment   string
 	// Digest は、func から閉じ括弧までの中身の指紋。中身が 1 バイトでも違えば違う値になり、行がずれただけでは変わらない（DIF-11）。
 	Digest string
+	// Satisfies は、メソッドが、読んだパッケージの直下の interface か error のメソッドとして、型に求められていること（HOT-08）。
+	// 標準ライブラリだけが呼ぶ String や ServeHTTP は、呼び出しがつながらないので、これで使われていないとしない。
+	Satisfies bool
 }
 
 // Type は、パッケージの直下で宣言した型。
@@ -150,6 +157,17 @@ type Ref struct {
 	Column int
 	// Definition は、Analysis の Definitions の番号。
 	Definition int
+}
+
+// Field は、構造体のフィールドと、その名前を書いたファイル（HOT-08）。
+// 参照の数は多いので、Ref と違い、書いた場所ではなくファイルだけを持つ。
+type Field struct {
+	Name string
+	File string
+	// Line は、フィールドの名前の行。
+	Line int
+	// Users は、名前を書いた、File とは別のファイル。テストのファイルも含め、パスの順に 1 回ずつ入れる。
+	Users []string
 }
 
 // Definition は、関数、メソッド、パッケージの直下の型の定義。
