@@ -529,7 +529,7 @@ func changed(f *files, parent tree, changes []change) (map[string]int, []int) {
 
 // merged は、親の対応 parents と、親ごとの変更 edges から、マージコミットで親と違うファイルのパスと番号を返す。
 // マージのファイルは、同じパスに同じ中身がある親から来たものとする。git log が TREESAME の親だけをたどるのと同じ考え方。
-// 同じ中身の親がなければ、そのパスを変えたか、そのパスへ名前を変えた親から来たものとする。
+// そのパスへ名前を変えた親からも来たものとする。同じ中身の親がなければ、そのパスを変えた親からも来たものとする。
 func merged(f *files, parents []tree, edges [][]change) map[string]int {
 	diff := make([]map[string]change, len(edges))
 	gone := make([]map[string]bool, len(edges))
@@ -586,25 +586,27 @@ func present(parents []tree, gone []map[string]bool, path string) bool {
 }
 
 // arrived は、マージで親のどれかと違う path のファイルの番号を返す。
+// 同じ中身の親があっても、path へ名前を変えた親の前のパスもつなぐ。同じ中身の親が期間の外なら、その親の側の名前の変更は読んでいないため。
 func arrived(f *files, parents []tree, diff []map[string]change, path string) int {
 	id := -1
+	same := false
 
 	for i, p := range parents {
-		if _, changed := diff[i][path]; !changed {
+		switch c, changed := diff[i][path]; {
+		case !changed:
+			same = true
 			id = f.unite(id, f.at(p, path))
+		case c.status == 'R':
+			id = f.unite(id, f.at(p, c.from))
 		}
 	}
 
-	if id >= 0 {
+	if same {
 		return id
 	}
 
 	for i, p := range parents {
-		switch c := diff[i][path]; c.status {
-		case 'A':
-		case 'R':
-			id = f.unite(id, f.at(p, c.from))
-		default:
+		if c := diff[i][path]; c.status != 'A' && c.status != 'R' {
 			id = f.unite(id, f.at(p, path))
 		}
 	}
