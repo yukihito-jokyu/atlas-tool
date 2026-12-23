@@ -58,6 +58,9 @@
 }
 
 .hotspot-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
   min-width: 0;
 }
 
@@ -239,4 +242,82 @@
   .hotspot-filters .project-menu.choice-menu {
     width: min(312px, 100%);
   }
+}
+
+/* HOT-09。画面案 Fin-Hotspot の「できること」 */
+.hotspot-actions {
+  min-width: 0;
+  padding: var(--space-lg) 20px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.hotspot-actions h2 {
+  margin: 0 0 var(--space-sm);
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.hotspot-actions h2 span {
+  margin-left: var(--space-sm);
+  font-weight: 400;
+}
+
+.hotspot-actions h2 span,
+.hotspot-action-text,
+.hotspot-actions-none {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hotspot-actions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hotspot-actions li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 56px;
+}
+
+.hotspot-actions li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+.hotspot-actions li svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+
+.hotspot-actions li[data-kind="untested"] svg {
+  color: var(--warning);
+}
+
+.hotspot-actions li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.hotspot-actions a {
+  color: var(--link);
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.hotspot-action-text {
+  display: block;
+}
+
+.hotspot-actions-none {
+  margin: 0;
 }
