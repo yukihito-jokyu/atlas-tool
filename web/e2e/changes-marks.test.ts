@@ -254,7 +254,7 @@ test("送り終わらないうちにブランチを移って戻り、外した�
   await expect(check(page, "Quote")).not.toBeChecked();
 });
 
-test("続けて押して前の分だけ保存できなくても、後で保存できた印は消さない", async ({ page }) => {
+test("続けて押して前の分だけ保存できなくても、後で保存できた印は消さず、知らせも消す", async ({ page }) => {
   await answerChanges(page, () => sampleChanges);
   const marks = await holdMarks(page, (method, name) => method === "PUT" && name === calcTotal, true);
   await page.goto(changesHash);
@@ -262,11 +262,53 @@ test("続けて押して前の分だけ保存できなくても、後で保存�
   await check(page, "Quote").check();
   marks.release();
 
-  await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
   await expect.poll(() => marks.sent).toStrictEqual([`${calcTotal} 付ける`, `${quote} 付ける`]);
   await expect(check(page, "Quote")).toBeChecked();
   await expect(check(page, "CalcTotal")).not.toBeChecked();
   await expect(progress(page)).toContainText(`確認した 1 / ${sampleRows} 件`);
+  await expect(changePlaces(page).getByRole("alert")).toHaveCount(0);
+});
+
+// holding の間の PUT を、release を呼ぶまで止める
+async function holdPuts(page: Page) {
+  let holding = false;
+  let unblock: (() => void) | undefined;
+  await page.route("/api/projects/*/marks*", async (route) => {
+    if (holding && route.request().method() === "PUT") {
+      await new Promise<void>((resolve) => {
+        unblock = resolve;
+      });
+    }
+    await route.fallback();
+  });
+  return {
+    hold: () => {
+      holding = true;
+    },
+    release: () => unblock?.(),
+  };
+}
+
+test("保存できなかった後に押した印は、保存できるまで知らせを残し、保存できたら消す", async ({ page }) => {
+  await answerChanges(page, () => sampleChanges);
+  let failing = true;
+  await answerMarks(page, () => failing);
+  const puts = await holdPuts(page);
+  await page.goto(changesHash);
+  // 保存に失敗すると印はすぐ外れるので、押した後に付いたかを確かめる check() ではなく click() で押す
+  await check(page, "Quote").click();
+  await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
+
+  failing = false;
+  puts.hold();
+  const sent = page.waitForRequest(isPut(calcTotal, true));
+  await check(page, "CalcTotal").check();
+  await sent;
+  await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
+
+  puts.release();
+  await expect(changePlaces(page).getByRole("alert")).toHaveCount(0);
+  await expect(check(page, "CalcTotal")).toBeChecked();
 });
 
 test("印を読み終えるまでは、一覧を写せない", async ({ page }) => {
