@@ -25,6 +25,7 @@ func TestNameUsesOf(t *testing.T) {
 			fn("Handler", "", 19),
 			fn("Wrap", "", 21),
 			{FullName: "m.Format", Name: "Format", Receiver: "T", File: "m/m.go", StartLine: 23, Satisfies: true},
+			fn("init", "T", 25),
 			{FullName: "m.TestUnused", Name: "TestUnused", File: "m/m_test.go", StartLine: 3},
 		},
 		Definitions: []Definition{
@@ -63,12 +64,14 @@ func TestNameUsesOf(t *testing.T) {
 	}
 
 	// 数は、テスト以外の別のファイルで数え、0 のものは出さない（HOT-02）。
-	// 同じファイルかテストからだけ使う関数、Go が呼ぶ関数、名前を書かずに呼ぶ関数、入口、interface に求められるメソッドは、使われていないとしない
+	// 同じファイルかテストからだけ使う関数、Go が呼ぶ関数、名前を書かずに呼ぶ関数、入口、interface に求められるメソッドは、使われていないとしない。
+	// Go が呼ぶ init は、レシーバーのない関数だけである
 	want := []NameUse{
 		{Name: "T", Line: 1, Users: 1},
 		{Name: "ID", Line: 2, Users: 1},
 		{Name: "Order", Line: 3, Users: 2},
 		{Name: "Unused", Line: 9, Unused: true},
+		{Name: "init", Line: 25, Unused: true},
 	}
 	a.NameUses = NameUses(a)
 

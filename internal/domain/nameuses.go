@@ -133,7 +133,7 @@ func unusedFunctions(a *Analysis, named map[string]bool) []NameUse {
 	return unused
 }
 
-// isCalledByGo は、名前を書かなくても Go が呼ぶか、呼べない関数かを返す。
+// isCalledByGo は、名前を書かなくても Go が呼ぶか、呼べない関数かを返す。Go が呼ぶ init と main は、レシーバーのない関数だけである。
 func isCalledByGo(fn Function) bool {
-	return fn.Name == "init" || fn.Name == "_" || (fn.Name == "main" && fn.Receiver == "")
+	return fn.Name == "_" || (fn.Receiver == "" && (fn.Name == "init" || fn.Name == "main"))
 }
