@@ -273,13 +273,8 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 			}
 
 			printed, opened := startRunIn(t, dir, anyLoopbackPort, nil)
-			if printed == "http://"+tt.instance.Address || opened != printed {
-				t.Errorf(
-					"printed %q and opened %q, want a new atlas, not the recorded %s",
-					printed,
-					opened,
-					tt.instance.Address,
-				)
+			if printed == other || opened != printed {
+				t.Errorf("printed %q and opened %q, want a new atlas, not the other %q", printed, opened, other)
 			}
 
 			again, _ := runAgain(t, dir, anyLoopbackPort)
