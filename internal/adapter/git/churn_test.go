@@ -393,6 +393,34 @@ func TestChangeCountsFollowRenamesInAnOlderDate(t *testing.T) {
 	}
 }
 
+// 期間の前に別のブランチで名前を変えたファイルは、期間より古い日付のマージがそのブランチと同じ中身でも、期間の中で前の名前で変えた分を数える。
+func TestChangeCountsFollowRenamesOnABranchBeforeThePeriod(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	body := "package a\n" + strings.Repeat("func f() {}\n", 20)
+
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "old.go"), body)
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+	gitOutput(t, dir, "switch", "-q", "-c", "side")
+	gitOutput(t, dir, "mv", "old.go", "new.go")
+	commitAt(t, dir, now.AddDate(0, 0, -300))
+	gitOutput(t, dir, "switch", "-q", "main")
+	writeFile(t, filepath.Join(dir, "old.go"), body+"// edit\n")
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	writeFile(t, filepath.Join(dir, "old.go"), body)
+	commitAt(t, dir, now.AddDate(0, 0, -9))
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	commitAt(t, dir, now.AddDate(0, 0, -200))
+
+	want := map[string]int{"new.go": 2}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
 // 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()
