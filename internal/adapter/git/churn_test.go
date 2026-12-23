@@ -465,7 +465,7 @@ func TestChangeCountsWithNoCommits(t *testing.T) {
 func countsSince(t *testing.T, dir string, since time.Time) map[string]int {
 	t.Helper()
 
-	counts, err := ChangeCounts(t.Context(), dir, since)
+	counts, err := ChangeCounts(t.Context(), dir, "", since)
 	if err != nil {
 		t.Fatal(err)
 	}
