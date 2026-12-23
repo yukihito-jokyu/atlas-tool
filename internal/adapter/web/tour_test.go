@@ -72,12 +72,12 @@ func (p *projectList) Tour(id string) (usecase.TourView, error) {
 	return usecase.TourView{Files: domain.Arrange(tour, p.orders[id]), Original: tour}, nil
 }
 
-func (p *projectList) ArrangeTour(id string, files []string) (usecase.TourView, error) {
+func (p *projectList) ArrangeTour(id string, files, removed []string) (usecase.TourView, error) {
 	if _, err := p.Tour(id); err != nil {
 		return usecase.TourView{}, err
 	}
 
-	order, ok := domain.NewTourOrder(p.tours[id], files)
+	order, ok := domain.NewTourOrder(p.tours[id], files, removed)
 	if !ok {
 		return usecase.TourView{}, fmt.Errorf("arrange tour of %s: %w", id, usecase.ErrNotInTour)
 	}

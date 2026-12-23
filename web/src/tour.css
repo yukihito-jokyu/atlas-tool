@@ -297,6 +297,11 @@
   cursor: pointer;
 }
 
+.tour-edit-actions button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .tour-edit-actions .tour-edit-reset {
   margin-right: auto;
   border-color: transparent;

@@ -443,10 +443,12 @@ export type TourResponse = {
 
 export type TourOrderRequest = {
   files: string[] | null;
+  removed: string[] | null;
 };
 
 export type ReadFilesResponse = {
   files: string[] | null;
+  removed: string[] | null;
 };
 
 export type ReadFileRequest = {

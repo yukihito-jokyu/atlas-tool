@@ -38,11 +38,12 @@ func (u *ProjectsUsecase) Tour(id string) (TourView, error) {
 	return TourView{Files: domain.Arrange(tour, order), Original: tour}, nil
 }
 
-// ArrangeTour は、id のプロジェクトの読む順番を、files のファイルだけをこの順に並べたものにして保存し、並べた順番を返す
-// （TUR-05、TUR-06）。files が解析から作った順番と同じなら、保存してある順番を消し、解析の順番に戻す。
+// ArrangeTour は、id のプロジェクトの読む順番を、files をこの順に並べ、removed を外したものにして保存し、並べた順番を返す
+// （TUR-05、TUR-06）。どちらにもないファイルは、外さずに後ろに足す。files が解析から作った順番と同じなら、
+// 保存してある順番を消し、解析の順番に戻す。
 // 登録していなければ ErrProjectNotFound を、使える解析結果がなければ ErrNotAnalyzed を返す。
-// files が空か、読む順番にないファイルか、同じファイルを 2 度含めば、ErrNotInTour を返す。
-func (u *ProjectsUsecase) ArrangeTour(id string, files []string) (TourView, error) {
+// files が空か、読む順番にないファイルか、同じファイルを 2 度含むか、removed と同じファイルを含めば、ErrNotInTour を返す。
+func (u *ProjectsUsecase) ArrangeTour(id string, files, removed []string) (TourView, error) {
 	// 読んだ印と同じく、続けて送った 2 つと、一覧から外すのとを、1 つずつにする
 	u.adding.Lock()
 	defer u.adding.Unlock()
@@ -54,7 +55,7 @@ func (u *ProjectsUsecase) ArrangeTour(id string, files []string) (TourView, erro
 
 	tour := domain.Tour(analysis)
 
-	order, ok := domain.NewTourOrder(tour, files)
+	order, ok := domain.NewTourOrder(tour, files, removed)
 	if !ok {
 		return TourView{}, fmt.Errorf("arrange tour of %s: %w", id, ErrNotInTour)
 	}

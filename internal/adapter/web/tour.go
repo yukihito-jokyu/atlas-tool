@@ -27,10 +27,13 @@ type TourResponse struct {
 }
 
 // TourOrderRequest は、PUT /api/projects/{id}/tour/order の要求（TUR-05、TUR-06）。何度送っても、同じ順番になる。
-// files が空か、保存した解析結果の読む順番にないファイルか、同じファイルを 2 度含めば 400 を、使える解析結果がなければ 409 を返す。
+// files が空か、保存した解析結果の読む順番にないファイルか、同じファイルを 2 度含むか、removed と同じファイルを含めば 400 を、
+// 使える解析結果がなければ 409 を返す。
 type TourOrderRequest struct {
-	// Files は、残すファイルの tour の path。読む順に並べる。ないファイルは外す。
+	// Files は、残すファイルの tour の path。読む順に並べる。
 	Files []string `json:"files"`
+	// Removed は、外すファイルの tour の path。どちらにもないファイル（欄を開いた後に解析し直して増えたもの）は、外さずに後ろに足す。
+	Removed []string `json:"removed"`
 }
 
 // TourItem は、読む順番の 1 件。
@@ -69,7 +72,7 @@ func handleArrangeTour(logger *slog.Logger, tours Tours) http.HandlerFunc {
 			return
 		}
 
-		tour, err := tours.ArrangeTour(r.PathValue("id"), req.Files)
+		tour, err := tours.ArrangeTour(r.PathValue("id"), req.Files, req.Removed)
 		if errors.Is(err, usecase.ErrNotInTour) {
 			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 
@@ -102,7 +105,8 @@ func tourItems(files []domain.TourFile) []TourItem {
 // ReadFilesResponse は、GET /api/projects/{id}/tour/read の応答（TUR-04、TUR-06）。
 type ReadFilesResponse struct {
 	// Files は、読んだファイルのパス。読んだ順に並べる。今の読む順番にないファイルも含む。
-	Files []string `json:"files"`
+	Files   []string `json:"files"`
+	Removed []string `json:"removed"`
 }
 
 // ReadFileRequest は、PUT /api/projects/{id}/tour/read の要求。何度送っても、同じ記録になる。

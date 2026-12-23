@@ -23,7 +23,7 @@ func TestArrangeTourAPI(t *testing.T) {
 		t.Errorf("PUT from another site = %d, want 403", status)
 	}
 
-	status, body := putOrder(t, base+"/order", `{"files":["c.go","a.go"]}`, "same-origin")
+	status, body := putOrder(t, base+"/order", `{"files":["c.go","a.go"],"removed":["b.go"]}`, "same-origin")
 	if status != http.StatusOK || body != want {
 		t.Errorf("PUT order = %d %s, want 200 %s", status, body, want)
 	}
@@ -49,6 +49,7 @@ func TestArrangeTourAPIRejectsBadOrders(t *testing.T) {
 		{"app", `{"files":["a.go","missing.go"]}`, http.StatusBadRequest},
 		{"app", `{"files":["a.go","a.go"]}`, http.StatusBadRequest},
 		{"app", `{"files":["b/../a.go"]}`, http.StatusBadRequest},
+		{"app", `{"files":["a.go"],"removed":["a.go"]}`, http.StatusBadRequest},
 		{"app", `{"files":`, http.StatusBadRequest},
 		{"missing", `{"files":["a.go"]}`, http.StatusNotFound},
 	} {

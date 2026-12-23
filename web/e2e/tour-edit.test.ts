@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { code } from "./file-map-helpers";
-import { count, files, last, list, main, open, order, price, row, service } from "./tour-helpers";
+import { count, files, hold, last, list, main, open, order, price, row, sampleTour, service } from "./tour-helpers";
 
 const paths = files.map(({ path }) => path);
 const model = "internal/model/order.go";
@@ -64,6 +64,7 @@ test("キーボードで並べ替えて外し、保存すると、その順番�
   await expect(editor(page)).toHaveCount(0);
   await expect(list(page).getByRole("button", { name: "順番を変える" })).toBeFocused();
   expect(arranged.sent).toStrictEqual([want]);
+  expect(arranged.removed).toStrictEqual([[price]]);
   await expect(listed(page)).toHaveText(want);
   await expect(count(page)).toHaveText(`${want.length}ファイル · 読んだ 0 / ${want.length}`);
   // 開いていたファイルは、移った位置で開いたまま
@@ -120,6 +121,8 @@ test("つまみを押したまま動かすと、その位置へ移る", async ({
   await expect(rows(page).locator(".tour-edit-file")).toHaveText(
     [order, service, main, price, model, last].map((path, i) => `${i + 1}. ${path}`),
   );
+  // キーボードで続けて動かせるよう、動かした行のつまみに移る
+  await expect(handle).toBeFocused();
 });
 
 test("窓の外でボタンを離して、ボタンを押さずに戻ってきたら、動かすのを終える", async ({ page }) => {
@@ -216,4 +219,60 @@ test("保存できなければ、変えている順番のまま、保存でき�
   await editor(page).getByRole("button", { name: "保存する" }).click();
   await expect(editor(page)).toHaveCount(0);
   await expect(listed(page).first()).toHaveText(order);
+});
+
+// 外したファイルは画面が送る。前に外したファイルは送り直し、欄を開いた後に増えたファイルは外さない
+test("前に外したファイルは外したまま、欄を開いた後に増えたファイルは外さずに保存する", async ({ page }) => {
+  const { arranged } = await open(page);
+  await startEditing(page);
+  await editor(page)
+    .getByRole("button", { name: `${price} を外す` })
+    .click();
+  await editor(page).getByRole("button", { name: "保存する" }).click();
+  await expect(listed(page)).toHaveText(paths.filter((path) => path !== price));
+
+  await startEditing(page);
+  // 欄を開いた後に、ほかのタブで解析し直してファイルが増える
+  const added = { path: "internal/order/added.go", reason: "増えたファイル" };
+  arranged.tour = { files: [], original: [...sampleTour.files ?? [], added] };
+  await editor(page)
+    .getByRole("button", { name: `${main} を下へ` })
+    .click();
+  await editor(page).getByRole("button", { name: "保存する" }).click();
+
+  expect(arranged.removed).toStrictEqual([[price], [price]]);
+  const kept = [order, main, ...paths.slice(2).filter((path) => path !== price)];
+  await expect(listed(page)).toHaveText([...kept, added.path]);
+});
+
+// 保存の答えを待つ間は、遅れて届いた答えと食い違わないよう、並べ替えも「やめる」も受け付けない
+test("保存の答えを待つ間は、並べ替えも「やめる」もできず、保存していることを知らせる", async ({ page }) => {
+  const { arranged } = await open(page);
+  const held = hold("PUT");
+  arranged.held = held;
+  await startEditing(page);
+  await editor(page)
+    .getByRole("button", { name: `${main} を下へ` })
+    .click();
+  const want = [order, main, ...paths.slice(2)];
+  await editor(page).getByRole("button", { name: "保存する" }).click();
+  await expect(editor(page).getByText("順番を保存しています")).toBeAttached();
+
+  // Playwright は aria-disabled のボタンを押さないので、キーボードで押す
+  for (const name of [`${last} を外す`, `${order} を下へ`, "初めの順番に戻す", "やめる"]) {
+    const button = editor(page).getByRole("button", { name });
+    // oxlint-disable-next-line no-await-in-loop -- 1 つずつ押して、どれも受け付けないことを確かめる
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    // oxlint-disable-next-line no-await-in-loop -- 同上
+    await button.focus();
+    // oxlint-disable-next-line no-await-in-loop -- 同上
+    await page.keyboard.press("Enter");
+  }
+  await expect(editor(page)).toBeVisible();
+  await expect(rows(page).locator(".tour-edit-file")).toHaveText(want.map((path, i) => `${i + 1}. ${path}`));
+
+  held.answer();
+  await expect(editor(page)).toHaveCount(0);
+  await expect(listed(page)).toHaveText(want);
+  expect(arranged.sent).toStrictEqual([want]);
 });

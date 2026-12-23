@@ -59,19 +59,31 @@ export async function answerRead(page: Page) {
 }
 
 // 変えた順番（#106）を、atlas の保存先の代わりに、テストの中に覚える。ページを読み込み直しても、tour の答えに残る。
-// 送られた順番を sent に記録する。failing なら保存できない
+// 送られた順番を sent に、外したファイルを removed に記録する。failing なら保存できない。
+// held があれば、それを答えるまで、次の 1 回の答えを止める（保存は先に済ませる）
 async function answerOrder(page: Page, found: TourResponse | number) {
-  const store = { tour: found, sent: [] as string[][], failing: false };
+  const store = {
+    tour: found,
+    sent: [] as string[][],
+    removed: [] as string[][],
+    failing: false,
+    held: undefined as Held | undefined,
+  };
   await page.route("/api/projects/shop-api/tour/order", async (route) => {
-    const { files: sent }: TourOrderRequest = route.request().postDataJSON();
+    const { files: sent, removed }: TourOrderRequest = route.request().postDataJSON();
     store.sent.push(sent ?? []);
+    store.removed.push(removed ?? []);
     if (store.failing || typeof store.tour === "number") {
       await route.fulfill({ status: serverError });
       return;
     }
     const original = store.tour.original ?? [];
     const kept = (sent ?? []).flatMap((path) => original.filter((file) => file.path === path));
-    store.tour = { files: kept, original };
+    const added = original.filter(({ path }) => !sent?.includes(path) && !removed?.includes(path));
+    store.tour = { files: [...kept, ...added], original };
+    const held = store.held;
+    store.held = undefined;
+    await held?.promise;
     await route.fulfill({ json: store.tour });
   });
   return store;

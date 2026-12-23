@@ -31,8 +31,9 @@ function moved(files: TourItem[], from: number, to: number) {
   return next;
 }
 
-// 動かしたり外したりした後も、キーボードで続けられるよう、フォーカスを同じ行か隣の行のボタンに置き直す
-function useDraft(files: TourItem[]) {
+// 動かしたり外したりした後も、キーボードで続けられるよう、フォーカスを同じ行か隣の行のボタンに置き直す。
+// 保存の答えを待つ間（locked）は、遅れて届いた答えで変えた順番を上書きしないよう、何も変えない
+function useDraft(files: TourItem[], locked: boolean) {
   const [draft, setDraft] = useState(files);
   const [said, setSaid] = useState("");
   const [focus, setFocus] = useState<{ path: string; control: Control } | null>(null);
@@ -45,21 +46,19 @@ function useDraft(files: TourItem[]) {
     }
   }, [focus]);
 
-  const move = (path: string, to: number, control: Control | null) => {
+  const move = (path: string, to: number, control: Control) => {
     const from = draft.findIndex((file) => file.path === path);
-    if (from < 0 || to < 0 || to >= draft.length || to === from) {
+    if (locked || from < 0 || to < 0 || to >= draft.length || to === from) {
       return;
     }
     setDraft(moved(draft, from, to));
     setSaid(`${path} を ${to + 1} 番目に移しました`);
-    if (control !== null) {
-      setFocus({ path, control });
-    }
+    setFocus({ path, control });
   };
   // 読むファイルがなくならないよう、最後の 1 つは外さない
   const remove = (path: string) => {
     const at = draft.findIndex((file) => file.path === path);
-    if (at < 0 || draft.length === 1) {
+    if (locked || at < 0 || draft.length === 1) {
       return;
     }
     const next = draft.filter((file) => file.path !== path);
@@ -71,16 +70,19 @@ function useDraft(files: TourItem[]) {
     }
   };
   const reset = (original: TourItem[]) => {
+    if (locked) {
+      return;
+    }
     setDraft(original);
     setSaid("初めの順番に戻しました");
   };
-  return { draft, said, list, move, remove, reset };
+  return { draft, said, setSaid, list, move, remove, reset };
 }
 
 // つまみは、押したまま動かすと、指の高さにある行の位置へ移す。上下の矢印キーでも 1 つずつ動かす。
 // 行を動かすと DOM の中で置き直されてポインターの捕捉が外れるので、動きはページ全体で受ける
 function useHandle(
-  move: (path: string, to: number, control: Control | null) => void,
+  move: (path: string, to: number, control: Control) => void,
   list: RefObject<HTMLOListElement | null>,
 ) {
   const latest = useRef(move);
@@ -102,7 +104,7 @@ function useHandle(
         stop();
         return;
       }
-      latest.current(path, targetAt(path, event.clientY), null);
+      latest.current(path, targetAt(path, event.clientY), "handle");
     };
     globalThis.addEventListener("pointermove", follow, { signal: ended.signal });
     globalThis.addEventListener("pointerup", stop, { signal: ended.signal });
@@ -146,9 +148,9 @@ type Props = {
 };
 
 export function TourEdit({ project, tour, onDone }: Props) {
-  const { draft, said, list, move, remove, reset } = useDraft(tour.files ?? []);
-  const handle = useHandle(move, list);
   const [saving, setSaving] = useState(false);
+  const { draft, said, setSaid, list, move, remove, reset } = useDraft(tour.files ?? [], saving);
+  const handle = useHandle(move, list);
   const [failed, setFailed] = useState(false);
   const head = useRef<HTMLHeadingElement>(null);
 
@@ -159,11 +161,22 @@ export function TourEdit({ project, tour, onDone }: Props) {
       return;
     }
     setSaving(true);
+    setSaid("順番を保存しています");
+    // 外したファイルは、欄を開いたときに解析から作った順番にあって、残さなかったものだけにする。
+    // 欄を開いた後にほかのタブで解析し直して増えたファイルは、この欄に出ていないので外さない
+    const files = draft.map((file) => file.path);
+    const removed = (tour.original ?? []).map((file) => file.path).filter((path) => !files.includes(path));
     try {
-      onDone(await saveTourOrder(project, { files: draft.map((file) => file.path) }));
+      onDone(await saveTourOrder(project, { files, removed }));
     } catch {
       setFailed(true);
       setSaving(false);
+    }
+  };
+
+  const cancel = () => {
+    if (!saving) {
+      onDone(null);
     }
   };
 
@@ -191,6 +204,7 @@ export function TourEdit({ project, tour, onDone }: Props) {
               data-control="handle"
               aria-label={`${path} を動かす`}
               aria-describedby="tour-edit-hint"
+              aria-disabled={saving}
               {...handle(path, i)}
             >
               <HandleIcon />
@@ -202,7 +216,7 @@ export function TourEdit({ project, tour, onDone }: Props) {
               type="button"
               data-control="up"
               aria-label={`${path} を上へ`}
-              aria-disabled={i === 0}
+              aria-disabled={saving || i === 0}
               onClick={() => move(path, i - 1, "up")}
             >
               ↑
@@ -211,7 +225,7 @@ export function TourEdit({ project, tour, onDone }: Props) {
               type="button"
               data-control="down"
               aria-label={`${path} を下へ`}
-              aria-disabled={i === draft.length - 1}
+              aria-disabled={saving || i === draft.length - 1}
               onClick={() => move(path, i + 1, "down")}
             >
               ↓
@@ -220,7 +234,7 @@ export function TourEdit({ project, tour, onDone }: Props) {
               type="button"
               data-control="remove"
               aria-label={`${path} を外す`}
-              aria-disabled={draft.length === 1}
+              aria-disabled={saving || draft.length === 1}
               onClick={() => remove(path)}
             >
               ×
@@ -232,10 +246,15 @@ export function TourEdit({ project, tour, onDone }: Props) {
         {said}
       </p>
       <div className="tour-edit-actions">
-        <button type="button" className="tour-edit-reset" onClick={() => reset(tour.original ?? [])}>
+        <button
+          type="button"
+          className="tour-edit-reset"
+          aria-disabled={saving}
+          onClick={() => reset(tour.original ?? [])}
+        >
           初めの順番に戻す
         </button>
-        <button type="button" onClick={() => onDone(null)}>
+        <button type="button" aria-disabled={saving} onClick={cancel}>
           やめる
         </button>
         <button type="button" className="tour-edit-save" aria-disabled={saving} onClick={() => void save()}>

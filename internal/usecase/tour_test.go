@@ -182,7 +182,7 @@ func TestArrangeTourIsKeptUntilItIsTheOriginal(t *testing.T) {
 	}
 	arranged := []string{paths(original.Files)[2], paths(original.Files)[0]}
 
-	if view, err := u.ArrangeTour("p1", arranged); err != nil || !slices.Equal(paths(view.Files), arranged) {
+	if view, err := u.ArrangeTour("p1", arranged, []string{paths(original.Files)[1]}); err != nil || !slices.Equal(paths(view.Files), arranged) {
 		t.Fatalf("ArrangeTour() = %v, %v, want %v", view.Files, err, arranged)
 	}
 
@@ -191,7 +191,7 @@ func TestArrangeTourIsKeptUntilItIsTheOriginal(t *testing.T) {
 		t.Errorf("Tour() = %v, %v, want %v and the original", view, err, arranged)
 	}
 
-	if _, err := u.ArrangeTour("p1", paths(original.Files)); err != nil {
+	if _, err := u.ArrangeTour("p1", paths(original.Files), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -213,7 +213,7 @@ func TestMarkReadTakesAFileRemovedFromTheTour(t *testing.T) {
 	}
 
 	first, second := view.Files[0].Path, view.Files[1].Path
-	if _, err = u.ArrangeTour("p1", []string{first}); err != nil {
+	if _, err = u.ArrangeTour("p1", []string{first}, []string{second}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -223,6 +223,37 @@ func TestMarkReadTakesAFileRemovedFromTheTour(t *testing.T) {
 
 	if got, err := u.ReadFiles("p1"); err != nil || !slices.Equal(got, []string{second}) {
 		t.Errorf("ReadFiles() = %v, %v, want [%s]", got, err, second)
+	}
+}
+
+// 欄を開いた後にほかのタブで解析し直して増えたファイルは、欄に出ていなかったので外さない。
+// 前に外したファイルは、外したとして送り直すので、並べ替えて保存し直しても戻らない
+func TestArrangeTourRemovesOnlyTheFilesSentAsRemoved(t *testing.T) {
+	t.Parallel()
+
+	saved := readable([]string{"a.go", "b.go", "c.go"}, "p1")
+	u := newProjects(saved, "")
+
+	if _, err := u.ArrangeTour("p1", []string{"a.go", "b.go"}, []string{"c.go"}); err != nil {
+		t.Fatal(err)
+	}
+
+	saved.analyses["p1"] = &domain.Analysis{Files: []domain.File{
+		{Path: "a.go"}, {Path: "b.go"}, {Path: "c.go"}, {Path: "new.go"},
+	}}
+
+	view, err := u.ArrangeTour("p1", []string{"b.go", "a.go"}, []string{"c.go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, f := range view.Files {
+		got = append(got, f.Path)
+	}
+
+	if want := []string{"b.go", "a.go", "new.go"}; !slices.Equal(got, want) {
+		t.Errorf("ArrangeTour() = %v, want %v", got, want)
 	}
 }
 
@@ -244,7 +275,7 @@ func TestArrangeTourTakesOnlyFilesInTheTourOfARegisteredProject(t *testing.T) {
 		{"shop-api", []string{"missing.go"}, ErrNotInTour},
 		{"shop-api", []string{"api/api.go", "api/api.go"}, ErrNotInTour},
 	} {
-		if _, err := u.ArrangeTour(tt.id, tt.files); !errors.Is(err, tt.want) {
+		if _, err := u.ArrangeTour(tt.id, tt.files, nil); !errors.Is(err, tt.want) {
 			t.Errorf("ArrangeTour(%q, %q) error = %v, want %v", tt.id, tt.files, err, tt.want)
 		}
 	}
