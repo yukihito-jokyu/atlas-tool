@@ -46,7 +46,7 @@ func TestTourWithoutAProjectOrAnalysis(t *testing.T) {
 func TestReadFilesAreKeptInOrder(t *testing.T) {
 	t.Parallel()
 
-	saved := &savedProjects{projects: []domain.Project{{ID: "p1", Dir: "/src/app"}}}
+	saved := readable([]string{"a.go", "b.go"}, "p1")
 	u := newProjects(saved, "")
 
 	for _, path := range []string{"b.go", "a.go", "b.go"} {
@@ -84,7 +84,7 @@ func TestReadFilesOfAProjectNotRegisteredAreNotFound(t *testing.T) {
 func TestRemoveDeletesTheReadFiles(t *testing.T) {
 	t.Parallel()
 
-	saved := &savedProjects{projects: []domain.Project{{ID: "p1", Dir: "/src/app"}, {ID: "p2", Dir: "/src/b"}}}
+	saved := readable([]string{"a.go"}, "p1", "p2")
 	u := newProjects(saved, "")
 
 	for _, id := range []string{"p1", "p2"} {
@@ -106,15 +106,20 @@ func TestRemoveDeletesTheReadFiles(t *testing.T) {
 func TestReadFilesSentTogetherAreAllKept(t *testing.T) {
 	t.Parallel()
 
-	saved := &savedProjects{projects: []domain.Project{{ID: "p1", Dir: "/src/app"}}}
-	u := newProjects(saved, "")
-
 	const sent = 20
+
+	paths := make([]string, sent)
+	for i := range sent {
+		paths[i] = strconv.Itoa(i) + ".go"
+	}
+
+	saved := readable(paths, "p1")
+	u := newProjects(saved, "")
 
 	var wg sync.WaitGroup
 	for i := range sent {
 		wg.Go(func() {
-			if err := u.MarkRead("p1", strconv.Itoa(i)+".go"); err != nil {
+			if err := u.MarkRead("p1", paths[i]); err != nil {
 				t.Error(err)
 			}
 		})
@@ -125,4 +130,46 @@ func TestReadFilesSentTogetherAreAllKept(t *testing.T) {
 	if got, err := u.ReadFiles("p1"); err != nil || len(got) != sent {
 		t.Errorf("ReadFiles() = %v, %v, want %d files", got, err, sent)
 	}
+}
+
+// 解析した読む順番にないパスは、保存先に残さない。解析していなければ、読む順番がないので受けない
+func TestMarkReadTakesOnlyFilesInTheTour(t *testing.T) {
+	t.Parallel()
+
+	saved := packagesSaved()
+	u := newProjects(saved, home)
+
+	for _, tt := range []struct {
+		id, path string
+		want     error
+	}{
+		{"shop-api", "missing.go", ErrNotInTour},
+		{"shop-api", "api/../api/api.go", ErrNotInTour},
+		{"old-api", "api/api.go", ErrNotAnalyzed},
+		{"new-api", "api/api.go", ErrNotAnalyzed},
+	} {
+		if err := u.MarkRead(tt.id, tt.path); !errors.Is(err, tt.want) {
+			t.Errorf("MarkRead(%q, %q) error = %v, want %v", tt.id, tt.path, err, tt.want)
+		}
+	}
+
+	if saved.read != nil {
+		t.Errorf("saved read files %v, want none", saved.read)
+	}
+}
+
+// readable は、ids のプロジェクトを、paths のファイルを解析した結果とともに登録した保存先を返す
+func readable(paths []string, ids ...string) *savedProjects {
+	files := make([]domain.File, 0, len(paths))
+	for _, path := range paths {
+		files = append(files, domain.File{Path: path})
+	}
+
+	saved := &savedProjects{analyses: map[string]*domain.Analysis{}}
+	for _, id := range ids {
+		saved.projects = append(saved.projects, domain.Project{ID: id, Dir: "/src/" + id})
+		saved.analyses[id] = &domain.Analysis{Files: files}
+	}
+
+	return saved
 }

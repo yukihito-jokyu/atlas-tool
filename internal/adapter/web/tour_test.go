@@ -108,6 +108,39 @@ func TestReadFilesAPI(t *testing.T) {
 	}
 }
 
+// 読む順番にないファイルは 400 を、解析していなければ GET tour と同じく 409 を返し、記録に残さない
+func TestReadFilesAPIRejectsFilesOutsideTheTour(t *testing.T) {
+	t.Parallel()
+
+	inTour := &projectList{
+		registered: []string{"app"},
+		tours:      map[string][]domain.TourFile{"app": {{Path: "cmd/api/main.go"}}},
+	}
+	notAnalyzed := &projectList{
+		registered: []string{"app"},
+		tourErr:    fmt.Errorf("read tour of app: %w", usecase.ErrNotAnalyzed),
+	}
+
+	for _, tt := range []struct {
+		projects *projectList
+		body     string
+		want     int
+	}{
+		{inTour, `{"file":"missing.go"}`, http.StatusBadRequest},
+		{inTour, `{"file":"cmd/../cmd/api/main.go"}`, http.StatusBadRequest},
+		{notAnalyzed, `{"file":"cmd/api/main.go"}`, http.StatusConflict},
+	} {
+		url := startServerWith(t, slog.New(slog.DiscardHandler), tt.projects) + "/api/projects/app/tour/read"
+		if got := putMark(t, url, tt.body, "same-origin"); got != tt.want {
+			t.Errorf("PUT %s = %d, want %d", tt.body, got, tt.want)
+		}
+
+		if tt.projects.read != nil {
+			t.Errorf("read files = %v, want none", tt.projects.read)
+		}
+	}
+}
+
 // 保存できなければ、500 を返し、理由は記録にだけ出す
 func TestReadFilesAPIFailure(t *testing.T) {
 	t.Parallel()
@@ -145,6 +178,15 @@ func (p *projectList) ReadFiles(id string) ([]string, error) {
 func (p *projectList) MarkRead(id, path string) error {
 	if !slices.Contains(p.registered, id) {
 		return fmt.Errorf("mark %s read in %s: %w", path, id, usecase.ErrProjectNotFound)
+	}
+
+	if p.tourErr != nil {
+		return p.tourErr
+	}
+
+	if tour, ok := p.tours[id]; ok &&
+		!slices.ContainsFunc(tour, func(f domain.TourFile) bool { return f.Path == path }) {
+		return fmt.Errorf("mark %s read in %s: %w", path, id, usecase.ErrNotInTour)
 	}
 
 	if p.readErr != nil {

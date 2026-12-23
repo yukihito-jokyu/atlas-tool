@@ -2,11 +2,13 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
 // パス 1 つには十分で、間違えて送った大きなものを読み切らない大きさ
@@ -54,7 +56,8 @@ type ReadFilesResponse struct {
 	Files []string `json:"files"`
 }
 
-// ReadFileRequest は、PUT /api/projects/{id}/tour/read の要求。何度送っても、同じ記録になる。file がなければ 400 を返す。
+// ReadFileRequest は、PUT /api/projects/{id}/tour/read の要求。何度送っても、同じ記録になる。
+// file がないか、保存した解析結果の読む順番になければ 400 を、使える解析結果がなければ 409 を返す。
 type ReadFileRequest struct {
 	// File は、読んだファイルの、tour の path。
 	File string `json:"file"`
@@ -88,8 +91,15 @@ func handleMarkRead(logger *slog.Logger, tours Tours) http.HandlerFunc {
 			return
 		}
 
-		if err = tours.MarkRead(r.PathValue("id"), req.File); err != nil {
-			failMarks(w, r, logger, err)
+		err = tours.MarkRead(r.PathValue("id"), req.File)
+		if errors.Is(err, usecase.ErrNotInTour) {
+			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+
+			return
+		}
+
+		if err != nil {
+			failSaved(w, r, logger, err)
 
 			return
 		}
