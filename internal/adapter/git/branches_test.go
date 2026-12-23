@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -268,8 +267,7 @@ func tangledHistory(random *rand.Rand) string {
 func importCommits(t *testing.T, dir, stream string) {
 	t.Helper()
 
-	cmd := exec.CommandContext(t.Context(), "git", "fast-import", "--quiet")
-	cmd.Dir = dir
+	cmd := testGit(t, dir, "fast-import", "--quiet")
 	cmd.Stdin = strings.NewReader(stream)
 
 	if out, err := cmd.CombinedOutput(); err != nil {
