@@ -160,25 +160,28 @@ func findRef(ctx context.Context, dir, branch string, prefixes ...string) (strin
 // findExact は、ローカル、origin の順に探した、名前が branch と同じブランチのコミットを返す。
 // show-ref は、大文字と小文字を区別しないファイルシステムでは、大文字と小文字だけが違う別のブランチも返す。
 func findExact(ctx context.Context, dir, branch string) (string, error) {
+	prefixes := []string{headsPrefix, originPrefix}
 	refs := []string{headsPrefix + branch, originPrefix + branch}
 
 	// パターンとして読まれてほかのものにも当たるので、名前を比べ直す
 	list, err := output(dir, readCommand(ctx,
-		append([]string{"for-each-ref", "--format=%(objectname) %(refname)"}, refs...)...))
+		append([]string{"for-each-ref", "--format=%(refname)"}, refs...)...))
 	if err != nil {
 		return "", gitError(ctx, "branch "+branch, err)
 	}
 
-	commits := map[string]string{}
-
+	names := map[string]bool{}
 	for line := range strings.Lines(string(list)) {
-		commit, ref, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
-		commits[ref] = commit
+		names[strings.TrimSuffix(line, "\n")] = true
 	}
 
-	for _, ref := range refs {
-		if commit, ok := commits[ref]; ok {
-			return commit, nil
+	for _, prefix := range prefixes {
+		// 大文字と小文字を区別しないファイルシステムでは、大文字と小文字だけが違う名前のフォルダに書かれた新しいコミットを、
+		// for-each-ref はそのフォルダの名前で返し、この名前には packed-refs の古いコミットを返す。
+		// コミットは、取得が書いたときと同じく、名前からファイルを開いて読む。
+		// 取得元に大文字と小文字だけが違う名前のブランチが両方あると、そのブランチのコミットを読むことがある
+		if names[prefix+branch] {
+			return findRef(ctx, dir, branch, prefix)
 		}
 	}
 
