@@ -138,7 +138,7 @@ func ServeApart(ctx context.Context, in io.Reader, out io.Writer) error {
 			return
 		}
 
-		// 止める前に調べ、go が終わった後に残るコンパイラも止める。先に go を止めると、ctx が切れる前に、ほかの go を動かす
+		// ctx を切る前に go を止めると、ほかの go を動かして、止まった理由を調べ始めるので、調べてから切り、その後で止める
 		groups := childGroups(ctx)
 
 		cancel()
