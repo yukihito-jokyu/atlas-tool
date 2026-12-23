@@ -42,18 +42,19 @@ func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[st
 		from++
 	}
 
-	list := []string{"rev-list", "--parents", "--topo-order"}
-	// --since は、8 桁までの数を秒ではなく日付として読むので、秒をそのまま受ける --max-age を使う。1970 年より前は、付けない
-	if from > 0 {
-		list = append(list, "--max-age="+strconv.FormatInt(from, 10))
-	}
-
-	revs, err := output(dir, readCommand(ctx, append(list, tip, "--")...))
+	// --max-age と --since は、期間より古い日付のコミットに続けて当たると、その先をたどらない。
+	// 日付が履歴の順に並んでいなくても数えるよう、履歴をすべて読み、期間はここで決める
+	revs, err := output(dir, readCommand(ctx, "rev-list", "--timestamp", "--parents", "--topo-order", tip, "--"))
 	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	commits := parseCommits(revs)
+	listed, err := parseCommits(revs)
+	if err != nil {
+		return nil, gitError(ctx, "change counts", err)
+	}
+
+	commits := inPeriod(listed, from)
 	if len(commits) == 0 {
 		return map[string]int{}, nil
 	}
@@ -107,10 +108,12 @@ func headCommit(ctx context.Context, dir string) (string, error) {
 	return string(bytes.TrimSpace(head)), nil
 }
 
-// commit は、rev-list --parents の 1 行。
+// commit は、rev-list --timestamp --parents の 1 行。recent は、日付が期間の中にあるか。
 type commit struct {
 	id      string
 	parents []string
+	date    int64
+	recent  bool
 }
 
 func (c commit) merge() bool {
@@ -188,16 +191,41 @@ func edgeLines(commits []commit) *bytes.Buffer {
 	return &lines
 }
 
-func parseCommits(out []byte) []commit {
+func parseCommits(out []byte) ([]commit, error) {
 	var commits []commit
 
 	for line := range strings.Lines(string(out)) {
-		if fields := strings.Fields(line); len(fields) > 0 {
-			commits = append(commits, commit{id: fields[0], parents: fields[1:]})
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
 		}
+
+		date, err := strconv.ParseInt(fields[0], 10, 64)
+		if err != nil || len(fields) < 2 {
+			return nil, errUnexpectedRevs
+		}
+
+		commits = append(commits, commit{id: fields[1], parents: fields[2:], date: date})
 	}
 
-	return commits
+	return commits, nil
+}
+
+var errUnexpectedRevs = errors.New("rev-list: output is not a timestamp and commits")
+
+// inPeriod は、子が親より先に並んだ commits から、日付が from 以降のコミットと、その子孫を返す。
+// 子孫も読むのは、期間の中のファイルが、日付の古いコミットで名前を変えてもつながるようにするため。
+// 返すコミットの親で、返さないものは、どれも期間の中のコミットを先祖に持たない。
+func inPeriod(commits []commit, from int64) []commit {
+	kept := map[string]bool{}
+
+	for i := len(commits) - 1; i >= 0; i-- {
+		c := &commits[i]
+		c.recent = c.date >= from
+		kept[c.id] = c.recent || slices.ContainsFunc(c.parents, func(p string) bool { return kept[p] })
+	}
+
+	return slices.DeleteFunc(commits, func(c commit) bool { return !kept[c.id] })
 }
 
 // change は、コミットが親から変えたファイル。from は、名前を変えたときの前のパス。
@@ -375,7 +403,9 @@ func countChanges(commits []commit, changes [][][]change, tip string, inHead, ea
 			var ids []int
 
 			paths, ids = changed(f, parents[0], changes[k][0])
-			touched = append(touched, ids)
+			if c.recent {
+				touched = append(touched, ids)
+			}
 		}
 
 		t := h.release(c)
