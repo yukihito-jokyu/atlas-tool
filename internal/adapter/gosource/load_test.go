@@ -1226,19 +1226,24 @@ func TestLoadSkipTests(t *testing.T) {
 func TestLoadSkipTestsIgnoresBrokenTests(t *testing.T) {
 	t.Parallel()
 
-	root := writeModule(t, map[string]string{
-		"go.mod":    goMod,
-		"a.go":      "package a\n\nfunc F() {}\n",
-		"a_test.go": "package b\n",
-	})
+	// go は、名前の順で最初のファイルからパッケージの名前を決めるので、違う名前のテストのファイルが先の場合も確かめる
+	for _, test := range []map[string]string{
+		{"a.go": "package a\n", "b_test.go": "package b\n"},
+		{"z.go": "package a\n", "b_test.go": "package b\n"},
+		{"z.go": "package a\n", "b_test.go": "package a\n\nfunc {\n"},
+		{"z.go": "package a\n", "b_test.go": "package a\n\nimport \"C\"\n"},
+	} {
+		test["go.mod"] = goMod
+		root := writeModule(t, test)
 
-	got, err := LoadWithProgress(t.Context(), root, domain.Scope{SkipTests: true}, func(domain.Progress) {})
-	if err != nil {
-		t.Fatal(err)
-	}
+		got, err := LoadWithProgress(t.Context(), root, domain.Scope{SkipTests: true}, func(domain.Progress) {})
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	if len(got.Unreadable) != 0 || len(got.Files) != 1 {
-		t.Errorf("files = %v, unreadable = %v, want a.go only and nothing unreadable", got.Files, got.Unreadable)
+		if len(got.Unreadable) != 0 || len(got.Files) != 1 || strings.HasSuffix(got.Files[0].Path, "_test.go") {
+			t.Errorf("files = %v, unreadable = %v, want one file and nothing unreadable", got.Files, got.Unreadable)
+		}
 	}
 }
 

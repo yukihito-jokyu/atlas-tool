@@ -12,6 +12,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -196,6 +197,10 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 	config := &packages.Config{
 		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: r.tests,
 		Env: append(exec.CommandContext(ctx, "go").Environ(), noTelemetryUpload),
+	}
+
+	if !r.tests {
+		config.Overlay = r.hiddenTests()
 	}
 
 	file, goflags, err := readEnv(ctx, r.dir)
@@ -613,4 +618,26 @@ func newTypes(src source, decl *ast.GenDecl) []domain.Type {
 
 func comment(doc *ast.CommentGroup) string {
 	return strings.TrimSuffix(doc.Text(), "\n")
+}
+
+// hiddenTests は、テストのファイルを、ビルドしないファイルの中身に置き換える。
+// go list は、テストを読まなくてもテストのファイルを読み、名前の順で最初のファイルからパッケージの名前を決め、誤りを本体に入れるからである。
+// 読めないフォルダは、go list が誤りにするので、ここでは飛ばす。
+func (r repository) hiddenTests() map[string][]byte {
+	overlay := map[string][]byte{}
+
+	_ = filepath.WalkDir(r.root, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil
+		case name != r.root && entry.IsDir() && isUnlisted(entry.Name()):
+			return filepath.SkipDir
+		case !entry.IsDir() && strings.HasSuffix(entry.Name(), "_test.go"):
+			overlay[name] = []byte("//go:build ignore\n\npackage ignore\n")
+		}
+
+		return nil
+	})
+
+	return overlay
 }
