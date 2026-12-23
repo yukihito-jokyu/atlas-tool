@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -69,6 +70,12 @@ func TestNameUsesOf(t *testing.T) {
 		{Name: "Order", Line: 3, Users: 2},
 		{Name: "Unused", Line: 9, Unused: true},
 	}
+	a.NameUses = NameUses(a)
+
+	for i := range want {
+		want[i].File = "m/m.go"
+	}
+
 	if got := NameUsesOf(a, "m/m.go"); !reflect.DeepEqual(got, want) {
 		t.Errorf("NameUsesOf(m/m.go) = %+v, want %+v", got, want)
 	}
@@ -76,5 +83,34 @@ func TestNameUsesOf(t *testing.T) {
 	// テストのファイルの関数は、go test が呼ぶので、使われていないとしない
 	if got := NameUsesOf(a, "m/m_test.go"); got != nil {
 		t.Errorf("NameUsesOf(m/m_test.go) = %+v, want nil", got)
+	}
+}
+
+// HOT-08。ファイルを開くたびに、ほかのファイルの参照と呼び出しをたどらない。
+// ほかのファイルを増やしても、1 つのファイルの Code を作る手間が変わらないことを、メモリを取る回数で確かめる。
+//
+//nolint:paralleltest // AllocsPerRun は、ほかのテストと並べると数がずれる
+func TestCodeOfDoesNotScanOtherFiles(t *testing.T) {
+	src := []byte("package p\n\nfunc F0() {}\n")
+	allocs := func(files int) float64 {
+		a := &Analysis{}
+
+		for i := range files {
+			file := fmt.Sprintf("p/f%d.go", i)
+			name := fmt.Sprintf("F%d", i)
+			a.Functions = append(a.Functions, Function{FullName: "p." + name, Name: name, File: file, StartLine: 3})
+			a.Definitions = append(a.Definitions, Definition{Name: name, File: file, Line: 3, Function: "p." + name})
+			next := (i + 1) % files
+			a.Refs = append(a.Refs, FileRefs{File: file, Refs: []Ref{{Line: 4, Column: 1, Definition: next}}})
+			a.Calls = append(a.Calls, Call{Caller: "p." + name, Callee: fmt.Sprintf("p.F%d", next), File: file})
+		}
+
+		a.NameUses = NameUses(a)
+
+		return testing.AllocsPerRun(20, func() { CodeOf(a, "p/f0.go", src, func(string) bool { return true }) })
+	}
+
+	if few, many := allocs(10), allocs(2000); few != many {
+		t.Errorf("allocations = %v with 10 files, %v with 2000 files, want the same", few, many)
 	}
 }

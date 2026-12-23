@@ -64,6 +64,13 @@ Analysis {
     Line int
     Users []string
   }
+  NameUses []NameUse {
+    File string
+    Name string
+    Line int
+    Users int
+    Unused bool
+  }
   Calls []Call {
     Caller string
     Callee string

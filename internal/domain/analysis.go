@@ -45,9 +45,11 @@ type Analysis struct {
 	// Definitions は、Refs が指す定義。同じ定義は 1 件だけにする。
 	Definitions []Definition
 	// Fields は、構造体のフィールドのうち、宣言したファイルとは別のファイルで名前を書いたもの（HOT-08）。
-	Fields  []Field
-	Calls   []Call
-	Entries []Entry
+	Fields []Field
+	// NameUses は、Refs、Fields、Calls、Entries から NameUses で数えた、ファイルで宣言した名前の印（HOT-08）。
+	NameUses []NameUse
+	Calls    []Call
+	Entries  []Entry
 	// Requests は、テストが送るリクエスト。ほかのテストの関数から呼ばれる補助の関数が送るものは、呼ぶ側のテストの関数ごとに入れる。
 	Requests []Request
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。

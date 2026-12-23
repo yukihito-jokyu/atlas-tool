@@ -1562,7 +1562,7 @@ func assertHotspots(t *testing.T, got *domain.Analysis, want []hotspotCase) {
 	assertSame(t, "hotspots", hotspots, want)
 }
 
-// HOT-08。テストのファイルは注意するファイルに出ないので、答えを書かない。
+// HOT-08。テストのファイルは注意するファイルに出ないので、答えを書かない。答えのファイルは、uses のキーで決まるので書かない。
 func assertNameUses(t *testing.T, got *domain.Analysis, fields []domain.Field, uses map[string][]domain.NameUse) {
 	t.Helper()
 
@@ -1571,9 +1571,16 @@ func assertNameUses(t *testing.T, got *domain.Analysis, fields []domain.Field, u
 	}
 
 	for _, file := range got.Files {
-		if !file.IsTest() {
-			assertSame(t, "name uses of "+file.Path, domain.NameUsesOf(got, file.Path), uses[file.Path])
+		if file.IsTest() {
+			continue
 		}
+
+		want := slices.Clone(uses[file.Path])
+		for i := range want {
+			want[i].File = file.Path
+		}
+
+		assertSame(t, "name uses of "+file.Path, domain.NameUsesOf(got, file.Path), want)
 	}
 }
 

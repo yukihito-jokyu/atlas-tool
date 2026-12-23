@@ -510,6 +510,8 @@ func (c *collector) sorted() *domain.Analysis {
 	slices.SortStableFunc(a.Calls, func(x, y domain.Call) int { return cmp.Compare(x.File, y.File) })
 	slices.SortStableFunc(a.Entries, func(x, y domain.Entry) int { return cmp.Compare(x.File, y.File) })
 
+	a.NameUses = domain.NameUses(a)
+
 	return a
 }
 

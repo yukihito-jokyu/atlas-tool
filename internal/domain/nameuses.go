@@ -7,6 +7,8 @@ import (
 
 // NameUse は、ファイルで宣言した名前と、それを使っているファイルの数（HOT-08）。
 type NameUse struct {
+	// File は、名前を宣言したファイル。
+	File string
 	Name string
 	// Line は、名前の行。関数とメソッドでは func の行にする。
 	Line int
@@ -16,54 +18,56 @@ type NameUse struct {
 	Unused bool
 }
 
-// NameUsesOf は、a の path のファイルで宣言した、型、関数、メソッド、interface のメソッド、フィールドのうち、
-// 別のファイルで使われているものと、使われていない関数とメソッドを、行と名前の順に返す（HOT-08）。
-func NameUsesOf(a *Analysis, path string) []NameUse {
-	users, named := definitionUsers(a, path)
+// NameUses は、a のファイルで宣言した、型、関数、メソッド、interface のメソッド、フィールドのうち、
+// 別のファイルで使われているものと、テスト以外のファイルの使われていない関数とメソッドを、ファイル、行、名前の順に返す（HOT-08）。
+// すべての参照と呼び出しをたどるので、解析の後に 1 度だけ数えて、Analysis の NameUses に入れる。
+func NameUses(a *Analysis) []NameUse {
+	users, named := definitionUsers(a)
 
 	var uses []NameUse
 
 	for i, files := range users {
 		def := a.Definitions[i]
-		uses = append(uses, NameUse{Name: def.Name, Line: def.Line, Users: len(files)})
+		uses = append(uses, NameUse{File: def.File, Name: def.Name, Line: def.Line, Users: len(files)})
 	}
 
-	uses = append(uses, fieldUses(a, path)...)
-
-	if !isTestFile(path) {
-		uses = append(uses, unusedFunctions(a, path, named)...)
-	}
+	uses = append(uses, fieldUses(a)...)
+	uses = append(uses, unusedFunctions(a, named)...)
 
 	slices.SortFunc(uses, func(x, y NameUse) int {
-		return cmp.Or(cmp.Compare(x.Line, y.Line), cmp.Compare(x.Name, y.Name))
+		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line), cmp.Compare(x.Name, y.Name))
 	})
 
 	return uses
 }
 
-// definitionUsers は、path で宣言した定義の番号ごとに、その名前を書いた、テスト以外の別のファイルを返す。
-// named には、どこかのファイルで名前を書いた、path の関数とメソッドの FullName を入れる。
-func definitionUsers(a *Analysis, path string) (map[int]map[string]bool, map[string]bool) {
-	declared := map[int]bool{}
+// NameUsesOf は、a の NameUses のうち、path のファイルのものを返す。
+func NameUsesOf(a *Analysis, path string) []NameUse {
+	var uses []NameUse
 
-	for i, def := range a.Definitions {
-		declared[i] = def.File == path
+	for _, use := range a.NameUses {
+		if use.File == path {
+			uses = append(uses, use)
+		}
 	}
 
+	return uses
+}
+
+// definitionUsers は、定義の番号ごとに、その名前を書いた、テスト以外の別のファイルを返す。
+// named には、どこかのファイルで名前を書いた関数とメソッドの FullName を入れる。
+func definitionUsers(a *Analysis) (map[int]map[string]bool, map[string]bool) {
 	users := map[int]map[string]bool{}
 	named := map[string]bool{}
 
 	for _, refs := range a.Refs {
-		counted := refs.File != path && !isTestFile(refs.File)
+		test := isTestFile(refs.File)
 
 		for _, ref := range refs.Refs {
-			if !declared[ref.Definition] {
-				continue
-			}
+			def := a.Definitions[ref.Definition]
+			named[def.Function] = true
 
-			named[a.Definitions[ref.Definition].Function] = true
-
-			if !counted {
+			if test || def.File == refs.File {
 				continue
 			}
 
@@ -78,15 +82,11 @@ func definitionUsers(a *Analysis, path string) (map[int]map[string]bool, map[str
 	return users, named
 }
 
-// fieldUses は、path で宣言したフィールドのうち、テスト以外の別のファイルで名前を書いたものを返す。
-func fieldUses(a *Analysis, path string) []NameUse {
+// fieldUses は、フィールドのうち、テスト以外の別のファイルで名前を書いたものを返す。
+func fieldUses(a *Analysis) []NameUse {
 	var uses []NameUse
 
 	for _, field := range a.Fields {
-		if field.File != path {
-			continue
-		}
-
 		n := 0
 
 		for _, file := range field.Users {
@@ -96,16 +96,16 @@ func fieldUses(a *Analysis, path string) []NameUse {
 		}
 
 		if n > 0 {
-			uses = append(uses, NameUse{Name: field.Name, Line: field.Line, Users: n})
+			uses = append(uses, NameUse{File: field.File, Name: field.Name, Line: field.Line, Users: n})
 		}
 	}
 
 	return uses
 }
 
-// unusedFunctions は、path のファイルの関数とメソッドのうち、named にも、呼び出しにも、入口にもないものを返す。
+// unusedFunctions は、テスト以外のファイルの関数とメソッドのうち、named にも、呼び出しにも、入口にもないものを返す。
 // 名前を書かずに interface 越しに呼ぶメソッドと、変数で受け取って呼ぶ関数は、呼び出しにある。
-func unusedFunctions(a *Analysis, path string, named map[string]bool) []NameUse {
+func unusedFunctions(a *Analysis, named map[string]bool) []NameUse {
 	used := map[string]bool{}
 
 	for _, call := range a.Calls {
@@ -123,11 +123,11 @@ func unusedFunctions(a *Analysis, path string, named map[string]bool) []NameUse 
 	var unused []NameUse
 
 	for _, fn := range a.Functions {
-		if fn.File != path || named[fn.FullName] || used[fn.FullName] || fn.Satisfies || isCalledByGo(fn) {
+		if isTestFile(fn.File) || named[fn.FullName] || used[fn.FullName] || fn.Satisfies || isCalledByGo(fn) {
 			continue
 		}
 
-		unused = append(unused, NameUse{Name: fn.Name, Line: fn.StartLine, Unused: true})
+		unused = append(unused, NameUse{File: fn.File, Name: fn.Name, Line: fn.StartLine, Unused: true})
 	}
 
 	return unused
