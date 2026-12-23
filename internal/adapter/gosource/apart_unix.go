@@ -22,6 +22,9 @@ func killGroup(cmd *exec.Cmd) {
 	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
 
+// ps を止めた後、出力が閉じるのを待つ長さ
+const psWaitDelay = 100 * time.Millisecond
+
 // childGroups は、このプロセスの子が動く、このプロセスと別のプロセスグループを返す。
 // go を動かす外の部品（golang.org/x/tools）は、go を別のグループで動かし、止めるときは割り込みを 1 度送るだけで、go はすぐ終わる。
 // 割り込みで止まらなかったコンパイラは、go が終わると、このプロセスから親子をたどって見つけられなくなるので、止める前に調べる。
@@ -30,7 +33,11 @@ func childGroups(ctx context.Context) []int {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 
-	out, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,ppid=,pgid=").Output()
+	cmd := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,ppid=,pgid=")
+	// ps が出力を開いたままの子を残すと、ps を止めても出力が閉じず、Output が返らない
+	cmd.WaitDelay = psWaitDelay
+
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}

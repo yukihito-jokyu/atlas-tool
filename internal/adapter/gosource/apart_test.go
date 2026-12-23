@@ -147,13 +147,14 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 	// 割り込みを無視しないコンパイラでも、macOS の sh（bash）は、待っている子が割り込みで終わらなければ、続きを動かす
 	called := filepath.Join(t.TempDir(), "called")
 	compiler := filepath.Join(t.TempDir(), "cc")
-	script := "#!/bin/sh\ntrap '' INT\ntouch " + called + "\nsleep 60\n"
+	script := "#!/bin/sh\ntrap '' INT\ntouch '" + called + "'\nsleep 60\n"
 	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
 	if err := os.WriteFile(compiler, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Setenv("CC", compiler)
+	// go は CC を空白で分けるので、引用符で囲む
+	t.Setenv("CC", "'"+compiler+"'")
 	t.Setenv("CGO_ENABLED", "1")
 
 	// 前の実行の cgo の結果を go のキャッシュから使うと、コンパイラを呼ばない
@@ -203,18 +204,21 @@ func TestLoadApartStopsSoonWhenPsHangs(t *testing.T) {
 	bin := t.TempDir()
 	called := filepath.Join(bin, "called")
 	compiler := filepath.Join(bin, "cc")
-	script := "#!/bin/sh\ntrap '' INT\ntouch " + called + "\nwhile [ -f " + called + " ]; do sleep 0.1; done\n"
+	script := "#!/bin/sh\ntrap '' INT\ntouch '" + called + "'\nwhile [ -f '" + called + "' ]; do sleep 0.1; done\n"
 	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
 	if err := os.WriteFile(compiler, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
+	// ps を止めても、出力を開いたままの子が残る形にする
+	ps := "#!/bin/sh\n(while [ -f '" + called + "' ]; do sleep 0.1; done) &\nwait\n"
 	//nolint:gosec // ps の代わりに動かすので、実行できるようにする
-	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte(ps), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Setenv("CC", compiler)
+	// go は CC を空白で分けるので、引用符で囲む
+	t.Setenv("CC", "'"+compiler+"'")
 	t.Setenv("CGO_ENABLED", "1")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
