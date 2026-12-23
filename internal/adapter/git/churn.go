@@ -16,7 +16,7 @@ import (
 // ChangeCounts は、dir があるリポジトリで、since から tip までにファイルを変えたコミットの数を、tip のパスごとに返す（HOT-03、HOT-10）。
 // tip が空なら、HEAD にする。
 // コミットがまだないリポジトリでは、空を返す。
-// マージコミットは数えない。名前を変えたファイルは、変える前のコミットも今のパスで数える。
+// マージコミットと、今より後の日付のコミットは数えない。名前を変えたファイルは、変える前のコミットも今のパスで数える。
 // パスは dir から数え、dir の外のファイルと、tip にないファイルは返さない。
 // 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
 func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[string]int, error) {
@@ -42,18 +42,20 @@ func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[st
 		from++
 	}
 
-	list := []string{"rev-list", "--parents", "--topo-order"}
-	// --since は、8 桁までの数を秒ではなく日付として読むので、秒をそのまま受ける --max-age を使う。1970 年より前は、付けない
-	if from > 0 {
-		list = append(list, "--max-age="+strconv.FormatInt(from, 10))
-	}
-
-	revs, err := output(dir, readCommand(ctx, append(list, tip, "--")...))
+	// --max-age と --since は、期間より古い日付のコミットに続けて当たると、その先をたどらない。
+	// 日付が履歴の順に並んでいなくても数えるよう、履歴をすべて読み、期間はここで決める
+	revs, err := output(dir, readCommand(ctx, "rev-list", "--timestamp", "--parents", "--topo-order", tip, "--"))
 	if err != nil {
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	commits := parseCommits(revs)
+	listed, err := parseCommits(revs)
+	if err != nil {
+		return nil, gitError(ctx, "change counts", err)
+	}
+
+	// 今より後の日付は、時計の狂ったコミット。期間の中としない
+	commits := inPeriod(listed, from, time.Now().Unix())
 	if len(commits) == 0 {
 		return map[string]int{}, nil
 	}
@@ -107,10 +109,12 @@ func headCommit(ctx context.Context, dir string) (string, error) {
 	return string(bytes.TrimSpace(head)), nil
 }
 
-// commit は、rev-list --parents の 1 行。
+// commit は、rev-list --timestamp --parents の 1 行。recent は、日付が期間の中にあるか。
 type commit struct {
 	id      string
 	parents []string
+	date    int64
+	recent  bool
 }
 
 func (c commit) merge() bool {
@@ -188,16 +192,48 @@ func edgeLines(commits []commit) *bytes.Buffer {
 	return &lines
 }
 
-func parseCommits(out []byte) []commit {
+func parseCommits(out []byte) ([]commit, error) {
 	var commits []commit
 
 	for line := range strings.Lines(string(out)) {
-		if fields := strings.Fields(line); len(fields) > 0 {
-			commits = append(commits, commit{id: fields[0], parents: fields[1:]})
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
 		}
+
+		date, err := strconv.ParseInt(fields[0], 10, 64)
+		if err != nil || len(fields) < 2 {
+			return nil, errUnexpectedRevs
+		}
+
+		commits = append(commits, commit{id: fields[1], parents: fields[2:], date: date})
 	}
 
-	return commits
+	return commits, nil
+}
+
+var errUnexpectedRevs = errors.New("rev-list: output is not a timestamp and commits")
+
+// inPeriod は、子が親より先に並んだ commits から、日付が from から until までのコミットと、その子孫を返す。
+// 子孫も読むのは、期間の中のファイルが、日付の古いコミットで名前を変えてもつながるようにするため。
+// 返すコミットの親で、返さないものは、どれも期間の中のコミットを先祖に持たない。
+// 数えるのは期間の中のマージでないコミットだけなので、それがなければ、子孫の差分も読まないよう、何も返さない。
+func inPeriod(commits []commit, from, until int64) []commit {
+	kept := map[string]bool{}
+	counted := false
+
+	for i := len(commits) - 1; i >= 0; i-- {
+		c := &commits[i]
+		c.recent = from <= c.date && c.date <= until
+		counted = counted || c.recent && !c.merge()
+		kept[c.id] = c.recent || slices.ContainsFunc(c.parents, func(p string) bool { return kept[p] })
+	}
+
+	if !counted {
+		return nil
+	}
+
+	return slices.DeleteFunc(commits, func(c commit) bool { return !kept[c.id] })
 }
 
 // change は、コミットが親から変えたファイル。from は、名前を変えたときの前のパス。
@@ -375,7 +411,9 @@ func countChanges(commits []commit, changes [][][]change, tip string, inHead, ea
 			var ids []int
 
 			paths, ids = changed(f, parents[0], changes[k][0])
-			touched = append(touched, ids)
+			if c.recent {
+				touched = append(touched, ids)
+			}
 		}
 
 		t := h.release(c)
@@ -499,7 +537,7 @@ func changed(f *files, parent tree, changes []change) (map[string]int, []int) {
 
 // merged は、親の対応 parents と、親ごとの変更 edges から、マージコミットで親と違うファイルのパスと番号を返す。
 // マージのファイルは、同じパスに同じ中身がある親から来たものとする。git log が TREESAME の親だけをたどるのと同じ考え方。
-// 同じ中身の親がなければ、そのパスを変えたか、そのパスへ名前を変えた親から来たものとする。
+// そのパスへ名前を変えた親からも来たものとする。同じ中身の親がなければ、そのパスを変えた親からも来たものとする。
 func merged(f *files, parents []tree, edges [][]change) map[string]int {
 	diff := make([]map[string]change, len(edges))
 	gone := make([]map[string]bool, len(edges))
@@ -556,25 +594,28 @@ func present(parents []tree, gone []map[string]bool, path string) bool {
 }
 
 // arrived は、マージで親のどれかと違う path のファイルの番号を返す。
+// 同じ中身の親があれば、その親の path のファイルが読んだ範囲より前からあるときだけ、path へ名前を変えた親の前のパスもつなぐ。
+// その親の側の名前の変更は読んでいないため。読んだ範囲で path に来たファイルなら、ほかの親との違いは名前の変更ではない。
 func arrived(f *files, parents []tree, diff []map[string]change, path string) int {
 	id := -1
+	same, unread := false, false
 
 	for i, p := range parents {
-		if _, changed := diff[i][path]; !changed {
-			id = f.unite(id, f.at(p, path))
+		if _, changed := diff[i][path]; changed {
+			continue
 		}
-	}
 
-	if id >= 0 {
-		return id
+		_, read := p[path]
+		same, unread = true, unread || !read
+		id = f.unite(id, f.at(p, path))
 	}
 
 	for i, p := range parents {
-		switch c := diff[i][path]; c.status {
-		case 'A':
-		case 'R':
+		switch c, changed := diff[i][path]; {
+		case !changed:
+		case c.status == 'R' && (!same || unread):
 			id = f.unite(id, f.at(p, c.from))
-		default:
+		case c.status != 'A' && c.status != 'R' && !same:
 			id = f.unite(id, f.at(p, path))
 		}
 	}
