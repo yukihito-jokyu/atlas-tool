@@ -8,6 +8,7 @@ import { shopApi } from "./project-server";
 import { initial, noContent, settingsAPI, testsSwitch } from "./project-settings-helpers";
 
 const accepted = 202;
+const unavailable = 503;
 
 const analyzed: AnalysisResponse = {
   state: "analyzed",
@@ -96,6 +97,40 @@ test("解析しないフォルダを変えた後、ほかの画面でも出し�
 
   await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
   await expect(stale(page)).toHaveCount(0);
+});
+
+test("知らせは、前から置いてある読み上げの入れ物に入れて、支援技術に伝える", async ({ page }) => {
+  await answer(page);
+  await page.goto("/#/project-settings?project=shop-api");
+  await expect(page.getByRole("banner").getByText(/最終解析/u)).toBeVisible();
+  // 読み上げの入れ物が、文を入れるときに増えると、読み上げない支援技術がある
+  const regions = await page.getByRole("banner").getByRole("status").count();
+
+  await testsSwitch(page).click();
+  await expect(page.getByRole("banner").getByRole("status").filter({ hasText: "設定を変える前の結果です" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("status")).toHaveCount(regions);
+});
+
+test("結果に関わらない設定を保存した後、一覧を読み直せなくても、知らせを消さない", async ({ page }) => {
+  await answer(page);
+  await page.goto("/#/project-settings?project=shop-api");
+  await testsSwitch(page).click();
+  await expect(stale(page)).toBeVisible();
+
+  await page.route("/api/projects", (route) => route.fulfill({ status: unavailable }));
+  const failed = page.waitForResponse((response) => response.url().endsWith("/api/projects"));
+  await page.getByRole("button", { name: /^たどる深さの初めの値 /u }).click();
+  await page.getByRole("menu", { name: "たどる深さの初めの値" }).getByRole("menuitem", { name: /^1 段だけ/u }).click();
+  await failed;
+  // 読めなかった答えを描き終えるまで待つ
+  await page.evaluate(
+    async () =>
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+
+  await expect(stale(page)).toBeVisible();
 });
 
 test("幅 320px でも、知らせを横にはみ出さずに出す", async ({ page }) => {
