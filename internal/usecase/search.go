@@ -76,6 +76,7 @@ func (u *ProjectsUsecase) SearchCode(ctx context.Context, id string, texts []str
 	if err != nil {
 		return CodeSearch{}, fmt.Errorf("search code of %s: %w", id, err)
 	}
+
 	defer source.close()
 
 	found := searchFiles(ctx, source, files, domain.NewCodeQuery(texts))

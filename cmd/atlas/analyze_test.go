@@ -183,16 +183,16 @@ func TestAnalyzeAgainFollowsTheProjectSettings(t *testing.T) {
 func TestAnalyzeAgainFollowsTheBranchSetting(t *testing.T) {
 	t.Parallel()
 
-	dir, saved, projects, analyses := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
+	repo := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
 
 	analyzeOn := func(branch string, detach bool) ([]string, error) {
 		t.Helper()
 
 		if detach {
-			runGit(t, dir, "switch", "-q", "--detach", "main")
+			runGit(t, repo.dir, "switch", "-q", "--detach", "main")
 		}
 
-		return analyzeOnBranch(t, saved, projects, analyses, branch)
+		return repo.analyzeOn(t, branch)
 	}
 
 	mainFiles, featureFiles := []string{"main.go"}, []string{"feature.go", "main.go"}
@@ -215,7 +215,7 @@ func TestAnalyzeAgainFollowsTheBranchSetting(t *testing.T) {
 
 		// 作業中のフォルダは main なので、ほかのブランチのコードは、解析したコミットから読む
 		if slices.Contains(c.want, "feature.go") {
-			checkFeatureCode(t, c.name, projects)
+			checkFeatureCode(t, c.name, repo.projects)
 		}
 	}
 
@@ -228,9 +228,9 @@ func TestAnalyzeAgainFollowsTheBranchSetting(t *testing.T) {
 func TestAnalyzeTakesOnlyTheExactBranchName(t *testing.T) {
 	t.Parallel()
 
-	_, saved, projects, analyses := branchProject(t, "Release", "release.go", "package main\n\nfunc ReleaseMarker() {}\n")
+	repo := branchProject(t, "Release", "release.go", "package main\n\nfunc ReleaseMarker() {}\n")
 
-	if files, err := analyzeOnBranch(t, saved, projects, analyses, "release"); !errors.Is(err, domain.ErrBranchNotFound) {
+	if files, err := repo.analyzeOn(t, "release"); !errors.Is(err, domain.ErrBranchNotFound) {
 		t.Errorf("release: files = %v, %v, want ErrBranchNotFound", files, err)
 	}
 }
@@ -239,30 +239,30 @@ func TestAnalyzeTakesOnlyTheExactBranchName(t *testing.T) {
 func TestCodeOfTheCommitIgnoresReplacements(t *testing.T) {
 	t.Parallel()
 
-	dir, saved, projects, analyses := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
-	if _, err := analyzeOnBranch(t, saved, projects, analyses, "feature"); err != nil {
+	repo := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
+	if _, err := repo.analyzeOn(t, "feature"); err != nil {
 		t.Fatal(err)
 	}
 
-	runGit(t, dir, "switch", "-q", "-c", "other")
-	write(t, dir, "feature.go", "package main\n\nfunc Replaced() {}\n")
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-q", "-m", "replacement")
-	runGit(t, dir, "switch", "-q", "main")
-	runGit(t, dir, "replace", "feature", "other")
+	runGit(t, repo.dir, "switch", "-q", "-c", "other")
+	write(t, repo.dir, "feature.go", "package main\n\nfunc Replaced() {}\n")
+	runGit(t, repo.dir, "add", ".")
+	runGit(t, repo.dir, "commit", "-q", "-m", "replacement")
+	runGit(t, repo.dir, "switch", "-q", "main")
+	runGit(t, repo.dir, "replace", "feature", "other")
 
-	checkFeatureCode(t, "replaced after the analysis", projects)
+	checkFeatureCode(t, "replaced after the analysis", repo.projects)
 
 	// 解析し直すときも、置き換えた先でなく、ブランチのコミットを書き出す
-	if _, err := analyzeOnBranch(t, saved, projects, analyses, ""); err != nil {
+	if _, err := repo.analyzeOn(t, ""); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := analyzeOnBranch(t, saved, projects, analyses, "feature"); err != nil {
+	if _, err := repo.analyzeOn(t, "feature"); err != nil {
 		t.Fatal(err)
 	}
 
-	result, err := saved.Analysis("app")
+	result, err := repo.saved.Analysis("app")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,39 +271,38 @@ func TestCodeOfTheCommitIgnoresReplacements(t *testing.T) {
 		t.Errorf("replaced before the analysis: functions = %v, want OnlyInFeature", names)
 	}
 
-	checkFeatureCode(t, "replaced before the analysis", projects)
+	checkFeatureCode(t, "replaced before the analysis", repo.projects)
 }
 
 // コミットを開くところで取り消されたら、読めなかったとせず、取り消しのエラーを返す
 func TestCodeOfTheCommitReturnsCancellation(t *testing.T) {
 	t.Parallel()
 
-	_, saved, projects, analyses := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
-	if _, err := analyzeOnBranch(t, saved, projects, analyses, "feature"); err != nil {
+	repo := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
+	if _, err := repo.analyzeOn(t, "feature"); err != nil {
 		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if found, err := projects.SearchCode(ctx, "app", []string{"OnlyInFeature"}); !errors.Is(err, context.Canceled) {
+	found, err := repo.projects.SearchCode(ctx, "app", []string{"OnlyInFeature"})
+	if !errors.Is(err, context.Canceled) {
 		t.Errorf("SearchCode() = %+v, %v, want context.Canceled", found, err)
 	}
 
-	if _, err := projects.Code(ctx, "app", "feature.go"); !errors.Is(err, context.Canceled) ||
+	if _, err = repo.projects.Code(ctx, "app", "feature.go"); !errors.Is(err, context.Canceled) ||
 		errors.Is(err, usecase.ErrCodeUnreadable) {
 		t.Errorf("Code() error = %v, want context.Canceled only", err)
 	}
 
-	if _, err := projects.Hotspots(ctx, "app", time.Now().AddDate(-1, 0, 0)); !errors.Is(err, context.Canceled) {
+	if _, err = repo.projects.Hotspots(ctx, "app", time.Now().AddDate(-1, 0, 0)); !errors.Is(err, context.Canceled) {
 		t.Errorf("Hotspots() error = %v, want context.Canceled", err)
 	}
 }
 
 // branchProject は、main と、main から file を足した branch があり、main にいるリポジトリを、app として登録する。
-func branchProject(t *testing.T, branch, file, content string) (
-	string, *store.Store, *usecase.ProjectsUsecase, *usecase.AnalyzeUsecase,
-) {
+func branchProject(t *testing.T, branch, file, content string) branchRepo {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -335,30 +334,31 @@ func branchProject(t *testing.T, branch, file, content string) (
 		}, "", analyses,
 	)
 
-	return dir, saved, projects, analyses
+	return branchRepo{dir: dir, saved: saved, projects: projects, analyses: analyses}
 }
 
-// analyzeOnBranch は、設定でブランチを branch にしてから解析し、結果のファイルを返す。
-func analyzeOnBranch(
-	t *testing.T,
-	saved *store.Store,
-	projects *usecase.ProjectsUsecase,
-	analyses *usecase.AnalyzeUsecase,
-	branch string,
-) ([]string, error) {
+type branchRepo struct {
+	dir      string
+	saved    *store.Store
+	projects *usecase.ProjectsUsecase
+	analyses *usecase.AnalyzeUsecase
+}
+
+// analyzeOn は、設定でブランチを branch にしてから解析し、結果のファイルを返す。
+func (r branchRepo) analyzeOn(t *testing.T, branch string) ([]string, error) {
 	t.Helper()
 
 	settings := usecase.ProjectSettings{Branch: branch, Skip: domain.DefaultSkippedFolders()}
-	if err := projects.SaveSettings("app", settings); err != nil {
+	if err := r.projects.SaveSettings("app", settings); err != nil {
 		t.Fatal(err)
 	}
 
-	list, err := saved.Projects()
+	list, err := r.saved.Projects()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	analysis, err := analyses.Open(t.Context(), list[0], func(domain.Progress) {})
+	analysis, err := r.analyses.Open(t.Context(), list[0], func(domain.Progress) {})
 	if err != nil {
 		return nil, err
 	}
