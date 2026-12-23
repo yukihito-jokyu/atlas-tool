@@ -50,9 +50,10 @@ type Scope struct {
 	SkipTests bool
 }
 
-// Equal は、s と other が同じ範囲かを返す。解析しないフォルダの並びと重なりは、範囲を変えないので比べない。
+// Equal は、s と other が同じ範囲かを返す。解析しないフォルダの並びは、範囲を変えないので比べない。
 func (s Scope) Equal(other Scope) bool {
-	return s.SkipTests == other.SkipTests && slices.Equal(folderSet(s.Skip), folderSet(other.Skip))
+	return s.SkipTests == other.SkipTests &&
+		slices.Equal(slices.Sorted(slices.Values(s.Skip)), slices.Sorted(slices.Values(other.Skip)))
 }
 
 // Scope は、p を解析する範囲を返す。
@@ -97,8 +98,4 @@ func IsBranchName(name string) bool {
 	}
 
 	return true
-}
-
-func folderSet(folders []string) []string {
-	return slices.Compact(slices.Sorted(slices.Values(folders)))
 }
