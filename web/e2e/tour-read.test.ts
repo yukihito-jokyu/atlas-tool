@@ -50,6 +50,8 @@ test("ほかのタブで外して足し直したプロジェクトは、開き�
   await page.getByRole("button", { name: "次へ" }).click();
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
 
+  // 印は保存の答えより先に付くので、保存が済んでから消す
+  await expect.poll(() => read.saved).toStrictEqual([main]);
   // ほかのタブで外して足し直すと、atlas の保存先から記録が消える
   read.saved.length = 0;
   await page.getByRole("link", { name: "つながりで見る" }).click();
