@@ -66,6 +66,8 @@ func TestLoadSample(t *testing.T) {
 		ReachedEntries  map[string][]string
 		EntrySteps      []entryStepsCase
 		Hotspots        []hotspotCase
+		Fields          []domain.Field
+		NameUses        map[string][]domain.NameUse
 		Tour            []domain.TourFile
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
@@ -134,6 +136,7 @@ func TestLoadSample(t *testing.T) {
 
 	assertEntrySteps(t, got, want.EntrySteps)
 	assertHotspots(t, got, want.Hotspots)
+	assertNameUses(t, got, want.Fields, want.NameUses)
 	assertSame(t, "tour", domain.Tour(got), want.Tour)
 
 	// サンプルのテストは、どれも HTTP のリクエストを送らない。
@@ -1510,19 +1513,19 @@ func withoutDigests(functions []domain.Function) []domain.Function {
 	return found
 }
 
-func writeModule(t *testing.T, files map[string]string) string {
-	t.Helper()
+func writeModule(tb testing.TB, files map[string]string) string {
+	tb.Helper()
 
-	dir := t.TempDir()
+	dir := tb.TempDir()
 
 	for name, content := range files {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 	}
 
@@ -1622,6 +1625,28 @@ func assertHotspots(t *testing.T, got *domain.Analysis, want []hotspotCase) {
 	}
 
 	assertSame(t, "hotspots", hotspots, want)
+}
+
+// HOT-08。テストのファイルは注意するファイルに出ないので、答えを書かない。答えのファイルは、uses のキーで決まるので書かない。
+func assertNameUses(t *testing.T, got *domain.Analysis, fields []domain.Field, uses map[string][]domain.NameUse) {
+	t.Helper()
+
+	if !reflect.DeepEqual(got.Fields, fields) {
+		t.Errorf("fields = %+v, want %+v", got.Fields, fields)
+	}
+
+	for _, file := range got.Files {
+		if file.IsTest() {
+			continue
+		}
+
+		want := slices.Clone(uses[file.Path])
+		for i := range want {
+			want[i].File = file.Path
+		}
+
+		assertSame(t, "name uses of "+file.Path, domain.NameUsesOf(got, file.Path), want)
+	}
 }
 
 type entryStepsCase struct {

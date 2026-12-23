@@ -33,12 +33,14 @@ type Code struct {
 	Lines     [][]Token
 	Functions []Function
 	Types     []Type
+	// Uses は、ファイルで宣言した名前を使っているファイルの数と、使われていない関数（HOT-08）。
+	Uses []NameUse
 }
 
 // CodeOf は、a の path のファイルの中身が src のときの Code を返す。関数の数え方は FileSizesOf と同じ。
 // 定義は、そのファイルを canOpen が開けるとするものだけを付ける。canOpen は、1 つのファイルに 1 回だけ呼ぶ。
 func CodeOf(a *Analysis, path string, src []byte, canOpen func(file string) bool) Code {
-	code := Code{Lines: codeLines(src, refsOf(a, path, canOpen))}
+	code := Code{Lines: codeLines(src, refsOf(a, path, canOpen)), Uses: NameUsesOf(a, path)}
 
 	for _, fn := range a.Functions {
 		if fn.File == path {

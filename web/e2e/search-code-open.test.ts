@@ -52,6 +52,7 @@ function longCode(): CodeResponse {
     types: 0,
     changed: false,
     definitions: [],
+    uses: [],
   };
 }
 

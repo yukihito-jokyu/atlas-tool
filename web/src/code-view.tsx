@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
-import type { CodeDefinition, CodeToken } from "./api-types";
+import type { CodeDefinition, CodeToken, CodeUse } from "./api-types";
 import { onLeavePlace, rememberedPlace, rememberPlace } from "./code-place";
 import { rulerOf } from "./code-ruler";
+import { UseMarksOf } from "./code-uses";
+import type { UsesOpen } from "./code-uses";
 import { screenParamsHref, setScreenParams } from "./screens";
 import { usePlacement, useWindow } from "./virtual-rows";
 
@@ -13,6 +15,7 @@ const overscan = 8;
 // 選んだ関数の上に、前の数行を見せる
 const contextLines = 3;
 export type LineRange = { start: number; end: number };
+const noUses: CodeUse[] = [];
 
 export type CodeViewProps = {
   // path は、解析したフォルダからの相対パス
@@ -32,6 +35,8 @@ export type CodeViewProps = {
   hint: string;
   // foot は、コードの下に出すもの
   foot?: ReactNode;
+  // uses は、行の右に添える、名前を使っているファイルの数と、使われていない関数の印（HOT-08）
+  uses?: CodeUse[];
 };
 
 type LineProps = {
@@ -41,6 +46,9 @@ type LineProps = {
   pointed: boolean;
   paramsOf: (definition: number) => Record<string, string> | null;
   onFollow: (definition: number) => void;
+  uses: CodeUse[];
+  usesOpen: boolean;
+  onUsesOpen: UsesOpen;
 };
 
 // MAP-11。下線の名前は、図で定義先を選ぶリンクにする。新しいタブで開けるよう、href も持たせる
@@ -64,12 +72,42 @@ function Ref({ text, params, onFollow }: { text: string; params: Record<string, 
   );
 }
 
-function Line({ n, tokens, selected, pointed, paramsOf, onFollow }: LineProps) {
+function usesAt(found: Map<number, CodeUse[]>, n: number) {
+  return found.get(n) ?? noUses;
+}
+
+function usesByLine(uses: CodeUse[] = []) {
+  const found = new Map<number, CodeUse[]>();
+  for (const use of uses) {
+    found.set(use.line, [...usesAt(found, use.line), use]);
+  }
+  return found;
+}
+
+// 開ける印の一覧は、欄の中で 1 つにする。印が変わったら、開いていた行は閉じる
+function useUsesOpen(usesOf: Map<number, CodeUse[]>): [number, UsesOpen] {
+  const [opened, setOpened] = useState<{ of: Map<number, CodeUse[]>; line: number } | null>(null);
+  const onOpen = useCallback<UsesOpen>(
+    (line, open) => {
+      setOpened((now) => {
+        if (open) {
+          return { of: usesOf, line };
+        }
+        return now?.line === line ? null : now;
+      });
+    },
+    [usesOf],
+  );
+  return [opened?.of === usesOf ? opened.line : 0, onOpen];
+}
+
+function Line({ n, tokens, selected, pointed, paramsOf, onFollow, uses, usesOpen, onUsesOpen }: LineProps) {
   return (
     <div
       className="code-line"
       data-line={n}
       data-selected={selected || undefined}
+      data-used={uses.length > 0 || undefined}
       aria-current={pointed ? "location" : undefined}
       style={{ top: (n - 1) * lineHeight }}
     >
@@ -94,6 +132,7 @@ function Line({ n, tokens, selected, pointed, paramsOf, onFollow }: LineProps) {
           );
         })}
       </span>
+      {uses.length > 0 && <UseMarksOf uses={uses} line={n} open={usesOpen} onOpen={onUsesOpen} />}
     </div>
   );
 }
@@ -127,10 +166,13 @@ export function CodeView({
   paramsOf,
   hint,
   foot,
+  uses,
 }: CodeViewProps) {
   const { element, setElement, first, last, onScroll, visible } = useWindow(lines.length, lineHeight, overscan);
   const ruler = useMemo(() => rulerOf(lines.map((tokens) => (tokens ?? []).map(({ text }) => text).join(""))), [lines]);
   const hasRefs = definitions.length > 0;
+  const usesOf = useMemo(() => usesByLine(uses), [uses]);
+  const [openLine, onUsesOpen] = useUsesOpen(usesOf);
   function lineParams(definition: number) {
     const found = definitions[definition];
     return found === undefined ? null : paramsOf(found);
@@ -201,6 +243,9 @@ export function CodeView({
         pointed={selected === null && n === line}
         paramsOf={lineParams}
         onFollow={follow}
+        uses={usesAt(usesOf, n)}
+        usesOpen={openLine === n}
+        onUsesOpen={onUsesOpen}
       />,
     );
   }
