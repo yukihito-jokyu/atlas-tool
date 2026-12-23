@@ -41,7 +41,7 @@ function loadOf(project: string, file: string) {
   return async () => await fetchCode(project, file);
 }
 
-// 「できること」は、使われていない関数をコードの答えから引くので、コードを 1 度だけ読み、両方に渡す。
+// 「できること」は、使われていない関数をコードの答えから引くので、コードの下に置き、同じ答えを使う。
 // 読む間と読めないときは、できることの数が後から変わらないよう、出さない
 export function HotspotSelected({ hotspot }: { hotspot: HotspotItem }) {
   const [project] = useScreenParam("project", "", () => true);
@@ -59,13 +59,11 @@ export function HotspotSelected({ hotspot }: { hotspot: HotspotItem }) {
   }
 
   return (
-    <>
+    <div ref={holder} className="hotspot-code reload-holder" tabIndex={-1}>
+      <CodeState state={state} file={hotspot.path} show={showCode} onRetry={retry} focusRetry={attempt > 0} />
       {state.kind === "done" && typeof state.value !== "string" && (
         <HotspotActions hotspot={hotspot} code={state.value} />
       )}
-      <div ref={holder} className="hotspot-code reload-holder" tabIndex={-1}>
-        <CodeState state={state} file={hotspot.path} show={showCode} onRetry={retry} focusRetry={attempt > 0} />
-      </div>
-    </>
+    </div>
   );
 }

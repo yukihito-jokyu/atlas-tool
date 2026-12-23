@@ -45,7 +45,7 @@
 @media (min-width: 1200px) {
   .hotspots:has(> .hotspot-code) {
     grid-template-columns: minmax(400px, 1fr) minmax(0, 722px);
-    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
   }
 
   .hotspots:has(> .hotspot-code) > :not(.hotspot-code) {
@@ -53,11 +53,14 @@
   }
 
   .hotspot-code {
-    grid-area: 1 / 1 / span 5;
+    grid-area: 1 / 1 / span 4;
   }
 }
 
 .hotspot-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
   min-width: 0;
 }
 
