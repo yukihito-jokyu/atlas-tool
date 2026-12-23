@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 
 import type { CodeDefinition, CodeToken, CodeUse } from "./api-types";
 import { onLeavePlace, rememberedPlace, rememberPlace } from "./code-place";
@@ -73,9 +73,89 @@ function UseMark({ use, named }: { use: CodeUse; named: boolean }) {
   const text = use.unused ? "使われていません" : `${use.users}ファイルが使用`;
   return (
     <span className="code-use" data-unused={use.unused || undefined}>
-      {named ? `${use.name} ${text}` : text}
+      {named ? (
+        <>
+          {`${use.name} `}
+          <span className="code-use-count">{text}</span>
+        </>
+      ) : (
+        text
+      )}
     </span>
   );
+}
+
+// 並べた印が、行番号の右に収まるかを返す。印の幅は、並べて描いた初めに 1 度だけ測り、欄の幅が変わるたびに比べ直す
+function useFits(marks: RefObject<HTMLSpanElement | null>) {
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const element = marks.current;
+    const body = element?.closest(".code-body");
+    if (!element || !(body instanceof HTMLElement)) {
+      return;
+    }
+    const width = element.getBoundingClientRect().width;
+    const number = element.closest(".code-line")?.querySelector(".code-number")?.getBoundingClientRect().width ?? 0;
+    const check = () => setFits(width <= body.clientWidth - number);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [marks]);
+  return fits;
+}
+
+// 1 行に印が 2 つ以上あり、欄に収まらないときは、1 つにまとめ、押すと名前ごとの印を折り返して出す
+function UseMarks({ uses }: { uses: CodeUse[] }) {
+  const [open, setOpen] = useState(false);
+  const list = useId();
+  const marksRef = useRef<HTMLSpanElement>(null);
+  const listRef = useRef<HTMLSpanElement>(null);
+  const fits = useFits(marksRef);
+  // 下の端の行で開いても、開いた印を欄の中に送って見せる
+  useEffect(() => {
+    if (open && !fits) {
+      listRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [open, fits]);
+  return (
+    <span ref={marksRef} className="code-uses" data-collapsed={!fits || undefined} data-open={open || undefined}>
+      {!fits && (
+        <button
+          type="button"
+          className="code-uses-toggle"
+          aria-expanded={open}
+          aria-controls={list}
+          onClick={() => setOpen(!open)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setOpen(false);
+            }
+          }}
+        >
+          {`${uses.length}つの名前`}
+        </button>
+      )}
+      <span id={list} ref={listRef} className="code-uses-list">
+        {uses.map((use) => (
+          <UseMark key={use.name} use={use} named />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function UseMarksOf({ uses }: { uses: CodeUse[] }) {
+  const [only, ...rest] = uses;
+  if (only !== undefined && rest.length === 0) {
+    return (
+      <span className="code-uses">
+        <UseMark use={only} named={false} />
+      </span>
+    );
+  }
+  // 別のファイルで同じ行に別の印が付いたら、まとめるかを測り直す
+  return <UseMarks key={uses.map((use) => `${use.name} ${use.users} ${use.unused}`).join(",")} uses={uses} />;
 }
 
 function usesAt(found: Map<number, CodeUse[]>, n: number) {
@@ -121,13 +201,7 @@ function Line({ n, tokens, selected, pointed, paramsOf, onFollow, uses }: LinePr
           );
         })}
       </span>
-      {uses.length > 0 && (
-        <span className="code-uses">
-          {uses.map((use) => (
-            <UseMark key={use.name} use={use} named={uses.length > 1} />
-          ))}
-        </span>
-      )}
+      {uses.length > 0 && <UseMarksOf uses={uses} />}
     </div>
   );
 }

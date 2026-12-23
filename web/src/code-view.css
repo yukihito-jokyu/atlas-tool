@@ -48,6 +48,7 @@
 
 /* 置く画面が高さを決めないときは、画面の高さに収める */
 .code-body {
+  container: code-body / inline-size;
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -173,4 +174,55 @@
 .code-use[data-unused] {
   color: var(--warning);
   background: var(--warning-soft);
+}
+
+.code-uses-list {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+/* 欄に収まらない印は、1 つにまとめる。開いた印は、下の行に重ねて、欄の幅で折り返す */
+.code-uses-toggle {
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--link);
+  background: var(--tint);
+  cursor: pointer;
+}
+
+.code-uses[data-collapsed] .code-uses-list {
+  display: none;
+}
+
+.code-line:has(.code-uses[data-collapsed][data-open]) {
+  z-index: 1;
+}
+
+.code-uses[data-collapsed][data-open] .code-uses-list {
+  position: absolute;
+  top: 100%;
+  right: var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: max-content;
+  max-width: calc(100cqi - 2 * var(--space-sm));
+  box-sizing: border-box;
+  padding: var(--space-xs);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.code-uses[data-collapsed][data-open] .code-use {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.code-use-count {
+  white-space: nowrap;
 }

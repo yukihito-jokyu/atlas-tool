@@ -90,7 +90,11 @@ test("1 行に印が 2 つ以上あるときは、名前を添える", async ({ 
     ]),
   );
 
-  await expect(codeLine(page, "5").locator(".code-use")).toHaveText(["ID 3ファイルが使用", "Code 1ファイルが使用"]);
+  // 欄に収まる印は、まとめずに並べる
+  const marks = codeLine(page, "5").locator(".code-use");
+  await expect(marks).toHaveText(["ID 3ファイルが使用", "Code 1ファイルが使用"]);
+  await expect(marks.last()).toBeInViewport({ ratio: 1 });
+  await expect(codeLine(page, "5").getByRole("button")).toHaveCount(0);
 });
 
 test("解析の後に書き換えたファイルには、印と説明を出さない", async ({ page }) => {
@@ -119,4 +123,36 @@ test("欄より長い行でも、印は横に送らずに見える", async ({ pa
     return body !== undefined && box.left >= body.left && box.right <= body.right;
   });
   expect(inside).toBe(true);
+});
+
+test("幅 360px で 1 行に印が 3 つあっても、名前と数を横に送らずに読める", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const names = ["InternationalSettlementCode", "InternationalSettlementCurrency", "InternationalSettlementDate"];
+  await open(page, orderCode(names.map((name) => ({ name, line: 24, users: 1, unused: false }))));
+
+  // 欄に収まらない印は 1 つにまとめ、押すと名前ごとの印を折り返して出す。最後の行で開いても、欄の中に見せる
+  const line = codeLine(page, "24");
+  await line.scrollIntoViewIfNeeded();
+  const toggle = line.getByRole("button", { name: "3つの名前" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+  const marks = line.locator(".code-use");
+  await expect(marks).toHaveText(names.map((name) => `${name} 1ファイルが使用`));
+  const outside = await marks.evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      const box = element.getBoundingClientRect();
+      const body = element.closest(".code-body");
+      const area = body?.getBoundingClientRect();
+      const inside = area !== undefined && box.left >= area.left && box.right <= area.right && body?.scrollLeft === 0;
+      return inside ? [] : [element.textContent];
+    }),
+  );
+  expect(outside).toEqual([]);
+  await Promise.all((await marks.all()).map(async (mark) => await expect(mark).toBeInViewport({ ratio: 1 })));
+
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(marks.first()).toBeHidden();
 });
