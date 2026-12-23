@@ -600,21 +600,21 @@ func arrived(f *files, parents []tree, diff []map[string]change, path string) in
 	same, unread := false, false
 
 	for i, p := range parents {
-		if _, changed := diff[i][path]; !changed {
-			_, read := p[path]
-			same, unread = true, unread || !read
-			id = f.unite(id, f.at(p, path))
+		if _, changed := diff[i][path]; changed {
+			continue
 		}
+
+		_, read := p[path]
+		same, unread = true, unread || !read
+		id = f.unite(id, f.at(p, path))
 	}
 
 	for i, p := range parents {
 		switch c, changed := diff[i][path]; {
 		case !changed:
-		case c.status == 'R':
-			if !same || unread {
-				id = f.unite(id, f.at(p, c.from))
-			}
-		case c.status != 'A' && !same:
+		case c.status == 'R' && (!same || unread):
+			id = f.unite(id, f.at(p, c.from))
+		case c.status != 'A' && c.status != 'R' && !same:
 			id = f.unite(id, f.at(p, path))
 		}
 	}
