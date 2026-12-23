@@ -46,14 +46,29 @@ test("保存できなければ、保存してある印に戻して知らせ、�
   await expect(changePlaces(page).getByRole("alert")).toHaveCount(0);
 });
 
-test("続けて押して前の分だけ保存できなくても、後で保存できた印は消さず、知らせも消す", async ({ page }) => {
+test("続けて押して前の分だけ保存できなくても、待つ間は知らせ、後で保存できた印は消さず、知らせも消す", async ({
+  page,
+}) => {
   await answerChanges(page, () => sampleChanges);
   const marks = await holdMarks(page, (method, name) => method === "PUT" && name === calcTotal, true);
+  let unblock: (() => void) | undefined;
+  await page.route("/api/projects/*/marks*", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON().function === quote) {
+      await new Promise<void>((resolve) => {
+        unblock = resolve;
+      });
+    }
+    await route.fallback();
+  });
   await page.goto(changesHash);
   await check(page, "CalcTotal").check();
   await check(page, "Quote").check();
+  const sent = page.waitForRequest(isPut(quote, true));
   marks.release();
+  await sent;
+  await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
 
+  unblock?.();
   await expect.poll(() => marks.sent).toStrictEqual([`${calcTotal} 付ける`, `${quote} 付ける`]);
   await expect(check(page, "Quote")).toBeChecked();
   await expect(check(page, "CalcTotal")).not.toBeChecked();
