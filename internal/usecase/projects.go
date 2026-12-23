@@ -92,6 +92,7 @@ type ProjectGit struct {
 	Clone           CloneFunc
 	CheckRepository CheckRepositoryFunc
 	ChangeCounts    ChangeCountsFunc
+	OpenCommit      OpenCommitFunc
 }
 
 // ProjectsUsecase は、登録したプロジェクトの一覧を作り、プロジェクトを登録する。
@@ -219,8 +220,10 @@ func (u *ProjectsUsecase) Remove(id string) error {
 	return nil
 }
 
-// ProjectSettings は、プロジェクトの設定（SET-03）。Depth と Period は、空なら初めの値にする。
+// ProjectSettings は、プロジェクトの設定（SET-03、PRJ-18）。Depth と Period は、空なら初めの値にする。
 type ProjectSettings struct {
+	// Branch は、解析するブランチ。書き方は domain.Project の Branch と同じ。
+	Branch    string
 	Skip      []string
 	SkipTests bool
 	Depth     string
@@ -235,13 +238,20 @@ func (u *ProjectsUsecase) Settings(id string) (ProjectSettings, error) {
 	}
 
 	return ProjectSettings{
-		Skip: project.Skip, SkipTests: project.SkipTests, Depth: project.Depth, Period: project.Period,
+		Branch: project.Branch, Skip: project.Skip, SkipTests: project.SkipTests,
+		Depth: project.Depth, Period: project.Period,
 	}, nil
 }
 
-// SaveSettings は、id のプロジェクトの設定を置き換える。解析しないフォルダとテストは、次に解析したときに効く。
-// 登録していなければ ErrProjectNotFound を返す。
+// SaveSettings は、id のプロジェクトの設定を置き換える。ブランチ、解析しないフォルダ、テストは、次に解析したときに効く。
+// ブランチがあるかは確かめない。なければ、解析が domain.ErrBranchNotFound で失敗する。
+// git がブランチの名前として受けない名前なら ErrBadBranchName を、登録していなければ ErrProjectNotFound を返す。
 func (u *ProjectsUsecase) SaveSettings(id string, settings ProjectSettings) error {
+	branch := strings.TrimSpace(settings.Branch)
+	if branch != "" && !domain.IsBranchName(branch) {
+		return fmt.Errorf("save settings of %s: %w", id, ErrBadBranchName)
+	}
+
 	// 追加や外すのと同時に読んで書き戻すと、その登録が消えるので、1 つずつにする
 	u.adding.Lock()
 	defer u.adding.Unlock()
@@ -257,6 +267,7 @@ func (u *ProjectsUsecase) SaveSettings(id string, settings ProjectSettings) erro
 	}
 
 	projects = slices.Clone(projects)
+	projects[i].Branch = branch
 	projects[i].Skip = cleanFolders(settings.Skip)
 	projects[i].SkipTests = settings.SkipTests
 	projects[i].Depth = settings.Depth

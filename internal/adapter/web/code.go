@@ -33,6 +33,8 @@ type CodeUse struct {
 	Users int `json:"users"`
 	// Unused は、関数かメソッドが、テストも含めてどこからも使われていないこと。Users は 0 になる。
 	Unused bool `json:"unused"`
+	// Function は、Unused のときの、関数とメソッドの FullName。ほかは空にする。
+	Function string `json:"function"`
 }
 
 // CodeToken は、1 行の中の、同じ種類が続く部分。
@@ -78,7 +80,7 @@ var codeProblems = []struct {
 
 func handleCode(logger *slog.Logger, projects Projects) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		code, err := projects.Code(r.PathValue("id"), r.URL.Query().Get("file"))
+		code, err := projects.Code(r.Context(), r.PathValue("id"), r.URL.Query().Get("file"))
 		if problem := codeProblem(err); problem != "" {
 			// 消えたのか、リポジトリの外を指すリンクなのかを調べられるよう、記録に出す
 			logger.WarnContext(r.Context(), "code not shown", "path", r.URL.Path, "error", err)
@@ -149,7 +151,9 @@ func newCodeResponse(code usecase.Code) CodeResponse {
 	}
 
 	for _, use := range code.Uses {
-		res.Uses = append(res.Uses, CodeUse{Name: use.Name, Line: use.Line, Users: use.Users, Unused: use.Unused})
+		res.Uses = append(res.Uses, CodeUse{
+			Name: use.Name, Line: use.Line, Users: use.Users, Unused: use.Unused, Function: use.Function,
+		})
 	}
 
 	return res

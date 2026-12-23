@@ -37,7 +37,7 @@ func TestHotspotsAreOrderedByScore(t *testing.T) {
 
 	var asked []string
 
-	counts := func(_ context.Context, dir string, from time.Time) (map[string]int, error) {
+	counts := func(_ context.Context, dir, _ string, from time.Time) (map[string]int, error) {
 		asked = append(asked, dir+" "+from.Format(time.DateOnly))
 
 		return map[string]int{"b.go": 2, "c.go": 2, "e.go": 7, "d.go": 4}, nil
@@ -71,7 +71,7 @@ func TestHotspotsFailWhenTheHistoryCannotBeRead(t *testing.T) {
 	t.Parallel()
 
 	readErr := errors.New("git rev-list: exit status 128")
-	counts := func(context.Context, string, time.Time) (map[string]int, error) { return nil, readErr }
+	counts := func(context.Context, string, string, time.Time) (map[string]int, error) { return nil, readErr }
 	u := NewProjectsUsecase(packagesSaved(), findGoModAtTop, ProjectGit{ChangeCounts: counts}, home, fakeRuns(nil))
 
 	if _, err := u.Hotspots(t.Context(), "shop-api", time.Time{}); !errors.Is(err, readErr) {
@@ -83,7 +83,7 @@ func TestHotspotsFailWhenTheHistoryCannotBeRead(t *testing.T) {
 func TestHotspotsWithoutAProjectOrAnalysis(t *testing.T) {
 	t.Parallel()
 
-	counts := func(context.Context, string, time.Time) (map[string]int, error) {
+	counts := func(context.Context, string, string, time.Time) (map[string]int, error) {
 		t.Error("ChangeCounts was called")
 
 		return map[string]int{}, nil

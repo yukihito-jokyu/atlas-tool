@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -16,7 +17,7 @@ func TestSettingsAPI(t *testing.T) {
 	t.Parallel()
 
 	projects := &projectList{settings: map[string]usecase.ProjectSettings{
-		"shop-api":   {Skip: []string{"vendor/"}},
+		"shop-api":   {Branch: "feature/pay", Skip: []string{"vendor/"}},
 		"market-api": {SkipTests: true, Depth: "all", Period: domain.Churn1Year},
 	}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
@@ -26,8 +27,12 @@ func TestSettingsAPI(t *testing.T) {
 		want int
 		body string
 	}{
-		{"shop-api", http.StatusOK, `{"skip":["vendor/"],"tests":true,"depth":"3","period":"90d"}`},
-		{"market-api", http.StatusOK, `{"skip":[],"tests":false,"depth":"all","period":"1y"}`},
+		{
+			"shop-api",
+			http.StatusOK,
+			`{"branch":"feature/pay","skip":["vendor/"],"tests":true,"depth":"3","period":"90d"}`,
+		},
+		{"market-api", http.StatusOK, `{"branch":"","skip":[],"tests":false,"depth":"all","period":"1y"}`},
 		{"missing", http.StatusNotFound, "404 page not found"},
 	}
 	for _, tt := range tests {
@@ -52,20 +57,33 @@ func TestSaveSettingsAPI(t *testing.T) {
 		{
 			"別のサイトからは書けない",
 			url,
-			`{"skip":[],"tests":true,"depth":"3","period":"90d"}`,
+			`{"branch":"","skip":[],"tests":true,"depth":"3","period":"90d"}`,
 			"cross-site",
 			http.StatusForbidden,
 		},
-		{"tests がない", url, `{"skip":[],"depth":"3","period":"90d"}`, "same-origin", http.StatusBadRequest},
-		{"知らない深さ", url, `{"skip":[],"tests":true,"depth":"2","period":"90d"}`, "same-origin", http.StatusBadRequest},
-		{"知らない期間", url, `{"skip":[],"tests":true,"depth":"3","period":"7d"}`, "same-origin", http.StatusBadRequest},
+		{"tests がない", url, `{"branch":"","skip":[],"depth":"3","period":"90d"}`, "same-origin", http.StatusBadRequest},
+		{
+			"branch がない",
+			url,
+			`{"skip":[],"tests":true,"depth":"3","period":"90d"}`,
+			"same-origin",
+			http.StatusBadRequest,
+		},
+		{
+			"知らない深さ", url, `{"branch":"","skip":[],"tests":true,"depth":"2","period":"90d"}`,
+			"same-origin", http.StatusBadRequest,
+		},
+		{
+			"知らない期間", url, `{"branch":"","skip":[],"tests":true,"depth":"3","period":"7d"}`,
+			"same-origin", http.StatusBadRequest,
+		},
 		{"壊れた JSON", url, `{`, "same-origin", http.StatusBadRequest},
 		{
 			"登録していない", base + "/api/projects/missing/settings",
-			`{"skip":[],"tests":true,"depth":"3","period":"90d"}`, "same-origin", http.StatusNotFound,
+			`{"branch":"","skip":[],"tests":true,"depth":"3","period":"90d"}`, "same-origin", http.StatusNotFound,
 		},
 		{
-			"保存する", url, `{"skip":["internal/db/"],"tests":false,"depth":"all","period":"30d"}`,
+			"保存する", url, `{"branch":"dev","skip":["internal/db/"],"tests":false,"depth":"all","period":"30d"}`,
 			"same-origin", http.StatusNoContent,
 		},
 	}
@@ -76,10 +94,28 @@ func TestSaveSettingsAPI(t *testing.T) {
 	}
 
 	want := usecase.ProjectSettings{
-		Skip: []string{"internal/db/"}, SkipTests: true, Depth: "all", Period: domain.Churn30Days,
+		Branch: "dev", Skip: []string{"internal/db/"}, SkipTests: true, Depth: "all", Period: domain.Churn30Days,
 	}
 	if got := projects.settings["shop-api"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("saved %+v, want %+v", got, want)
+	}
+}
+
+// ブランチの名前として使えない名前は、要求の誤りとする
+func TestSaveSettingsAPIRefusesABadBranchName(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{
+		settings:    map[string]usecase.ProjectSettings{"shop-api": {}},
+		settingsErr: fmt.Errorf("save settings of shop-api: %w", usecase.ErrBadBranchName),
+	}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	body := `{"branch":"release\nnext","skip":[],"tests":true,"depth":"3","period":"90d"}`
+
+	got := putSettings(t, base+"/api/projects/shop-api/settings", body, "same-origin")
+	if got != http.StatusBadRequest {
+		t.Errorf("status %d, want %d", got, http.StatusBadRequest)
 	}
 }
 

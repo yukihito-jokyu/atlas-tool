@@ -18,7 +18,7 @@ func TestCodeReadsAnAnalyzedFile(t *testing.T) {
 
 	saved, _ := codeSaved(t, time.Now().Add(time.Hour))
 
-	got, err := newProjects(saved, home).Code("shop-api", "order/order.go")
+	got, err := newProjects(saved, home).Code(t.Context(), "shop-api", "order/order.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestCodeTellsTheFileChangedAfterTheAnalysis(t *testing.T) {
 
 	saved, _ := codeSaved(t, time.Now().Add(-time.Hour))
 
-	got, err := newProjects(saved, home).Code("shop-api", "order/order.go")
+	got, err := newProjects(saved, home).Code(t.Context(), "shop-api", "order/order.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestCodeRefusesAFileOutsideTheAnalysis(t *testing.T) {
 	paths := []string{"order/../order/order.go", "../secret.go", filepath.Join(dir, "order", "order.go"), "order", ""}
 
 	for _, path := range paths {
-		if _, err := newProjects(saved, home).Code("shop-api", path); !errors.Is(err, ErrCodeNotAnalyzed) {
+		if _, err := newProjects(saved, home).Code(t.Context(), "shop-api", path); !errors.Is(err, ErrCodeNotAnalyzed) {
 			t.Errorf("Code(%q) error = %v, want %v", path, err, ErrCodeNotAnalyzed)
 		}
 	}
@@ -76,7 +76,7 @@ func TestCodeDoesNotFollowALinkOutOfTheRepository(t *testing.T) {
 	saved, _ := codeSaved(t, time.Now())
 
 	for _, path := range []string{"link.go", "gone.go"} {
-		_, err := newProjects(saved, home).Code("shop-api", path)
+		_, err := newProjects(saved, home).Code(t.Context(), "shop-api", path)
 		if !errors.Is(err, ErrCodeUnreadable) {
 			t.Errorf("Code(%q) error = %v, want %v", path, err, ErrCodeUnreadable)
 		}
@@ -110,7 +110,7 @@ func TestCodeLeavesOutDefinitionsItCannotOpen(t *testing.T) {
 		{Line: 1, Column: 7, Definition: 3},
 	}}}
 
-	got, err := newProjects(saved, home).Code("shop-api", "use.go")
+	got, err := newProjects(saved, home).Code(t.Context(), "shop-api", "use.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,8 @@ func TestCodeRefusesALargeFile(t *testing.T) {
 	saved, dir := codeSaved(t, time.Now())
 	writeFile(t, filepath.Join(dir, "order", "order.go"), strings.Repeat("/", maxCodeSize+1))
 
-	if _, err := newProjects(saved, home).Code("shop-api", "order/order.go"); !errors.Is(err, ErrCodeTooLarge) {
+	_, err := newProjects(saved, home).Code(t.Context(), "shop-api", "order/order.go")
+	if !errors.Is(err, ErrCodeTooLarge) {
 		t.Errorf("Code() error = %v, want %v", err, ErrCodeTooLarge)
 	}
 }
@@ -137,11 +138,13 @@ func TestCodeOfAnUnknownOrUnanalyzedProject(t *testing.T) {
 
 	saved, _ := codeSaved(t, time.Now())
 
-	if _, err := newProjects(saved, home).Code("nope", "order/order.go"); !errors.Is(err, ErrProjectNotFound) {
+	_, err := newProjects(saved, home).Code(t.Context(), "nope", "order/order.go")
+	if !errors.Is(err, ErrProjectNotFound) {
 		t.Errorf("Code(nope) error = %v, want %v", err, ErrProjectNotFound)
 	}
 
-	if _, err := newProjects(saved, home).Code("new-api", "order/order.go"); !errors.Is(err, ErrNotAnalyzed) {
+	_, err = newProjects(saved, home).Code(t.Context(), "new-api", "order/order.go")
+	if !errors.Is(err, ErrNotAnalyzed) {
 		t.Errorf("Code(new-api) error = %v, want %v", err, ErrNotAnalyzed)
 	}
 }

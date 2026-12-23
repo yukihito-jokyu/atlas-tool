@@ -46,7 +46,7 @@ type Projects interface {
 	Overview(id string) (usecase.Overview, error)
 	// Code は、保存した解析結果にある path のファイルのコードを返す。返すエラーは Packages と同じほか、
 	// usecase.ErrCodeNotAnalyzed、usecase.ErrCodeUnreadable、usecase.ErrCodeTooLarge を返す。
-	Code(id, path string) (usecase.Code, error)
+	Code(ctx context.Context, id, path string) (usecase.Code, error)
 	// FileMap は、保存した解析結果から、path のファイルの前後を返す。返すエラーは Packages と同じ。
 	FileMap(id, path string) (usecase.FileView, error)
 	// FunctionMap は、保存した解析結果から、choice の関数の前後と届く入口を返す。limit は、呼んでいる側をたどる段の上限で、0 ならすべてたどる。返すエラーは Packages と同じ。

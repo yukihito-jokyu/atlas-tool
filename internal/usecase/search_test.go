@@ -121,7 +121,7 @@ func TestSearchCodeStopsWhenCanceled(t *testing.T) {
 
 	// 残りのファイルを読まない
 	files := []domain.File{{Path: "order/order.go"}}
-	if got := searchFiles(ctx, root, files, domain.NewCodeQuery([]string{"a"})); got[0].count != 0 {
+	if got := searchFiles(ctx, codeSource{root: root}, files, domain.NewCodeQuery([]string{"a"})); got[0].count != 0 {
 		t.Errorf("searchFiles() = %+v, want nothing", got)
 	}
 }
