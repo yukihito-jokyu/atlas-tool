@@ -236,6 +236,9 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 		config.BuildFlags = []string{readonly}
 	}
 
+	// -trimpath があると、go は cgo の写しを置き場所によらず使い回し、写しの //line が先に写したフォルダを指す。
+	config.BuildFlags = append(config.BuildFlags, "-trimpath=false")
+
 	patterns := make([]string, 0, len(r.modules))
 	for _, m := range r.modules {
 		patterns = append(patterns, "."+fromRoot(r.dir, m.dir)+"/...")
