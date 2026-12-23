@@ -150,11 +150,15 @@
   background: var(--tint);
 }
 
+/* 長い行でも横に送らずに読めるよう、印を欄の右の端に留める。下のコードは、印の地の色で隠す */
 .code-uses {
+  position: sticky;
+  right: 0;
   display: flex;
   gap: var(--space-xs);
   margin-left: auto;
-  padding: 0 var(--space-lg) 0 var(--space-lg);
+  padding: 0 var(--space-lg);
+  background: var(--tint);
 }
 
 .code-use {
