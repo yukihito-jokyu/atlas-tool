@@ -62,15 +62,21 @@
 }
 
 .hotspot-code-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
   margin: 0;
   padding: var(--space-md) var(--space-lg);
   border-top: 1px solid var(--hairline);
   font-size: 13px;
-  text-align: right;
+  color: var(--muted);
 }
 
 .hotspot-code-foot a {
+  margin-left: auto;
   color: var(--link);
+  white-space: nowrap;
 }
 
 .hotspot-table {

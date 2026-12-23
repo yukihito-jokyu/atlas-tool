@@ -144,3 +144,29 @@
   width: 100%;
   height: 320px;
 }
+
+/* HOT-08。画面案 Fin-Hotspot の、名前の行の地の色と、右の印 */
+.code-line[data-used] {
+  background: var(--tint);
+}
+
+.code-uses {
+  display: flex;
+  gap: var(--space-xs);
+  margin-left: auto;
+  padding: 0 var(--space-lg) 0 var(--space-lg);
+}
+
+.code-use {
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--link);
+  background: var(--tint);
+}
+
+.code-use[data-unused] {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
