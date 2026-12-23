@@ -128,6 +128,8 @@ test("HOT-06。絞り込みで一度 0 件になっても、出していた件�
 for (const [name, param] of [
   ["テスト", "tests=hide"],
   ["フォルダ", "folder=nothing"],
+  ["テスト", "tests="],
+  ["フォルダ", "folder="],
 ] as const) {
   test(`HOT-05。URL の ${param} を開いて「すべて」を選ぶと、URL から外す`, async ({ page }) => {
     await answer(page);

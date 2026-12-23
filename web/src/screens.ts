@@ -138,13 +138,13 @@ export function replaceScreenParams(next: Record<string, string>) {
   globalThis.location.replace(screenParamsHref(next));
 }
 
-// 値が壊れていれば initial を返す。URL と同じ値への書き換えは、履歴に積まないように無視する。壊れた値は、initial を選んでも書き換える
+// 値が壊れていれば initial を返す。URL と同じ値への書き換えは、履歴に積まないように無視する。壊れた値と空の値は、initial を選んでも書き換える
 export function useScreenParam(name: string, initial: string, isValid: (value: string) => boolean) {
   const param = useSyncExternalStore(subscribe, () => splitHash().params.get(name));
   const value = param !== null && isValid(param) ? param : initial;
 
   function setValue(next: string) {
-    if (next !== (param ?? initial)) {
+    if (param === "" || next !== (param ?? initial)) {
       setScreenParams({ [name]: next });
     }
   }
