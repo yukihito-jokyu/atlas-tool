@@ -54,8 +54,9 @@ func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[st
 		return nil, gitError(ctx, "change counts", err)
 	}
 
+	// 数えるのは期間の中のマージでないコミットだけなので、それがなければ、子孫の差分も読まない
 	commits := inPeriod(listed, from)
-	if len(commits) == 0 {
+	if !slices.ContainsFunc(commits, func(c commit) bool { return c.recent && !c.merge() }) {
 		return map[string]int{}, nil
 	}
 
