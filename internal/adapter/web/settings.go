@@ -99,5 +99,11 @@ func failSettings(w http.ResponseWriter, r *http.Request, logger *slog.Logger, e
 		return
 	}
 
+	if errors.Is(err, usecase.ErrBadBranchName) {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+
+		return
+	}
+
 	fail(w, r, logger, err)
 }

@@ -7,20 +7,20 @@ import { splitFolders } from "./folders";
 import { RemoveDialog } from "./project-actions";
 import { depths, periods } from "./project-defaults";
 import { screenHref } from "./screens";
-import { saveSettings } from "./settings-api";
+import { BadBranchError, saveSettings } from "./settings-api";
 import { showToast } from "./toast";
 
 function useSaved(project: string, saved: ProjectSettings) {
   const [settings, setSettings] = useState(saved);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<"badBranch" | "unsaved" | null>(null);
 
   async function send(next: ProjectSettings) {
     try {
       await saveSettings(project, next);
-      setFailed(false);
+      setProblem(null);
       showToast("保存しました。ブランチ、解析しないフォルダ、テストは、次に解析したときに効きます");
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setProblem(error instanceof BadBranchError ? "badBranch" : "unsaved");
     }
   }
 
@@ -29,7 +29,7 @@ function useSaved(project: string, saved: ProjectSettings) {
     void send(next);
   }
 
-  return { settings, failed, save };
+  return { settings, problem, save };
 }
 
 function RemoveCard({ item }: { item: ProjectItem }) {
@@ -108,7 +108,8 @@ function TextSetting({
 }
 
 export function SettingsForm({ settings: saved, item }: { settings: ProjectSettings; item: ProjectItem }) {
-  const { settings, failed, save } = useSaved(item.name, saved);
+  const { settings, problem, save } = useSaved(item.name, saved);
+  const failed = problem !== null;
   const id = useId();
   const skip = settings.skip ?? [];
 
@@ -188,7 +189,9 @@ export function SettingsForm({ settings: saved, item }: { settings: ProjectSetti
         </div>
         {failed && (
           <p className="project-settings-problem" role="alert">
-            保存できませんでした。atlas が動いているかを確かめてください。
+            {problem === "badBranch"
+              ? "保存できませんでした。ブランチの名前に使えない文字か書き方があります。"
+              : "保存できませんでした。atlas が動いているかを確かめてください。"}
           </p>
         )}
       </section>

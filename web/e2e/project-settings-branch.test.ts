@@ -66,3 +66,18 @@ test("ブランチを変えてすぐ「解析する」を押すと、保存し�
 
   await expect.poll(() => analyzed).toStrictEqual(["feature/pay"]);
 });
+
+test("ブランチの名前として使えない名前は、保存できない理由を、その名前のことと出す", async ({ page }) => {
+  await answerProjects(page, [shopApi]);
+  await page.route("/api/projects/shop-api/settings", (route) =>
+    route.request().method() === "PUT" ? route.fulfill({ status: 400 }) : route.fulfill({ json: initial }),
+  );
+  await page.goto("/#/project-settings?project=shop-api");
+
+  await branchInput(page).fill("release next");
+  await branchInput(page).press("Enter");
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "保存できませんでした。ブランチの名前に使えない文字か書き方があります。",
+  );
+});

@@ -125,3 +125,20 @@ func TestSaveSettingsKeepsCleanedFolders(t *testing.T) {
 		}
 	}
 }
+
+// PRJ-18。git がブランチの名前として受けない名前は、保存せずに ErrBadBranchName を返す
+func TestSaveSettingsRefusesABadBranchName(t *testing.T) {
+	t.Parallel()
+
+	saved := &savedProjects{projects: []domain.Project{{ID: "shop-api", Dir: "/src/shop-api", Branch: "main"}}}
+	projects := newProjects(saved, "")
+
+	settings := ProjectSettings{Branch: "release\nnext", Depth: "3", Period: domain.Churn90Days}
+	if err := projects.SaveSettings("shop-api", settings); !errors.Is(err, ErrBadBranchName) {
+		t.Errorf("SaveSettings() error = %v, want ErrBadBranchName", err)
+	}
+
+	if saved.saved != nil {
+		t.Errorf("saved %+v, want nothing saved", saved.saved)
+	}
+}

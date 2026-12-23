@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -97,6 +98,27 @@ func TestSaveSettingsAPI(t *testing.T) {
 	}
 	if got := projects.settings["shop-api"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("saved %+v, want %+v", got, want)
+	}
+}
+
+// ブランチの名前として使えない名前は、要求の誤りとする
+func TestSaveSettingsAPIRefusesABadBranchName(t *testing.T) {
+	t.Parallel()
+
+	projects := &projectList{
+		settings:    map[string]usecase.ProjectSettings{"shop-api": {}},
+		settingsErr: fmt.Errorf("save settings of shop-api: %w", usecase.ErrBadBranchName),
+	}
+	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
+
+	body := `{"branch":"release\nnext","skip":[],"tests":true,"depth":"3","period":"90d"}`
+	if got := putSettings(
+		t,
+		base+"/api/projects/shop-api/settings",
+		body,
+		"same-origin",
+	); got != http.StatusBadRequest {
+		t.Errorf("status %d, want %d", got, http.StatusBadRequest)
 	}
 }
 

@@ -276,3 +276,24 @@ func importCommits(t *testing.T, dir, stream string) {
 		t.Fatalf("git fast-import: %v\n%s", err, out)
 	}
 }
+
+// domain.IsBranchName は、git check-ref-format --branch と同じ名前を受ける
+func TestIsBranchNameAgreesWithGit(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+
+	for _, name := range []string{
+		"main", "feature/pay", "日本語", "a.b", "a-", "a/-b", "@", "a@b", "@/x", "a]", "a{", "HEAD/x", "x/HEAD",
+		"release\nnext", "a\tb", "a\x7fb", "a b", "a..b", "a.lock", "a.lock/b", "a/b.lock", ".a", "a/.b", "a.",
+		"a/", "/a", "a//b", "a@{b", "@{-1}", "a\\b", "-a", "-", "a~", "a^", "a:", "a?", "a*", "a[", "HEAD", ".", "..",
+	} {
+		cmd := exec.CommandContext(t.Context(), "git", "check-ref-format", "--branch", name)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+
+		if got, want := domain.IsBranchName(name), cmd.Run() == nil; got != want {
+			t.Errorf("IsBranchName(%q) = %v, git check-ref-format --branch accepts it: %v", name, got, want)
+		}
+	}
+}

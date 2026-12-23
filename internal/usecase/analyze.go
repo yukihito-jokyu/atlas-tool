@@ -16,6 +16,8 @@ import (
 var (
 	// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
 	ErrProjectNotFound = errors.New("project not found")
+	// ErrBadBranchName は、git がブランチの名前として受けない名前を、解析するブランチにしようとしたことを表す。
+	ErrBadBranchName = errors.New("bad branch name")
 	// ErrNotAnalyzed は、使える解析結果がないことを表す。まだ解析していないときと、保存した結果が古いか読めないとき。
 	ErrNotAnalyzed = errors.New("not analyzed")
 	// ErrStopped は、前の起動で、解析の途中で atlas を止めたことを表す。

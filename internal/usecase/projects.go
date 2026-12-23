@@ -245,8 +245,13 @@ func (u *ProjectsUsecase) Settings(id string) (ProjectSettings, error) {
 
 // SaveSettings は、id のプロジェクトの設定を置き換える。ブランチ、解析しないフォルダ、テストは、次に解析したときに効く。
 // ブランチがあるかは確かめない。なければ、解析が domain.ErrBranchNotFound で失敗する。
-// 登録していなければ ErrProjectNotFound を返す。
+// git がブランチの名前として受けない名前なら ErrBadBranchName を、登録していなければ ErrProjectNotFound を返す。
 func (u *ProjectsUsecase) SaveSettings(id string, settings ProjectSettings) error {
+	branch := strings.TrimSpace(settings.Branch)
+	if branch != "" && !domain.IsBranchName(branch) {
+		return fmt.Errorf("save settings of %s: %w", id, ErrBadBranchName)
+	}
+
 	// 追加や外すのと同時に読んで書き戻すと、その登録が消えるので、1 つずつにする
 	u.adding.Lock()
 	defer u.adding.Unlock()
@@ -262,7 +267,7 @@ func (u *ProjectsUsecase) SaveSettings(id string, settings ProjectSettings) erro
 	}
 
 	projects = slices.Clone(projects)
-	projects[i].Branch = strings.TrimSpace(settings.Branch)
+	projects[i].Branch = branch
 	projects[i].Skip = cleanFolders(settings.Skip)
 	projects[i].SkipTests = settings.SkipTests
 	projects[i].Depth = settings.Depth
