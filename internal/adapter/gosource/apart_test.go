@@ -197,6 +197,68 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 	assertNoProcess(t, compiler)
 }
 
+// ANA-20。go のグループを調べる ps が答えなくても、子が自分で終わるのを待つ期限（7 秒）より早く止まる。
+func TestLoadApartStopsSoonWhenPsHangs(t *testing.T) {
+	// 割り込みで止まらないコンパイラは、ps で調べられなければ残るので、テストの後に終わらせる
+	bin := t.TempDir()
+	called := filepath.Join(bin, "called")
+	release := filepath.Join(bin, "release")
+	compiler := filepath.Join(bin, "cc")
+	script := "#!/bin/sh\ntrap '' INT\ntouch " + called + "\n" +
+		"i=0\nwhile [ $i -lt 300 ] && [ ! -f " + release + " ]; do sleep 0.1; i=$((i+1)); done\n"
+	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
+	if err := os.WriteFile(compiler, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:gosec // ps の代わりに動かすので、実行できるようにする
+	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		//nolint:errcheck // 印のファイルを置くだけで、置けなくても 30 秒で終わる
+		os.WriteFile(release, nil, 0o600)
+	})
+
+	t.Setenv("CC", compiler)
+	t.Setenv("CGO_ENABLED", "1")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": "module example.com/one\n\ngo 1.22\n",
+		"a.go":   "package one\n\n// " + rand.Text() + "\n\nimport \"C\"\n",
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := LoadApart(os.Args[0], serveApartArg)(ctx, dir, domain.Scope{}, func(domain.Progress) {})
+		done <- err
+	}()
+
+	for !exists(called) {
+		select {
+		case err := <-done:
+			t.Fatalf("LoadApart() returned before go called the compiler: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	start := time.Now()
+
+	cancel()
+
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("LoadApart() error = %v, want %v", err, context.Canceled)
+	}
+
+	if took := time.Since(start); took >= 5*time.Second {
+		t.Errorf("LoadApart() took %v to stop, want less than 5s", took)
+	}
+}
+
 // 止める合図を送っても、プロセスが消えるまでには少しかかるので、消えるまで見る。
 // 期限は、残ったときに数十秒動き続ける、止まらないプロセスより短くする
 func assertNoProcess(t *testing.T, mark string) {
