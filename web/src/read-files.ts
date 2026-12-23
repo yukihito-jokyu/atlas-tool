@@ -43,6 +43,10 @@ class ReadLine {
   #read: ReadFiles = { kind: "loading" };
   readonly #waiting: string[] = [];
   #failed = false;
+  // 開き直して読み直す間。前に読んだ印は、ほかのタブで外して足し直した前のものかもしれないので、出さず、移っても比べない
+  #rereading = false;
+  // 一覧から外した後。列に残った分を、足し直したプロジェクトに送らない
+  #forgotten = false;
   #shown: ReadFiles = { kind: "loading" };
   readonly #listeners = new Set<() => void>();
 
@@ -60,8 +64,13 @@ class ReadLine {
   // 開くたびに読み直し、ほかのタブで読んだファイルと、ほかのタブで外して足し直したことも入れる
   open() {
     this.#failed = false;
+    this.#rereading = true;
     this.#publish();
     this.#reload();
+  }
+
+  forget() {
+    this.#forgotten = true;
   }
 
   #reload() {
@@ -71,6 +80,7 @@ class ReadLine {
       } catch {
         this.#read = { kind: "unreadable" };
       }
+      this.#rereading = false;
       this.#publish();
     });
   }
@@ -80,14 +90,14 @@ class ReadLine {
       return;
     }
     this.#waiting.push(path);
-    this.#failed = false;
     this.#publish();
     this.#enqueue(async () => {
       // 読めなかった後は送らない。送ると、読めなかったと出している画面と、保存先が食い違う
-      if (this.#read.kind === "read") {
+      if (!this.#forgotten && this.#read.kind === "read" && !this.#read.files.has(path)) {
         try {
           await saveReadFile(this.#project, { file: path });
           this.#read = { ...this.#read, files: new Set(this.#read.files).add(path) };
+          this.#failed = false;
         } catch {
           // 付いたように見えて残らないことのないよう、保存してある記録を読み直して戻す
           this.#failed = true;
@@ -108,7 +118,9 @@ class ReadLine {
   }
 
   #publish() {
-    if (this.#read.kind === "read") {
+    if (this.#rereading) {
+      this.#shown = { kind: "loading" };
+    } else if (this.#read.kind === "read") {
       this.#shown = { kind: "read", files: new Set([...this.#read.files, ...this.#waiting]), failed: this.#failed };
     } else {
       this.#shown = this.#read;
@@ -145,5 +157,6 @@ export function useReadFiles(project: string) {
 
 // 外した後に同じ名前のフォルダを足すと、同じ ID を使い直すので、読み直すまで前の印を出さないよう、列ごと捨てる
 export function forgetReadFiles(project: string) {
+  lines.get(project)?.forget();
   lines.delete(project);
 }
