@@ -55,10 +55,6 @@ func (s Scope) Equal(other Scope) bool {
 	return s.SkipTests == other.SkipTests && slices.Equal(folderSet(s.Skip), folderSet(other.Skip))
 }
 
-func folderSet(folders []string) []string {
-	return slices.Compact(slices.Sorted(slices.Values(folders)))
-}
-
 // Scope は、p を解析する範囲を返す。
 func (p Project) Scope() Scope {
 	return Scope{Skip: p.Skip, SkipTests: p.SkipTests}
@@ -101,4 +97,8 @@ func IsBranchName(name string) bool {
 	}
 
 	return true
+}
+
+func folderSet(folders []string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(folders)))
 }
