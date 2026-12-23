@@ -13,22 +13,16 @@ import { showToast } from "./toast";
 function useSaved(project: string, saved: ProjectSettings) {
   const [settings, setSettings] = useState(saved);
   const [failed, setFailed] = useState(false);
-  // 続けて変えても、後に変えた設定が残るよう、送るのを 1 つずつにする
-  const queue = useRef(Promise.resolve());
 
   function save(next: ProjectSettings) {
     setSettings(next);
-    const previous = queue.current;
-    queue.current = (async () => {
-      await previous;
-      try {
-        await saveSettings(project, next);
+    saveSettings(project, next).then(
+      () => {
         setFailed(false);
         showToast("保存しました。解析しないフォルダとテストは、次に解析したときに効きます");
-      } catch {
-        setFailed(true);
-      }
-    })();
+      },
+      () => setFailed(true),
+    );
   }
 
   return { settings, failed, save };
@@ -78,7 +72,8 @@ export function SettingsForm({ settings: saved, item }: { settings: ProjectSetti
 
   function saveSkip(value: string) {
     const next = splitFolders(value);
-    if (next.join(",") !== skip.join(",")) {
+    // 保存できなかったときは、同じ値でも送り直す
+    if (failed || next.join(",") !== skip.join(",")) {
       save({ ...settings, skip: next });
     }
   }

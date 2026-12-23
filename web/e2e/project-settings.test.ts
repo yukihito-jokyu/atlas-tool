@@ -110,6 +110,114 @@ test("保存できなければ、その理由を出す", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("保存できませんでした。atlas が動いているかを確かめてください。");
 });
 
+// 1 つ目の PUT を、release を呼ぶまで止める。送られた順ではなく、終わった順に覚えるので、遅れた保存が後の保存を上書きすると、それが残る
+async function holdFirstSave(page: Page) {
+  const server = { settings: initial, puts: 0, release: () => {} };
+  const held = new Promise<void>((resolve) => {
+    server.release = resolve;
+  });
+  await page.route(settingsAPI, async (route) => {
+    if (route.request().method() !== "PUT") {
+      await route.fulfill({ json: server.settings });
+      return;
+    }
+    server.puts += 1;
+    const sent = route.request().postDataJSON() as ProjectSettings;
+    if (server.puts === 1) {
+      await held;
+    }
+    server.settings = sent;
+    await route.fulfill({ status: noContent });
+  });
+  return server;
+}
+
+test("開き直しても、前に開いたときの保存が終わってから読み、後の変更を残す", async ({ page }) => {
+  await answerProjects(page, [shopApi]);
+  const server = await holdFirstSave(page);
+  await page.goto("/#/project-settings?project=shop-api");
+
+  await skipInput(page).fill("internal/db/");
+  const first = page.waitForRequest((request) => request.method() === "PUT");
+  await skipInput(page).press("Enter");
+  await first;
+  await page.evaluate(() => {
+    globalThis.location.hash = "/projects";
+  });
+  await expect(skipInput(page)).toHaveCount(0);
+  await page.evaluate(() => {
+    globalThis.location.hash = "/project-settings?project=shop-api";
+  });
+  // 直す前は、保存が止まっている間に設定を読んで出していた。直した後は、保存が終わるまで出さない
+  await testsSwitch(page)
+    .waitFor({ timeout: 1000 })
+    .catch(() => undefined);
+  server.release();
+  await testsSwitch(page).click();
+
+  await expect.poll(() => server.settings).toStrictEqual({ ...initial, skip: ["internal/db/"], tests: false });
+});
+
+test("解析しないフォルダを変えてすぐ「解析する」を押すと、保存してから解析を頼む", async ({ page }) => {
+  await answerProjects(page, [shopApi]);
+  const server = await holdFirstSave(page);
+  const analyzed: (string[] | null)[] = [];
+  await page.route("/api/projects/shop-api/analysis", async (route) => {
+    if (route.request().method() === "POST") {
+      analyzed.push(server.settings.skip);
+    }
+    await route.fallback();
+  });
+  await page.goto("/#/project-settings?project=shop-api");
+
+  await skipInput(page).fill("internal/db/");
+  await page.getByRole("button", { name: "解析する", exact: true }).click();
+  // 直す前は、保存が止まっている間に解析を頼んでいた。頼まなければ、待ってから保存を進める
+  await page
+    .waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/analysis"), {
+      timeout: 1000,
+    })
+    .catch(() => undefined);
+  server.release();
+
+  await expect.poll(() => analyzed).toStrictEqual([["internal/db/"]]);
+});
+
+test("解析しないフォルダを保存できなければ、同じ値でも送り直せる", async ({ page }) => {
+  await answerProjects(page, [shopApi]);
+  const puts: ProjectSettings[] = [];
+  await page.route(settingsAPI, async (route) => {
+    if (route.request().method() !== "PUT") {
+      await route.fulfill({ json: initial });
+      return;
+    }
+    puts.push(route.request().postDataJSON() as ProjectSettings);
+    await route.fulfill({ status: puts.length === 1 ? 500 : noContent });
+  });
+  await page.goto("/#/project-settings?project=shop-api");
+
+  await skipInput(page).fill("internal/db/");
+  await skipInput(page).press("Enter");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await skipInput(page).press("Enter");
+
+  await expect.poll(() => puts.length).toBe(2);
+  expect(puts[1]).toStrictEqual({ ...initial, skip: ["internal/db/"] });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("幅 320px でも、区切りのない長いプロジェクトの名前を折り返して収める", async ({ page }) => {
+  const name = "verylongrepositoryname".repeat(4);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await answerProjects(page, [{ ...shopApi, name }]);
+  await page.route(`/api/projects/${name}/settings`, (route) => route.fulfill({ json: initial }));
+  await page.goto(`/#/project-settings?project=${name}`);
+
+  const box = await page.locator(".project-settings-title").getByText(name).boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(320);
+});
+
 test("SET-04。設定から一覧から外すと、確かめてから外し、一覧へ移る", async ({ page }) => {
   const projects = await answerProjects(page, [shopApi, newApi]);
   await answerSettings(page);

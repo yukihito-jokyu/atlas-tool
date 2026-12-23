@@ -130,6 +130,12 @@
   margin: 0;
 }
 
+/* 区切りのない長い名前も、狭い幅で右へはみ出さないよう、どこでも折り返す */
+.project-settings-title .settings-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .project-settings-skip {
   display: flex;
   flex-direction: column;

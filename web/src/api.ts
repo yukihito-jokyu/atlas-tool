@@ -28,6 +28,7 @@ import type {
   VersionResponse,
   WorktreeFilesResponse,
 } from "./api-types";
+import { settled } from "./settings-api";
 
 export async function fetchVersion(): Promise<VersionResponse> {
   const response = await fetch("/api/version");
@@ -201,7 +202,9 @@ export async function readAnalysis(project: string) {
 }
 
 // 解析が動いていれば、新しく始めずに、その様子を返す。登録していないプロジェクトは null を返す
+// 設定の保存を待たずに頼むと、前の設定で解析するので、待ってから頼む
 export async function startAnalysis(project: string) {
+  await settled(project);
   return await requestAnalysis(project, "POST");
 }
 
