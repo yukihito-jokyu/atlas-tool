@@ -37,7 +37,7 @@ func TestRunShowsAStoppedAnalysisAsFailedAndAnalyzesItAgain(t *testing.T) {
 		return nil, fmt.Errorf("load: %w", ctx.Err())
 	}
 
-	site, _, stop := startRunWith(t, dir, freeAddress(t), nil, stuck)
+	site, _, stop := startRunWith(t, dir, anyLoopbackPort, nil, stuck)
 
 	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
 		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
@@ -50,7 +50,7 @@ func TestRunShowsAStoppedAnalysisAsFailedAndAnalyzesItAgain(t *testing.T) {
 	<-loading
 	stop()
 
-	site, _ = startRunIn(t, dir, freeAddress(t), nil)
+	site, _ = startRunIn(t, dir, anyLoopbackPort, nil)
 
 	if got := listProjects(t, site); len(got) != 1 || got[0].State != string(domain.ProjectFailed) {
 		t.Errorf("GET /api/projects on the next start = %+v, want failed", got)
@@ -94,7 +94,7 @@ func TestRunAfterAKillShowsFailedAndRemovesTemporaryFolders(t *testing.T) {
 		}
 	}
 
-	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+	site, _ := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	states := []string{}
 	for _, p := range listProjects(t, site) {

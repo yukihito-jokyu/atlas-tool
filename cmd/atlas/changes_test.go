@@ -64,7 +64,7 @@ func TestRunShowsTheChangesOfTheDesign(t *testing.T) {
 
 	before := repositoryState(t, repo)
 	dir := t.TempDir()
-	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+	site, _ := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
 		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
@@ -235,7 +235,7 @@ func TestRunShowsTheChangedFilesOfTheDesign(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "shop-api")
 	changeSample(t, repo)
 
-	site, _ := startRunIn(t, t.TempDir(), freeAddress(t), nil)
+	site, _ := startRunIn(t, t.TempDir(), anyLoopbackPort, nil)
 	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
 		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
 	}
