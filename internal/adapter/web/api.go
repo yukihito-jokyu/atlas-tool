@@ -69,12 +69,14 @@ type API struct {
 	Changes Changes
 	// Hotspots は、/api/projects/{id}/hotspots で、注意するファイルを返す。
 	Hotspots Hotspots
-	// Tours は、/api/projects/{id}/tour で、読む順番を返し、tour/read で、読んだファイルを読み、足す。
+	// Tours は、/api/projects/{id}/tour で、読む順番を返し、tour/order で、読む順番を変え、tour/read で、読んだファイルを読み、足す。
 	Tours Tours
 	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
 	Marks Marks
 	// GoWork は、/api/projects/{id}/changes の流すテストのコマンドで、GOWORK=off で流すパッケージを選ぶ。
 	GoWork GoWork
+	// Settings は、/api/projects/{id}/settings で、プロジェクトの設定を読み、置き換える。
+	Settings Settings
 }
 
 // GoWork は、dir からの folders（/ で区切る）のうち、そこで go を動かすと go.work を使い、その use にそこのモジュールがないものを返す。
@@ -110,9 +112,12 @@ type Hotspots interface {
 // Tours は、保存した解析結果から、初めて読む人がファイルを読む順番を返す（TUR-01〜TUR-03）。
 // 登録していなければ usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
 // ReadFiles と MarkRead は、読む順番で読んだファイルを読み、足す（TUR-04、TUR-06）。どちらも、登録していなければ
-// usecase.ErrProjectNotFound を返す。
+// usecase.ErrProjectNotFound を返す。ArrangeTour は、読む順番を files の順に並べ、removed を外して保存する（TUR-05、TUR-06）。登録していなければ
+// usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を、読む順番にないファイルを含めば
+// usecase.ErrNotInTour を返す。
 type Tours interface {
-	Tour(id string) ([]domain.TourFile, error)
+	Tour(id string) (usecase.TourView, error)
+	ArrangeTour(id string, files, removed []string) (usecase.TourView, error)
 	ReadFiles(id string) ([]string, error)
 	MarkRead(id, path string) error
 }

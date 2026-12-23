@@ -5,7 +5,7 @@ import type { StepState } from "./analysis-progress";
 import { stageLabels } from "./analysis-stages";
 import { leave, useCancel } from "./analyzing-cancel";
 import type { Canceling } from "./analyzing-cancel";
-import { readAnalysis, startAnalysis } from "./api";
+import { readAnalysis, startAnalysis } from "./analysis-api";
 import type { AnalysisResponse } from "./api-types";
 import { useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";

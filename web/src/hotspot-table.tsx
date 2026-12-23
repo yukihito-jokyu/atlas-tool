@@ -2,8 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { HotspotItem } from "./api-types";
-import { Badge } from "./call-badge";
-import { WarningIcon } from "./icons";
+import { TestedBadge } from "./call-badge";
 
 // HOT-06。先に出す件数と、「続きを見る」で足す件数
 const pageSize = 20;
@@ -12,17 +11,6 @@ const pageSize = 20;
 function calculationOf({ users, changes, tested }: HotspotItem) {
   const terms = [`使っているファイル ${users.toLocaleString()}`, `変更 ${changes.toLocaleString()}回`];
   return (tested ? terms : [...terms, "テストなし 1.5"]).join(" × ");
-}
-
-function TestBadge({ tested }: { tested: boolean }) {
-  return tested ? (
-    <Badge kind="test" text="あり" />
-  ) : (
-    <span className="call-badge" data-kind="untested">
-      <WarningIcon />
-      なし
-    </span>
-  );
 }
 
 // 順は、絞り込む前の並びでの順（HOT-05）
@@ -95,7 +83,7 @@ export function HotspotTable({ hotspots, selected, onSelect, count: kept, setCou
                 <span className="hotspot-calc">{calculationOf(hotspot)}</span>
               </td>
               <td>
-                <TestBadge tested={hotspot.tested} />
+                <TestedBadge tested={hotspot.tested} />
               </td>
               <td className="hotspot-score">{Number(hotspot.score).toLocaleString()}</td>
             </tr>

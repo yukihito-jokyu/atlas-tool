@@ -12,6 +12,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,13 +61,16 @@ var (
 // 当たるフォルダの壊れたパッケージは、残したパッケージが直接 import しているものだけを Unreadable に入れる。
 // go は ./... に vendor、testdata、_ か . で始まるフォルダを含めないので、それらは skip になくても結果に入らない。
 func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, error) {
-	return LoadWithProgress(ctx, dir, skip, func(domain.Progress) {})
+	return LoadWithProgress(ctx, dir, domain.Scope{Skip: skip}, func(domain.Progress) {})
 }
 
-// LoadWithProgress は、Load と同じく解析し、段階に入るたびに、進み具合を report で知らせる。
+// LoadWithProgress は、Load と同じく scope.Skip を除いて解析し、段階に入るたびに、進み具合を report で知らせる。
+// scope.SkipTests なら、テストのファイルを読まない（SET-03）。
 func LoadWithProgress(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error) {
+	skip := scope.Skip
+
 	report(domain.Progress{Stage: domain.StageReadFiles})
 
 	root, err := resolveFolder(dir)
@@ -79,7 +83,13 @@ func LoadWithProgress(
 		return nil, err
 	}
 
-	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}}
+	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}, tests: !scope.SkipTests}
+	if scope.SkipTests {
+		if r.overlay, err = hiddenTests(root); err != nil {
+			return nil, err
+		}
+	}
+
 	if len(modules) == 1 {
 		r.dir = modules[0].dir
 	}
@@ -193,7 +203,7 @@ func resolveFolder(dir string) (string, error) {
 
 func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, error) {
 	config := &packages.Config{
-		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true,
+		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: r.tests, Overlay: r.overlay,
 		Env: append(exec.CommandContext(ctx, "go").Environ(), noTelemetryUpload),
 	}
 
@@ -625,4 +635,28 @@ func newTypes(src source, decl *ast.GenDecl) []domain.Type {
 
 func comment(doc *ast.CommentGroup) string {
 	return strings.TrimSuffix(doc.Text(), "\n")
+}
+
+// hiddenTests は、root の下のテストのファイルを、ビルドしないファイルの中身に置き換えるものを返す。
+// go list は、テストを読まなくてもテストのファイルを読み、名前の順で最初のファイルからパッケージの名前を決め、誤りを本体に入れるからである。
+func hiddenTests(root string) (map[string][]byte, error) {
+	overlay := map[string][]byte{}
+
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case name != root && entry.IsDir() && isUnlisted(entry.Name()):
+			return filepath.SkipDir
+		case !entry.IsDir() && strings.HasSuffix(entry.Name(), "_test.go"):
+			overlay[name] = []byte("//go:build ignore\n\npackage ignore\n")
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find test files: %w", err)
+	}
+
+	return overlay, nil
 }

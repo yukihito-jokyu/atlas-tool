@@ -20,12 +20,16 @@ type repository struct {
 	modules  []module
 	packages map[string]bool
 	work     workspace
+	// tests は、テストのファイルも読むこと。overlay は、読まないときに、go に見せるファイルの中身。
+	tests   bool
+	overlay map[string][]byte
 }
 
 func (r repository) splitUnreadable(
 	pkgs []*packages.Package, skip []string,
 ) ([]*packages.Package, []domain.Unreadable) {
 	pkgs = slices.DeleteFunc(pkgs, isGeneratedMain)
+
 	isOut := func(pkg *packages.Package) bool { return isSkipped(r.folder(pkg), skip) }
 
 	imported := map[string]bool{}

@@ -1,3 +1,4 @@
+import { depths, useProjectDefaults } from "./project-defaults";
 import { useScreenParam } from "./screens";
 
 const views = new Set(["show", "hide"]);
@@ -17,16 +18,10 @@ export function useOpenColumns() {
   return useScreenParam("open", "", () => true);
 }
 
-// hint は、メニューに出す説明
-export const depths = [
-  { value: "1", label: "1 段だけ", hint: "直接呼んでいる関数だけ" },
-  { value: "3", label: "3 段まで", hint: "3 段先までたどります" },
-  { value: "all", label: "すべて", hint: "入口までたどります" },
-];
-
 // FUN-03。呼んでいる側をたどる深さ。値は、API の depth と同じ
 export function useDepth() {
-  return useScreenParam("depth", "3", (param) => depths.some(({ value }) => value === param));
+  const { depth } = useProjectDefaults();
+  return useScreenParam("depth", depth, (param) => depths.some(({ value }) => value === param));
 }
 
 // API が答えた段の上限の名前。0 は「すべて」で、どれにも当たらない

@@ -76,9 +76,14 @@ func TestLoadSample(t *testing.T) {
 
 	var reported []domain.Progress
 
-	got, err := LoadWithProgress(t.Context(), sample, domain.DefaultSkippedFolders(), func(p domain.Progress) {
-		reported = append(reported, p)
-	})
+	got, err := LoadWithProgress(
+		t.Context(),
+		sample,
+		domain.Scope{Skip: domain.DefaultSkippedFolders()},
+		func(p domain.Progress) {
+			reported = append(reported, p)
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1182,6 +1187,66 @@ func TestLoadSkip(t *testing.T) {
 
 			assertSame(t, "folders", dirs, tc.want)
 		})
+	}
+}
+
+// SET-03。テストを解析しなければ、テストのファイルも、テストの関数も、テストからの呼び出しも結果に入らない
+func TestLoadSkipTests(t *testing.T) {
+	t.Parallel()
+
+	root := writeModule(t, map[string]string{
+		"go.mod":    goMod,
+		"a.go":      "package a\n\nfunc F() {}\n",
+		"a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestF(t *testing.T) { F() }\n",
+	})
+
+	for _, tc := range []struct {
+		skipTests bool
+		want      []string
+	}{
+		{false, []string{"a.go", "a_test.go"}},
+		{true, []string{"a.go"}},
+	} {
+		got, err := LoadWithProgress(t.Context(), root, domain.Scope{SkipTests: tc.skipTests}, func(domain.Progress) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var files []string
+		for _, f := range got.Files {
+			files = append(files, f.Path)
+		}
+
+		assertSame(t, fmt.Sprintf("files with SkipTests %v", tc.skipTests), files, tc.want)
+
+		if tc.skipTests && (slices.ContainsFunc(got.Functions, domain.Function.IsTest) || len(got.Calls) != 0) {
+			t.Errorf("functions = %v, calls = %v, want no tests", got.Functions, got.Calls)
+		}
+	}
+}
+
+// テストを解析しなければ、テストのファイルが壊れていても、読めなかったものに入れない。入れると、毎回解析し直す（ANA-17）
+func TestLoadSkipTestsIgnoresBrokenTests(t *testing.T) {
+	t.Parallel()
+
+	// go は、名前の順で最初のファイルからパッケージの名前を決めるので、違う名前のテストのファイルが先の場合も確かめる
+	for _, test := range []map[string]string{
+		{"a.go": "package a\n", "b_test.go": "package b\n"},
+		{"z.go": "package a\n", "b_test.go": "package b\n"},
+		{"z.go": "package a\n", "b_test.go": "package a\n\nfunc {\n"},
+		{"z.go": "package a\n", "b_test.go": "package a\n\nimport \"C\"\n"},
+	} {
+		test["go.mod"] = goMod
+		root := writeModule(t, test)
+
+		got, err := LoadWithProgress(t.Context(), root, domain.Scope{SkipTests: true}, func(domain.Progress) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(got.Unreadable) != 0 || len(got.Files) != 1 || strings.HasSuffix(got.Files[0].Path, "_test.go") {
+			t.Errorf("files = %v, unreadable = %v, want one file and nothing unreadable", got.Files, got.Unreadable)
+		}
 	}
 }
 

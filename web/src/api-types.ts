@@ -21,6 +21,13 @@ export type GitResponse = {
   problem: string;
 };
 
+export type ProjectSettings = {
+  skip: string[] | null;
+  tests: boolean;
+  depth: string;
+  period: string;
+};
+
 export type AddProjectRequest = {
   location: string;
   branch: string;
@@ -446,6 +453,12 @@ export type TourItem = {
 
 export type TourResponse = {
   files: TourItem[] | null;
+  original: TourItem[] | null;
+};
+
+export type TourOrderRequest = {
+  files: string[] | null;
+  removed: string[] | null;
 };
 
 export type ReadFilesResponse = {

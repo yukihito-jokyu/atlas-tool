@@ -30,6 +30,30 @@ type Project struct {
 	Branch string
 	// Skip は、解析しないフォルダ。書き方は gosource.Load の skip と同じ。
 	Skip []string
+	// SkipTests は、テストのファイルを解析しないこと（SET-03）。前の版の一覧から読んでも今までどおり解析するよう、解析しない側を持つ。
+	SkipTests bool
+	// Depth は、呼んでいる側をたどる深さの初めの値（SET-03）。1、3、all のどれかで、空なら 3 にする。
+	Depth string
+	// Period は、注意するファイルで変更を数える期間の初めの値（SET-03）。空なら 90 日にする。
+	Period ChurnPeriod
+}
+
+// Scope は、解析する範囲。
+type Scope struct {
+	// Skip は、解析しないフォルダ。書き方は Project の Skip と同じ。
+	Skip []string
+	// SkipTests は、テストのファイルを解析しないこと。
+	SkipTests bool
+}
+
+// Scope は、p を解析する範囲を返す。
+func (p Project) Scope() Scope {
+	return Scope{Skip: p.Skip, SkipTests: p.SkipTests}
+}
+
+// Condition は、p を analyzer で解析するときの条件を返す。
+func (p Project) Condition(analyzer string) Condition {
+	return Condition{Skip: p.Skip, SkipTests: p.SkipTests, Analyzer: analyzer}
 }
 
 // ProjectState は、プロジェクトの解析の様子。

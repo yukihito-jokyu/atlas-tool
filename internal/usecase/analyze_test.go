@@ -68,6 +68,11 @@ func TestOpenAnalyzesAgainWhenTheCommitOrConditionChanges(t *testing.T) {
 
 			return analyzer, project
 		},
+		"tests": func(_ *repository, project domain.Project) (string, domain.Project) {
+			project.SkipTests = true
+
+			return analyzer, project
+		},
 		"analyzer": func(_ *repository, project domain.Project) (string, domain.Project) {
 			return "build-2", project
 		},
@@ -576,6 +581,18 @@ func (*repository) RemoveReadFiles(string) error {
 	return nil
 }
 
+func (*repository) TourOrder(string) (domain.TourOrder, error) {
+	return domain.TourOrder{}, nil
+}
+
+func (*repository) SaveTourOrder(string, domain.TourOrder) error {
+	return nil
+}
+
+func (*repository) RemoveTourOrder(string) error {
+	return nil
+}
+
 func (*repository) ReposDir() string {
 	return ""
 }
@@ -638,7 +655,7 @@ func (r *repository) commit(context.Context, string) string {
 func (r *repository) load(
 	_ context.Context,
 	dir string,
-	_ []string,
+	_ domain.Scope,
 	_ func(domain.Progress),
 ) (*domain.Analysis, error) {
 	if r.loadErr != nil {

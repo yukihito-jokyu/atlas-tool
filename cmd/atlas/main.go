@@ -219,6 +219,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		Tours:    projects,
 		Marks:    projects,
 		GoWork:   gosource.OutsideWorkspace,
+		Settings: projects,
 	})
 
 	stop()

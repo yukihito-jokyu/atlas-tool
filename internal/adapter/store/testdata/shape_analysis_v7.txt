@@ -2,6 +2,7 @@ Analysis {
   Commit string
   Condition Condition {
     Skip []string
+    SkipTests bool
     Analyzer string
   }
   GoVersion string
