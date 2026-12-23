@@ -42,15 +42,37 @@ func Update(ctx context.Context, dir, branch string) error {
 		return nil
 	}
 
-	commit, err := findExactRef(ctx, dir, current, originPrefix)
+	commit, err := fetchedCommit(dir, current)
 	if err != nil {
-		return fmt.Errorf("update: %w", err)
+		return err
 	}
 
 	// 作業中のフォルダに書き出すときに、LFS のようなフィルターが取得元とやりとりすることがあるので、取得と同じく尋ねさせない。
 	// 作業中のフォルダの監視のフックは、遅いと止めた後も残るので、動かさない。
 	return runFetch(ctx, "update", "-C", dir, "-c", "core.fsmonitor=false",
 		"reset", "--hard", "--quiet", commit)
+}
+
+// fetchedCommit は、取得が FETCH_HEAD に書いた、取得元の branch のコミットを返す。
+// 大文字と小文字を区別しないファイルシステムでは、origin のブランチのファイルが、大文字と小文字だけが違う名前のブランチやフォルダと重なり、
+// ブランチの一覧からも名前からも、取得元のそのブランチのコミットを決められないので、取得元が答えた名前とコミットを使う。
+func fetchedCommit(dir, branch string) (string, error) {
+	list, err := os.ReadFile(filepath.Join(dir, ".git", "FETCH_HEAD"))
+	if err != nil {
+		return "", fmt.Errorf("update: %w", err)
+	}
+
+	// 1 行は、コミット、タブ、merge に使わないものの目印、タブ、「branch '<名前>' of <URL>」。ブランチの名前に空白は入らない
+	want := "branch '" + branch + "' of "
+
+	for line := range strings.Lines(string(list)) {
+		commit, rest, _ := strings.Cut(line, "\t")
+		if _, note, ok := strings.Cut(rest, "\t"); ok && strings.HasPrefix(note, want) {
+			return commit, nil
+		}
+	}
+
+	return "", fmt.Errorf("update %s: %w", branch, domain.ErrBranchNotFound)
 }
 
 // removeLocks は、取得と書き出しの途中で止めた git が残した、.git の中の *.lock を消す。
