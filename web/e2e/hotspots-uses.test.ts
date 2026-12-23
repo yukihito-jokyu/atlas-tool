@@ -156,3 +156,61 @@ test("幅 360px で 1 行に印が 3 つあっても、名前と数を横に送�
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(marks.first()).toBeHidden();
 });
+
+// まとめた印を置く、関数 ItemCount と、その中の行
+const itemCount = 13;
+const loop = 15;
+
+// 広い画面では収まり、幅 360px では収まらない 2 つの印
+function twoUses(line: number) {
+  return ["Alpha", "Beta"].map((name, i) => ({ name, line, users: i + 1, unused: false }));
+}
+
+test("まとめた印の一覧は、外を押すか、Esc を押すか、別の行を開くと閉じる", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, orderCode([...twoUses(itemCount), ...twoUses(loop)]));
+
+  const first = codeLine(page, "13").getByRole("button", { name: "2つの名前" });
+  const second = codeLine(page, "15").getByRole("button", { name: "2つの名前" });
+  const firstMarks = codeLine(page, "13").locator(".code-use");
+  await first.scrollIntoViewIfNeeded();
+
+  // 一覧の中を押して、フォーカスがボタンから外れても、Esc で閉じる
+  await first.click();
+  await firstMarks.first().click();
+  await page.keyboard.press("Escape");
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  await expect(firstMarks.first()).toBeHidden();
+
+  await first.click();
+  await page.locator(".code-head").click();
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  await expect(firstMarks.first()).toBeHidden();
+
+  // 開ける一覧は欄の中で 1 つにする。開いた一覧が次の行のボタンに重なるので、キーボードで開く
+  await first.click();
+  await second.focus();
+  await page.keyboard.press("Enter");
+  await expect(second).toHaveAttribute("aria-expanded", "true");
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  await expect(firstMarks.first()).toBeHidden();
+});
+
+test("まとめた印を開いた後に、欄を広げてまとめなくなると閉じ、また狭めても閉じたまま", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, orderCode(twoUses(itemCount)));
+
+  const line = codeLine(page, "13");
+  const toggle = line.getByRole("button", { name: "2つの名前" });
+  await toggle.scrollIntoViewIfNeeded();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await expect(line.getByRole("button")).toHaveCount(0);
+  await expect(line.locator(".code-uses")).not.toHaveAttribute("data-open");
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(line.locator(".code-use").first()).toBeHidden();
+});

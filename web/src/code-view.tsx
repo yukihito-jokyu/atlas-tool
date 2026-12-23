@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import type { CodeDefinition, CodeToken, CodeUse } from "./api-types";
 import { onLeavePlace, rememberedPlace, rememberPlace } from "./code-place";
 import { rulerOf } from "./code-ruler";
+import { UseMarksOf } from "./code-uses";
+import type { UsesOpen } from "./code-uses";
 import { screenParamsHref, setScreenParams } from "./screens";
 import { usePlacement, useWindow } from "./virtual-rows";
 
@@ -45,6 +47,8 @@ type LineProps = {
   paramsOf: (definition: number) => Record<string, string> | null;
   onFollow: (definition: number) => void;
   uses: CodeUse[];
+  usesOpen: boolean;
+  onUsesOpen: UsesOpen;
 };
 
 // MAP-11。下線の名前は、図で定義先を選ぶリンクにする。新しいタブで開けるよう、href も持たせる
@@ -68,95 +72,6 @@ function Ref({ text, params, onFollow }: { text: string; params: Record<string, 
   );
 }
 
-// 1 行に名前が 2 つ以上あるときは、どの名前の印かを書く
-function UseMark({ use, named }: { use: CodeUse; named: boolean }) {
-  const text = use.unused ? "使われていません" : `${use.users}ファイルが使用`;
-  return (
-    <span className="code-use" data-unused={use.unused || undefined}>
-      {named ? (
-        <>
-          {`${use.name} `}
-          <span className="code-use-count">{text}</span>
-        </>
-      ) : (
-        text
-      )}
-    </span>
-  );
-}
-
-// 並べた印が、行番号の右に収まるかを返す。印の幅は、並べて描いた初めに 1 度だけ測り、欄の幅が変わるたびに比べ直す
-function useFits(marks: RefObject<HTMLSpanElement | null>) {
-  const [fits, setFits] = useState(true);
-  useLayoutEffect(() => {
-    const element = marks.current;
-    const body = element?.closest(".code-body");
-    if (!element || !(body instanceof HTMLElement)) {
-      return;
-    }
-    const width = element.getBoundingClientRect().width;
-    const number = element.closest(".code-line")?.querySelector(".code-number")?.getBoundingClientRect().width ?? 0;
-    const check = () => setFits(width <= body.clientWidth - number);
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, [marks]);
-  return fits;
-}
-
-// 1 行に印が 2 つ以上あり、欄に収まらないときは、1 つにまとめ、押すと名前ごとの印を折り返して出す
-function UseMarks({ uses }: { uses: CodeUse[] }) {
-  const [open, setOpen] = useState(false);
-  const list = useId();
-  const marksRef = useRef<HTMLSpanElement>(null);
-  const listRef = useRef<HTMLSpanElement>(null);
-  const fits = useFits(marksRef);
-  // 下の端の行で開いても、開いた印を欄の中に送って見せる
-  useEffect(() => {
-    if (open && !fits) {
-      listRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }, [open, fits]);
-  return (
-    <span ref={marksRef} className="code-uses" data-collapsed={!fits || undefined} data-open={open || undefined}>
-      {!fits && (
-        <button
-          type="button"
-          className="code-uses-toggle"
-          aria-expanded={open}
-          aria-controls={list}
-          onClick={() => setOpen(!open)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setOpen(false);
-            }
-          }}
-        >
-          {`${uses.length}つの名前`}
-        </button>
-      )}
-      <span id={list} ref={listRef} className="code-uses-list">
-        {uses.map((use) => (
-          <UseMark key={use.name} use={use} named />
-        ))}
-      </span>
-    </span>
-  );
-}
-
-function UseMarksOf({ uses }: { uses: CodeUse[] }) {
-  const [only, ...rest] = uses;
-  if (only !== undefined && rest.length === 0) {
-    return (
-      <span className="code-uses">
-        <UseMark use={only} named={false} />
-      </span>
-    );
-  }
-  // 別のファイルで同じ行に別の印が付いたら、まとめるかを測り直す
-  return <UseMarks key={uses.map((use) => `${use.name} ${use.users} ${use.unused}`).join(",")} uses={uses} />;
-}
 
 function usesAt(found: Map<number, CodeUse[]>, n: number) {
   return found.get(n) ?? noUses;
@@ -170,7 +85,24 @@ function usesByLine(uses: CodeUse[] = []) {
   return found;
 }
 
-function Line({ n, tokens, selected, pointed, paramsOf, onFollow, uses }: LineProps) {
+// 開ける印の一覧は、欄の中で 1 つにする。印が変わったら、開いていた行は閉じる
+function useUsesOpen(usesOf: Map<number, CodeUse[]>): [number, UsesOpen] {
+  const [opened, setOpened] = useState<{ of: Map<number, CodeUse[]>; line: number } | null>(null);
+  const onOpen = useCallback<UsesOpen>(
+    (line, open) => {
+      setOpened((now) => {
+        if (open) {
+          return { of: usesOf, line };
+        }
+        return now?.line === line ? null : now;
+      });
+    },
+    [usesOf],
+  );
+  return [opened?.of === usesOf ? opened.line : 0, onOpen];
+}
+
+function Line({ n, tokens, selected, pointed, paramsOf, onFollow, uses, usesOpen, onUsesOpen }: LineProps) {
   return (
     <div
       className="code-line"
@@ -201,7 +133,7 @@ function Line({ n, tokens, selected, pointed, paramsOf, onFollow, uses }: LinePr
           );
         })}
       </span>
-      {uses.length > 0 && <UseMarksOf uses={uses} />}
+      {uses.length > 0 && <UseMarksOf uses={uses} line={n} open={usesOpen} onOpen={onUsesOpen} />}
     </div>
   );
 }
@@ -241,6 +173,7 @@ export function CodeView({
   const ruler = useMemo(() => rulerOf(lines.map((tokens) => (tokens ?? []).map(({ text }) => text).join(""))), [lines]);
   const hasRefs = definitions.length > 0;
   const usesOf = useMemo(() => usesByLine(uses), [uses]);
+  const [openLine, onUsesOpen] = useUsesOpen(usesOf);
   function lineParams(definition: number) {
     const found = definitions[definition];
     return found === undefined ? null : paramsOf(found);
@@ -312,6 +245,8 @@ export function CodeView({
         paramsOf={lineParams}
         onFollow={follow}
         uses={usesAt(usesOf, n)}
+        usesOpen={openLine === n}
+        onUsesOpen={onUsesOpen}
       />,
     );
   }
