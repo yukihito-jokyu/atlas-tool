@@ -33,12 +33,14 @@ var (
 func TestRunOpensPrintedURL(t *testing.T) {
 	t.Parallel()
 
-	printed, opened := startRun(t, anyLoopbackPort, nil)
+	dir := t.TempDir()
+	printed, opened := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	if opened != printed {
 		t.Errorf("opened %q, want printed %q", opened, printed)
 	}
 
+	assertServesStore(t, printed, dir)
 	assertServes(t, printed)
 }
 
@@ -273,9 +275,11 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 			}
 
 			printed, opened := startRunIn(t, dir, anyLoopbackPort, nil)
-			if printed == other || opened != printed {
-				t.Errorf("printed %q and opened %q, want a new atlas, not the other %q", printed, opened, other)
+			if opened != printed {
+				t.Errorf("opened %q, want printed %q", opened, printed)
 			}
+
+			assertServesStore(t, printed, dir)
 
 			again, _ := runAgain(t, dir, anyLoopbackPort)
 			if again != printed {
@@ -299,6 +303,8 @@ func TestRunStartsInCopiedFolder(t *testing.T) {
 	if printed == running {
 		t.Errorf("printed %q, want a new atlas, not the original", printed)
 	}
+
+	assertServesStore(t, printed, copied)
 }
 
 func TestRunAgainThroughLinkOpensRunningAtlas(t *testing.T) {
@@ -343,6 +349,7 @@ func TestRunStartsWhenRecordIsBroken(t *testing.T) {
 	}
 
 	printed, _ := startRunIn(t, dir, anyLoopbackPort, nil)
+	assertServesStore(t, printed, dir)
 
 	if again, _ := runAgain(t, dir, anyLoopbackPort); again != printed {
 		t.Errorf("run again printed %q, want the new atlas %q", again, printed)
@@ -687,7 +694,44 @@ func assertServes(t *testing.T, site string) {
 	}
 }
 
-// closedAddress は、いま誰も待ち受けていないポートを返す。
+// assertServesStore は、site が dir の保存先の atlas を配っていることを、その atlas が記録した印で確かめる。
+// 古い記録の場所や、ほかの atlas の場所を出したときは、印が合わないか、つながらない。
+func assertServesStore(t *testing.T, site, dir string) {
+	t.Helper()
+
+	instance, err := openStore(t, dir).Instance()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "http://" + instance.Address; site != want {
+		t.Errorf("site %q, want the recorded atlas %q", site, want)
+	}
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site+"/api/instance", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Errorf("GET %s/api/instance: %v, want the atlas of the store", site, err)
+
+		return
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if res.StatusCode != http.StatusOK || string(body) != instance.Token {
+		t.Errorf("GET %s/api/instance = %d with another token, want the token the store recorded", site, res.StatusCode)
+	}
+}
+
+// closedAddress は、閉じたばかりのポートを返す。ほかのものがすぐ取り直すこともある。
 func closedAddress(t *testing.T) string {
 	t.Helper()
 
