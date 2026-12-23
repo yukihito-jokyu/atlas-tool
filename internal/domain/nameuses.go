@@ -41,17 +41,22 @@ func NameUses(a *Analysis) []NameUse {
 	return uses
 }
 
-// NameUsesOf は、a の NameUses のうち、path のファイルのものを返す。
+// NameUsesOf は、a の NameUses のうち、path のファイルのものを返す。NameUses はファイルの順に並んでいるので、二分探索で引く。
 func NameUsesOf(a *Analysis, path string) []NameUse {
-	var uses []NameUse
+	start, _ := slices.BinarySearchFunc(a.NameUses, path, func(use NameUse, file string) int {
+		return cmp.Compare(use.File, file)
+	})
+	end := start
 
-	for _, use := range a.NameUses {
-		if use.File == path {
-			uses = append(uses, use)
-		}
+	for end < len(a.NameUses) && a.NameUses[end].File == path {
+		end++
 	}
 
-	return uses
+	if start == end {
+		return nil
+	}
+
+	return slices.Clone(a.NameUses[start:end])
 }
 
 // definitionUsers は、定義の番号ごとに、その名前を書いた、テスト以外の別のファイルを返す。
