@@ -63,20 +63,16 @@ func interfacesOf(obj types.Object) []*types.Interface {
 		return nil
 	}
 
-	switch typ := obj.Type().(type) {
-	case *types.Named:
-		if typ.TypeParams().Len() > 0 {
-			return nil
-		}
-	case *types.Alias:
-		if typ.TypeParams().Len() > 0 {
-			return nil
-		}
-	default:
+	typ := obj.Type()
+	if alias, ok := typ.(*types.Alias); ok && alias.TypeParams().Len() > 0 {
 		return nil
 	}
 
-	iface, ok := obj.Type().Underlying().(*types.Interface)
+	if named, ok := typ.(*types.Named); ok && named.TypeParams().Len() > 0 {
+		return nil
+	}
+
+	iface, ok := typ.Underlying().(*types.Interface)
 	if !ok || !iface.IsMethodSet() || iface.NumMethods() == 0 {
 		return nil
 	}

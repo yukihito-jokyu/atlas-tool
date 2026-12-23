@@ -72,7 +72,6 @@ function Ref({ text, params, onFollow }: { text: string; params: Record<string, 
   );
 }
 
-
 function usesAt(found: Map<number, CodeUse[]>, n: number) {
   return found.get(n) ?? noUses;
 }
