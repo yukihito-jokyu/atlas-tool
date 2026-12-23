@@ -199,13 +199,11 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 
 // ANA-20。go のグループを調べる ps が答えなくても、子が自分で終わるのを待つ期限（7 秒）より早く止まる。
 func TestLoadApartStopsSoonWhenPsHangs(t *testing.T) {
-	// 割り込みで止まらないコンパイラは、ps で調べられなければ残るので、テストの後に終わらせる
+	// 割り込みで止まらないコンパイラは、ps で調べられなければ残るので、テストの一時のフォルダが消えたら終わるものにする
 	bin := t.TempDir()
 	called := filepath.Join(bin, "called")
-	release := filepath.Join(bin, "release")
 	compiler := filepath.Join(bin, "cc")
-	script := "#!/bin/sh\ntrap '' INT\ntouch " + called + "\n" +
-		"i=0\nwhile [ $i -lt 300 ] && [ ! -f " + release + " ]; do sleep 0.1; i=$((i+1)); done\n"
+	script := "#!/bin/sh\ntrap '' INT\ntouch " + called + "\nwhile [ -f " + called + " ]; do sleep 0.1; done\n"
 	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
 	if err := os.WriteFile(compiler, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
@@ -215,11 +213,6 @@ func TestLoadApartStopsSoonWhenPsHangs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-
-	t.Cleanup(func() {
-		//nolint:errcheck // 印のファイルを置くだけで、置けなくても 30 秒で終わる
-		os.WriteFile(release, nil, 0o600)
-	})
 
 	t.Setenv("CC", compiler)
 	t.Setenv("CGO_ENABLED", "1")
