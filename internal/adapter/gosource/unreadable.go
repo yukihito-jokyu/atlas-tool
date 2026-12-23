@@ -28,15 +28,8 @@ func (r repository) splitUnreadable(
 	pkgs []*packages.Package, skip []string,
 ) ([]*packages.Package, []domain.Unreadable) {
 	pkgs = slices.DeleteFunc(pkgs, isGeneratedMain)
+	r.dropTestErrors(pkgs)
 
-	// テストを読まなくても、go list は壊れたテストのファイルの誤りを本体に入れるので、読まないファイルの誤りとして除く
-	if !r.tests {
-		for _, pkg := range pkgs {
-			pkg.Errors = slices.DeleteFunc(pkg.Errors, func(e packages.Error) bool {
-				return e.Kind == packages.ListError && isInTestFile(e)
-			})
-		}
-	}
 	isOut := func(pkg *packages.Package) bool { return isSkipped(r.folder(pkg), skip) }
 
 	imported := map[string]bool{}
@@ -72,6 +65,19 @@ func (r repository) splitUnreadable(
 	return slices.DeleteFunc(pkgs, func(pkg *packages.Package) bool {
 		return isOut(pkg) || isBroken(pkg) || broken[packagePath(pkg)]
 	}), found
+}
+
+// テストを読まなくても、go list は壊れたテストのファイルの誤りを本体に入れるので、読まないファイルの誤りとして除く。
+func (r repository) dropTestErrors(pkgs []*packages.Package) {
+	if r.tests {
+		return
+	}
+
+	for _, pkg := range pkgs {
+		pkg.Errors = slices.DeleteFunc(pkg.Errors, func(e packages.Error) bool {
+			return e.Kind == packages.ListError && isInTestFile(e)
+		})
+	}
 }
 
 // go が自動で作るテストの main は、ファイルがビルドのキャッシュにある。

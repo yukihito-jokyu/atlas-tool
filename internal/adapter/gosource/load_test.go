@@ -1229,7 +1229,7 @@ func TestLoadSkipTestsIgnoresBrokenTests(t *testing.T) {
 	root := writeModule(t, map[string]string{
 		"go.mod":    goMod,
 		"a.go":      "package a\n\nfunc F() {}\n",
-		"a_test.go": "packge a\n",
+		"a_test.go": "package b\n",
 	})
 
 	got, err := LoadWithProgress(t.Context(), root, domain.Scope{SkipTests: true}, func(domain.Progress) {})
