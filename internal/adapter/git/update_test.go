@@ -202,6 +202,62 @@ func TestUpdateStopsWhenTheContextEnds(t *testing.T) {
 	}
 }
 
+// 大文字と小文字を区別しないファイルシステムでは、取得したリポジトリの RELEASE のフォルダに、Release/current の新しいコミットが書かれる。
+// packed-refs には、Release/current の古いコミットが残る。
+func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		current string
+		read    func(ctx context.Context, dir string) (string, error)
+	}{
+		{"Release/current", func(ctx context.Context, dir string) (string, error) {
+			return Commit(ctx, dir), nil
+		}},
+		{"RELEASE/stable", func(ctx context.Context, dir string) (string, error) {
+			return BranchCommit(ctx, dir, "Release/current")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.current, func(t *testing.T) {
+			t.Parallel()
+
+			// 取得元は、大文字と小文字だけが違う名前を区別して持てるよう、reftable にする
+			remote := t.TempDir()
+			gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=Release/current")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
+			gitOutput(t, remote, "branch", "RELEASE/stable")
+
+			dir := t.TempDir()
+			if err := Clone(t.Context(), fileURL(remote), tt.current, dir); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "RELEASE/stable")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "stable")
+
+			if err := Update(t.Context(), dir, tt.current); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "Release/current")
+			writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
+			gitOutput(t, remote, "add", ".")
+			gitOutput(t, remote, "commit", "-q", "-m", "new")
+
+			want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "HEAD"))
+
+			if err := Update(t.Context(), dir, tt.current); err != nil {
+				t.Fatal(err)
+			}
+
+			if got, err := tt.read(t.Context(), dir); got != want || err != nil {
+				t.Errorf("commit of Release/current = %q, %v, want the new commit %q", got, err, want)
+			}
+		})
+	}
+}
+
 // remote の branch に、name のファイルを足したコミットを push し、そのコミットを返す
 func pushCommit(t *testing.T, remote, branch, name string) string {
 	t.Helper()
@@ -214,56 +270,4 @@ func pushCommit(t *testing.T, remote, branch, name string) string {
 	gitOutput(t, work, "push", "-q", "origin", "HEAD:refs/heads/"+branch)
 
 	return strings.TrimSpace(gitOutput(t, work, "rev-parse", "HEAD"))
-}
-
-// 大文字と小文字を区別しないファイルシステムでは、取得したリポジトリの RELEASE のフォルダに、Release/current の新しいコミットが書かれる。
-// packed-refs には、Release/current の古いコミットが残る。
-func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
-	t.Parallel()
-
-	for _, current := range []string{"Release/current", "RELEASE/stable"} {
-		t.Run(current, func(t *testing.T) {
-			t.Parallel()
-
-			// 取得元は、大文字と小文字だけが違う名前を区別して持てるよう、reftable にする
-			remote := t.TempDir()
-			gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=Release/current")
-			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
-			gitOutput(t, remote, "branch", "RELEASE/stable")
-
-			dir := t.TempDir()
-			if err := Clone(t.Context(), fileURL(remote), current, dir); err != nil {
-				t.Fatal(err)
-			}
-
-			gitOutput(t, remote, "switch", "-q", "RELEASE/stable")
-			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "stable")
-
-			if err := Update(t.Context(), dir, current); err != nil {
-				t.Fatal(err)
-			}
-
-			gitOutput(t, remote, "switch", "-q", "Release/current")
-			writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
-			gitOutput(t, remote, "add", ".")
-			gitOutput(t, remote, "commit", "-q", "-m", "new")
-			want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "HEAD"))
-
-			if err := Update(t.Context(), dir, current); err != nil {
-				t.Fatal(err)
-			}
-
-			got := Commit(t.Context(), dir)
-			if current != "Release/current" {
-				var err error
-				if got, err = BranchCommit(t.Context(), dir, "Release/current"); err != nil {
-					t.Fatal(err)
-				}
-			}
-
-			if got != want {
-				t.Errorf("commit of Release/current = %q, want the new commit %q", got, want)
-			}
-		})
-	}
 }
