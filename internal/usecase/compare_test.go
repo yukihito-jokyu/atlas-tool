@@ -233,6 +233,45 @@ func TestFailedComparisonKeepsTheReasonUntilStartedAgain(t *testing.T) {
 	})
 }
 
+// 失敗は、その時の解析しないフォルダとテストの設定のもの。設定を変えたら出さず、頼めば今の設定で解析し直す（ANA-17）。
+func TestFailedComparisonIsForgottenWhenSettingsChange(t *testing.T) {
+	t.Parallel()
+
+	for name, change := range map[string]func(*domain.Project){
+		"skip":       func(p *domain.Project) { p.Skip = nil },
+		"skip tests": func(p *domain.Project) { p.SkipTests = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				c := newComparing(t)
+				u := startComparing(t, c, failingWith(c, c.projects[0]), func(string, error) {})
+
+				startedComparison(t, u)
+				synctest.Wait()
+
+				if got := comparison(t, u); got.State != domain.ProjectFailed {
+					t.Fatalf("Read() = %+v, want failed", got)
+				}
+
+				change(&c.projects[0])
+
+				if got := comparison(t, u); got.State != domain.ProjectNotAnalyzed {
+					t.Errorf("Read() after changing the settings = %+v, want not analyzed", got)
+				}
+
+				startedComparison(t, u)
+				synctest.Wait()
+
+				if got := comparison(t, u); got.State != domain.ProjectAnalyzed {
+					t.Errorf("Read() after starting with the new settings = %+v, want analyzed", got)
+				}
+			})
+		})
+	}
+}
+
 // 前のコードに Go のモジュールがなければ、空のコードから変えたものとする。後のコードにないときは、確かめるものがない。
 func TestComparisonOfAnEndWithoutGo(t *testing.T) {
 	t.Parallel()
@@ -278,7 +317,7 @@ func TestComparisonFailsWhenNothingAfterIsReadable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := newComparing(t)
 		broken := domain.Unreadable{Package: "app", Reason: domain.ReasonSyntax, File: "a.go", Line: 3}
-		empty := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+		empty := func(context.Context, string, domain.Scope, func(domain.Progress)) (*domain.Analysis, error) {
 			return &domain.Analysis{Unreadable: []domain.Unreadable{broken}}, nil
 		}
 		u := startComparing(t, c, empty, func(string, error) {})
@@ -302,13 +341,13 @@ func TestComparisonUsesTheCodeAfterWhenNothingBeforeIsReadable(t *testing.T) {
 		c := newComparing(t)
 		broken := domain.Unreadable{Package: "app", Reason: domain.ReasonType}
 		load := func(
-			ctx context.Context, dir string, skip []string, report func(domain.Progress),
+			ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 		) (*domain.Analysis, error) {
 			if filepath.Base(dir) == forked {
 				return &domain.Analysis{Unreadable: []domain.Unreadable{broken}}, nil
 			}
 
-			return c.load(ctx, dir, skip, report)
+			return c.load(ctx, dir, scope, report)
 		}
 		u := startComparing(t, c, load, nil)
 
@@ -321,4 +360,17 @@ func TestComparisonUsesTheCodeAfterWhenNothingBeforeIsReadable(t *testing.T) {
 			t.Errorf("Read() = %+v, want A reached from the changed B, and %+v", got, want)
 		}
 	})
+}
+
+// failingWith は、project の今の条件で頼まれたときだけ失敗する LoadFunc を返す。
+func failingWith(c *comparing, project domain.Project) LoadFunc {
+	return func(
+		ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
+	) (*domain.Analysis, error) {
+		if slices.Equal(scope.Skip, project.Skip) && scope.SkipTests == project.SkipTests {
+			return nil, domain.ErrNoGo
+		}
+
+		return c.load(ctx, dir, scope, report)
+	}
 }

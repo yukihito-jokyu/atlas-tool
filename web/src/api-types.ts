@@ -21,6 +21,13 @@ export type GitResponse = {
   problem: string;
 };
 
+export type ProjectSettings = {
+  skip: string[] | null;
+  tests: boolean;
+  depth: string;
+  period: string;
+};
+
 export type AddProjectRequest = {
   location: string;
   branch: string;

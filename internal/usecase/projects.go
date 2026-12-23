@@ -219,6 +219,56 @@ func (u *ProjectsUsecase) Remove(id string) error {
 	return nil
 }
 
+// ProjectSettings は、プロジェクトの設定（SET-03）。Depth と Period は、空なら初めの値にする。
+type ProjectSettings struct {
+	Skip      []string
+	SkipTests bool
+	Depth     string
+	Period    domain.ChurnPeriod
+}
+
+// Settings は、id のプロジェクトの設定を返す。登録していなければ ErrProjectNotFound を返す。
+func (u *ProjectsUsecase) Settings(id string) (ProjectSettings, error) {
+	project, err := findProject(u.saved.Projects, id)
+	if err != nil {
+		return ProjectSettings{}, err
+	}
+
+	return ProjectSettings{
+		Skip: project.Skip, SkipTests: project.SkipTests, Depth: project.Depth, Period: project.Period,
+	}, nil
+}
+
+// SaveSettings は、id のプロジェクトの設定を置き換える。解析しないフォルダとテストは、次に解析したときに効く。
+// 登録していなければ ErrProjectNotFound を返す。
+func (u *ProjectsUsecase) SaveSettings(id string, settings ProjectSettings) error {
+	// 追加や外すのと同時に読んで書き戻すと、その登録が消えるので、1 つずつにする
+	u.adding.Lock()
+	defer u.adding.Unlock()
+
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return fmt.Errorf("save settings of %s: %w", id, err)
+	}
+
+	i := slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
+	if i < 0 {
+		return fmt.Errorf("save settings of %s: %w", id, ErrProjectNotFound)
+	}
+
+	projects = slices.Clone(projects)
+	projects[i].Skip = cleanFolders(settings.Skip)
+	projects[i].SkipTests = settings.SkipTests
+	projects[i].Depth = settings.Depth
+	projects[i].Period = settings.Period
+
+	if err = u.saved.SaveProjects(projects); err != nil {
+		return fmt.Errorf("save settings of %s: %w", id, err)
+	}
+
+	return nil
+}
+
 // Git は、id のプロジェクトで git を使えない理由を返す。登録していなければ ErrProjectNotFound を返す。
 // 保存せずに、読むたびに確かめる。git init した後や、git を入れて起動し直した後に、古い理由を出さないためである。
 func (u *ProjectsUsecase) Git(ctx context.Context, id string) (GitProblem, error) {

@@ -2,7 +2,10 @@
 import { useCallback, useMemo } from "react";
 
 import type { HotspotItem } from "./api-types";
+import { periods, useProjectDefaults } from "./project-defaults";
 import { useScreenParam } from "./screens";
+
+export { periods } from "./project-defaults";
 
 // すべては空の値にして、URL から外す
 export const testChoices = [
@@ -45,4 +48,10 @@ export type HotspotFilter = ReturnType<typeof useHotspotFilter>;
 export function emptyFilterText({ folder, tests }: HotspotFilter) {
   const where = folder === "" ? "" : `${folder} の下に、`;
   return `${where}テストが${tests === "tested" ? "ある" : "ない"}ファイルはありません。フォルダかテストの条件を変えてください。`;
+}
+
+// HOT-03。URL に期間がないときは、プロジェクトの設定の初めの値にする
+export function usePeriod() {
+  const { period } = useProjectDefaults();
+  return useScreenParam("period", period, (value) => periods.some((choice) => choice.value === value));
 }

@@ -181,6 +181,25 @@ func TestProjectsOfAnotherVersionAreAnError(t *testing.T) {
 	}
 }
 
+// 設定のない前の版の一覧は、エラーにせず、設定を初めの値として読む
+func TestProjectsWithoutSettingsAreRead(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	want := []domain.Project{{ID: "p1", Dir: "/src/app", Skip: []string{"vendor/"}}}
+
+	s := New(dir)
+	if err := s.SaveProjects(want); err != nil {
+		t.Fatal(err)
+	}
+
+	setVersion(t, filepath.Join(dir, projectsFile), projectsVersionWithoutSettings)
+
+	if got, err := s.Projects(); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Projects() = %+v, %v, want %+v", got, err, want)
+	}
+}
+
 func TestSavingNoAnalysisIsAnError(t *testing.T) {
 	t.Parallel()
 

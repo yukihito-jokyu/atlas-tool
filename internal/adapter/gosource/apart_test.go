@@ -62,12 +62,17 @@ func TestLoadApartReturnsTheSameAnalysis(t *testing.T) {
 
 	var wantStages, gotStages []domain.Progress
 
-	want, err := LoadWithProgress(t.Context(), dir, nil, func(p domain.Progress) { wantStages = append(wantStages, p) })
+	want, err := LoadWithProgress(
+		t.Context(),
+		dir,
+		domain.Scope{},
+		func(p domain.Progress) { wantStages = append(wantStages, p) },
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := LoadApart(os.Args[0], serveApartArg)(t.Context(), dir, nil, func(p domain.Progress) {
+	got, err := LoadApart(os.Args[0], serveApartArg)(t.Context(), dir, domain.Scope{}, func(p domain.Progress) {
 		gotStages = append(gotStages, p)
 	})
 	if err != nil {
@@ -97,7 +102,7 @@ func TestLoadApartPassesTheReasons(t *testing.T) {
 		{t.TempDir(), domain.ErrNoGoMod},
 		{filepath.Join(t.TempDir(), "missing"), fs.ErrNotExist},
 	} {
-		if _, err := load(t.Context(), tt.dir, nil, func(domain.Progress) {}); !errors.Is(err, tt.want) {
+		if _, err := load(t.Context(), tt.dir, domain.Scope{}, func(domain.Progress) {}); !errors.Is(err, tt.want) {
 			t.Errorf("LoadApart(%s) error = %v, want %v", tt.dir, err, tt.want)
 		}
 	}
@@ -118,7 +123,7 @@ func TestLoadApartStopsTheProcessWhenCanceled(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := LoadApart(os.Args[0], stuckApartArg, mark)(ctx, t.TempDir(), nil, report)
+		_, err := LoadApart(os.Args[0], stuckApartArg, mark)(ctx, t.TempDir(), domain.Scope{}, report)
 		done <- err
 	}()
 
@@ -163,7 +168,7 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := LoadApart(os.Args[0], serveApartArg)(ctx, dir, nil, func(domain.Progress) {})
+		_, err := LoadApart(os.Args[0], serveApartArg)(ctx, dir, domain.Scope{}, func(domain.Progress) {})
 		done <- err
 	}()
 

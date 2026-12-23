@@ -30,7 +30,7 @@ func TestRunShowsAStoppedAnalysisAsFailedAndAnalyzesItAgain(t *testing.T) {
 	// 小さいリポジトリは止める前に解析し終えることがあるので、止めるまで終わらない解析で止める
 	loading := make(chan struct{})
 	block := sync.OnceFunc(func() { close(loading) })
-	stuck := func(ctx context.Context, _ string, _ []string, _ func(domain.Progress)) (*domain.Analysis, error) {
+	stuck := func(ctx context.Context, _ string, _ domain.Scope, _ func(domain.Progress)) (*domain.Analysis, error) {
 		block()
 		<-ctx.Done()
 

@@ -135,7 +135,7 @@ func TestRemoveRightAfterCancelAndStartWaitsForTheCanceledAnalysis(t *testing.T)
 		stopped := false
 		// すぐに止まると、外す前に、始め直した解析が動き出すことがある
 		u := startWorking(t, r, func(
-			ctx context.Context, dir string, skip []string, report func(domain.Progress),
+			ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 		) (*domain.Analysis, error) {
 			defer func() {
 				time.Sleep(time.Second)
@@ -143,7 +143,7 @@ func TestRemoveRightAfterCancelAndStartWaitsForTheCanceledAnalysis(t *testing.T)
 				stopped = true
 			}()
 
-			return stages.load(ctx, dir, skip, report)
+			return stages.load(ctx, dir, scope, report)
 		}, nil)
 
 		startedAgain(t, u, "p1")

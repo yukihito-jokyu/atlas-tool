@@ -34,7 +34,7 @@ func TestLoadReturnsWithoutWaitingForTheStageWhenStopped(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := LoadWithProgress(ctx, filepath.Join("..", "..", "..", "testdata", "sample"), nil, report)
+		_, err := LoadWithProgress(ctx, filepath.Join("..", "..", "..", "testdata", "sample"), domain.Scope{}, report)
 		done <- err
 	}()
 

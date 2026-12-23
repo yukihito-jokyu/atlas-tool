@@ -5,7 +5,7 @@ import { fetchHotspots } from "./api";
 import type { HotspotItem } from "./api-types";
 import { ChoiceMenu } from "./choice-menu";
 import { HotspotCode } from "./hotspot-code";
-import { emptyFilterText, testChoices, useHotspotFilter } from "./hotspot-filter";
+import { emptyFilterText, periods, testChoices, useHotspotFilter, usePeriod } from "./hotspot-filter";
 import type { HotspotFilter } from "./hotspot-filter";
 import { HotspotTable } from "./hotspot-table";
 import { useLoaded } from "./loaded";
@@ -43,17 +43,6 @@ function SortSwitch() {
       ))}
     </fieldset>
   );
-}
-
-// HOT-03。値は、API の period と同じ。text は「変更は、この 90 日の…」に入れる
-const periods = [
-  { value: "30d", label: "30日", text: "30 日" },
-  { value: "90d", label: "90日", text: "90 日" },
-  { value: "1y", label: "1年", text: "1 年" },
-] as const;
-
-function usePeriod() {
-  return useScreenParam("period", "90d", (value) => periods.some((period) => period.value === value));
 }
 
 // 画面案 Fin-PeriodMenu

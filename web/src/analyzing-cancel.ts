@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
-import { cancelAnalysis } from "./api";
+import { cancelAnalysis } from "./analysis-api";
 import { screenHref } from "./screens";
 import type { ScreenId } from "./screens";
 

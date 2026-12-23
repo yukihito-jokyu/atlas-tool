@@ -75,6 +75,8 @@ type API struct {
 	Marks Marks
 	// GoWork は、/api/projects/{id}/changes の流すテストのコマンドで、GOWORK=off で流すパッケージを選ぶ。
 	GoWork GoWork
+	// Settings は、/api/projects/{id}/settings で、プロジェクトの設定を読み、置き換える。
+	Settings Settings
 }
 
 // GoWork は、dir からの folders（/ で区切る）のうち、そこで go を動かすと go.work を使い、その use にそこのモジュールがないものを返す。

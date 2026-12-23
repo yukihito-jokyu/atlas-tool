@@ -273,7 +273,7 @@ func TestStopRightAfterCancelClearsTheStoppedMark(t *testing.T) {
 		r := newRepository(commitA)
 		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
 		entered, finish := make(chan struct{}), make(chan struct{})
-		load := func(ctx context.Context, _ string, _ []string, _ func(domain.Progress)) (*domain.Analysis, error) {
+		load := func(ctx context.Context, _ string, _ domain.Scope, _ func(domain.Progress)) (*domain.Analysis, error) {
 			close(entered)
 			<-ctx.Done()
 			<-finish

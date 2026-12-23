@@ -33,6 +33,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[VersionResponse](),
 		reflect.TypeFor[ProjectsResponse](),
 		reflect.TypeFor[GitResponse](),
+		reflect.TypeFor[ProjectSettings](),
 		reflect.TypeFor[AddProjectRequest](),
 		reflect.TypeFor[AddProjectResponse](),
 		reflect.TypeFor[AddProjectProblem](),
