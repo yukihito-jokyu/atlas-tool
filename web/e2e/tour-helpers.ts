@@ -73,7 +73,10 @@ async function answerOrder(page: Page, found: TourResponse | number) {
     const { files: sent, removed }: TourOrderRequest = route.request().postDataJSON();
     store.sent.push(sent ?? []);
     store.removed.push(removed ?? []);
+    const held = store.held;
+    store.held = undefined;
     if (store.failing || typeof store.tour === "number") {
+      await held?.promise;
       await route.fulfill({ status: serverError });
       return;
     }
@@ -81,8 +84,6 @@ async function answerOrder(page: Page, found: TourResponse | number) {
     const kept = (sent ?? []).flatMap((path) => original.filter((file) => file.path === path));
     const added = original.filter(({ path }) => !sent?.includes(path) && !removed?.includes(path));
     store.tour = { files: [...kept, ...added], original };
-    const held = store.held;
-    store.held = undefined;
     await held?.promise;
     await route.fulfill({ json: store.tour });
   });

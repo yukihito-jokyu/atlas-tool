@@ -14,6 +14,9 @@ const inside = 4;
 const dragSteps = 8;
 // 1 番目を下へ動かした後も、3 番目からは変わらない
 const unmoved = 2;
+// 狭い画面でも、ファイルの名前が読める幅
+const narrow = { width: 320, height: 800 };
+const readable = 100;
 
 function editor(page: Page) {
   return page.getByRole("region", { name: "順番を変える" });
@@ -221,6 +224,48 @@ test("保存できなければ、変えている順番のまま、保存でき�
   await editor(page).getByRole("button", { name: "保存する" }).click();
   await expect(editor(page)).toHaveCount(0);
   await expect(listed(page).first()).toHaveText(order);
+});
+
+// もう一度保存するときは、前の失敗の知らせを消してから、保存していることと、また失敗したことを知らせ直す
+test("保存できなかった後は保存中と知らせず、もう一度保存すると知らせ直す", async ({ page }) => {
+  const { arranged } = await open(page);
+  arranged.failing = true;
+  await startEditing(page);
+  const live = editor(page).locator("[aria-live]");
+  await editor(page).getByRole("button", { name: "保存する" }).click();
+  await expect(editor(page).getByRole("alert")).toBeVisible();
+  await expect(live).toHaveText("");
+
+  const held = hold("PUT");
+  arranged.held = held;
+  await editor(page).getByRole("button", { name: "保存する" }).click();
+  await expect(live).toHaveText("順番を保存しています");
+  await expect(editor(page).getByRole("alert")).toHaveCount(0);
+  held.answer();
+  await expect(editor(page).getByRole("alert")).toBeVisible();
+  await expect(live).toHaveText("");
+});
+
+// 幅 320px でも、ボタンを次の段に送り、ファイルの名前を読める幅で出し、ボタンをカードに収める
+test("狭い画面でも、ファイルの名前が読め、ボタンがカードに収まる", async ({ page }) => {
+  await page.setViewportSize(narrow);
+  await open(page);
+  await startEditing(page);
+  const card = await editor(page).boundingBox();
+  if (card === null) {
+    throw new Error("editor is not shown");
+  }
+  for (const item of await rows(page).all()) {
+    // oxlint-disable-next-line no-await-in-loop -- 行ごとに確かめる
+    const name = await item.locator(".tour-edit-file").boundingBox();
+    // oxlint-disable-next-line no-await-in-loop -- 同上
+    const remove = await item.getByRole("button", { name: /を外す$/u }).boundingBox();
+    if (name === null || remove === null) {
+      throw new Error("row is not shown");
+    }
+    expect(name.width).toBeGreaterThanOrEqual(readable);
+    expect(remove.x + remove.width).toBeLessThanOrEqual(card.x + card.width);
+  }
 });
 
 // 外したファイルは画面が送る。前に外したファイルは送り直し、欄を開いた後に増えたファイルは外さない

@@ -160,6 +160,8 @@ export function TourEdit({ project, tour, onDone }: Props) {
     if (saving) {
       return;
     }
+    // 前の失敗の知らせを消してから知らせ直す。消さないと、同じ文のままで、支援技術に届かない
+    setFailed(false);
     setSaving(true);
     setSaid("順番を保存しています");
     // 外したファイルは、欄を開いたときに解析から作った順番にあって、残さなかったものだけにする。
@@ -171,6 +173,7 @@ export function TourEdit({ project, tour, onDone }: Props) {
     } catch {
       setFailed(true);
       setSaving(false);
+      setSaid("");
     }
   };
 

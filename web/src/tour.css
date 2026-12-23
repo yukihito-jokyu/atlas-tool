@@ -234,8 +234,10 @@
   list-style: none;
 }
 
+/* 狭い画面では、ファイルの名前が読める幅を残し、矢印と「×」を次の段の右に送る */
 .tour-edit-files li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
   min-height: 52px;
@@ -260,6 +262,10 @@
   cursor: default;
 }
 
+.tour-edit-files [data-control="up"] {
+  margin-left: auto;
+}
+
 .tour-edit-files .tour-edit-handle {
   display: flex;
   align-items: center;
@@ -269,7 +275,7 @@
 }
 
 .tour-edit-file {
-  flex: 1;
+  flex: 1 1 6em;
   min-width: 0;
   padding-left: var(--space-sm);
   font-size: 15px;
