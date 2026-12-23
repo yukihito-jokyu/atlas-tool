@@ -66,7 +66,6 @@ class MarksLine {
 
   mark(change: Change) {
     this.#waiting.push(change);
-    this.#failed = false;
     this.#publish();
     this.#enqueue(async () => {
       // 読めなかった後は送らない。送ると、読めなかったと出している画面と、保存先が食い違う
@@ -78,6 +77,8 @@ class MarksLine {
             digest: change.digest,
           });
           this.#read = { ...this.#read, marked: withChange(this.#read.marked, change) };
+          // 次に保存できたら、知らせを消す。答えを待つ間は残す
+          this.#failed = false;
         } catch {
           // 付いたように見えて残らないことのないよう、後に押した分を送ってから読み直し、保存してある印に戻す
           this.#failed = true;
