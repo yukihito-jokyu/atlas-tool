@@ -56,20 +56,24 @@ func (u *ProjectsUsecase) Add(ctx context.Context, location, branch string, skip
 // 同じフォルダに当たる書き方を 1 つにそろえ、保存した結果を使えるかの比べ（ANA-17）で、解析し直さないようにする。
 // gosource の isSkipped と同じく、/ を含む指定は根からの場所で、含まない指定はどこにあってもその名前のフォルダに当たる。
 // 根からの場所で 1 つの名前になるもの（./gen など）は、名前の指定と分けるため、/ から書く。
+// 根そのもの（a/.. など）と根より上（../x など）を指す指定は、どのフォルダにも当たらないので捨てる。
 func cleanFolders(skip []string) []string {
 	var folders []string
 
 	for _, folder := range skip {
 		folder = strings.TrimSuffix(strings.TrimSpace(folder), "/")
-		if folder == "" {
+		isPlace := strings.Contains(folder, "/")
+
+		if isPlace {
+			folder = strings.TrimPrefix(filepath.ToSlash(filepath.Clean(folder)), "/")
+		}
+
+		if folder == "" || folder == "." || folder == ".." || strings.HasPrefix(folder, "../") {
 			continue
 		}
 
-		if strings.Contains(folder, "/") {
-			folder = strings.TrimPrefix(filepath.ToSlash(filepath.Clean(folder)), "/")
-			if !strings.Contains(folder, "/") {
-				folder = "/" + folder
-			}
+		if isPlace && !strings.Contains(folder, "/") {
+			folder = "/" + folder
 		}
 
 		if folder += "/"; !slices.Contains(folders, folder) {

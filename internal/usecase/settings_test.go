@@ -85,3 +85,35 @@ func TestSaveSettingsCleansFolders(t *testing.T) {
 		t.Errorf("saved skip %q, want %q", got, want)
 	}
 }
+
+// 根そのものと根より上を指す指定は、どのフォルダにも当たらないので捨てる。そろえた形を保存し直しても、形は変わらない
+func TestSaveSettingsKeepsCleanedFolders(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		skip []string
+		want []string
+	}{
+		{[]string{"a/..", "./.", ".", "/", "//", "a/../..", "..", "../x", "/..", "./../x"}, nil},
+		{[]string{"sub", "internal//db/", "./gen", "/a/../b", "a/../b/c"}, []string{"sub/", "internal/db/", "/gen/", "/b/", "b/c/"}},
+	}
+
+	for _, tt := range tests {
+		saved := &savedProjects{projects: []domain.Project{{ID: "shop-api", Dir: "/src/shop-api"}}}
+		projects := newProjects(saved, "")
+
+		for range 2 {
+			settings := ProjectSettings{Skip: tt.skip, Depth: "3", Period: domain.Churn90Days}
+			if err := projects.SaveSettings("shop-api", settings); err != nil {
+				t.Fatal(err)
+			}
+
+			saved.projects = saved.saved
+			if got := saved.saved[0].Skip; !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("skip %q saved as %q, want %q", tt.skip, got, tt.want)
+			}
+
+			tt.skip = saved.saved[0].Skip
+		}
+	}
+}
