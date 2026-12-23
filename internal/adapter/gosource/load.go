@@ -84,6 +84,12 @@ func LoadWithProgress(
 	}
 
 	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}, tests: !scope.SkipTests}
+	if scope.SkipTests {
+		if r.overlay, err = hiddenTests(root); err != nil {
+			return nil, err
+		}
+	}
+
 	if len(modules) == 1 {
 		r.dir = modules[0].dir
 	}
@@ -195,12 +201,8 @@ func resolveFolder(dir string) (string, error) {
 
 func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, error) {
 	config := &packages.Config{
-		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: r.tests,
+		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: r.tests, Overlay: r.overlay,
 		Env: append(exec.CommandContext(ctx, "go").Environ(), noTelemetryUpload),
-	}
-
-	if !r.tests {
-		config.Overlay = r.hiddenTests()
 	}
 
 	file, goflags, err := readEnv(ctx, r.dir)
@@ -620,17 +622,16 @@ func comment(doc *ast.CommentGroup) string {
 	return strings.TrimSuffix(doc.Text(), "\n")
 }
 
-// hiddenTests は、テストのファイルを、ビルドしないファイルの中身に置き換える。
+// hiddenTests は、root の下のテストのファイルを、ビルドしないファイルの中身に置き換えるものを返す。
 // go list は、テストを読まなくてもテストのファイルを読み、名前の順で最初のファイルからパッケージの名前を決め、誤りを本体に入れるからである。
-// 読めないフォルダは、go list が誤りにするので、ここでは飛ばす。
-func (r repository) hiddenTests() map[string][]byte {
+func hiddenTests(root string) (map[string][]byte, error) {
 	overlay := map[string][]byte{}
 
-	_ = filepath.WalkDir(r.root, func(name string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
-			return nil
-		case name != r.root && entry.IsDir() && isUnlisted(entry.Name()):
+			return err
+		case name != root && entry.IsDir() && isUnlisted(entry.Name()):
 			return filepath.SkipDir
 		case !entry.IsDir() && strings.HasSuffix(entry.Name(), "_test.go"):
 			overlay[name] = []byte("//go:build ignore\n\npackage ignore\n")
@@ -638,6 +639,9 @@ func (r repository) hiddenTests() map[string][]byte {
 
 		return nil
 	})
+	if err != nil {
+		return nil, fmt.Errorf("find test files: %w", err)
+	}
 
-	return overlay
+	return overlay, nil
 }

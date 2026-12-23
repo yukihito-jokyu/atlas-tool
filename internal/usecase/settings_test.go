@@ -95,7 +95,10 @@ func TestSaveSettingsKeepsCleanedFolders(t *testing.T) {
 		want []string
 	}{
 		{[]string{"a/..", "./.", ".", "/", "//", "a/../..", "..", "../x", "/..", "./../x"}, nil},
-		{[]string{"sub", "internal//db/", "./gen", "/a/../b", "a/../b/c"}, []string{"sub/", "internal/db/", "/gen/", "/b/", "b/c/"}},
+		{
+			[]string{"sub", "internal//db/", "./gen", "/a/../b", "a/../b/c"},
+			[]string{"sub/", "internal/db/", "/gen/", "/b/", "b/c/"},
+		},
 	}
 
 	for _, tt := range tests {

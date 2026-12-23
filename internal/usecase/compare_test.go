@@ -246,17 +246,7 @@ func TestFailedComparisonIsForgottenWhenSettingsChange(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				c := newComparing(t)
-				first := c.projects[0]
-				load := func(
-					ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
-				) (*domain.Analysis, error) {
-					if slices.Equal(scope.Skip, first.Skip) && scope.SkipTests == first.SkipTests {
-						return nil, domain.ErrNoGo
-					}
-
-					return c.load(ctx, dir, scope, report)
-				}
-				u := startComparing(t, c, load, func(string, error) {})
+				u := startComparing(t, c, failingWith(c, c.projects[0]), func(string, error) {})
 
 				startedComparison(t, u)
 				synctest.Wait()
@@ -370,4 +360,17 @@ func TestComparisonUsesTheCodeAfterWhenNothingBeforeIsReadable(t *testing.T) {
 			t.Errorf("Read() = %+v, want A reached from the changed B, and %+v", got, want)
 		}
 	})
+}
+
+// failingWith は、project の今の条件で頼まれたときだけ失敗する LoadFunc を返す。
+func failingWith(c *comparing, project domain.Project) LoadFunc {
+	return func(
+		ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
+	) (*domain.Analysis, error) {
+		if slices.Equal(scope.Skip, project.Skip) && scope.SkipTests == project.SkipTests {
+			return nil, domain.ErrNoGo
+		}
+
+		return c.load(ctx, dir, scope, report)
+	}
 }

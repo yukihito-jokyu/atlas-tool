@@ -129,7 +129,10 @@ func (u *CompareUsecase) request(project domain.Project, found CommitPair) (Comp
 }
 
 // requested は、found の解析が動いているか待っていれば解析中と進み具合を、失敗していれば失敗と理由を返す。どちらでもなければ空を返す。
-func (u *CompareUsecase) requested(project domain.Project, found CommitPair) (domain.ProjectState, ComparisonProgress, error) {
+func (u *CompareUsecase) requested(
+	project domain.Project,
+	found CommitPair,
+) (domain.ProjectState, ComparisonProgress, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 

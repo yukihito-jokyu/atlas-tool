@@ -20,8 +20,9 @@ type repository struct {
 	modules  []module
 	packages map[string]bool
 	work     workspace
-	// tests は、テストのファイルも読むこと。
-	tests bool
+	// tests は、テストのファイルも読むこと。overlay は、読まないときに、go に見せるファイルの中身。
+	tests   bool
+	overlay map[string][]byte
 }
 
 func (r repository) splitUnreadable(
