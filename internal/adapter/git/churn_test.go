@@ -3,7 +3,6 @@ package git
 import (
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -480,15 +479,8 @@ func commitAt(t *testing.T, dir string, when time.Time) {
 	gitOutput(t, dir, "add", "-A")
 
 	date := when.Format(time.RFC3339)
-	cmd := exec.CommandContext(t.Context(), "git", "commit", "-q", "-m", "change")
-
-	cmd.Env = append(os.Environ(),
-		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=atlas", "GIT_AUTHOR_EMAIL=atlas@example.com",
-		"GIT_COMMITTER_NAME=atlas", "GIT_COMMITTER_EMAIL=atlas@example.com",
-		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date,
-	)
-	cmd.Dir = dir
+	cmd := testGit(t, dir, "commit", "-q", "-m", "change")
+	cmd.Env = append(cmd.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git commit: %v\n%s", err, out)
