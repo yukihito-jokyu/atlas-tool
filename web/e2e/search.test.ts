@@ -54,7 +54,7 @@ for (const query of ["order", "SERVICE", "t"]) {
       await expect(group(page, `${kind} ${count}`)).toHaveCount(count === 0 ? 0 : 1);
     }
     expect(found.関数 + found.ファイル).toBeGreaterThan(0);
-    await expect(page.getByRole("banner").getByRole("status")).toHaveText(
+    await expect(page.getByRole("banner").locator(".search").getByRole("status")).toHaveText(
       Object.entries(found)
         .filter(([, count]) => count > 0)
         .map(([kind, count]) => `${kind} ${count} 件`)
@@ -130,7 +130,7 @@ test("ファイルは名前だけで探し、/ を入れるとフォルダも含
   const orders = sampleNames().files?.filter(({ path }) => path.startsWith("internal/order/")) ?? [];
 
   await searchBox(page).fill("internal");
-  await expect(page.getByRole("banner").getByRole("status")).toContainText("ありません");
+  await expect(page.getByRole("banner").locator(".search").getByRole("status")).toContainText("ありません");
 
   await searchBox(page).fill("Internal/Order/");
   await expect(group(page, `ファイル ${orders.length}`)).toBeVisible();
