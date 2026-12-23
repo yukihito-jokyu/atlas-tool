@@ -142,15 +142,19 @@ func TestLoadApartStopsTheProcessWhenCanceled(t *testing.T) {
 
 // ANA-20、ANA-21。複数モジュールの解析を、go が動いている間に止めても、一時のフォルダ（go.work など）を残さない。
 func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
-	// cgo のコンパイラを、呼ばれたと知らせて止まるものにし、go が動いている間に止める
+	// cgo のコンパイラを、呼ばれたと知らせて止まるものにし、go が動いている間に止める。
+	// 割り込みで止まらないものにするのは、go が割り込みですぐ終わり、残ったコンパイラには、ほかに止める合図が来ないから。
+	// 割り込みを無視しないコンパイラでも、macOS の sh（bash）は、待っている子が割り込みで終わらなければ、続きを動かす
 	called := filepath.Join(t.TempDir(), "called")
 	compiler := filepath.Join(t.TempDir(), "cc")
+	script := "#!/bin/sh\ntrap '' INT\ntouch '" + called + "'\nsleep 60\n"
 	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
-	if err := os.WriteFile(compiler, []byte("#!/bin/sh\ntouch "+called+"\nsleep 60\n"), 0o700); err != nil {
+	if err := os.WriteFile(compiler, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Setenv("CC", compiler)
+	// go は CC を空白で分けるので、引用符で囲む
+	t.Setenv("CC", "'"+compiler+"'")
 	t.Setenv("CGO_ENABLED", "1")
 
 	// 前の実行の cgo の結果を go のキャッシュから使うと、コンパイラを呼ばない
@@ -194,16 +198,84 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 	assertNoProcess(t, compiler)
 }
 
-func assertNoProcess(t *testing.T, mark string) {
-	t.Helper()
-
-	out, err := exec.CommandContext(t.Context(), "ps", "-A", "-ww", "-o", "command=").Output()
-	if err != nil {
+// ANA-20。go のグループを調べる ps が答えなくても、子が自分で終わるのを待つ期限（7 秒）より早く止まる。
+func TestLoadApartStopsSoonWhenPsHangs(t *testing.T) {
+	// 割り込みで止まらないコンパイラは、ps で調べられなければ残るので、テストの一時のフォルダが消えたら終わるものにする
+	bin := t.TempDir()
+	called := filepath.Join(bin, "called")
+	compiler := filepath.Join(bin, "cc")
+	script := "#!/bin/sh\ntrap '' INT\ntouch '" + called + "'\nwhile [ -f '" + called + "' ]; do sleep 0.1; done\n"
+	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
+	if err := os.WriteFile(compiler, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	if strings.Contains(string(out), mark) {
-		t.Errorf("processes with %s are left after being stopped", mark)
+	// ps を止めても、出力を開いたままの子が残る形にする
+	ps := "#!/bin/sh\n(while [ -f '" + called + "' ]; do sleep 0.1; done) &\nwait\n"
+	//nolint:gosec // ps の代わりに動かすので、実行できるようにする
+	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte(ps), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// go は CC を空白で分けるので、引用符で囲む
+	t.Setenv("CC", "'"+compiler+"'")
+	t.Setenv("CGO_ENABLED", "1")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": "module example.com/one\n\ngo 1.22\n",
+		"a.go":   "package one\n\n// " + rand.Text() + "\n\nimport \"C\"\n",
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := LoadApart(os.Args[0], serveApartArg)(ctx, dir, domain.Scope{}, func(domain.Progress) {})
+		done <- err
+	}()
+
+	for !exists(called) {
+		select {
+		case err := <-done:
+			t.Fatalf("LoadApart() returned before go called the compiler: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	start := time.Now()
+
+	cancel()
+
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("LoadApart() error = %v, want %v", err, context.Canceled)
+	}
+
+	if took := time.Since(start); took >= 5*time.Second {
+		t.Errorf("LoadApart() took %v to stop, want less than 5s", took)
+	}
+}
+
+// 止める合図を送っても、プロセスが消えるまでには少しかかるので、消えるまで見る。
+// 期限は、残ったときに数十秒動き続ける、止まらないプロセスより短くする
+func assertNoProcess(t *testing.T, mark string) {
+	t.Helper()
+
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		out, err := exec.CommandContext(t.Context(), "ps", "-A", "-ww", "-o", "command=").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.Contains(string(out), mark) {
+			return
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("processes with %s are left after being stopped", mark)
+		}
+
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
