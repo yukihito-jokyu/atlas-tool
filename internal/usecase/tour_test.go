@@ -182,7 +182,8 @@ func TestArrangeTourIsKeptUntilItIsTheOriginal(t *testing.T) {
 	}
 	arranged := []string{paths(original.Files)[2], paths(original.Files)[0]}
 
-	if view, err := u.ArrangeTour("p1", arranged, []string{paths(original.Files)[1]}); err != nil || !slices.Equal(paths(view.Files), arranged) {
+	view, err := u.ArrangeTour("p1", arranged, []string{paths(original.Files)[1]})
+	if err != nil || !slices.Equal(paths(view.Files), arranged) {
 		t.Fatalf("ArrangeTour() = %v, %v, want %v", view.Files, err, arranged)
 	}
 

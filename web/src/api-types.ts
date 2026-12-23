@@ -448,7 +448,6 @@ export type TourOrderRequest = {
 
 export type ReadFilesResponse = {
   files: string[] | null;
-  removed: string[] | null;
 };
 
 export type ReadFileRequest = {

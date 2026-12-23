@@ -105,8 +105,7 @@ func tourItems(files []domain.TourFile) []TourItem {
 // ReadFilesResponse は、GET /api/projects/{id}/tour/read の応答（TUR-04、TUR-06）。
 type ReadFilesResponse struct {
 	// Files は、読んだファイルのパス。読んだ順に並べる。今の読む順番にないファイルも含む。
-	Files   []string `json:"files"`
-	Removed []string `json:"removed"`
+	Files []string `json:"files"`
 }
 
 // ReadFileRequest は、PUT /api/projects/{id}/tour/read の要求。何度送っても、同じ記録になる。
