@@ -171,7 +171,10 @@ function analyzeLines(page: Page) {
 }
 
 test("知らせを出しても、「解析する」の文字の折れ方を変えない", async ({ page }) => {
-  const widths = [320, 352, 384, 416, 448, 480, 512, 544, 576, 640, 768, 1024];
+  const narrowest = 320;
+  const widest = 1024;
+  const step = 32;
+  const widths = Array.from({ length: (widest - narrowest) / step + 1 }, (_, index) => narrowest + index * step);
   await answer(page);
   await page.goto("/#/project-settings?project=shop-api");
   await expect(page.getByRole("banner").getByText(/最終解析/u)).toBeVisible();
