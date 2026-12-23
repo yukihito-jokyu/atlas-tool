@@ -593,27 +593,28 @@ func present(parents []tree, gone []map[string]bool, path string) bool {
 }
 
 // arrived は、マージで親のどれかと違う path のファイルの番号を返す。
-// 同じ中身の親があっても、path へ名前を変えた親の前のパスもつなぐ。同じ中身の親が期間の外なら、その親の側の名前の変更は読んでいないため。
+// 同じ中身の親があれば、その親の path のファイルが読んだ範囲より前からあるときだけ、path へ名前を変えた親の前のパスもつなぐ。
+// その親の側の名前の変更は読んでいないため。読んだ範囲で path に来たファイルなら、ほかの親との違いは名前の変更ではない。
 func arrived(f *files, parents []tree, diff []map[string]change, path string) int {
 	id := -1
-	same := false
+	same, unread := false, false
+
+	for i, p := range parents {
+		if _, changed := diff[i][path]; !changed {
+			_, read := p[path]
+			same, unread = true, unread || !read
+			id = f.unite(id, f.at(p, path))
+		}
+	}
 
 	for i, p := range parents {
 		switch c, changed := diff[i][path]; {
 		case !changed:
-			same = true
-			id = f.unite(id, f.at(p, path))
 		case c.status == 'R':
-			id = f.unite(id, f.at(p, c.from))
-		}
-	}
-
-	if same {
-		return id
-	}
-
-	for i, p := range parents {
-		if c := diff[i][path]; c.status != 'A' && c.status != 'R' {
+			if !same || unread {
+				id = f.unite(id, f.at(p, c.from))
+			}
+		case c.status != 'A' && !same:
 			id = f.unite(id, f.at(p, path))
 		}
 	}
