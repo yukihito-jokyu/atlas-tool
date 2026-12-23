@@ -29,13 +29,15 @@ func TestTourAPI(t *testing.T) {
 	status, contentType, body := get(t, base+"/api/projects/app/tour")
 	want := `{"files":[` +
 		`{"path":"cmd/api/main.go","reason":"入口を3つ登録しています"},` +
+		`{"path":"internal/handler/order.go","reason":"Create は POST /orders を受け付ける。"}],"original":[` +
+		`{"path":"cmd/api/main.go","reason":"入口を3つ登録しています"},` +
 		`{"path":"internal/handler/order.go","reason":"Create は POST /orders を受け付ける。"}]}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET tour = %d %s %s, want 200 application/json %s", status, contentType, body, want)
 	}
 
-	if _, _, body := get(t, base+"/api/projects/empty/tour"); body != `{"files":[]}`+"\n" {
+	if _, _, body := get(t, base+"/api/projects/empty/tour"); body != `{"files":[],"original":[]}`+"\n" {
 		t.Errorf("GET tour of an empty project = %q, want no files", body)
 	}
 
@@ -57,17 +59,40 @@ func TestTourAPIWithoutAnalysis(t *testing.T) {
 	}
 }
 
-func (p *projectList) Tour(id string) ([]domain.TourFile, error) {
+func (p *projectList) Tour(id string) (usecase.TourView, error) {
 	if p.tourErr != nil {
-		return nil, p.tourErr
+		return usecase.TourView{}, p.tourErr
 	}
 
 	tour, ok := p.tours[id]
 	if !ok {
-		return nil, fmt.Errorf("read tour of %s: %w", id, usecase.ErrProjectNotFound)
+		return usecase.TourView{}, fmt.Errorf("read tour of %s: %w", id, usecase.ErrProjectNotFound)
 	}
 
-	return tour, nil
+	return usecase.TourView{Files: domain.Arrange(tour, p.orders[id]), Original: tour}, nil
+}
+
+func (p *projectList) ArrangeTour(id string, files, removed []string) (usecase.TourView, error) {
+	if _, err := p.Tour(id); err != nil {
+		return usecase.TourView{}, err
+	}
+
+	order, ok := domain.NewTourOrder(p.tours[id], files, removed)
+	if !ok {
+		return usecase.TourView{}, fmt.Errorf("arrange tour of %s: %w", id, usecase.ErrNotInTour)
+	}
+
+	if p.orderErr != nil {
+		return usecase.TourView{}, p.orderErr
+	}
+
+	if p.orders == nil {
+		p.orders = map[string]domain.TourOrder{}
+	}
+
+	p.orders[id] = order
+
+	return p.Tour(id)
 }
 
 // TUR-04、TUR-06。読んだファイルは、読んだ順に返し、何度送っても 1 つにする。ほかのサイトからは足せない

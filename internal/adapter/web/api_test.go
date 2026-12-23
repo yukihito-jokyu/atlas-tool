@@ -748,6 +748,8 @@ type projectList struct {
 	markErr       error
 	read          []string
 	readErr       error
+	orders        map[string]domain.TourOrder
+	orderErr      error
 }
 
 func (p *projectList) Marked(id string, scope domain.MarkScope) ([]domain.Mark, error) {
