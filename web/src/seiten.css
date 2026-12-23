@@ -14,7 +14,7 @@
   src: url("/fonts/PlemolJPHS-Bold.woff") format("woff");
 }
 
-/* 設定で明暗を決めるときは、color-scheme を上書きする */
+/* 全体の設定で明か暗を選ぶと、theme.ts が html の color-scheme を上書きする */
 :root {
   color-scheme: light dark;
 

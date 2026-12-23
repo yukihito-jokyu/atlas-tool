@@ -93,3 +93,9 @@
   left: 0;
   right: auto;
 }
+
+/* 絞り込みのメニューのように、左に揃えたものにも勝つ詳細度にする */
+.switch .project-menu.choice-menu.choice-menu-end {
+  left: auto;
+  right: 0;
+}

@@ -1,19 +1,17 @@
 // 画面案 Fin-Hotspot。右に注意度の表、左に選んだファイルのコードを出す
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { fetchHotspots } from "./api";
 import type { HotspotItem } from "./api-types";
-import { Badge } from "./call-badge";
 import { ChoiceMenu } from "./choice-menu";
 import { HotspotCode } from "./hotspot-code";
-import { WarningIcon } from "./icons";
+import { emptyFilterText, testChoices, useHotspotFilter } from "./hotspot-filter";
+import type { HotspotFilter } from "./hotspot-filter";
+import { HotspotTable } from "./hotspot-table";
 import { useLoaded } from "./loaded";
 import { replaceScreenParams, screenTitles, useScreenParam } from "./screens";
 import { ReloadableWith, StateView } from "./state-view";
 import type { Retry } from "./state-view";
-
-// HOT-06。先に出す件数と、「続きを見る」で足す件数
-const pageSize = 20;
 
 // HOT-04。総合は API の順（注意度の高い順）のまま。ほかは、同じ値のときに API の順を残すよう、安定な並べ替えをする
 const sorts = [
@@ -64,6 +62,20 @@ function PeriodMenu() {
   return <ChoiceMenu name="変更を数える期間" choices={periods} value={period} onChoose={setPeriod} />;
 }
 
+// HOT-05。画面案 Fin-Hotspot の「フォルダ: すべて」「テスト: すべて」
+function HotspotFilters({ folders, folder, setFolder, tests, setTests }: HotspotFilter) {
+  const folderChoices = useMemo(
+    () => [{ value: "", label: "すべて" }, ...folders.map((value) => ({ value, label: value }))],
+    [folders],
+  );
+  return (
+    <div className="hotspot-filters">
+      <ChoiceMenu name="フォルダ" choices={folderChoices} value={folder} onChoose={setFolder} showName />
+      <ChoiceMenu name="テスト" choices={testChoices} value={tests} onChoose={setTests} showName />
+    </div>
+  );
+}
+
 const problems = {
   missing: {
     title: "プロジェクトが見つかりません",
@@ -75,114 +87,23 @@ const problems = {
   },
 };
 
-// HOT-07。「使っているファイル 4 × 変更 9回 × テストなし 1.5」
-function calculationOf({ users, changes, tested }: HotspotItem) {
-  const terms = [`使っているファイル ${users.toLocaleString()}`, `変更 ${changes.toLocaleString()}回`];
-  return (tested ? terms : [...terms, "テストなし 1.5"]).join(" × ");
-}
-
-function TestBadge({ tested }: { tested: boolean }) {
-  return tested ? (
-    <Badge kind="test" text="あり" />
-  ) : (
-    <span className="call-badge" data-kind="untested">
-      <WarningIcon />
-      なし
-    </span>
-  );
-}
-
-type TableProps = {
-  hotspots: HotspotItem[];
-  selected: string;
-  onSelect: (path: string) => void;
-};
-
-// 選んだファイルが上位 20 件の外でも、開き直したときと「戻る」で、その行まで出す
-function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
-  const [count, setCount] = useState(pageSize);
-  const [focusAt, setFocusAt] = useState(-1);
-  // 履歴の「戻る」「進む」で並べ方が変わっても、フォーカスを置いた行を消さない
-  const [focused, setFocused] = useState("");
-  const body = useRef<HTMLTableSectionElement>(null);
-  const index = Math.max(...[selected, focused].map((file) => hotspots.findIndex(({ path }) => path === file)));
-  const needed = Math.ceil((index + 1) / pageSize) * pageSize;
-  // 一度出した行は、選び直しても履歴を行き来しても減らさない。減らすと、行に置いたフォーカスが消える
-  if (needed > count) {
-    setCount(needed);
-  }
-  const shown = Math.min(hotspots.length, Math.max(count, needed));
-
-  // 押したボタンは、続きを出し切ると消えるので、足した最初の行へフォーカスを移す
-  useEffect(() => {
-    if (focusAt >= 0) {
-      body.current?.querySelectorAll("button")[focusAt]?.focus();
-    }
-  }, [focusAt]);
-
-  return (
-    <div className="hotspot-table">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">順</th>
-            <th scope="col">ファイル</th>
-            <th scope="col">テスト</th>
-            <th scope="col">注意度</th>
-          </tr>
-        </thead>
-        <tbody ref={body}>
-          {hotspots.slice(0, shown).map((hotspot, i) => (
-            <tr
-              key={hotspot.path}
-              data-selected={hotspot.path === selected || undefined}
-              // 行のどこを押しても選ぶ。キーボードでは、行の中のボタンで選ぶ
-              onClick={() => onSelect(hotspot.path)}
-            >
-              <td className="hotspot-rank">{i + 1}</td>
-              <td className="hotspot-file">
-                <button
-                  type="button"
-                  aria-current={hotspot.path === selected || undefined}
-                  onFocus={() => setFocused(hotspot.path)}
-                  onBlur={() => setFocused("")}
-                >
-                  {hotspot.path}
-                </button>
-                <span className="hotspot-calc">{calculationOf(hotspot)}</span>
-              </td>
-              <td>
-                <TestBadge tested={hotspot.tested} />
-              </td>
-              <td className="hotspot-score">{Number(hotspot.score).toLocaleString()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="hotspot-more">
-        {hotspots.length.toLocaleString()}ファイル中 {shown.toLocaleString()}件
-        {shown < hotspots.length && (
-          <button
-            type="button"
-            onClick={() => {
-              setCount(shown + pageSize);
-              setFocusAt(shown);
-            }}
-          >
-            続きを見る
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string }) {
   const [file, setFile] = useScreenParam("file", "", () => true);
   const [sort] = useSort();
-  const rows = useMemo(() => sortedBy(hotspots, sort), [hotspots, sort]);
-  // NAV-03。URL のファイルが表にないときは、初めの値として、注意度の最も高いファイルを選ぶ
-  const selected = hotspots.some(({ path }) => path === file) ? file : (hotspots[0]?.path ?? "");
+  const filter = useHotspotFilter(hotspots);
+  const [count, setCount] = useState(0);
+  const { matches } = filter;
+  const rows = useMemo(
+    () =>
+      sortedBy(hotspots, sort)
+        .map((hotspot, i) => ({ hotspot, rank: i + 1 }))
+        .filter(({ hotspot }) => matches(hotspot)),
+    [hotspots, sort, matches],
+  );
+  // NAV-03。URL のファイルが表にないときは、初めの値として、絞り込んだ中で注意度の最も高いファイルを選ぶ
+  const selected = rows.some(({ hotspot }) => hotspot.path === file)
+    ? file
+    : (hotspots.find((hotspot) => matches(hotspot))?.path ?? "");
 
   useEffect(() => {
     if (selected !== file) {
@@ -201,10 +122,15 @@ function Loaded({ hotspots, period }: { hotspots: HotspotItem[]; period: string 
   }
   return (
     <>
+      <HotspotFilters {...filter} />
       <p className="hotspot-period">
         変更は、この {periods.find(({ value }) => value === period)?.text}のコミットで数えています。
       </p>
-      <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} />
+      {rows.length === 0 ? (
+        <StateView kind="empty" title="条件に合うファイルはありません" description={emptyFilterText(filter)} />
+      ) : (
+        <HotspotTable hotspots={rows} selected={selected} onSelect={setFile} count={count} setCount={setCount} />
+      )}
       {selected !== "" && (
         <div className="hotspot-code">
           <ReloadableWith key={selected} view={HotspotCode} args={{ file: selected }} />
