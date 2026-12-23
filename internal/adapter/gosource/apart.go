@@ -132,7 +132,17 @@ func ServeApart(ctx context.Context, in io.Reader, out io.Writer) error {
 	go func() {
 		//nolint:errcheck // 読めなくなったことだけを使う
 		io.Copy(io.Discard, in)
+
+		// 解析を終えて返った後なら、止めるものがない
+		if ctx.Err() != nil {
+			return
+		}
+
+		// 止める前に調べ、go が終わった後に残るコンパイラも止める。先に go を止めると、ctx が切れる前に、ほかの go を動かす
+		groups := childGroups(ctx)
+
 		cancel()
+		killGroups(groups)
 	}()
 
 	// 止めた後も、裏に残った段階が進み具合を知らせることがあるので、書くのを 1 つずつにする
