@@ -73,6 +73,8 @@ type ProjectSummary struct {
 	GoVersion string
 	Files     int
 	Finished  time.Time
+	// Stale は、保存した解析結果の、解析しないフォルダかテストを解析するかが、今の設定と違うこと（SET-05）。
+	Stale bool
 }
 
 // GitProblem は、変更の確認と注意するファイルで git を使えない理由。
@@ -152,6 +154,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 			summary.GoVersion = analysis.GoVersion
 			summary.Files = len(analysis.Files)
 			summary.Finished = analysis.Finished
+			summary.Stale = !analysis.Condition.Scope().Equal(p.Scope())
 		}
 
 		// 失敗しても前の解析結果は残るので、Go の版などは保存した結果のものを出す

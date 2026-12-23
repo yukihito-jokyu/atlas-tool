@@ -72,7 +72,12 @@ type Condition struct {
 
 // Equal は、c と other が同じ条件かを返す。
 func (c Condition) Equal(other Condition) bool {
-	return c.Analyzer == other.Analyzer && c.SkipTests == other.SkipTests && slices.Equal(c.Skip, other.Skip)
+	return c.Analyzer == other.Analyzer && c.Scope().Equal(other.Scope())
+}
+
+// Scope は、c のうち、プロジェクトの設定で変える範囲を返す。
+func (c Condition) Scope() Scope {
+	return Scope{Skip: c.Skip, SkipTests: c.SkipTests}
 }
 
 // IsOf は、a が、commit を condition で解析したものかを返す。

@@ -11,6 +11,7 @@ export type ProjectItem = {
   goVersion: string;
   files: number;
   finished: string;
+  stale?: boolean;
 };
 
 export type ProjectsResponse = {

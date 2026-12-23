@@ -68,6 +68,7 @@ func TestProjectsAPI(t *testing.T) {
 		{
 			Name: "shop-api", Location: "https://github.com/example/shop-api", State: domain.ProjectAnalyzed,
 			GoVersion: "1.23.0", Files: 27, Finished: time.Date(2026, time.December, 7, 14, 32, 5, 0, tokyo),
+			Stale: true,
 		},
 		{Name: "market-api", Location: "~/work/market-api", State: domain.ProjectNotAnalyzed},
 	}})
@@ -79,7 +80,7 @@ func TestProjectsAPI(t *testing.T) {
 
 	want := `{"projects":[` +
 		`{"name":"shop-api","location":"https://github.com/example/shop-api","state":"analyzed",` +
-		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00"},` +
+		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00","stale":true},` +
 		`{"name":"market-api","location":"~/work/market-api","state":"notAnalyzed",` +
 		`"goVersion":"","files":0,"finished":""}` +
 		`]}` + "\n"
