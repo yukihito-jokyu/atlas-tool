@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { ReadFileRequest, TourResponse } from "../src/api-types";
+import type { ReadFileRequest, TourOrderRequest, TourResponse } from "../src/api-types";
 import { answerCode, sampleCode } from "./code-server";
 import { answerPackages } from "./packages-server";
 import { answer } from "./switch-server";
@@ -18,7 +18,7 @@ export const order = "internal/handler/order.go";
 export const service = "internal/order/service.go";
 export const price = "internal/order/price.go";
 export const last = "internal/payment/client.go";
-export const sampleTour: TourResponse = { files };
+export const sampleTour: TourResponse = { files, original: files };
 
 type CodeAnswer = Parameters<typeof answerCode>[1];
 
@@ -58,6 +58,38 @@ export async function answerRead(page: Page) {
   return store;
 }
 
+// 変えた順番（#106）を、atlas の保存先の代わりに、テストの中に覚える。ページを読み込み直しても、tour の答えに残る。
+// 送られた順番を sent に、外したファイルを removed に記録する。failing なら保存できない。
+// held があれば、それを答えるまで、次の 1 回の答えを止める（保存は先に済ませる）
+async function answerOrder(page: Page, found: TourResponse | number) {
+  const store = {
+    tour: found,
+    sent: [] as string[][],
+    removed: [] as string[][],
+    failing: false,
+    held: undefined as Held | undefined,
+  };
+  await page.route("/api/projects/shop-api/tour/order", async (route) => {
+    const { files: sent, removed }: TourOrderRequest = route.request().postDataJSON();
+    store.sent.push(sent ?? []);
+    store.removed.push(removed ?? []);
+    const held = store.held;
+    store.held = undefined;
+    if (store.failing || typeof store.tour === "number") {
+      await held?.promise;
+      await route.fulfill({ status: serverError });
+      return;
+    }
+    const original = store.tour.original ?? [];
+    const kept = (sent ?? []).flatMap((path) => original.filter((file) => file.path === path));
+    const added = original.filter(({ path }) => !sent?.includes(path) && !removed?.includes(path));
+    store.tour = { files: [...kept, ...added], original };
+    await held?.promise;
+    await route.fulfill({ json: store.tour });
+  });
+  return store;
+}
+
 type Held = { method: "GET" | "PUT"; promise: Promise<void>; answer: () => void };
 
 export function hold(method: Held["method"]): Held {
@@ -78,13 +110,15 @@ export async function open(
   await answerPackages(page);
   const read = await answerRead(page);
   const asked: string[] = [];
+  const arranged = await answerOrder(page, found);
   await page.route("/api/projects/shop-api/tour", async (route) => {
     asked.push(route.request().url());
-    await (typeof found === "number" ? route.fulfill({ status: found }) : route.fulfill({ json: found }));
+    const tour = arranged.tour;
+    await (typeof tour === "number" ? route.fulfill({ status: tour }) : route.fulfill({ json: tour }));
   });
   const opened = await answerCode(page, codeAnswer);
   await page.goto(`${hash}${more}`);
-  return { asked, opened, read };
+  return { asked, opened, read, arranged };
 }
 
 export function list(page: Page) {

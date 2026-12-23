@@ -94,6 +94,9 @@ type savedProjects struct {
 	unmarked    []string
 	read        map[string][]string
 	unread      []string
+	orders      map[string]domain.TourOrder
+	unordered   []string
+	orderErr    error
 	repos       string
 	temp        string
 }
@@ -164,6 +167,28 @@ func (s *savedProjects) RemoveReadFiles(id string) error {
 	delete(s.read, id)
 
 	s.unread = append(s.unread, id)
+
+	return nil
+}
+
+func (s *savedProjects) TourOrder(id string) (domain.TourOrder, error) {
+	return s.orders[id], s.orderErr
+}
+
+func (s *savedProjects) SaveTourOrder(id string, order domain.TourOrder) error {
+	if s.orders == nil {
+		s.orders = map[string]domain.TourOrder{}
+	}
+
+	s.orders[id] = order
+
+	return nil
+}
+
+func (s *savedProjects) RemoveTourOrder(id string) error {
+	delete(s.orders, id)
+
+	s.unordered = append(s.unordered, id)
 
 	return nil
 }

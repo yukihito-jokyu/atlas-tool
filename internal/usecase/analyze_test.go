@@ -576,6 +576,18 @@ func (*repository) RemoveReadFiles(string) error {
 	return nil
 }
 
+func (*repository) TourOrder(string) (domain.TourOrder, error) {
+	return domain.TourOrder{}, nil
+}
+
+func (*repository) SaveTourOrder(string, domain.TourOrder) error {
+	return nil
+}
+
+func (*repository) RemoveTourOrder(string) error {
+	return nil
+}
+
 func (*repository) ReposDir() string {
 	return ""
 }

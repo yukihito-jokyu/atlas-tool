@@ -33,7 +33,7 @@ test("初めは 1 番目のファイルを開き、順番と読む理由を並�
 
   await expect(page.getByRole("heading", { name: "読む順番", level: 1 })).toBeVisible();
   await expect(list(page).getByRole("listitem")).toHaveCount(files.length);
-  await expect(list(page).getByRole("button")).toHaveText(
+  await expect(list(page).getByRole("listitem").getByRole("button")).toHaveText(
     files.map(({ path, reason }, i) => `${i + 1}${path}${reason}`),
   );
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 0 / ${files.length}`);
@@ -183,7 +183,7 @@ test("NAV-03。順番にないファイルは、1 番目のファイルに置き
 });
 
 test("NAV-06。並べるファイルがなければ、ないことと理由を出す", async ({ page }) => {
-  await open(page, { files: [] });
+  await open(page, { files: [], original: [] });
 
   await expect(page.getByRole("heading", { name: "読む順番に並べるファイルはありません", level: 2 })).toBeVisible();
   await expect(page.getByText("解析の結果に、テスト以外の Go のファイルがありません。")).toBeVisible();

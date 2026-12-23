@@ -1,4 +1,4 @@
-// Package store は、プロジェクト、解析結果、確認した印、読んだ記録を、端末のフォルダに保存する。
+// Package store は、プロジェクト、解析結果、確認した印、読んだ記録、変えた読む順番を、端末のフォルダに保存する。
 package store
 
 import (
@@ -22,10 +22,11 @@ import (
 
 // 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
 const (
-	AnalysisVersion uint32 = 5
-	ProjectsVersion uint32 = 3
-	MarksVersion    uint32 = 2
-	ReadVersion     uint32 = 1
+	AnalysisVersion  uint32 = 5
+	ProjectsVersion  uint32 = 3
+	MarksVersion     uint32 = 2
+	ReadVersion      uint32 = 1
+	TourOrderVersion uint32 = 1
 	// 中身の指紋のない印の版。今の中身と照らせないので、読むと空にする（DIF-11）
 	marksVersionWithoutDigest uint32 = 1
 )
@@ -37,6 +38,7 @@ const (
 	analysesDir  = "analyses"
 	marksDir     = "marks"
 	readDir      = "read"
+	orderDir     = "order"
 	reposDir     = "repos"
 	tempDir      = "tmp"
 	appDir       = "atlas-tool"
@@ -346,6 +348,52 @@ func (s *Store) RemoveReadFiles(id string) error {
 
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove read files of %s: %w", id, err)
+	}
+
+	return nil
+}
+
+// SaveTourOrder は、プロジェクト id の変えた読む順番を置き換える（TUR-06）。
+func (s *Store) SaveTourOrder(id string, order domain.TourOrder) error {
+	path, err := s.projectPath(orderDir, id)
+	if err != nil {
+		return err
+	}
+
+	return save(path, TourOrderVersion, order)
+}
+
+// TourOrder は、プロジェクト id の変えた読む順番を返す。まだ保存していなければ、空を返す。
+// 版が今と違えば、読んだ記録と同じく、空とせずにエラーにする。
+func (s *Store) TourOrder(id string) (domain.TourOrder, error) {
+	path, err := s.projectPath(orderDir, id)
+	if err != nil {
+		return domain.TourOrder{}, err
+	}
+
+	var order domain.TourOrder
+
+	err = load(path, TourOrderVersion, &order)
+	if errors.Is(err, fs.ErrNotExist) {
+		return domain.TourOrder{}, nil
+	}
+
+	if err != nil {
+		return domain.TourOrder{}, err
+	}
+
+	return order, nil
+}
+
+// RemoveTourOrder は、プロジェクト id の変えた読む順番を消す。なくてもエラーにしない。
+func (s *Store) RemoveTourOrder(id string) error {
+	path, err := s.projectPath(orderDir, id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove tour order of %s: %w", id, err)
 	}
 
 	return nil

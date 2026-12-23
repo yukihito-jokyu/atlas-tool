@@ -1,17 +1,19 @@
 // 画面案 Fin-Tour。右に読む順番、左に開いたファイルのコードを出す
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 import { fetchTour } from "./api";
-import type { CodeResponse, TourItem } from "./api-types";
-import { CodeView } from "./code-view";
-import { CodeOf } from "./file-code";
+import type { TourResponse } from "./api-types";
 import { CheckIcon, InfoIcon } from "./icons";
 import { useLoaded } from "./loaded";
 import { useReadFiles } from "./read-files";
 import type { ReadFiles } from "./read-files";
-import { graphHref, replaceScreenParams, screenTitles, useScreenParam } from "./screens";
+import { replaceScreenParams, screenTitles, useScreenParam } from "./screens";
 import { ReloadableWith, StateView } from "./state-view";
 import type { Retry } from "./state-view";
+import { StepBar, TourCode } from "./tour-code";
+import type { StepProps } from "./tour-code";
+import { TourEdit } from "./tour-edit";
 
 const problems = {
   missing: {
@@ -46,74 +48,6 @@ function useTourRead(project: string, opened: string) {
   return { read, onShown };
 }
 
-function Shown({ onShown }: { onShown: () => void }) {
-  useEffect(onShown, [onShown]);
-  return null;
-}
-
-function showCode(code: CodeResponse, file: string) {
-  return (
-    <CodeView
-      path={file}
-      lines={code.lines ?? []}
-      functions={code.functions?.length ?? 0}
-      types={code.types}
-      selected={null}
-      line={0}
-      changed={code.changed}
-      // 下線の名前は、右の図で定義先を選ぶものなので、図のないこの画面では付けない
-      definitions={[]}
-      paramsOf={() => ({})}
-      hint=""
-    />
-  );
-}
-
-function TourCode({ file, onShown, ...retry }: Retry & { file: string; onShown: () => void }) {
-  const show = useCallback(
-    (code: CodeResponse, path: string) => (
-      <>
-        {showCode(code, path)}
-        <Shown onShown={onShown} />
-      </>
-    ),
-    [onShown],
-  );
-  return <CodeOf {...retry} file={file} show={show} />;
-}
-
-type StepProps = { files: TourItem[]; at: number; onSelect: (path: string) => void };
-
-// 押したボタンが消えてフォーカスを失わないよう、コードを読む間も出したままにし、端では押せないことだけを示す
-function StepBar({ files, at, onSelect }: StepProps) {
-  const current = files[at];
-  const move = (to: number) => {
-    const file = files[to];
-    if (file !== undefined) {
-      onSelect(file.path);
-    }
-  };
-  if (current === undefined) {
-    return null;
-  }
-  return (
-    <div className="tour-step">
-      <span className="tour-step-text">
-        {at + 1} / {files.length} · {current.reason}
-      </span>
-      <span className="tour-step-buttons">
-        <button type="button" aria-disabled={at === 0} onClick={() => move(at - 1)}>
-          前へ
-        </button>
-        <button type="button" aria-disabled={at === files.length - 1} onClick={() => move(at + 1)}>
-          次へ
-        </button>
-      </span>
-      <a href={graphHref({ unit: "file", file: current.path })}>つながりで見る</a>
-    </div>
-  );
-}
-
 function ReadProblem({ read }: { read: ReadFiles }) {
   if (read.kind === "unreadable") {
     return (
@@ -134,7 +68,14 @@ function ReadProblem({ read }: { read: ReadFiles }) {
 
 const noFiles: ReadonlySet<string> = new Set();
 
-function TourList({ project, files, at, read: found, onSelect }: StepProps & { project: string; read: ReadFiles }) {
+type ListProps = StepProps & {
+  project: string;
+  read: ReadFiles;
+  onEdit: () => void;
+  editButton: RefObject<HTMLButtonElement | null>;
+};
+
+function TourList({ project, files, at, read: found, onSelect, onEdit, editButton }: ListProps) {
   const read = found.kind === "read" ? found.files : noFiles;
   // 解析し直して順番から外れたファイルは数えない
   const readCount = files.filter(({ path }) => read.has(path)).length;
@@ -151,6 +92,9 @@ function TourList({ project, files, at, read: found, onSelect }: StepProps & { p
             </>
           )}
         </span>
+        <button type="button" className="tour-edit-open" ref={editButton} onClick={onEdit}>
+          順番を変える
+        </button>
       </div>
       <ReadProblem read={found} />
       <ol className="tour-files">
@@ -189,7 +133,34 @@ function TourList({ project, files, at, read: found, onSelect }: StepProps & { p
   );
 }
 
-function Loaded({ project, files }: { project: string; files: TourItem[] }) {
+// TUR-05。「順番を変える」で、一覧の代わりに順番を変える欄を出す。閉じたら、キーボードで続けられるよう、開いたボタンに戻る
+function useEditing(loaded: TourResponse) {
+  const [tour, setTour] = useState(loaded);
+  const [editing, setEditing] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (closed) {
+      editButton.current?.focus();
+    }
+  }, [closed]);
+  const open = useCallback(() => {
+    setEditing(true);
+    setClosed(false);
+  }, []);
+  const done = useCallback((saved: TourResponse | null) => {
+    if (saved !== null) {
+      setTour(saved);
+    }
+    setEditing(false);
+    setClosed(true);
+  }, []);
+  return { tour, editing, open, done, editButton };
+}
+
+function Loaded({ project, loaded }: { project: string; loaded: TourResponse }) {
+  const { tour, editing, open, done, editButton } = useEditing(loaded);
+  const files = tour.files ?? [];
   const [file, setFile] = useScreenParam("file", "", () => true);
   // NAV-03。URL のファイルが順番にないときは、初めの値として、1 番目のファイルを開く
   const found = files.findIndex(({ path }) => path === file);
@@ -214,7 +185,19 @@ function Loaded({ project, files }: { project: string; files: TourItem[] }) {
   }
   return (
     <>
-      <TourList project={project} files={files} at={at} read={read} onSelect={setFile} />
+      {editing ? (
+        <TourEdit project={project} tour={tour} onDone={done} />
+      ) : (
+        <TourList
+          project={project}
+          files={files}
+          at={at}
+          read={read}
+          onSelect={setFile}
+          onEdit={open}
+          editButton={editButton}
+        />
+      )}
       <p className="tour-note">
         <InfoIcon />
         <span>
@@ -254,7 +237,7 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
   if (typeof state.value === "string") {
     return <StateView kind="empty" {...problems[state.value]} />;
   }
-  return <Loaded key={project} project={project} files={state.value.files ?? []} />;
+  return <Loaded key={project} project={project} loaded={state.value} />;
 }
 
 export function Tour({ onRetry, focusRetry }: Retry) {

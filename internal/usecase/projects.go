@@ -34,6 +34,7 @@ type ProjectStore interface {
 	SaveMarks(id string, marks []domain.Mark) error
 	RemoveMarks(id string) error
 	ReadFileStore
+	TourOrderStore
 	// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
 	ReposDir() string
 	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。ReposDir と同じボリュームにある。
@@ -45,6 +46,13 @@ type ReadFileStore interface {
 	ReadFiles(id string) ([]string, error)
 	SaveReadFiles(id string, files []string) error
 	RemoveReadFiles(id string) error
+}
+
+// TourOrderStore は、利用者が変えた読む順番を読み、置き換え、消す（TUR-06）。読むときは、保存していなければ空を返す。
+type TourOrderStore interface {
+	TourOrder(id string) (domain.TourOrder, error)
+	SaveTourOrder(id string, order domain.TourOrder) error
+	RemoveTourOrder(id string) error
 }
 
 // AnalysisRuns は、この起動で始めた解析の様子を返す。
@@ -156,7 +164,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 	return summaries, nil
 }
 
-// Remove は、id のプロジェクトを一覧から外す（PRJ-12）。解析していればやめて、止まるのを待ってから、解析結果、解析を始めた印、確認した印、読んだ記録を消す。
+// Remove は、id のプロジェクトを一覧から外す（PRJ-12）。解析していればやめて、止まるのを待ってから、解析結果、解析を始めた印、確認した印、読んだ記録、変えた読む順番を消す。
 // フォルダで追加したプロジェクトのフォルダは消さない。URL から取得したリポジトリは、atlas が保存先に置いた写しなので消す。
 // 登録は結果の後に外すので、結果を消せなければ一覧に残り、もう一度外せる。登録していなければ ErrProjectNotFound を返す。
 func (u *ProjectsUsecase) Remove(id string) error {
@@ -189,6 +197,10 @@ func (u *ProjectsUsecase) Remove(id string) error {
 	}
 
 	if err = u.saved.RemoveReadFiles(id); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	if err = u.saved.RemoveTourOrder(id); err != nil {
 		return fmt.Errorf("remove %s: %w", id, err)
 	}
 
