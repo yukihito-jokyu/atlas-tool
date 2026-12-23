@@ -235,6 +235,45 @@ func TestAnalyzeTakesOnlyTheExactBranchName(t *testing.T) {
 	}
 }
 
+// git replace で置き換えても、コードと検索は、解析したときと同じコミットの中身を読む
+func TestCodeOfTheCommitIgnoresReplacements(t *testing.T) {
+	t.Parallel()
+
+	dir, saved, projects, analyses := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
+	if _, err := analyzeOnBranch(t, saved, projects, analyses, "feature"); err != nil {
+		t.Fatal(err)
+	}
+
+	runGit(t, dir, "switch", "-q", "-c", "other")
+	write(t, dir, "feature.go", "package main\n\nfunc Replaced() {}\n")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", "replacement")
+	runGit(t, dir, "switch", "-q", "main")
+	runGit(t, dir, "replace", "feature", "other")
+
+	checkFeatureCode(t, "replaced after the analysis", projects)
+
+	// 解析し直すときも、置き換えた先でなく、ブランチのコミットを書き出す
+	if _, err := analyzeOnBranch(t, saved, projects, analyses, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := analyzeOnBranch(t, saved, projects, analyses, "feature"); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := saved.Analysis("app")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if names := functionNames(result); !slices.Contains(names, "OnlyInFeature") {
+		t.Errorf("replaced before the analysis: functions = %v, want OnlyInFeature", names)
+	}
+
+	checkFeatureCode(t, "replaced before the analysis", projects)
+}
+
 // branchProject は、main と、main から file を足した branch があり、main にいるリポジトリを、app として登録する。
 func branchProject(t *testing.T, branch, file, content string) (
 	string, *store.Store, *usecase.ProjectsUsecase, *usecase.AnalyzeUsecase,

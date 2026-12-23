@@ -297,13 +297,14 @@ var repositoryVariables = []string{
 
 // command は、git を作る。git の中から起動されたときなどに、atlas を起動した環境のリポジトリを読み書きさせないため、
 // リポジトリを指す変数を受け継がない。
+// 解析の後に git replace で置き換えても、保存したコミットの名前が同じ中身を指すよう、置き換えを使わない。
 func command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(v string) bool {
+	cmd.Env = append(slices.DeleteFunc(cmd.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
 
 		return slices.Contains(repositoryVariables, name)
-	})
+	}), "GIT_NO_REPLACE_OBJECTS=1")
 
 	if objects, ok := ctx.Value(copiedObjects{}).(string); ok {
 		cmd.Env = append(cmd.Env, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+quotePath(objects))
