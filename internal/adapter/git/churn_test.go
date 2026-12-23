@@ -466,6 +466,74 @@ func TestChangeCountsOfOnlyAMergeInThePeriodReadNoDiffs(t *testing.T) {
 	}
 }
 
+// 消したファイルと似た中身のファイルを、別のコミットで足したら、関係のないブランチとマージして名前の変更に見えても、つながない。
+func TestChangeCountsOfAFileAddedAfterADeleteAcrossAMerge(t *testing.T) {
+	t.Parallel()
+
+	for _, into := range []string{"main", "side"} {
+		t.Run("into "+into, func(t *testing.T) {
+			t.Parallel()
+
+			now := time.Now()
+			dir := t.TempDir()
+			body := "package a\n" + strings.Repeat("func f() {}\n", 20)
+
+			gitOutput(t, dir, "init", "-q", "-b", "main")
+			writeFile(t, filepath.Join(dir, "a.go"), body)
+			commitAt(t, dir, now.AddDate(0, 0, -400))
+			gitOutput(t, dir, "branch", "side")
+			writeFile(t, filepath.Join(dir, "a.go"), body+"// edit\n")
+			commitAt(t, dir, now.AddDate(0, 0, -10))
+			gitOutput(t, dir, "rm", "-q", "a.go")
+			commitAt(t, dir, now.AddDate(0, 0, -9))
+			writeFile(t, filepath.Join(dir, "b.go"), body+"// edit\n")
+			commitAt(t, dir, now.AddDate(0, 0, -8))
+
+			gitOutput(t, dir, "switch", "-q", "side")
+			writeFile(t, filepath.Join(dir, "c.go"), "package a\n")
+			commitAt(t, dir, now.AddDate(0, 0, -7))
+
+			other := map[string]string{"main": "side", "side": "main"}[into]
+			gitOutput(t, dir, "switch", "-q", into)
+			gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", other)
+			commitAt(t, dir, now.AddDate(0, 0, -5))
+
+			want := map[string]int{"b.go": 1, "c.go": 1}
+			if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+				t.Errorf("ChangeCounts() = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// 今より後の日付のコミットは、数えず、その子孫の差分も読まない。
+func TestChangeCountsSkipCommitsInTheFuture(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+
+	gitOutput(t, dir, "init", "-q")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(1, 0, 0))
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n// old\n")
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); len(got) != 0 {
+		t.Errorf("ChangeCounts() = %v, want empty", got)
+	}
+
+	ran, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(ran), "diff-tree") {
+		t.Errorf("ChangeCounts() read diffs with no commits to count:\n%s", ran)
+	}
+}
+
 // 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()
