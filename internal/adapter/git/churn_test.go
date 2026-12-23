@@ -397,27 +397,36 @@ func TestChangeCountsFollowRenamesInAnOlderDate(t *testing.T) {
 func TestChangeCountsFollowRenamesOnABranchBeforeThePeriod(t *testing.T) {
 	t.Parallel()
 
-	now := time.Now()
-	dir := t.TempDir()
-	body := "package a\n" + strings.Repeat("func f() {}\n", 20)
+	for _, into := range []string{"main", "side"} {
+		t.Run("into "+into, func(t *testing.T) {
+			t.Parallel()
 
-	gitOutput(t, dir, "init", "-q", "-b", "main")
-	writeFile(t, filepath.Join(dir, "old.go"), body)
-	commitAt(t, dir, now.AddDate(0, 0, -400))
-	gitOutput(t, dir, "switch", "-q", "-c", "side")
-	gitOutput(t, dir, "mv", "old.go", "new.go")
-	commitAt(t, dir, now.AddDate(0, 0, -300))
-	gitOutput(t, dir, "switch", "-q", "main")
-	writeFile(t, filepath.Join(dir, "old.go"), body+"// edit\n")
-	commitAt(t, dir, now.AddDate(0, 0, -10))
-	writeFile(t, filepath.Join(dir, "old.go"), body)
-	commitAt(t, dir, now.AddDate(0, 0, -9))
-	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
-	commitAt(t, dir, now.AddDate(0, 0, -200))
+			now := time.Now()
+			dir := t.TempDir()
+			body := "package a\n" + strings.Repeat("func f() {}\n", 20)
 
-	want := map[string]int{"new.go": 2}
-	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
-		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+			gitOutput(t, dir, "init", "-q", "-b", "main")
+			writeFile(t, filepath.Join(dir, "old.go"), body)
+			commitAt(t, dir, now.AddDate(0, 0, -400))
+			gitOutput(t, dir, "switch", "-q", "-c", "side")
+			gitOutput(t, dir, "mv", "old.go", "new.go")
+			commitAt(t, dir, now.AddDate(0, 0, -300))
+			gitOutput(t, dir, "switch", "-q", "main")
+			writeFile(t, filepath.Join(dir, "old.go"), body+"// edit\n")
+			commitAt(t, dir, now.AddDate(0, 0, -10))
+			writeFile(t, filepath.Join(dir, "old.go"), body)
+			commitAt(t, dir, now.AddDate(0, 0, -9))
+
+			other := map[string]string{"main": "side", "side": "main"}[into]
+			gitOutput(t, dir, "switch", "-q", into)
+			gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", other)
+			commitAt(t, dir, now.AddDate(0, 0, -200))
+
+			want := map[string]int{"new.go": 2}
+			if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+				t.Errorf("ChangeCounts() = %v, want %v", got, want)
+			}
+		})
 	}
 }
 
