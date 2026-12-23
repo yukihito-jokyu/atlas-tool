@@ -31,7 +31,7 @@ func TestUpdateMovesTheWorkingFolderToTheNewCommitOfTheBranch(t *testing.T) {
 
 			want := pushCommit(t, remote, cmp.Or(branch, "main"), "new.go")
 
-			if err := Update(t.Context(), dir, branch); err != nil {
+			if _, err := Update(t.Context(), dir, branch); err != nil {
 				t.Fatal(err)
 			}
 
@@ -64,7 +64,7 @@ func TestUpdateFollowsARewrittenHistory(t *testing.T) {
 	gitOutput(t, work, "commit", "-q", "-m", "rewritten")
 	gitOutput(t, work, "push", "-q", "--force", "origin", "main")
 
-	if err := Update(t.Context(), dir, ""); err != nil {
+	if _, err := Update(t.Context(), dir, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -112,7 +112,7 @@ func TestUpdateRefusesWithReason(t *testing.T) {
 
 			tt.change(t, remote)
 
-			if err := Update(t.Context(), dir, tt.branch); !errors.Is(err, tt.want) {
+			if _, err := Update(t.Context(), dir, tt.branch); !errors.Is(err, tt.want) {
 				t.Errorf("Update() error = %v, want %v", err, tt.want)
 			}
 		})
@@ -139,7 +139,7 @@ func TestUpdateAfterAStoppedUpdate(t *testing.T) {
 
 	want := pushCommit(t, remote, "main", "new.go")
 
-	if err := Update(t.Context(), dir, ""); err != nil {
+	if _, err := Update(t.Context(), dir, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,7 +166,7 @@ func TestUpdateThatCannotWriteHereIsNotUnreachable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrFetchFailed) {
+	if _, err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrFetchFailed) {
 		t.Errorf("Update() error = %v, want %v", err, domain.ErrFetchFailed)
 	}
 }
@@ -181,7 +181,7 @@ func TestUpdateOffline(t *testing.T) {
 
 	gitOutput(t, dir, "remote", "set-url", "origin", "http://"+closedAddress(t)+"/example.git")
 
-	if err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrOffline) {
+	if _, err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrOffline) {
 		t.Errorf("Update() error = %v, want %v", err, domain.ErrOffline)
 	}
 }
@@ -197,7 +197,7 @@ func TestUpdateStopsWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if err := Update(ctx, dir, ""); !errors.Is(err, context.Canceled) {
+	if _, err := Update(ctx, dir, ""); !errors.Is(err, context.Canceled) {
 		t.Errorf("Update() error = %v, want %v", err, context.Canceled)
 	}
 }
@@ -207,19 +207,8 @@ func TestUpdateStopsWhenTheContextEnds(t *testing.T) {
 func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		current string
-		read    func(ctx context.Context, dir string) (string, error)
-	}{
-		{"Release/current", func(ctx context.Context, dir string) (string, error) {
-			return Commit(ctx, dir), nil
-		}},
-		{"RELEASE/stable", func(ctx context.Context, dir string) (string, error) {
-			return BranchCommit(ctx, dir, "Release/current")
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.current, func(t *testing.T) {
+	for _, current := range []string{"Release/current", "RELEASE/stable"} {
+		t.Run(current, func(t *testing.T) {
 			t.Parallel()
 
 			// 取得元は、大文字と小文字だけが違う名前を区別して持てるよう、reftable にする
@@ -229,14 +218,14 @@ func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
 			gitOutput(t, remote, "branch", "RELEASE/stable")
 
 			dir := t.TempDir()
-			if err := Clone(t.Context(), fileURL(remote), tt.current, dir); err != nil {
+			if err := Clone(t.Context(), fileURL(remote), current, dir); err != nil {
 				t.Fatal(err)
 			}
 
 			gitOutput(t, remote, "switch", "-q", "RELEASE/stable")
 			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "stable")
 
-			if err := Update(t.Context(), dir, tt.current); err != nil {
+			if _, err := Update(t.Context(), dir, current); err != nil {
 				t.Fatal(err)
 			}
 
@@ -247,12 +236,14 @@ func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
 
 			want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "HEAD"))
 
-			if err := Update(t.Context(), dir, tt.current); err != nil {
-				t.Fatal(err)
+			got := updatedCommit(t, dir, current, "Release/current")
+			if got != want {
+				t.Errorf("commit of Release/current = %q, want the new commit %q", got, want)
 			}
 
-			if got, err := tt.read(t.Context(), dir); got != want || err != nil {
-				t.Errorf("commit of Release/current = %q, %v, want the new commit %q", got, err, want)
+			// 比べるときは取得しないので、取得したリポジトリの中から読む
+			if got, err := BranchTip(t.Context(), dir, "Release/current"); got != want || err != nil {
+				t.Errorf("BranchTip() = %q, %v, want the new commit %q", got, err, want)
 			}
 		})
 	}
@@ -262,30 +253,53 @@ func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
 func TestUpdateDoesNotUseTheCommitOfABranchWhoseNameDiffersOnlyInCase(t *testing.T) {
 	t.Parallel()
 
-	remote := t.TempDir()
-	gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=dev")
-	gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
-	gitOutput(t, remote, "branch", "Dev")
+	for _, current := range []string{"dev", "main"} {
+		t.Run(current, func(t *testing.T) {
+			t.Parallel()
 
-	want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "dev"))
+			remote := t.TempDir()
+			gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=main")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
+			gitOutput(t, remote, "branch", "dev")
+			gitOutput(t, remote, "branch", "Dev")
 
-	dir := t.TempDir()
-	if err := Clone(t.Context(), fileURL(remote), "dev", dir); err != nil {
+			want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "dev"))
+
+			dir := t.TempDir()
+			if err := Clone(t.Context(), fileURL(remote), current, dir); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "Dev")
+			writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
+			gitOutput(t, remote, "add", ".")
+			gitOutput(t, remote, "commit", "-q", "-m", "new")
+
+			if got := updatedCommit(t, dir, current, "dev"); got != want {
+				t.Errorf("commit of dev = %q, want the commit of dev %q", got, want)
+			}
+		})
+	}
+}
+
+// updatedCommit は、今いるブランチが current の dir を、branch で Update した後の、branch のコミットを返す。
+func updatedCommit(t *testing.T, dir, current, branch string) string {
+	t.Helper()
+
+	commit, err := Update(t.Context(), dir, branch)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	gitOutput(t, remote, "switch", "-q", "Dev")
-	writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
-	gitOutput(t, remote, "add", ".")
-	gitOutput(t, remote, "commit", "-q", "-m", "new")
+	if current == branch {
+		if commit != "" {
+			t.Errorf("Update() = %q, want empty for the current branch", commit)
+		}
 
-	if err := Update(t.Context(), dir, "dev"); err != nil {
-		t.Fatal(err)
+		return Commit(t.Context(), dir)
 	}
 
-	if got := Commit(t.Context(), dir); got != want {
-		t.Errorf("Commit() = %q, want the commit of dev %q", got, want)
-	}
+	return commit
 }
 
 // remote の branch に、name のファイルを足したコミットを push し、そのコミットを返す
