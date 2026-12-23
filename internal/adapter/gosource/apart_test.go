@@ -147,8 +147,9 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 	// 割り込みを無視しないコンパイラでも、macOS の sh（bash）は、待っている子が割り込みで終わらなければ、続きを動かす
 	called := filepath.Join(t.TempDir(), "called")
 	compiler := filepath.Join(t.TempDir(), "cc")
+	script := "#!/bin/sh\ntrap '' INT\ntouch " + called + "\nsleep 60\n"
 	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
-	if err := os.WriteFile(compiler, []byte("#!/bin/sh\ntrap '' INT\ntouch "+called+"\nsleep 60\n"), 0o700); err != nil {
+	if err := os.WriteFile(compiler, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
