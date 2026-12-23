@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -256,6 +257,7 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	t.Parallel()
 
 	other, _ := startRun(t, anyLoopbackPort, nil)
+	answering := answeringToken(t, "token")
 
 	tests := []struct {
 		name     string
@@ -263,7 +265,9 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	}{
 		{"closed port", store.Instance{Address: closedAddress(t), Token: "token"}},
 		{"atlas of another folder", store.Instance{Address: strings.TrimPrefix(other, "http://"), Token: "token"}},
-		{"not loopback", store.Instance{Address: "example.com:80", Token: "token"}},
+		{"not an address", store.Instance{Address: "example.com:80", Token: "token"}},
+		// 0.0.0.0 はループバックではないが、つなぐとこの PC に届く。判定を外すと、印を返す相手を開いてしまう
+		{"not loopback", store.Instance{Address: "0.0.0.0:" + answering.Port(), Token: "token"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -275,6 +279,10 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 			}
 
 			printed, opened := startRunIn(t, dir, anyLoopbackPort, nil)
+			if recorded := "http://" + tt.instance.Address; printed == recorded {
+				t.Errorf("printed %q, want a new atlas, not the recorded one", printed)
+			}
+
 			if opened != printed {
 				t.Errorf("opened %q, want printed %q", opened, printed)
 			}
@@ -287,6 +295,23 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// answeringToken は、ループバックで待ち受け、/api/instance に token を返す相手を立てる。
+func answeringToken(t *testing.T, token string) *url.URL {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, token)
+	}))
+	t.Cleanup(server.Close)
+
+	site, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return site
 }
 
 func TestRunStartsInCopiedFolder(t *testing.T) {
