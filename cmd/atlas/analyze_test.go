@@ -274,6 +274,32 @@ func TestCodeOfTheCommitIgnoresReplacements(t *testing.T) {
 	checkFeatureCode(t, "replaced before the analysis", projects)
 }
 
+// コミットを開くところで取り消されたら、読めなかったとせず、取り消しのエラーを返す
+func TestCodeOfTheCommitReturnsCancellation(t *testing.T) {
+	t.Parallel()
+
+	_, saved, projects, analyses := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
+	if _, err := analyzeOnBranch(t, saved, projects, analyses, "feature"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if found, err := projects.SearchCode(ctx, "app", []string{"OnlyInFeature"}); !errors.Is(err, context.Canceled) {
+		t.Errorf("SearchCode() = %+v, %v, want context.Canceled", found, err)
+	}
+
+	if _, err := projects.Code(ctx, "app", "feature.go"); !errors.Is(err, context.Canceled) ||
+		errors.Is(err, usecase.ErrCodeUnreadable) {
+		t.Errorf("Code() error = %v, want context.Canceled only", err)
+	}
+
+	if _, err := projects.Hotspots(ctx, "app", time.Now().AddDate(-1, 0, 0)); !errors.Is(err, context.Canceled) {
+		t.Errorf("Hotspots() error = %v, want context.Canceled", err)
+	}
+}
+
 // branchProject は、main と、main から file を足した branch があり、main にいるリポジトリを、app として登録する。
 func branchProject(t *testing.T, branch, file, content string) (
 	string, *store.Store, *usecase.ProjectsUsecase, *usecase.AnalyzeUsecase,

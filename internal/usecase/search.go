@@ -3,6 +3,7 @@ package usecase
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -68,8 +69,12 @@ func (u *ProjectsUsecase) SearchCode(ctx context.Context, id string, texts []str
 
 	// フォルダが消えたときも、読めないファイルとして知らせる
 	source, err := u.openSource(ctx, project, analysis)
-	if err != nil {
+	if errors.Is(err, ErrCodeUnreadable) {
 		return CodeSearch{Unread: len(files)}, nil
+	}
+
+	if err != nil {
+		return CodeSearch{}, fmt.Errorf("search code of %s: %w", id, err)
 	}
 	defer source.close()
 

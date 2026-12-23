@@ -57,6 +57,10 @@ func (u *ProjectsUsecase) openSource(
 	if analysis.FromCommit {
 		commit, err := u.git.OpenCommit(ctx, project.Dir, analysis.Commit)
 		if err != nil {
+			if ctx.Err() != nil {
+				return codeSource{}, fmt.Errorf("open commit: %w", ctx.Err())
+			}
+
 			return codeSource{}, fmt.Errorf("%w: %w", ErrCodeUnreadable, err)
 		}
 
