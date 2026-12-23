@@ -4,6 +4,8 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -97,5 +99,30 @@ func TestRemoveDeletesTheReadFiles(t *testing.T) {
 
 	if !slices.Equal(saved.unread, []string{"p1"}) || len(saved.read["p2"]) != 1 {
 		t.Errorf("removed read files of %v, kept %v, want only p1 removed", saved.unread, saved.read)
+	}
+}
+
+// 続けて送った読んだファイルは、どれも残る
+func TestReadFilesSentTogetherAreAllKept(t *testing.T) {
+	t.Parallel()
+
+	saved := &savedProjects{projects: []domain.Project{{ID: "p1", Dir: "/src/app"}}}
+	u := newProjects(saved, "")
+
+	const sent = 20
+
+	var wg sync.WaitGroup
+	for i := range sent {
+		wg.Go(func() {
+			if err := u.MarkRead("p1", strconv.Itoa(i)+".go"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	wg.Wait()
+
+	if got, err := u.ReadFiles("p1"); err != nil || len(got) != sent {
+		t.Errorf("ReadFiles() = %v, %v, want %d files", got, err, sent)
 	}
 }
