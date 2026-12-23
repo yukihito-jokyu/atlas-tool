@@ -36,6 +36,8 @@ test("一覧から外すと、そのプロジェクトの読んだ印も消え�
   await page.getByRole("dialog").getByRole("button", { name: "一覧から外す" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(server.deletes).toStrictEqual(["shop-api"]);
+  // 印は保存の答えより先に付くので、保存が済んでから消す
+  await expect.poll(() => read.saved).toStrictEqual([main]);
   // atlas は外すときに、保存した読んだ記録を消す
   read.saved.length = 0;
   await page.evaluate(() => (location.hash = "#/tour?project=shop-api"));
@@ -50,6 +52,8 @@ test("ほかのタブで外して足し直したプロジェクトは、開き�
   await page.getByRole("button", { name: "次へ" }).click();
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
 
+  // 印は保存の答えより先に付くので、保存が済んでから消す
+  await expect.poll(() => read.saved).toStrictEqual([main]);
   // ほかのタブで外して足し直すと、atlas の保存先から記録が消える
   read.saved.length = 0;
   await page.getByRole("link", { name: "つながりで見る" }).click();
@@ -65,6 +69,8 @@ test("保存できなければ、保存してある印に戻し、保存でき�
   const { read } = await open(page);
   await page.getByRole("button", { name: "次へ" }).click();
   await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
+  // 印は保存の答えより先に付くので、1 件目の保存が済んでから、次の保存を失敗させる
+  await expect.poll(() => read.saved).toStrictEqual([main]);
 
   read.failing = "送る";
   await page.getByRole("button", { name: "次へ" }).click();
