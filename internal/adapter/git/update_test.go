@@ -215,3 +215,55 @@ func pushCommit(t *testing.T, remote, branch, name string) string {
 
 	return strings.TrimSpace(gitOutput(t, work, "rev-parse", "HEAD"))
 }
+
+// 大文字と小文字を区別しないファイルシステムでは、取得したリポジトリの RELEASE のフォルダに、Release/current の新しいコミットが書かれる。
+// packed-refs には、Release/current の古いコミットが残る。
+func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
+	t.Parallel()
+
+	for _, current := range []string{"Release/current", "RELEASE/stable"} {
+		t.Run(current, func(t *testing.T) {
+			t.Parallel()
+
+			// 取得元は、大文字と小文字だけが違う名前を区別して持てるよう、reftable にする
+			remote := t.TempDir()
+			gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=Release/current")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
+			gitOutput(t, remote, "branch", "RELEASE/stable")
+
+			dir := t.TempDir()
+			if err := Clone(t.Context(), fileURL(remote), current, dir); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "RELEASE/stable")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "stable")
+
+			if err := Update(t.Context(), dir, current); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "Release/current")
+			writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
+			gitOutput(t, remote, "add", ".")
+			gitOutput(t, remote, "commit", "-q", "-m", "new")
+			want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "HEAD"))
+
+			if err := Update(t.Context(), dir, current); err != nil {
+				t.Fatal(err)
+			}
+
+			got := Commit(t.Context(), dir)
+			if current != "Release/current" {
+				var err error
+				if got, err = BranchCommit(t.Context(), dir, "Release/current"); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if got != want {
+				t.Errorf("commit of Release/current = %q, want the new commit %q", got, want)
+			}
+		})
+	}
+}
