@@ -3,6 +3,9 @@ package usecase
 import (
 	"errors"
 	"reflect"
+	"slices"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -37,4 +40,136 @@ func TestTourWithoutAProjectOrAnalysis(t *testing.T) {
 			t.Errorf("Tour(%q) error = %v, want %v", id, err, want)
 		}
 	}
+}
+
+// TUR-04、TUR-06。読んだファイルは、読んだ順に残り、何度送っても 1 つにする
+func TestReadFilesAreKeptInOrder(t *testing.T) {
+	t.Parallel()
+
+	saved := readable([]string{"a.go", "b.go"}, "p1")
+	u := newProjects(saved, "")
+
+	for _, path := range []string{"b.go", "a.go", "b.go"} {
+		if err := u.MarkRead("p1", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got, err := u.ReadFiles("p1"); err != nil || !slices.Equal(got, []string{"b.go", "a.go"}) {
+		t.Errorf("ReadFiles() = %v, %v, want [b.go a.go]", got, err)
+	}
+}
+
+// 外した後に記録を書き戻すと、同じフォルダを追加し直したときに、前の印が出る
+func TestReadFilesOfAProjectNotRegisteredAreNotFound(t *testing.T) {
+	t.Parallel()
+
+	saved := &savedProjects{projects: []domain.Project{{ID: "p1", Dir: "/src/app"}}}
+	u := newProjects(saved, "")
+
+	if err := u.MarkRead("p2", "a.go"); !errors.Is(err, ErrProjectNotFound) {
+		t.Errorf("MarkRead() error = %v, want %v", err, ErrProjectNotFound)
+	}
+
+	if _, err := u.ReadFiles("p2"); !errors.Is(err, ErrProjectNotFound) {
+		t.Errorf("ReadFiles() error = %v, want %v", err, ErrProjectNotFound)
+	}
+
+	if saved.read != nil {
+		t.Errorf("saved read files %v, want none", saved.read)
+	}
+}
+
+// PRJ-12、6.2。一覧から外すと、そのプロジェクトの読んだ記録だけを消す
+func TestRemoveDeletesTheReadFiles(t *testing.T) {
+	t.Parallel()
+
+	saved := readable([]string{"a.go"}, "p1", "p2")
+	u := newProjects(saved, "")
+
+	for _, id := range []string{"p1", "p2"} {
+		if err := u.MarkRead(id, "a.go"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := u.Remove("p1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Equal(saved.unread, []string{"p1"}) || len(saved.read["p2"]) != 1 {
+		t.Errorf("removed read files of %v, kept %v, want only p1 removed", saved.unread, saved.read)
+	}
+}
+
+// 続けて送った読んだファイルは、どれも残る
+func TestReadFilesSentTogetherAreAllKept(t *testing.T) {
+	t.Parallel()
+
+	const sent = 20
+
+	paths := make([]string, sent)
+	for i := range sent {
+		paths[i] = strconv.Itoa(i) + ".go"
+	}
+
+	saved := readable(paths, "p1")
+	u := newProjects(saved, "")
+
+	var wg sync.WaitGroup
+	for i := range sent {
+		wg.Go(func() {
+			if err := u.MarkRead("p1", paths[i]); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	wg.Wait()
+
+	if got, err := u.ReadFiles("p1"); err != nil || len(got) != sent {
+		t.Errorf("ReadFiles() = %v, %v, want %d files", got, err, sent)
+	}
+}
+
+// 解析した読む順番にないパスは、保存先に残さない。解析していなければ、読む順番がないので受けない
+func TestMarkReadTakesOnlyFilesInTheTour(t *testing.T) {
+	t.Parallel()
+
+	saved := packagesSaved()
+	u := newProjects(saved, home)
+
+	for _, tt := range []struct {
+		id, path string
+		want     error
+	}{
+		{"shop-api", "missing.go", ErrNotInTour},
+		{"shop-api", "api/../api/api.go", ErrNotInTour},
+		{"old-api", "api/api.go", ErrNotAnalyzed},
+		{"new-api", "api/api.go", ErrNotAnalyzed},
+	} {
+		if err := u.MarkRead(tt.id, tt.path); !errors.Is(err, tt.want) {
+			t.Errorf("MarkRead(%q, %q) error = %v, want %v", tt.id, tt.path, err, tt.want)
+		}
+	}
+
+	if saved.read != nil {
+		t.Errorf("saved read files %v, want none", saved.read)
+	}
+}
+
+// readable は、ids のプロジェクトを、paths のファイルを解析した結果とともに登録した保存先を返す
+func readable(paths []string, ids ...string) *savedProjects {
+	files := make([]domain.File, 0, len(paths))
+	for _, path := range paths {
+		files = append(files, domain.File{Path: path})
+	}
+
+	saved := &savedProjects{analyses: map[string]*domain.Analysis{}}
+	for _, id := range ids {
+		saved.projects = append(saved.projects, domain.Project{ID: id, Dir: "/src/" + id})
+		saved.analyses[id] = &domain.Analysis{Files: files}
+	}
+
+	return saved
 }
