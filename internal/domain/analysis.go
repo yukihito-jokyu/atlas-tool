@@ -28,8 +28,10 @@ func DefaultSkippedFolders() []string {
 // ファイルのパスとフォルダは、解析したフォルダからの相対パスで、区切りは / にする。
 type Analysis struct {
 	// Commit は、解析したコミット。未コミットの変更があったときと、git で管理していないフォルダでは、空にする。
-	Commit    string
-	Condition Condition
+	Commit string
+	// FromCommit は、作業中のフォルダでなく、ブランチのコミットを書き出して解析したこと。コードは、Commit から読む。
+	FromCommit bool
+	Condition  Condition
 	// GoVersion は、解析したモジュールの go.mod に書いた go の版のうち、最も新しいもの。どれにも書いていなければ空にする。
 	GoVersion string
 	// Finished は、解析が終わった時刻。

@@ -1,5 +1,6 @@
 Analysis {
   Commit string
+  FromCommit bool
   Condition Condition {
     Skip []string
     SkipTests bool

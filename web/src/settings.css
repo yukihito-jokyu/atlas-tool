@@ -136,19 +136,19 @@
   overflow-wrap: anywhere;
 }
 
-.project-settings-skip {
+.project-settings-text {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-bottom: var(--space-sm);
 }
 
-.project-settings-skip label {
+.project-settings-text label {
   font-size: 13px;
   font-weight: 700;
 }
 
-.project-settings-skip input {
+.project-settings-text input {
   height: 48px;
   padding: 0 14px;
   border: 1px solid var(--muted);

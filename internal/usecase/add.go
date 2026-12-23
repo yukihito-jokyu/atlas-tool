@@ -46,7 +46,13 @@ func (u *ProjectsUsecase) Add(ctx context.Context, location, branch string, skip
 
 	if strings.Contains(location, "://") || strings.HasPrefix(location, "git@") ||
 		strings.HasPrefix(location, "github.com/") {
-		return u.addRepo(ctx, location, strings.TrimSpace(branch), folders)
+		branch = strings.TrimSpace(branch)
+		// git がブランチの名前として受けない名前のブランチは、取得元にもない
+		if branch != "" && !domain.IsBranchName(branch) {
+			return "", fmt.Errorf("add repository: %w", domain.ErrBranchNotFound)
+		}
+
+		return u.addRepo(ctx, location, branch, folders)
 	}
 
 	return u.addFolder(location, folders)

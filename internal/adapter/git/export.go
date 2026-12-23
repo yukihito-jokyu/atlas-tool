@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,7 @@ var errBadObject = errors.New("unexpected output of git cat-file")
 
 // BranchCommit は、dir があるリポジトリの branch のコミットを返す。branch が今いるブランチなら、空を返す。
 // ローカルのブランチがなければ、origin の同じ名前のブランチを使う。どちらもなければ ErrBranchNotFound を包んで返す。
+// 大文字と小文字だけが違う名前のブランチは使わない。
 // 作業中のフォルダ、ブランチ、索引は変えない。
 func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 	head, err := output(dir, command(ctx, "--no-optional-locks", "symbolic-ref", "-q", "HEAD"))
@@ -52,7 +54,7 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
 	}
 
-	return findBranch(ctx, dir, branch)
+	return findExact(ctx, dir, branch)
 }
 
 // Export は、dir があるリポジトリの commit（Worktrees では、写した中身のツリー）のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
@@ -87,12 +89,54 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 		return "", gitError(ctx, "export", err)
 	}
 
-	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
+	folder := folderIn(string(bytes.TrimSuffix(prefix, []byte("\n"))), treePaths(tree))
+
+	return filepath.Join(into, filepath.FromSlash(folder)), nil
 }
 
-// findBranch は、ローカル、origin の順に探した branch のコミットを返す。
-func findBranch(ctx context.Context, dir, branch string) (string, error) {
-	return findRef(ctx, dir, branch, headsPrefix, originPrefix)
+// folderIn は、作業中のフォルダで dir のある場所 prefix に当たる、コミットのフォルダを、paths のどれかの頭から返す。
+// 大文字と小文字を区別しないファイルシステムでは、ブランチで名前の大文字と小文字だけを変えたフォルダも、同じフォルダとして開けるので、
+// 名前がちょうど同じフォルダがなく、大文字と小文字だけが違うフォルダが 1 つだけあれば、それを返す。どちらでもなければ prefix を返す。
+// 書き出して解析するときも、コミットから読むときも、この場所を使い、解析したファイルとコードの欄、検索、変更の回数を合わせる。
+func folderIn(prefix string, paths iter.Seq[string]) string {
+	if prefix == "" {
+		return ""
+	}
+
+	folders := map[string]bool{}
+
+	for path := range paths {
+		if len(path) <= len(prefix) || !strings.EqualFold(path[:len(prefix)], prefix) {
+			continue
+		}
+
+		if path[:len(prefix)] == prefix {
+			return prefix
+		}
+
+		folders[path[:len(prefix)]] = true
+	}
+
+	if len(folders) != 1 {
+		return prefix
+	}
+
+	for folder := range folders {
+		return folder
+	}
+
+	return prefix
+}
+
+// treePaths は、ls-tree -z の出力のパス。
+func treePaths(list []byte) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range bytes.SplitSeq(bytes.TrimSuffix(list, []byte{0}), []byte{0}) {
+			if _, path, ok := bytes.Cut(line, []byte("\t")); ok && !yield(string(path)) {
+				return
+			}
+		}
+	}
 }
 
 // findRef は、prefixes の順に探した branch のコミットを返す。
@@ -301,13 +345,14 @@ var repositoryVariables = []string{
 
 // command は、git を作る。git の中から起動されたときなどに、atlas を起動した環境のリポジトリを読み書きさせないため、
 // リポジトリを指す変数を受け継がない。
+// 解析の後に git replace で置き換えても、保存したコミットの名前が同じ中身を指すよう、置き換えを使わない。
 func command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(v string) bool {
+	cmd.Env = append(slices.DeleteFunc(cmd.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
 
 		return slices.Contains(repositoryVariables, name)
-	})
+	}), "GIT_NO_REPLACE_OBJECTS=1")
 
 	if objects, ok := ctx.Value(copiedObjects{}).(string); ok {
 		cmd.Env = append(cmd.Env, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+quotePath(objects))
