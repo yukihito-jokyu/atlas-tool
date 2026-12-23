@@ -217,6 +217,7 @@ linters:
     gomodguard_v2:
       allowed:
         - module: golang.org/x/tools
+        - module: go.yaml.in/yaml/v4
 
     govet:
       enable-all: true
