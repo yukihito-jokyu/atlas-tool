@@ -42,7 +42,7 @@ func Update(ctx context.Context, dir, branch string) error {
 		return nil
 	}
 
-	commit, err := findExactRef(ctx, dir, current, originPrefix+current)
+	commit, err := findExactRef(ctx, dir, current, originPrefix)
 	if err != nil {
 		return fmt.Errorf("update: %w", err)
 	}
