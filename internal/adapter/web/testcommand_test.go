@@ -136,7 +136,13 @@ func runInShells(t *testing.T, command string, want []string) {
 			continue
 		}
 
-		cmd := exec.CommandContext(t.Context(), shell, "-c", command)
+		args := []string{"-c", command}
+		if shell == "zsh" {
+			// zsh は -c でも利用者の起動のファイルを読み、そこで GOFLAGS が変わると -v が消えるので、-f で読ませない
+			args = append([]string{"-f"}, args...)
+		}
+
+		cmd := exec.CommandContext(t.Context(), shell, args...)
 		cmd.Dir = t.TempDir()
 		// 流したテストの名前を出させる。GOTOOLCHAIN と GOPROXY は、ほかの版の go と依存を取得しないため。
 		// GOWORK は、atlas の外の環境の go.work を使わないため

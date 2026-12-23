@@ -548,6 +548,37 @@ func (n *Num) Add() {}
 	})
 }
 
+// -trimpath があると、go は cgo の写しを置き場所によらず使い回し、写しの //line が先に写したフォルダを指す。
+func TestLoadCgoTrimpath(t *testing.T) {
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip("C のコンパイラがないと、go は cgo のファイルを対象から外す")
+	}
+
+	t.Setenv("GOFLAGS", "-trimpath")
+
+	files := map[string]string{
+		"go.mod": goMod,
+		"c.go": `package app
+
+// static int one(void) { return 1; }
+import "C"
+
+func One() int { return int(C.one()) }
+`,
+	}
+
+	for _, dir := range []string{writeModule(t, files), writeModule(t, files)} {
+		got, err := Load(t.Context(), dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		assertSame(t, "functions", withoutDigests(got.Functions), []domain.Function{
+			{FullName: "example.com/app.One", Name: "One", File: "c.go", StartLine: 6, EndLine: 6},
+		})
+	}
+}
+
 func TestLoadCgoUses(t *testing.T) {
 	t.Parallel()
 
