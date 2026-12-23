@@ -55,6 +55,11 @@ func childGroups(ctx context.Context) []int {
 		}
 	}
 
+	// 自分のグループがわからなければ、自分のグループごと止めてしまうので、調べずに止める
+	if own == 0 {
+		return nil
+	}
+
 	var groups []int
 
 	for _, p := range procs {
