@@ -64,3 +64,24 @@ func TestSettingsOfAMissingProject(t *testing.T) {
 		t.Errorf("SaveSettings() error = %v, want ErrProjectNotFound", err)
 	}
 }
+
+// 解析するフォルダが同じになる書き方は、1 つの形にそろえて保存する。違う形のままだと、同じ条件でも解析し直す（ANA-17）
+func TestSaveSettingsCleansFolders(t *testing.T) {
+	t.Parallel()
+
+	saved := &savedProjects{projects: []domain.Project{{ID: "shop-api", Dir: "/src/shop-api"}}}
+	projects := newProjects(saved, "")
+
+	settings := ProjectSettings{
+		Skip:  []string{"sub", "sub/", "internal/db", "internal//db/", "/vendor", "./gen"},
+		Depth: "3", Period: domain.Churn90Days,
+	}
+	if err := projects.SaveSettings("shop-api", settings); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"sub/", "internal/db/", "/vendor/", "/gen/"}
+	if got := saved.saved[0].Skip; !reflect.DeepEqual(got, want) {
+		t.Errorf("saved skip %q, want %q", got, want)
+	}
+}

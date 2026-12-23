@@ -52,12 +52,27 @@ func (u *ProjectsUsecase) Add(ctx context.Context, location, branch string, skip
 	return u.addFolder(location, folders)
 }
 
-// cleanFolders は、解析しないフォルダの指定から、前後の空白と、空の指定を除く。
+// cleanFolders は、解析しないフォルダの指定から、前後の空白と空の指定を除き、末尾を / にそろえて、重なりを除く。
+// 同じフォルダに当たる書き方を 1 つにそろえ、保存した結果を使えるかの比べ（ANA-17）で、解析し直さないようにする。
+// gosource の isSkipped と同じく、/ を含む指定は根からの場所で、含まない指定はどこにあってもその名前のフォルダに当たる。
+// 根からの場所で 1 つの名前になるもの（./gen など）は、名前の指定と分けるため、/ から書く。
 func cleanFolders(skip []string) []string {
 	var folders []string
 
 	for _, folder := range skip {
-		if folder = strings.TrimSpace(folder); folder != "" {
+		folder = strings.TrimSuffix(strings.TrimSpace(folder), "/")
+		if folder == "" {
+			continue
+		}
+
+		if strings.Contains(folder, "/") {
+			folder = strings.TrimPrefix(filepath.ToSlash(filepath.Clean(folder)), "/")
+			if !strings.Contains(folder, "/") {
+				folder = "/" + folder
+			}
+		}
+
+		if folder += "/"; !slices.Contains(folders, folder) {
 			folders = append(folders, folder)
 		}
 	}
