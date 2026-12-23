@@ -200,6 +200,32 @@ func TestArrangeTourIsKeptUntilItIsTheOriginal(t *testing.T) {
 	}
 }
 
+// 外したファイルも、開いていて移ったときの読んだ印は残す。読んだ印は解析から作った順番で受け付ける
+func TestMarkReadTakesAFileRemovedFromTheTour(t *testing.T) {
+	t.Parallel()
+
+	saved := readable([]string{"a.go", "b.go"}, "p1")
+	u := newProjects(saved, "")
+
+	view, err := u.Tour("p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, second := view.Files[0].Path, view.Files[1].Path
+	if _, err = u.ArrangeTour("p1", []string{first}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = u.MarkRead("p1", second); err != nil {
+		t.Errorf("MarkRead(%q) = %v, want nil", second, err)
+	}
+
+	if got, err := u.ReadFiles("p1"); err != nil || !slices.Equal(got, []string{second}) {
+		t.Errorf("ReadFiles() = %v, %v, want [%s]", got, err, second)
+	}
+}
+
 // 外した後に順番を書き戻すと、同じフォルダを追加し直したときに、前の順番が出る
 func TestArrangeTourTakesOnlyFilesInTheTourOfARegisteredProject(t *testing.T) {
 	t.Parallel()
