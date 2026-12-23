@@ -421,6 +421,42 @@ func TestChangeCountsFollowRenamesOnABranchBeforeThePeriod(t *testing.T) {
 	}
 }
 
+// 期間の中のコミットがマージだけなら、数えるコミットがないので、差分を読まない。
+func TestChangeCountsOfOnlyAMergeInThePeriodReadNoDiffs(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+	gitOutput(t, dir, "switch", "-q", "-c", "side")
+	writeFile(t, filepath.Join(dir, "b.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -300))
+	gitOutput(t, dir, "switch", "-q", "main")
+	writeFile(t, filepath.Join(dir, "c.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -200))
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+	writeFile(t, filepath.Join(dir, "d.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -100))
+
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); len(got) != 0 {
+		t.Errorf("ChangeCounts() = %v, want empty", got)
+	}
+
+	ran, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(ran), "diff-tree") {
+		t.Errorf("ChangeCounts() read diffs with no commits to count:\n%s", ran)
+	}
+}
+
 // 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()
