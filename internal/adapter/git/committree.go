@@ -77,7 +77,7 @@ func treeFiles(list []byte, prefix string) map[string]treeFile {
 		info, path, _ := bytes.Cut(line, []byte("\t"))
 		fields := strings.Fields(string(info))
 
-		// リンクとサブモジュールは、作業中のフォルダの Code と同じく、普通のファイルでないので読まない
+		// リンクとサブモジュールは読まない。作業中のフォルダと違い、根の中を指すリンクも、先を探さない
 		if len(fields) != 4 || fields[0] != "100644" && fields[0] != "100755" {
 			continue
 		}
