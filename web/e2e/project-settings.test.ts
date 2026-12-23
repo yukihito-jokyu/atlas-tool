@@ -321,5 +321,6 @@ test("設定を読めなくても、画面案の初めの値で結果を開く",
   await page.goto(hotspotHash);
 
   await expect(page.getByRole("button", { name: /^変更を数える期間 /u })).toHaveText("90日");
-  expect(asked.map((url) => new URL(url).searchParams.get("period"))).toStrictEqual(["90d"]);
+  // 一覧を描いてから、注意するファイルを読むので、届くのを待つ
+  await expect.poll(() => asked.map((url) => new URL(url).searchParams.get("period"))).toStrictEqual(["90d"]);
 });
