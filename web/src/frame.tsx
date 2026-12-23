@@ -58,7 +58,7 @@ function useProjects(project: string) {
     let stopped = false;
     let latest = 0;
 
-    async function load() {
+    async function load(afterSave = false) {
       latest += 1;
       const mine = latest;
       try {
@@ -68,8 +68,8 @@ function useProjects(project: string) {
           setRead({ project, projects });
         }
       } catch {
-        // 読めなくても画面は使えるので、版と時刻を出さずにおく
-        if (!stopped && mine === latest) {
+        // 読めなくても画面は使えるので、版と時刻を出さずにおく。保存しただけでは結果は変わらないので、保存の後は前の一覧のまま出す
+        if (!stopped && mine === latest && !afterSave) {
           setRead({ project, projects: null });
         }
       }
@@ -86,7 +86,7 @@ function useProjects(project: string) {
     globalThis.addEventListener("hashchange", reload);
     const stopListening = onSettingsSaved((saved) => {
       if (saved === project) {
-        void load();
+        void load(true);
       }
     });
 
@@ -142,7 +142,8 @@ function ProjectHeader() {
       <Search key={project} project={project} />
       <div className="header-actions">
         {/* SET-05。直すのは隣の「解析する」なので、その前に出す */}
-        {item?.stale === true && <span className="stale-result">設定を変える前の結果です</span>}
+        {/* 後から入れた文だけが読み上げられるので、出していない間も、空の入れ物を置いておく */}
+        <output className="stale-result">{item?.stale === true && "設定を変える前の結果です"}</output>
         {finished !== "" && <span className="last-analyzed">最終解析 {formatTime(finished)}</span>}
         {project === "" ? (
           // プロジェクトを選んでいなければ、「解析しています」が一覧から開くよう案内する

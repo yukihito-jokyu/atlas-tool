@@ -145,6 +145,11 @@
   color: var(--warning);
 }
 
+/* 空のときは、並びの間を空けない */
+.stale-result:empty {
+  position: absolute;
+}
+
 .header-actions [role="alert"] {
   margin: 0;
   font-size: 13px;
