@@ -103,7 +103,7 @@ func (u *CompareUsecase) request(project domain.Project, found CommitPair) (Comp
 		return ComparisonProgress{}, err
 	}
 
-	if run := u.runs[project.ID]; run != nil && run.commits == found && run.failed == nil {
+	if run := u.runs[project.ID]; u.isFor(run, project, found) && run.failed == nil {
 		return run.shown(u.now()), nil
 	}
 
@@ -129,20 +129,25 @@ func (u *CompareUsecase) request(project domain.Project, found CommitPair) (Comp
 }
 
 // requested は、found の解析が動いているか待っていれば解析中と進み具合を、失敗していれば失敗と理由を返す。どちらでもなければ空を返す。
-func (u *CompareUsecase) requested(id string, found CommitPair) (domain.ProjectState, ComparisonProgress, error) {
+func (u *CompareUsecase) requested(project domain.Project, found CommitPair) (domain.ProjectState, ComparisonProgress, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	run := u.runs[id]
+	run := u.runs[project.ID]
 
 	switch {
-	case run == nil || run.commits != found:
+	case !u.isFor(run, project, found):
 		return "", ComparisonProgress{}, nil
 	case run.failed != nil:
 		return domain.ProjectFailed, ComparisonProgress{}, run.failed
 	}
 
 	return domain.ProjectAnalyzing, run.shown(u.now()), nil
+}
+
+// isFor は、run が、found を project の今の条件で解析するものかを返す。条件を変えた後は、前の条件の解析も失敗も使わない（ANA-17）。
+func (u *CompareUsecase) isFor(run *comparisonRun, project domain.Project, found CommitPair) bool {
+	return run != nil && run.commits == found && u.condition(run.project).Equal(u.condition(project))
 }
 
 // drop は、u.mu を持って呼ぶ。id の解析をやめ、動いていた解析が後片付けを終えると閉じるものを返す。

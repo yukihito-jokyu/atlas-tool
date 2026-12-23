@@ -233,6 +233,55 @@ func TestFailedComparisonKeepsTheReasonUntilStartedAgain(t *testing.T) {
 	})
 }
 
+// 失敗は、その時の解析しないフォルダとテストの設定のもの。設定を変えたら出さず、頼めば今の設定で解析し直す（ANA-17）。
+func TestFailedComparisonIsForgottenWhenSettingsChange(t *testing.T) {
+	t.Parallel()
+
+	for name, change := range map[string]func(*domain.Project){
+		"skip":       func(p *domain.Project) { p.Skip = nil },
+		"skip tests": func(p *domain.Project) { p.SkipTests = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				c := newComparing(t)
+				first := c.projects[0]
+				load := func(
+					ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
+				) (*domain.Analysis, error) {
+					if slices.Equal(scope.Skip, first.Skip) && scope.SkipTests == first.SkipTests {
+						return nil, domain.ErrNoGo
+					}
+
+					return c.load(ctx, dir, scope, report)
+				}
+				u := startComparing(t, c, load, func(string, error) {})
+
+				startedComparison(t, u)
+				synctest.Wait()
+
+				if got := comparison(t, u); got.State != domain.ProjectFailed {
+					t.Fatalf("Read() = %+v, want failed", got)
+				}
+
+				change(&c.projects[0])
+
+				if got := comparison(t, u); got.State != domain.ProjectNotAnalyzed {
+					t.Errorf("Read() after changing the settings = %+v, want not analyzed", got)
+				}
+
+				startedComparison(t, u)
+				synctest.Wait()
+
+				if got := comparison(t, u); got.State != domain.ProjectAnalyzed {
+					t.Errorf("Read() after starting with the new settings = %+v, want analyzed", got)
+				}
+			})
+		})
+	}
+}
+
 // 前のコードに Go のモジュールがなければ、空のコードから変えたものとする。後のコードにないときは、確かめるものがない。
 func TestComparisonOfAnEndWithoutGo(t *testing.T) {
 	t.Parallel()
