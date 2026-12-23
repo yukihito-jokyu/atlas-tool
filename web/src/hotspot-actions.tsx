@@ -18,19 +18,8 @@ function receiverName(fullName: string, name: string) {
   return receiver === undefined ? name : `${receiver}.${name}`;
 }
 
-function actionsOf({ path, users, tested }: HotspotItem, code: CodeResponse): Action[] {
-  const functions = code.functions ?? [];
+function unusedActionsOf(path: string, code: CodeResponse): Action[] {
   const actions: Action[] = [];
-  // 関数のないファイルは、いつも「テストなし」になるが、テストする関数がない
-  if (!tested && functions.length > 0) {
-    actions.push({
-      key: "untested",
-      kind: "untested",
-      title: "テストを足す",
-      text: users > 0 ? `${users.toLocaleString()}ファイルが使っていますが、テストがありません` : "テストがありません",
-      href: graphHref({ unit: "file", file: path }),
-    });
-  }
   // 解析の後に書き換えたファイルでも出す。行は解析したときのもので、移る先の「つながり」も解析の結果で開くからである
   const unusedUses = (code.uses ?? []).filter(({ unused }) => unused);
   const counts = new Map<string, number>();
@@ -50,6 +39,23 @@ function actionsOf({ path, users, tested }: HotspotItem, code: CodeResponse): Ac
       href: graphHref({ unit: "function", file: path, function: fullName, line: String(line) }),
     });
   }
+  return actions;
+}
+
+function actionsOf({ path, users, tested }: HotspotItem, code: CodeResponse): Action[] {
+  const functions = code.functions ?? [];
+  const actions: Action[] = [];
+  // 関数のないファイルは、いつも「テストなし」になるが、テストする関数がない
+  if (!tested && functions.length > 0) {
+    actions.push({
+      key: "untested",
+      kind: "untested",
+      title: "テストを足す",
+      text: users > 0 ? `${users.toLocaleString()}ファイルが使っていますが、テストがありません` : "テストがありません",
+      href: graphHref({ unit: "file", file: path }),
+    });
+  }
+  actions.push(...unusedActionsOf(path, code));
   return actions;
 }
 
