@@ -37,7 +37,7 @@ type diffFile struct {
 }
 
 // BranchTip は、dir があるリポジトリの branch のコミットを返す。手元、origin の順に探すことと、返すエラーは、BranchCommit と同じ。
-// BranchCommit と違い、今いるブランチでもコミットを返し、大文字と小文字だけが違う名前を使わない。未コミットの変更は見ない。
+// BranchCommit と違い、今いるブランチでもコミットを返す。未コミットの変更は見ない。
 func BranchTip(ctx context.Context, dir, branch string) (string, error) {
 	if _, err := BranchCommit(ctx, dir, branch); err != nil {
 		return "", err

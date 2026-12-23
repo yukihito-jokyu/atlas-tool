@@ -27,6 +27,7 @@ var errBadObject = errors.New("unexpected output of git cat-file")
 
 // BranchCommit は、dir があるリポジトリの branch のコミットを返す。branch が今いるブランチなら、空を返す。
 // ローカルのブランチがなければ、origin の同じ名前のブランチを使う。どちらもなければ ErrBranchNotFound を包んで返す。
+// 大文字と小文字だけが違う名前のブランチは使わない。
 // 作業中のフォルダ、ブランチ、索引は変えない。
 func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 	head, err := output(dir, command(ctx, "--no-optional-locks", "symbolic-ref", "-q", "HEAD"))
@@ -52,7 +53,7 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, error) {
 		return "", fmt.Errorf("branch %s: %w", branch, domain.ErrBranchNotFound)
 	}
 
-	return findBranch(ctx, dir, branch)
+	return findExact(ctx, dir, branch)
 }
 
 // Export は、dir があるリポジトリの commit（Worktrees では、写した中身のツリー）のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
@@ -88,11 +89,6 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 	}
 
 	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
-}
-
-// findBranch は、ローカル、origin の順に探した branch のコミットを返す。
-func findBranch(ctx context.Context, dir, branch string) (string, error) {
-	return findRef(ctx, dir, branch, headsPrefix, originPrefix)
 }
 
 // findRef は、prefixes の順に探した branch のコミットを返す。

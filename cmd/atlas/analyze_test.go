@@ -183,34 +183,7 @@ func TestAnalyzeAgainFollowsTheProjectSettings(t *testing.T) {
 func TestAnalyzeAgainFollowsTheBranchSetting(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	write(t, dir, "go.mod", "module example.com/app\n\ngo 1.23\n")
-	write(t, dir, "main.go", "package main\n\nfunc main() {}\n")
-	runGit(t, dir, "init", "-q", "-b", "main")
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-q", "-m", "first")
-	runGit(t, dir, "switch", "-q", "-c", "feature")
-	write(t, dir, "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-q", "-m", "feature")
-	runGit(t, dir, "switch", "-q", "main")
-
-	saved := store.New(t.TempDir())
-	if err := saved.SaveProjects([]domain.Project{{ID: "app", Dir: dir}}); err != nil {
-		t.Fatal(err)
-	}
-
-	analyses := usecase.NewAnalyzeUsecase(saved, gosource.LoadWithProgress, usecase.Git{
-		Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update,
-	}, "test", time.Now)
-	projects := usecase.NewProjectsUsecase(
-		saved, gosource.FindGoMod, usecase.ProjectGit{
-			ChangeCounts: git.ChangeCounts,
-			OpenCommit: func(ctx context.Context, dir, commit string) (usecase.CommitFiles, error) {
-				return git.OpenCommit(ctx, dir, commit)
-			},
-		}, "", analyses,
-	)
+	dir, saved, projects, analyses := branchProject(t, "feature", "feature.go", "package main\n\nfunc OnlyInFeature() {}\n")
 
 	analyzeOn := func(branch string, detach bool) ([]string, error) {
 		t.Helper()
@@ -249,6 +222,55 @@ func TestAnalyzeAgainFollowsTheBranchSetting(t *testing.T) {
 	if _, err := analyzeOn("gone", false); !errors.Is(err, domain.ErrBranchNotFound) {
 		t.Errorf("missing branch: error = %v, want ErrBranchNotFound", err)
 	}
+}
+
+// 大文字と小文字を区別しないファイルシステムでも、名前がちょうど同じブランチだけを解析する
+func TestAnalyzeTakesOnlyTheExactBranchName(t *testing.T) {
+	t.Parallel()
+
+	_, saved, projects, analyses := branchProject(t, "Release", "release.go", "package main\n\nfunc ReleaseMarker() {}\n")
+
+	if files, err := analyzeOnBranch(t, saved, projects, analyses, "release"); !errors.Is(err, domain.ErrBranchNotFound) {
+		t.Errorf("release: files = %v, %v, want ErrBranchNotFound", files, err)
+	}
+}
+
+// branchProject は、main と、main から file を足した branch があり、main にいるリポジトリを、app として登録する。
+func branchProject(t *testing.T, branch, file, content string) (
+	string, *store.Store, *usecase.ProjectsUsecase, *usecase.AnalyzeUsecase,
+) {
+	t.Helper()
+
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module example.com/app\n\ngo 1.23\n")
+	write(t, dir, "main.go", "package main\n\nfunc main() {}\n")
+	runGit(t, dir, "init", "-q", "-b", "main")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", "first")
+	runGit(t, dir, "switch", "-q", "-c", branch)
+	write(t, dir, file, content)
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", branch)
+	runGit(t, dir, "switch", "-q", "main")
+
+	saved := store.New(t.TempDir())
+	if err := saved.SaveProjects([]domain.Project{{ID: "app", Dir: dir}}); err != nil {
+		t.Fatal(err)
+	}
+
+	analyses := usecase.NewAnalyzeUsecase(saved, gosource.LoadWithProgress, usecase.Git{
+		Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update,
+	}, "test", time.Now)
+	projects := usecase.NewProjectsUsecase(
+		saved, gosource.FindGoMod, usecase.ProjectGit{
+			ChangeCounts: git.ChangeCounts,
+			OpenCommit: func(ctx context.Context, dir, commit string) (usecase.CommitFiles, error) {
+				return git.OpenCommit(ctx, dir, commit)
+			},
+		}, "", analyses,
+	)
+
+	return dir, saved, projects, analyses
 }
 
 // analyzeOnBranch は、設定でブランチを branch にしてから解析し、結果のファイルを返す。
