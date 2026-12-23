@@ -213,7 +213,9 @@ test("前の読み直しが終わっても、最後に開き直した分を読�
   await page.goBack();
   await expect(row(page, main)).toHaveAttribute("aria-current", "step");
 
-  const secondAsked = page.waitForRequest((request) => request.url().endsWith("/tour/read") && request.method() === "GET");
+  const secondAsked = page.waitForRequest(
+    (request) => request.url().endsWith("/tour/read") && request.method() === "GET",
+  );
   first.answer();
   await secondAsked;
   await expect(count(page)).toHaveCount(0);
