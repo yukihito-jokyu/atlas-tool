@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
-import type { ReadFileRequest, TourResponse } from "../src/api-types";
+import type { ReadFileRequest, TourOrderRequest, TourResponse } from "../src/api-types";
 import { answerCode, sampleCode } from "./code-server";
 import { answerPackages } from "./packages-server";
 import { answer } from "./switch-server";
@@ -58,6 +58,25 @@ export async function answerRead(page: Page) {
   return store;
 }
 
+// 変えた順番（#106）を、atlas の保存先の代わりに、テストの中に覚える。ページを読み込み直しても、tour の答えに残る。
+// 送られた順番を sent に記録する。failing なら保存できない
+async function answerOrder(page: Page, found: TourResponse | number) {
+  const store = { tour: found, sent: [] as string[][], failing: false };
+  await page.route("/api/projects/shop-api/tour/order", async (route) => {
+    const { files: sent }: TourOrderRequest = route.request().postDataJSON();
+    store.sent.push(sent ?? []);
+    if (store.failing || typeof store.tour === "number") {
+      await route.fulfill({ status: serverError });
+      return;
+    }
+    const original = store.tour.original ?? [];
+    const kept = (sent ?? []).flatMap((path) => original.filter((file) => file.path === path));
+    store.tour = { files: kept, original };
+    await route.fulfill({ json: store.tour });
+  });
+  return store;
+}
+
 type Held = { method: "GET" | "PUT"; promise: Promise<void>; answer: () => void };
 
 export function hold(method: Held["method"]): Held {
@@ -78,13 +97,15 @@ export async function open(
   await answerPackages(page);
   const read = await answerRead(page);
   const asked: string[] = [];
+  const arranged = await answerOrder(page, found);
   await page.route("/api/projects/shop-api/tour", async (route) => {
     asked.push(route.request().url());
-    await (typeof found === "number" ? route.fulfill({ status: found }) : route.fulfill({ json: found }));
+    const tour = arranged.tour;
+    await (typeof tour === "number" ? route.fulfill({ status: tour }) : route.fulfill({ json: tour }));
   });
   const opened = await answerCode(page, codeAnswer);
   await page.goto(`${hash}${more}`);
-  return { asked, opened, read };
+  return { asked, opened, read, arranged };
 }
 
 export function list(page: Page) {

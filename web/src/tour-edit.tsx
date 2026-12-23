@@ -1,0 +1,240 @@
+// 画面案 Fin-TourEdit。読む順番を並べ替え、ファイルを外す（TUR-05）。「保存する」まで、atlas には送らない
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, PointerEvent, RefObject } from "react";
+
+import type { TourItem, TourOrderRequest, TourResponse } from "./api-types";
+
+// 変えた順番を保存し、並べた順番を返す（TUR-06）
+async function saveTourOrder(project: string, request: TourOrderRequest): Promise<TourResponse> {
+  const path = `/api/projects/${encodeURIComponent(project)}/tour/order`;
+  const response = await fetch(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) {
+    throw new Error(`PUT ${path}: ${response.status}`);
+  }
+  return response.json();
+}
+
+type Control = "handle" | "up" | "down" | "remove";
+
+const halves = 2;
+
+function moved(files: TourItem[], from: number, to: number) {
+  const next = [...files];
+  const [file] = next.splice(from, 1);
+  if (file !== undefined) {
+    next.splice(to, 0, file);
+  }
+  return next;
+}
+
+// 動かしたり外したりした後も、キーボードで続けられるよう、フォーカスを同じ行か隣の行のボタンに置き直す
+function useDraft(files: TourItem[]) {
+  const [draft, setDraft] = useState(files);
+  const [said, setSaid] = useState("");
+  const [focus, setFocus] = useState<{ path: string; control: Control } | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    if (focus !== null) {
+      const row = list.current?.querySelector(`[data-path="${CSS.escape(focus.path)}"]`);
+      row?.querySelector<HTMLElement>(`[data-control="${focus.control}"]`)?.focus();
+    }
+  }, [focus]);
+
+  const move = (path: string, to: number, control: Control | null) => {
+    const from = draft.findIndex((file) => file.path === path);
+    if (from < 0 || to < 0 || to >= draft.length || to === from) {
+      return;
+    }
+    setDraft(moved(draft, from, to));
+    setSaid(`${path} を ${to + 1} 番目に移しました`);
+    if (control !== null) {
+      setFocus({ path, control });
+    }
+  };
+  // 読むファイルがなくならないよう、最後の 1 つは外さない
+  const remove = (path: string) => {
+    const at = draft.findIndex((file) => file.path === path);
+    if (at < 0 || draft.length === 1) {
+      return;
+    }
+    const next = draft.filter((file) => file.path !== path);
+    setDraft(next);
+    setSaid(`${path} を外しました`);
+    const neighbor = next[Math.min(at, next.length - 1)];
+    if (neighbor !== undefined) {
+      setFocus({ path: neighbor.path, control: "remove" });
+    }
+  };
+  const reset = (original: TourItem[]) => {
+    setDraft(original);
+    setSaid("初めの順番に戻しました");
+  };
+  return { draft, said, list, move, remove, reset };
+}
+
+// つまみは、押したまま動かすと、指の高さにある行の位置へ移す。上下の矢印キーでも 1 つずつ動かす。
+// 行を動かすと DOM の中で置き直されてポインターの捕捉が外れるので、動きはページ全体で受ける
+function useHandle(
+  move: (path: string, to: number, control: Control | null) => void,
+  list: RefObject<HTMLOListElement | null>,
+) {
+  const latest = useRef(move);
+  useEffect(() => {
+    latest.current = move;
+  });
+  const targetAt = (path: string, y: number) => {
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>("[data-path]") ?? [])];
+    return rows.filter(
+      (row) => row.dataset.path !== path && row.getBoundingClientRect().top + row.offsetHeight / halves < y,
+    ).length;
+  };
+  const drag = (path: string) => {
+    const follow = (event: globalThis.PointerEvent) => latest.current(path, targetAt(path, event.clientY), null);
+    const stop = () => {
+      globalThis.removeEventListener("pointermove", follow);
+      globalThis.removeEventListener("pointerup", stop);
+      globalThis.removeEventListener("pointercancel", stop);
+    };
+    globalThis.addEventListener("pointermove", follow);
+    globalThis.addEventListener("pointerup", stop);
+    globalThis.addEventListener("pointercancel", stop);
+  };
+  return (path: string, at: number) => ({
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      drag(path);
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (step !== undefined) {
+        event.preventDefault();
+        move(path, at + step, "handle");
+      }
+    },
+  });
+}
+
+function HandleIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="9" cy="6" r="1.5" />
+      <circle cx="15" cy="6" r="1.5" />
+      <circle cx="9" cy="12" r="1.5" />
+      <circle cx="15" cy="12" r="1.5" />
+      <circle cx="9" cy="18" r="1.5" />
+      <circle cx="15" cy="18" r="1.5" />
+    </svg>
+  );
+}
+
+type Props = {
+  project: string;
+  tour: TourResponse;
+  onDone: (saved: TourResponse | null) => void;
+};
+
+export function TourEdit({ project, tour, onDone }: Props) {
+  const { draft, said, list, move, remove, reset } = useDraft(tour.files ?? []);
+  const handle = useHandle(move, list);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const head = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => head.current?.focus(), []);
+
+  const save = async () => {
+    if (saving) {
+      return;
+    }
+    setSaving(true);
+    try {
+      onDone(await saveTourOrder(project, { files: draft.map((file) => file.path) }));
+    } catch {
+      setFailed(true);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="tour-card tour-edit" aria-labelledby="tour-edit-title">
+      <div className="tour-card-head">
+        <h2 id="tour-edit-title" ref={head} tabIndex={-1}>
+          順番を変える
+        </h2>
+        <span id="tour-edit-hint" className="tour-count">
+          つまみを動かすか、矢印のボタンで並べ替えます
+        </span>
+      </div>
+      {failed && (
+        <p className="tour-read-failed" role="alert">
+          順番を保存できませんでした。atlas が動いているかを確かめて、もう一度保存してください。
+        </p>
+      )}
+      <ol className="tour-edit-files" ref={list}>
+        {draft.map(({ path }, i) => (
+          <li key={path} data-path={path}>
+            <button
+              type="button"
+              className="tour-edit-handle"
+              data-control="handle"
+              aria-label={`${path} を動かす`}
+              aria-describedby="tour-edit-hint"
+              {...handle(path, i)}
+            >
+              <HandleIcon />
+            </button>
+            <span className="tour-edit-file">
+              {i + 1}. {path}
+            </span>
+            <button
+              type="button"
+              data-control="up"
+              aria-label={`${path} を上へ`}
+              aria-disabled={i === 0}
+              onClick={() => move(path, i - 1, "up")}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              data-control="down"
+              aria-label={`${path} を下へ`}
+              aria-disabled={i === draft.length - 1}
+              onClick={() => move(path, i + 1, "down")}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              data-control="remove"
+              aria-label={`${path} を外す`}
+              aria-disabled={draft.length === 1}
+              onClick={() => remove(path)}
+            >
+              ×
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="visually-hidden" aria-live="polite">
+        {said}
+      </p>
+      <div className="tour-edit-actions">
+        <button type="button" className="tour-edit-reset" onClick={() => reset(tour.original ?? [])}>
+          初めの順番に戻す
+        </button>
+        <button type="button" onClick={() => onDone(null)}>
+          やめる
+        </button>
+        <button type="button" className="tour-edit-save" aria-disabled={saving} onClick={() => void save()}>
+          保存する
+        </button>
+      </div>
+    </section>
+  );
+}
