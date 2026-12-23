@@ -297,23 +297,6 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	}
 }
 
-// answeringToken は、ループバックで待ち受け、/api/instance に token を返す相手を立てる。
-func answeringToken(t *testing.T, token string) *url.URL {
-	t.Helper()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, token)
-	}))
-	t.Cleanup(server.Close)
-
-	site, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return site
-}
-
 func TestRunStartsInCopiedFolder(t *testing.T) {
 	t.Parallel()
 
@@ -823,4 +806,23 @@ func otherHostAddresses(t *testing.T) []string {
 	}
 
 	return others
+}
+
+// answeringToken は、ループバックで待ち受け、/api/instance に token を返す相手を立てる。
+func answeringToken(t *testing.T, token string) *url.URL {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := io.WriteString(w, token); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	site, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return site
 }
