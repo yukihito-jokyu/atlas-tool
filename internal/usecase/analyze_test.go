@@ -52,6 +52,19 @@ func TestOpenUsesTheSavedAnalysisOfTheSameCommitAndCondition(t *testing.T) {
 	}
 }
 
+// 解析しないフォルダの並びは、解析の結果を変えないので、並べ替えただけでは解析し直さない
+func TestOpenUsesTheSavedAnalysisWhenOnlyTheOrderOfSkippedFoldersChanges(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	open(t, r, analyzer, domain.Project{ID: "p1", Dir: "/src/app", Skip: []string{"vendor/", "testdata/"}})
+	open(t, r, analyzer, domain.Project{ID: "p1", Dir: "/src/app", Skip: []string{"testdata/", "vendor/"}})
+
+	if r.loads != 1 {
+		t.Errorf("analyzed %d times, want 1", r.loads)
+	}
+}
+
 func TestOpenAnalyzesAgainWhenTheCommitOrConditionChanges(t *testing.T) {
 	t.Parallel()
 
