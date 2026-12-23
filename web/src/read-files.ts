@@ -43,8 +43,10 @@ class ReadLine {
   #read: ReadFiles = { kind: "loading" };
   readonly #waiting: string[] = [];
   #failed = false;
-  // 開き直して読み直す間。前に読んだ印は、ほかのタブで外して足し直した前のものかもしれないので、出さず、移っても比べない
-  #rereading = false;
+  // 最後に開いた番号と、読み直し終えた番号。違う間は、前に読んだ印がほかのタブで外して足し直した前のものかもしれないので、
+  // 出さず、移っても比べない。前の読み直しの完了では解かない
+  #opened = 0;
+  #reread = 0;
   // 一覧から外した後。列に残った分を、足し直したプロジェクトに送らない
   #forgotten = false;
   #shown: ReadFiles = { kind: "loading" };
@@ -64,23 +66,25 @@ class ReadLine {
   // 開くたびに読み直し、ほかのタブで読んだファイルと、ほかのタブで外して足し直したことも入れる
   open() {
     this.#failed = false;
-    this.#rereading = true;
+    this.#opened += 1;
     this.#publish();
-    this.#reload();
+    this.#reload(this.#opened);
   }
 
   forget() {
     this.#forgotten = true;
   }
 
-  #reload() {
+  #reload(opened?: number) {
     this.#enqueue(async () => {
       try {
         this.#read = { kind: "read", files: new Set(await fetchReadFiles(this.#project)), failed: false };
       } catch {
         this.#read = { kind: "unreadable" };
       }
-      this.#rereading = false;
+      if (opened !== undefined) {
+        this.#reread = opened;
+      }
       this.#publish();
     });
   }
@@ -118,7 +122,7 @@ class ReadLine {
   }
 
   #publish() {
-    if (this.#rereading) {
+    if (this.#reread !== this.#opened) {
       this.#shown = { kind: "loading" };
     } else if (this.#read.kind === "read") {
       this.#shown = { kind: "read", files: new Set([...this.#read.files, ...this.#waiting]), failed: this.#failed };

@@ -189,3 +189,40 @@ test("読んだ印を読めなければ、数を出さず、読めなかった�
   await expect(row(page, main)).not.toHaveAttribute("data-read");
   expect(read.sent).toStrictEqual([]);
 });
+
+test("前の読み直しが終わっても、最後に開き直した分を読み終えるまで数を出さず、その間に移ったファイルも送る", async ({
+  page,
+}) => {
+  const { read } = await open(page);
+  read.saved.push(main);
+  await page.reload();
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
+  await page.getByRole("link", { name: "つながりで見る" }).click();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
+
+  const first = hold("GET");
+  read.held = first;
+  await page.goBack();
+  await expect.poll(() => read.held).toBeUndefined();
+  // 前の読み直しは、外して足し直す前の印を持ったまま待っている
+  read.saved.length = 0;
+  const second = hold("GET");
+  read.held = second;
+  await page.getByRole("link", { name: "つながりで見る" }).click();
+  await expect(page.getByRole("heading", { name: "つながり", level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(row(page, main)).toHaveAttribute("aria-current", "step");
+
+  const secondAsked = page.waitForRequest((request) => request.url().endsWith("/tour/read") && request.method() === "GET");
+  first.answer();
+  await secondAsked;
+  await expect(count(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(row(page, order)).toHaveAttribute("aria-current", "step");
+
+  second.answer();
+
+  await expect.poll(() => read.sent).toStrictEqual([main]);
+  await expect(row(page, main)).toHaveAttribute("data-read", "true");
+  await expect(count(page)).toHaveText(`${files.length}ファイル · 読んだ 1 / ${files.length}`);
+});
