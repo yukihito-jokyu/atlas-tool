@@ -50,6 +50,10 @@ func Parse(src []byte) (domain.RuleFile, []domain.RuleProblem) {
 		return domain.RuleFile{}, []domain.RuleProblem{*problem}
 	}
 
+	if problems := aliases(top); len(problems) > 0 {
+		return domain.RuleFile{}, problems
+	}
+
 	r := reader{}
 
 	file := r.file(top)
@@ -71,10 +75,12 @@ func load(src []byte) (*yaml.Node, *domain.RuleProblem) {
 
 	var doc yaml.Node
 
+	empty := &domain.RuleProblem{Line: 1, Reason: domain.RuleReasonRules}
+
 	err = loader.Load(&doc)
 	if errors.Is(err, io.EOF) {
 		// 空のファイルとコメントだけのファイルは、ルールがないものとして 1 行目を指す。
-		return nil, &domain.RuleProblem{Line: 1, Reason: domain.RuleReasonRules}
+		return nil, empty
 	}
 
 	if err != nil {
@@ -92,7 +98,14 @@ func load(src []byte) (*yaml.Node, *domain.RuleProblem) {
 		return nil, yamlProblem(err)
 	}
 
-	return resolve(doc.Content[0]), nil
+	top := doc.Content[0]
+
+	// --- だけの文書は、部品が --- の次の行に空の値を置くので、空のファイルと同じにする。
+	if top.Kind == yaml.ScalarNode && top.Value == "" && top.Style == 0 && top.Anchor == "" {
+		return nil, empty
+	}
+
+	return top, nil
 }
 
 // yamlProblem は、部品の読めなかった理由を、行だけにする。部品の文は英語で、atlas.yml の中身も入るので出さない。
@@ -106,16 +119,28 @@ func yamlProblem(err error) *domain.RuleProblem {
 	return &domain.RuleProblem{Line: line, Reason: domain.RuleReasonYAML}
 }
 
-// resolve は、別名（*name）を、指している値にする。誤りは、別名を書いた行で指す。
-func resolve(n *yaml.Node) *yaml.Node {
-	if n.Kind != yaml.AliasNode || n.Alias == nil {
-		return n
+// aliases は、アンカー（&a）と別名（*a）を書いた行を返す。別名を展開すると、小さなファイルでも誤りの数と読む時間が何桁も
+// 増えるので、別名は使えないことにし、別名の先はたどらない。
+func aliases(top *yaml.Node) []domain.RuleProblem {
+	problems := []domain.RuleProblem{}
+
+	var walk func(n *yaml.Node)
+
+	walk = func(n *yaml.Node) {
+		if n.Anchor != "" || n.Kind == yaml.AliasNode {
+			problems = append(problems, domain.RuleProblem{Line: n.Line, Reason: domain.RuleReasonAlias})
+		}
+
+		for _, child := range n.Content {
+			walk(child)
+		}
 	}
 
-	target := *n.Alias
-	target.Line, target.Column = n.Line, n.Column
+	walk(top)
 
-	return &target
+	slices.SortFunc(problems, func(a, b domain.RuleProblem) int { return cmp.Compare(a.Line, b.Line) })
+
+	return slices.Compact(problems)
 }
 
 // text は、n を文字として読む。数や true も、書いたとおりの文字にする。値がなければ false を返す。
@@ -151,7 +176,7 @@ func (r *reader) fields(m *yaml.Node, keys ...string) map[string]*yaml.Node {
 	found := map[string]*yaml.Node{}
 
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		key := resolve(m.Content[i])
+		key := m.Content[i]
 
 		reason := domain.RuleReason("")
 
@@ -161,7 +186,7 @@ func (r *reader) fields(m *yaml.Node, keys ...string) map[string]*yaml.Node {
 		case found[key.Value] != nil:
 			reason = domain.RuleReasonDuplicateKey
 		default:
-			found[key.Value] = resolve(m.Content[i+1])
+			found[key.Value] = m.Content[i+1]
 
 			continue
 		}
@@ -205,7 +230,7 @@ func (r *reader) layers(n *yaml.Node) [][]string {
 	for _, item := range n.Content {
 		folders := []string{}
 
-		for _, node := range r.layer(resolve(item)) {
+		for _, node := range r.layer(item) {
 			if seen[node.Value] {
 				r.report(node, domain.RuleReasonLayerTwice)
 			}
@@ -237,8 +262,6 @@ func (r *reader) layer(item *yaml.Node) []*yaml.Node {
 	folders := []*yaml.Node{}
 
 	for _, node := range nodes {
-		node = resolve(node)
-
 		folder, ok := text(node)
 
 		switch {
@@ -270,7 +293,6 @@ func (r *reader) rules(top, n *yaml.Node, hasLayers bool) []domain.Rule {
 	rules := make([]domain.Rule, 0, len(n.Content))
 
 	for _, item := range n.Content {
-		item = resolve(item)
 		if item.Kind != yaml.MappingNode {
 			r.report(item, domain.RuleReasonRules)
 
