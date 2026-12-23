@@ -31,7 +31,7 @@ func TestUpdateMovesTheWorkingFolderToTheNewCommitOfTheBranch(t *testing.T) {
 
 			want := pushCommit(t, remote, cmp.Or(branch, "main"), "new.go")
 
-			if err := Update(t.Context(), dir, branch); err != nil {
+			if _, err := Update(t.Context(), dir, branch); err != nil {
 				t.Fatal(err)
 			}
 
@@ -64,7 +64,7 @@ func TestUpdateFollowsARewrittenHistory(t *testing.T) {
 	gitOutput(t, work, "commit", "-q", "-m", "rewritten")
 	gitOutput(t, work, "push", "-q", "--force", "origin", "main")
 
-	if err := Update(t.Context(), dir, ""); err != nil {
+	if _, err := Update(t.Context(), dir, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -85,6 +85,11 @@ func TestUpdateRefusesWithReason(t *testing.T) {
 		{"消したブランチ", "dev", func(t *testing.T, remote string) {
 			t.Helper()
 			gitOutput(t, remote, "branch", "-q", "-D", "dev")
+		}, domain.ErrBranchNotFound},
+		{"大文字と小文字だけが違う名前に変えたブランチ", "dev", func(t *testing.T, remote string) {
+			t.Helper()
+			pushCommit(t, remote, "dev", "new.go")
+			gitOutput(t, remote, "branch", "-M", "dev", "Dev")
 		}, domain.ErrBranchNotFound},
 		{"消したリポジトリ", "", func(t *testing.T, remote string) {
 			t.Helper()
@@ -107,7 +112,7 @@ func TestUpdateRefusesWithReason(t *testing.T) {
 
 			tt.change(t, remote)
 
-			if err := Update(t.Context(), dir, tt.branch); !errors.Is(err, tt.want) {
+			if _, err := Update(t.Context(), dir, tt.branch); !errors.Is(err, tt.want) {
 				t.Errorf("Update() error = %v, want %v", err, tt.want)
 			}
 		})
@@ -134,7 +139,7 @@ func TestUpdateAfterAStoppedUpdate(t *testing.T) {
 
 	want := pushCommit(t, remote, "main", "new.go")
 
-	if err := Update(t.Context(), dir, ""); err != nil {
+	if _, err := Update(t.Context(), dir, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -161,7 +166,7 @@ func TestUpdateThatCannotWriteHereIsNotUnreachable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrFetchFailed) {
+	if _, err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrFetchFailed) {
 		t.Errorf("Update() error = %v, want %v", err, domain.ErrFetchFailed)
 	}
 }
@@ -176,7 +181,7 @@ func TestUpdateOffline(t *testing.T) {
 
 	gitOutput(t, dir, "remote", "set-url", "origin", "http://"+closedAddress(t)+"/example.git")
 
-	if err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrOffline) {
+	if _, err := Update(t.Context(), dir, ""); !errors.Is(err, domain.ErrOffline) {
 		t.Errorf("Update() error = %v, want %v", err, domain.ErrOffline)
 	}
 }
@@ -192,9 +197,109 @@ func TestUpdateStopsWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if err := Update(ctx, dir, ""); !errors.Is(err, context.Canceled) {
+	if _, err := Update(ctx, dir, ""); !errors.Is(err, context.Canceled) {
 		t.Errorf("Update() error = %v, want %v", err, context.Canceled)
 	}
+}
+
+// 大文字と小文字を区別しないファイルシステムでは、取得したリポジトリの RELEASE のフォルダに、Release/current の新しいコミットが書かれる。
+// packed-refs には、Release/current の古いコミットが残る。
+func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
+	t.Parallel()
+
+	for _, current := range []string{"Release/current", "RELEASE/stable"} {
+		t.Run(current, func(t *testing.T) {
+			t.Parallel()
+
+			// 取得元は、大文字と小文字だけが違う名前を区別して持てるよう、reftable にする
+			remote := t.TempDir()
+			gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=Release/current")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
+			gitOutput(t, remote, "branch", "RELEASE/stable")
+
+			dir := t.TempDir()
+			if err := Clone(t.Context(), fileURL(remote), current, dir); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "RELEASE/stable")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "stable")
+
+			if _, err := Update(t.Context(), dir, current); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "Release/current")
+			writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
+			gitOutput(t, remote, "add", ".")
+			gitOutput(t, remote, "commit", "-q", "-m", "new")
+
+			want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "HEAD"))
+
+			got := updatedCommit(t, dir, current, "Release/current")
+			if got != want {
+				t.Errorf("commit of Release/current = %q, want the new commit %q", got, want)
+			}
+
+			// 比べるときは取得しないので、取得したリポジトリの中から読む
+			if got, err := BranchTip(t.Context(), dir, "Release/current"); got != want || err != nil {
+				t.Errorf("BranchTip() = %q, %v, want the new commit %q", got, err, want)
+			}
+		})
+	}
+}
+
+// 大文字と小文字を区別しないファイルシステムでは、取得元の Dev の新しいコミットは、取得したリポジトリの dev のファイルに書かれる。
+func TestUpdateDoesNotUseTheCommitOfABranchWhoseNameDiffersOnlyInCase(t *testing.T) {
+	t.Parallel()
+
+	for _, current := range []string{"dev", "main"} {
+		t.Run(current, func(t *testing.T) {
+			t.Parallel()
+
+			remote := t.TempDir()
+			gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=main")
+			gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
+			gitOutput(t, remote, "branch", "dev")
+			gitOutput(t, remote, "branch", "Dev")
+
+			want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "dev"))
+
+			dir := t.TempDir()
+			if err := Clone(t.Context(), fileURL(remote), current, dir); err != nil {
+				t.Fatal(err)
+			}
+
+			gitOutput(t, remote, "switch", "-q", "Dev")
+			writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
+			gitOutput(t, remote, "add", ".")
+			gitOutput(t, remote, "commit", "-q", "-m", "new")
+
+			if got := updatedCommit(t, dir, current, "dev"); got != want {
+				t.Errorf("commit of dev = %q, want the commit of dev %q", got, want)
+			}
+		})
+	}
+}
+
+// updatedCommit は、今いるブランチが current の dir を、branch で Update した後の、branch のコミットを返す。
+func updatedCommit(t *testing.T, dir, current, branch string) string {
+	t.Helper()
+
+	commit, err := Update(t.Context(), dir, branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if current == branch {
+		if commit != "" {
+			t.Errorf("Update() = %q, want empty for the current branch", commit)
+		}
+
+		return Commit(t.Context(), dir)
+	}
+
+	return commit
 }
 
 // remote の branch に、name のファイルを足したコミットを push し、そのコミットを返す
