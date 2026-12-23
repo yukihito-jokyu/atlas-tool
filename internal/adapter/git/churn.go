@@ -16,7 +16,7 @@ import (
 // ChangeCounts は、dir があるリポジトリで、since から tip までにファイルを変えたコミットの数を、tip のパスごとに返す（HOT-03、HOT-10）。
 // tip が空なら、HEAD にする。
 // コミットがまだないリポジトリでは、空を返す。
-// マージコミットは数えない。名前を変えたファイルは、変える前のコミットも今のパスで数える。
+// マージコミットと、今より後の日付のコミットは数えない。名前を変えたファイルは、変える前のコミットも今のパスで数える。
 // パスは dir から数え、dir の外のファイルと、tip にないファイルは返さない。
 // 作業中のフォルダ、ブランチ、索引、.git の中は変えない。
 func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[string]int, error) {
@@ -54,7 +54,8 @@ func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[st
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	commits := inPeriod(listed, from)
+	// 今より後の日付は、時計の狂ったコミット。期間の中としない
+	commits := inPeriod(listed, from, time.Now().Unix())
 	if len(commits) == 0 {
 		return map[string]int{}, nil
 	}
@@ -213,17 +214,17 @@ func parseCommits(out []byte) ([]commit, error) {
 
 var errUnexpectedRevs = errors.New("rev-list: output is not a timestamp and commits")
 
-// inPeriod は、子が親より先に並んだ commits から、日付が from 以降のコミットと、その子孫を返す。
+// inPeriod は、子が親より先に並んだ commits から、日付が from から until までのコミットと、その子孫を返す。
 // 子孫も読むのは、期間の中のファイルが、日付の古いコミットで名前を変えてもつながるようにするため。
 // 返すコミットの親で、返さないものは、どれも期間の中のコミットを先祖に持たない。
 // 数えるのは期間の中のマージでないコミットだけなので、それがなければ、子孫の差分も読まないよう、何も返さない。
-func inPeriod(commits []commit, from int64) []commit {
+func inPeriod(commits []commit, from, until int64) []commit {
 	kept := map[string]bool{}
 	counted := false
 
 	for i := len(commits) - 1; i >= 0; i-- {
 		c := &commits[i]
-		c.recent = c.date >= from
+		c.recent = from <= c.date && c.date <= until
 		counted = counted || c.recent && !c.merge()
 		kept[c.id] = c.recent || slices.ContainsFunc(c.parents, func(p string) bool { return kept[p] })
 	}
