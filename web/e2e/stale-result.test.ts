@@ -107,7 +107,9 @@ test("知らせは、前から置いてある読み上げの入れ物に入れ�
   const regions = await page.getByRole("banner").getByRole("status").count();
 
   await testsSwitch(page).click();
-  await expect(page.getByRole("banner").getByRole("status").filter({ hasText: "設定を変える前の結果です" })).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByRole("status").filter({ hasText: "設定を変える前の結果です" }),
+  ).toBeVisible();
   await expect(page.getByRole("banner").getByRole("status")).toHaveCount(regions);
 });
 
@@ -120,7 +122,10 @@ test("結果に関わらない設定を保存した後、一覧を読み直せ�
   await page.route("/api/projects", (route) => route.fulfill({ status: unavailable }));
   const failed = page.waitForResponse((response) => response.url().endsWith("/api/projects"));
   await page.getByRole("button", { name: /^たどる深さの初めの値 /u }).click();
-  await page.getByRole("menu", { name: "たどる深さの初めの値" }).getByRole("menuitem", { name: /^1 段だけ/u }).click();
+  await page
+    .getByRole("menu", { name: "たどる深さの初めの値" })
+    .getByRole("menuitem", { name: /^1 段だけ/u })
+    .click();
   await failed;
   // 読めなかった答えを描き終えるまで待つ
   await page.evaluate(
