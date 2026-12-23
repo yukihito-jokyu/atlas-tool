@@ -1,9 +1,13 @@
-// 注意するファイルの左のコード（画面案 Fin-Hotspot）
-import type { CodeResponse } from "./api-types";
+// 注意するファイルの左のコードと、表の下の「できること」（画面案 Fin-Hotspot）
+import { useRef, useState } from "react";
+
+import type { CodeResponse, HotspotItem } from "./api-types";
 import { CodeView } from "./code-view";
-import { CodeOf } from "./file-code";
-import { graphHref } from "./screens";
-import type { Retry } from "./state-view";
+import { fetchCode } from "./api";
+import { CodeState } from "./file-code";
+import { HotspotActions } from "./hotspot-actions";
+import { useLoaded } from "./loaded";
+import { graphHref, useScreenParam } from "./screens";
 
 function showCode(code: CodeResponse, file: string) {
   // 解析の後に書き換えたファイルでは、行がずれて別の名前に付くので、印を出さない
@@ -32,6 +36,36 @@ function showCode(code: CodeResponse, file: string) {
   );
 }
 
-export function HotspotCode({ file, ...retry }: Retry & { file: string }) {
-  return <CodeOf {...retry} file={file} show={showCode} />;
+// 選んだファイルが変わると、部品ごと作り直すので、file は変わらない
+function loadOf(project: string, file: string) {
+  return async () => await fetchCode(project, file);
+}
+
+// 「できること」は、使われていない関数をコードの答えから引くので、コードを 1 度だけ読み、両方に渡す。
+// 読む間と読めないときは、できることの数が後から変わらないよう、出さない
+export function HotspotSelected({ hotspot }: { hotspot: HotspotItem }) {
+  const [project] = useScreenParam("project", "", () => true);
+  // 「もう一度読み込む」では、新しい load に替え、useLoaded に読み直させる
+  const [load, setLoad] = useState(() => loadOf(project, hotspot.path));
+  const [attempt, setAttempt] = useState(0);
+  const state = useLoaded(load);
+  // 読み直すとボタンが消えるので、フォーカスを外側に預けて BODY に落とさない（ReloadableWith と同じ）
+  const holder = useRef<HTMLDivElement>(null);
+
+  function retry() {
+    holder.current?.focus();
+    setLoad(() => loadOf(project, hotspot.path));
+    setAttempt((count) => count + 1);
+  }
+
+  return (
+    <>
+      {state.kind === "done" && typeof state.value !== "string" && (
+        <HotspotActions hotspot={hotspot} code={state.value} />
+      )}
+      <div ref={holder} className="hotspot-code reload-holder" tabIndex={-1}>
+        <CodeState state={state} file={hotspot.path} show={showCode} onRetry={retry} focusRetry={attempt > 0} />
+      </div>
+    </>
+  );
 }
