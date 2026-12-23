@@ -35,14 +35,31 @@ func childGroups(ctx context.Context) []int {
 		return nil
 	}
 
-	self, own := os.Getpid(), syscall.Getpgrp()
+	type proc struct{ pid, ppid, pgid int }
+
+	var procs []proc
+
+	// syscall.Getpgrp は aix と solaris にないので、自分のグループも ps の出力から取る
+	self, own := os.Getpid(), 0
+
+	for line := range strings.Lines(string(out)) {
+		var p proc
+		if _, err := fmt.Sscan(line, &p.pid, &p.ppid, &p.pgid); err != nil {
+			continue
+		}
+
+		procs = append(procs, p)
+
+		if p.pid == self {
+			own = p.pgid
+		}
+	}
 
 	var groups []int
 
-	for line := range strings.Lines(string(out)) {
-		var pid, ppid, pgid int
-		if _, err := fmt.Sscan(line, &pid, &ppid, &pgid); err == nil && ppid == self && pgid != own {
-			groups = append(groups, pgid)
+	for _, p := range procs {
+		if p.ppid == self && p.pgid != own {
+			groups = append(groups, p.pgid)
 		}
 	}
 
