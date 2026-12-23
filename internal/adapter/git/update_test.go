@@ -258,6 +258,36 @@ func TestUpdateUsesTheNewCommitOfABranchInAFolderOfAnotherCase(t *testing.T) {
 	}
 }
 
+// 大文字と小文字を区別しないファイルシステムでは、取得元の Dev の新しいコミットは、取得したリポジトリの dev のファイルに書かれる。
+func TestUpdateDoesNotUseTheCommitOfABranchWhoseNameDiffersOnlyInCase(t *testing.T) {
+	t.Parallel()
+
+	remote := t.TempDir()
+	gitOutput(t, remote, "init", "-q", "--ref-format=reftable", "--initial-branch=dev")
+	gitOutput(t, remote, "commit", "-q", "--allow-empty", "-m", "first")
+	gitOutput(t, remote, "branch", "Dev")
+
+	want := strings.TrimSpace(gitOutput(t, remote, "rev-parse", "dev"))
+
+	dir := t.TempDir()
+	if err := Clone(t.Context(), fileURL(remote), "dev", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	gitOutput(t, remote, "switch", "-q", "Dev")
+	writeFile(t, filepath.Join(remote, "new.go"), "package main\n")
+	gitOutput(t, remote, "add", ".")
+	gitOutput(t, remote, "commit", "-q", "-m", "new")
+
+	if err := Update(t.Context(), dir, "dev"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := Commit(t.Context(), dir); got != want {
+		t.Errorf("Commit() = %q, want the commit of dev %q", got, want)
+	}
+}
+
 // remote の branch に、name のファイルを足したコミットを push し、そのコミットを返す
 func pushCommit(t *testing.T, remote, branch, name string) string {
 	t.Helper()
