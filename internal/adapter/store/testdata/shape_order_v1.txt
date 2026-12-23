@@ -1,0 +1,4 @@
+TourOrder {
+  Files []string
+  Removed []string
+}

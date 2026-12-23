@@ -183,7 +183,7 @@ test("NAV-03。順番にないファイルは、1 番目のファイルに置き
 });
 
 test("NAV-06。並べるファイルがなければ、ないことと理由を出す", async ({ page }) => {
-  await open(page, { files: [] });
+  await open(page, { files: [], original: [] });
 
   await expect(page.getByRole("heading", { name: "読む順番に並べるファイルはありません", level: 2 })).toBeVisible();
   await expect(page.getByText("解析の結果に、テスト以外の Go のファイルがありません。")).toBeVisible();

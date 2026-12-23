@@ -438,6 +438,11 @@ export type TourItem = {
 
 export type TourResponse = {
   files: TourItem[] | null;
+  original: TourItem[] | null;
+};
+
+export type TourOrderRequest = {
+  files: string[] | null;
 };
 
 export type ReadFilesResponse = {

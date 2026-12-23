@@ -18,7 +18,7 @@ export const order = "internal/handler/order.go";
 export const service = "internal/order/service.go";
 export const price = "internal/order/price.go";
 export const last = "internal/payment/client.go";
-export const sampleTour: TourResponse = { files };
+export const sampleTour: TourResponse = { files, original: files };
 
 type CodeAnswer = Parameters<typeof answerCode>[1];
 
