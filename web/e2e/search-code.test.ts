@@ -34,7 +34,7 @@ const calcLines = [
 ];
 
 function status(page: Page) {
-  return page.getByRole("banner").getByRole("status");
+  return page.getByRole("banner").locator(".search").getByRole("status");
 }
 
 // 答えを止めて、後で返す

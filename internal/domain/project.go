@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -47,6 +48,12 @@ type Scope struct {
 	Skip []string
 	// SkipTests は、テストのファイルを解析しないこと。
 	SkipTests bool
+}
+
+// Equal は、s と other が同じ範囲かを返す。解析しないフォルダの並びは、範囲を変えないので比べない。
+func (s Scope) Equal(other Scope) bool {
+	return s.SkipTests == other.SkipTests &&
+		slices.Equal(slices.Sorted(slices.Values(s.Skip)), slices.Sorted(slices.Values(other.Skip)))
 }
 
 // Scope は、p を解析する範囲を返す。

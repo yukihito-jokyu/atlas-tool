@@ -140,6 +140,16 @@
   color: var(--muted);
 }
 
+.stale-result {
+  font-size: 13px;
+  color: var(--warning);
+}
+
+/* 空のときは、並びの間を空けない */
+.stale-result:empty {
+  position: absolute;
+}
+
 .header-actions [role="alert"] {
   margin: 0;
   font-size: 13px;
@@ -160,6 +170,7 @@
   font: inherit;
   font-size: 19px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 

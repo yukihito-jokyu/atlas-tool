@@ -14,7 +14,7 @@ const both = 2;
 const shownInAll = 10;
 
 function message(page: Page) {
-  return page.getByRole("banner").getByRole("status");
+  return page.getByRole("banner").locator(".search").getByRole("status");
 }
 
 test("1 件もなければ、ないことと、探した範囲を文で出す", async ({ page }) => {

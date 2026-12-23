@@ -137,6 +137,8 @@ type ProjectItem struct {
 	Files     int    `json:"files"`
 	// Finished は、最後に解析が終わった時刻を RFC 3339 で書いたもの。解析結果がなければ空にする。
 	Finished string `json:"finished"`
+	// Stale は、保存した解析結果が、今の設定と違う解析しないフォルダかテストで作ったものであること（SET-05）。
+	Stale bool `json:"stale,omitempty"`
 }
 
 // GitResponse は、GET /api/projects/{id}/git の応答。
@@ -322,6 +324,7 @@ func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		for _, s := range summaries {
 			item := ProjectItem{
 				Name: s.Name, Location: s.Location, State: string(s.State), GoVersion: s.GoVersion, Files: s.Files,
+				Stale: s.Stale,
 			}
 			if !s.Finished.IsZero() {
 				item.Finished = s.Finished.Format(time.RFC3339)
