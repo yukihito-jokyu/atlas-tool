@@ -56,18 +56,27 @@ func methodSetsOf(pkgs []*packages.Package) methodSets {
 	return sets
 }
 
-// interfacesOf は、obj が interface なら、それを返す。名前のない interface と、型パラメーターのある interface は返さない。
+// interfacesOf は、obj が interface の型の名前なら、その interface を返す。エイリアスは、解いた先が interface なら返す。
+// 型パラメーターのある型とエイリアスの interface は返さない。
 func interfacesOf(obj types.Object) []*types.Interface {
 	if _, ok := obj.(*types.TypeName); !ok {
 		return nil
 	}
 
-	named, ok := obj.Type().(*types.Named)
-	if !ok || named.TypeParams().Len() > 0 {
+	switch typ := obj.Type().(type) {
+	case *types.Named:
+		if typ.TypeParams().Len() > 0 {
+			return nil
+		}
+	case *types.Alias:
+		if typ.TypeParams().Len() > 0 {
+			return nil
+		}
+	default:
 		return nil
 	}
 
-	iface, ok := named.Underlying().(*types.Interface)
+	iface, ok := obj.Type().Underlying().(*types.Interface)
 	if !ok || !iface.IsMethodSet() || iface.NumMethods() == 0 {
 		return nil
 	}

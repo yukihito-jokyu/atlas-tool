@@ -137,6 +137,14 @@ type Box[T any] struct{ value T }
 func (b Box[T]) Read() T { return b.value }
 
 var _ Reader = Box[int]{}
+
+type Waiter = interface{ Wait() }
+
+func (Name) Wait() {}
+
+type Getter[T any] = interface{ Get() T }
+
+func (Name) Get() int { return 0 }
 `,
 	})
 
@@ -150,7 +158,7 @@ var _ Reader = Box[int]{}
 		satisfies[fn.FullName] = fn.Satisfies
 	}
 
-	// 型パラメーターのある interface と、名前だけが合うメソッドは、求められていないとする。
+	// 型パラメーターのある interface と、名前だけが合うメソッドは、求められていないとする。エイリアスで宣言した interface も同じに扱う。
 	// 埋め込んだ型のメソッドは、埋め込み先の型に求められても、型引数を決めた型に求められても、求められているとする
 	want := map[string]bool{
 		"(example.com/app/core.Name).String":  true,
@@ -162,6 +170,8 @@ var _ Reader = Box[int]{}
 		"(example.com/app/core.Base).Work":    true,
 		"(example.com/app/core.Job).Ready":    true,
 		"(example.com/app/core.Box[T]).Read":  true,
+		"(example.com/app/core.Name).Wait":    true,
+		"(example.com/app/core.Name).Get":     false,
 	}
 	if !reflect.DeepEqual(satisfies, want) {
 		t.Errorf("Satisfies = %v, want %v", satisfies, want)
