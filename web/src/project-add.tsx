@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, InputHTMLAttributes, RefObject } from "react";
 
 import { addProject } from "./api";
+import { splitFolders } from "./folders";
 import { NoProjectFrame } from "./frame";
 import { screenHref } from "./screens";
 
@@ -64,13 +65,6 @@ function Languages() {
       ))}
     </div>
   );
-}
-
-function splitFolders(value: string) {
-  return value
-    .split(",")
-    .map((folder) => folder.trim())
-    .filter((folder) => folder !== "");
 }
 
 type AddResult = Awaited<ReturnType<typeof addProject>> | null;

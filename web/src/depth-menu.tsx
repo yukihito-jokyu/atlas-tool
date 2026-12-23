@@ -1,5 +1,6 @@
 import { ChoiceMenu } from "./choice-menu";
-import { depths, useDepth } from "./map-views";
+import { useDepth } from "./map-views";
+import { depths } from "./project-defaults";
 
 // FUN-03。画面案 Fin-DepthMenu
 export function DepthMenu() {

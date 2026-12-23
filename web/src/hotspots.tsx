@@ -3,11 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchHotspots } from "./api";
 import type { HotspotItem } from "./api-types";
-import { Badge } from "./call-badge";
+import { TestedBadge } from "./call-badge";
 import { ChoiceMenu } from "./choice-menu";
 import { HotspotCode } from "./hotspot-code";
-import { WarningIcon } from "./icons";
 import { useLoaded } from "./loaded";
+import { periods, useProjectDefaults } from "./project-defaults";
 import { replaceScreenParams, screenTitles, useScreenParam } from "./screens";
 import { ReloadableWith, StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -47,15 +47,10 @@ function SortSwitch() {
   );
 }
 
-// HOT-03。値は、API の period と同じ。text は「変更は、この 90 日の…」に入れる
-const periods = [
-  { value: "30d", label: "30日", text: "30 日" },
-  { value: "90d", label: "90日", text: "90 日" },
-  { value: "1y", label: "1年", text: "1 年" },
-] as const;
-
+// HOT-03
 function usePeriod() {
-  return useScreenParam("period", "90d", (value) => periods.some((period) => period.value === value));
+  const { period } = useProjectDefaults();
+  return useScreenParam("period", period, (value) => periods.some((choice) => choice.value === value));
 }
 
 // 画面案 Fin-PeriodMenu
@@ -79,17 +74,6 @@ const problems = {
 function calculationOf({ users, changes, tested }: HotspotItem) {
   const terms = [`使っているファイル ${users.toLocaleString()}`, `変更 ${changes.toLocaleString()}回`];
   return (tested ? terms : [...terms, "テストなし 1.5"]).join(" × ");
-}
-
-function TestBadge({ tested }: { tested: boolean }) {
-  return tested ? (
-    <Badge kind="test" text="あり" />
-  ) : (
-    <span className="call-badge" data-kind="untested">
-      <WarningIcon />
-      なし
-    </span>
-  );
 }
 
 type TableProps = {
@@ -152,7 +136,7 @@ function HotspotTable({ hotspots, selected, onSelect }: TableProps) {
                 <span className="hotspot-calc">{calculationOf(hotspot)}</span>
               </td>
               <td>
-                <TestBadge tested={hotspot.tested} />
+                <TestedBadge tested={hotspot.tested} />
               </td>
               <td className="hotspot-score">{Number(hotspot.score).toLocaleString()}</td>
             </tr>
