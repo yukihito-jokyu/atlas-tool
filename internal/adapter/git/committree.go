@@ -43,7 +43,7 @@ func OpenCommit(ctx context.Context, dir, commit string) (*CommitTree, error) {
 		return nil, gitError(ctx, "open commit", err)
 	}
 
-	files := treeFiles(list, string(bytes.TrimSuffix(prefix, []byte("\n"))))
+	files := treeFiles(list, folderIn(string(bytes.TrimSuffix(prefix, []byte("\n"))), treePaths(list)))
 
 	// Close の後に読み残した中身を書けずに待つ git を止める
 	ctx, cancel := context.WithCancel(ctx)

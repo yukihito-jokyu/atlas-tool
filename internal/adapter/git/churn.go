@@ -80,7 +80,7 @@ func ChangeCounts(ctx context.Context, dir, tip string, since time.Time) (map[st
 		return nil, gitError(ctx, "change counts", err)
 	}
 
-	folder := strings.TrimSuffix(string(prefix), "\n")
+	folder := folderIn(strings.TrimSuffix(string(prefix), "\n"), maps.Keys(inHead))
 	counts := map[string]int{}
 
 	for path, count := range countChanges(commits, changes, tip, inHead, earlier) {

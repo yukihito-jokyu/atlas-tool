@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -393,4 +394,27 @@ func gitFiles(t *testing.T, dir string) string {
 	}
 
 	return b.String()
+}
+
+func TestFolderInTakesTheFolderOfTheCommit(t *testing.T) {
+	t.Parallel()
+
+	for _, c := range []struct {
+		name, prefix string
+		paths        []string
+		want         string
+	}{
+		{"根", "", []string{"go.mod"}, ""},
+		{"ちょうど同じ", "Service/", []string{"Service/go.mod"}, "Service/"},
+		{"大文字と小文字だけが違う", "Service/", []string{"service/go.mod", "service/a.go"}, "service/"},
+		{"下のフォルダ", "app/Service/", []string{"App/service/go.mod"}, "App/service/"},
+		{"ちょうど同じものを先に選ぶ", "Service/", []string{"service/go.mod", "Service/go.mod"}, "Service/"},
+		{"違うものが 2 つ", "Service/", []string{"service/go.mod", "SERVICE/go.mod"}, "Service/"},
+		{"名前の頭だけが同じ", "Service/", []string{"service.go", "services/go.mod"}, "Service/"},
+		{"ない", "Service/", []string{"go.mod"}, "Service/"},
+	} {
+		if got := folderIn(c.prefix, slices.Values(c.paths)); got != c.want {
+			t.Errorf("%s: folderIn(%q, %v) = %q, want %q", c.name, c.prefix, c.paths, got, c.want)
+		}
+	}
 }

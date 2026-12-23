@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,7 +89,54 @@ func Export(ctx context.Context, dir, commit, into string) (string, error) {
 		return "", gitError(ctx, "export", err)
 	}
 
-	return filepath.Join(into, filepath.FromSlash(string(bytes.TrimSuffix(prefix, []byte("\n"))))), nil
+	folder := folderIn(string(bytes.TrimSuffix(prefix, []byte("\n"))), treePaths(tree))
+
+	return filepath.Join(into, filepath.FromSlash(folder)), nil
+}
+
+// folderIn は、作業中のフォルダで dir のある場所 prefix に当たる、コミットのフォルダを、paths のどれかの頭から返す。
+// 大文字と小文字を区別しないファイルシステムでは、ブランチで名前の大文字と小文字だけを変えたフォルダも、同じフォルダとして開けるので、
+// 名前がちょうど同じフォルダがなく、大文字と小文字だけが違うフォルダが 1 つだけあれば、それを返す。どちらでもなければ prefix を返す。
+// 書き出して解析するときも、コミットから読むときも、この場所を使い、解析したファイルとコードの欄、検索、変更の回数を合わせる。
+func folderIn(prefix string, paths iter.Seq[string]) string {
+	if prefix == "" {
+		return ""
+	}
+
+	folders := map[string]bool{}
+
+	for path := range paths {
+		if len(path) <= len(prefix) || !strings.EqualFold(path[:len(prefix)], prefix) {
+			continue
+		}
+
+		if path[:len(prefix)] == prefix {
+			return prefix
+		}
+
+		folders[path[:len(prefix)]] = true
+	}
+
+	if len(folders) != 1 {
+		return prefix
+	}
+
+	for folder := range folders {
+		return folder
+	}
+
+	return prefix
+}
+
+// treePaths は、ls-tree -z の出力のパス。
+func treePaths(list []byte) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range bytes.SplitSeq(bytes.TrimSuffix(list, []byte{0}), []byte{0}) {
+			if _, path, ok := bytes.Cut(line, []byte("\t")); ok && !yield(string(path)) {
+				return
+			}
+		}
+	}
 }
 
 // findRef は、prefixes の順に探した branch のコミットを返す。

@@ -235,6 +235,60 @@ func TestAnalyzeTakesOnlyTheExactBranchName(t *testing.T) {
 	}
 }
 
+// プロジェクトのフォルダが、解析したブランチでは大文字と小文字だけが違う名前でも、コードと変更の回数を、解析したファイルと同じ場所から読む
+func TestCodeOfTheCommitFindsTheRenamedFolder(t *testing.T) {
+	t.Parallel()
+
+	repo := branchProject(t, "feature", "feature.go", "package main\n")
+	sub := filepath.Join(repo.dir, "Service")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, sub, "go.mod", "module example.com/service\n\ngo 1.23\n")
+	write(t, sub, "service.go", "package service\n\nfunc OnMain() {}\n")
+	runGit(t, repo.dir, "add", ".")
+	runGit(t, repo.dir, "commit", "-q", "-m", "add Service")
+	runGit(t, repo.dir, "switch", "-q", "-C", "feature", "main")
+	runGit(t, repo.dir, "mv", "Service", "renaming")
+	runGit(t, repo.dir, "mv", "renaming", "service")
+	write(t, filepath.Join(repo.dir, "service"), "service.go", "package service\n\nfunc OnFeature() {}\n")
+	runGit(t, repo.dir, "add", ".")
+	runGit(t, repo.dir, "commit", "-q", "-m", "rename Service to service")
+	runGit(t, repo.dir, "switch", "-q", "main")
+
+	if err := repo.saved.SaveProjects([]domain.Project{{ID: "app", Dir: sub}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if files, err := repo.analyzeOn(t, "feature"); err != nil || !slices.Equal(files, []string{"service.go"}) {
+		t.Fatalf("files = %v, %v, want service.go", files, err)
+	}
+
+	code, err := repo.projects.Code(t.Context(), "app", "service.go")
+	if err != nil || len(code.Lines) != 3 {
+		t.Errorf("Code(service.go) = %d lines, %v, want 3 lines", len(code.Lines), err)
+	}
+
+	found, err := repo.projects.SearchCode(t.Context(), "app", []string{"OnFeature"})
+	if err != nil || found.Count != 1 || found.Unread != 0 {
+		t.Errorf("SearchCode() = %+v, %v, want 1 hit", found, err)
+	}
+
+	since := time.Now().AddDate(-1, 0, 0)
+	tip := strings.TrimSpace(runGit(t, repo.dir, "rev-parse", "feature"))
+
+	atRoot, err := git.ChangeCounts(t.Context(), repo.dir, tip, since)
+	if err != nil || atRoot["service/service.go"] == 0 {
+		t.Fatalf("ChangeCounts() at the root = %v, %v, want service/service.go", atRoot, err)
+	}
+
+	hotspots, err := repo.projects.Hotspots(t.Context(), "app", since)
+	if err != nil || len(hotspots) != 1 || hotspots[0].Changes != atRoot["service/service.go"] {
+		t.Errorf("Hotspots() = %+v, %v, want service.go changed %d times", hotspots, err, atRoot["service/service.go"])
+	}
+}
+
 // git replace で置き換えても、コードと検索は、解析したときと同じコミットの中身を読む
 func TestCodeOfTheCommitIgnoresReplacements(t *testing.T) {
 	t.Parallel()
