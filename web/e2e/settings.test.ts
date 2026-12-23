@@ -124,24 +124,32 @@ test("覚えられないブラウザでも、開いている間は選んだ明�
   await expect.poll(() => ground(page)).toBe(light);
 });
 
-for (const width of [320, 375]) {
-  test(`幅 ${width}px でも見出しは 1 行のまま、戻るボタンは見出しの行に収まる`, async ({ page }) => {
+// 見出しとボタンを横に並べると収まらない幅
+const narrowWidths = { 最も狭い: 320, 小さいスマートフォンの: 375 };
+
+for (const [name, width] of Object.entries(narrowWidths)) {
+  test(`${name}幅でも見出しは 1 行のまま、戻るボタンは見出しの行に収まる`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await page.goto("/#/settings");
 
     const heading = page.getByRole("heading", { name: "全体の設定", level: 1 });
     await expect(heading).toBeVisible();
     const lines = await heading.evaluate((el) => {
-      const { height } = el.getBoundingClientRect();
-      return Math.round(height / parseFloat(getComputedStyle(el).lineHeight));
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
     });
     expect(lines).toBe(1);
 
-    const row = await page.locator(".settings-head").boundingBox();
-    const back = await page.getByRole("link", { name: "プロジェクトの一覧へ" }).boundingBox();
-    expect(row).not.toBeNull();
-    expect(back).not.toBeNull();
-    expect(back!.x).toBeGreaterThanOrEqual(row!.x);
-    expect(back!.x + back!.width).toBeLessThanOrEqual(row!.x + row!.width);
+    const fits = await page.locator(".settings-head").evaluate((row) => {
+      const back = row.querySelector(".settings-back");
+      if (back === null) {
+        return false;
+      }
+      const outer = row.getBoundingClientRect();
+      const inner = back.getBoundingClientRect();
+      return inner.left >= outer.left && inner.right <= outer.right;
+    });
+    expect(fits).toBe(true);
   });
 }
