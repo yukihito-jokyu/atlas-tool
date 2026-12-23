@@ -85,8 +85,8 @@ test("1 行に印が 2 つ以上あるときは、名前を添える", async ({ 
   await open(
     page,
     orderCode([
-      { name: "ID", line: 5, users: 3, unused: false },
-      { name: "Code", line: 5, users: 1, unused: false },
+      { name: "ID", line: 5, users: 3, unused: false, function: "" },
+      { name: "Code", line: 5, users: 1, unused: false, function: "" },
     ]),
   );
 
@@ -128,7 +128,7 @@ test("欄より長い行でも、印は横に送らずに見える", async ({ pa
 test("幅 360px で 1 行に印が 3 つあっても、名前と数を横に送らずに読める", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const names = ["InternationalSettlementCode", "InternationalSettlementCurrency", "InternationalSettlementDate"];
-  await open(page, orderCode(names.map((name) => ({ name, line: 24, users: 1, unused: false }))));
+  await open(page, orderCode(names.map((name) => ({ name, line: 24, users: 1, unused: false, function: "" }))));
 
   // 欄に収まらない印は 1 つにまとめ、押すと名前ごとの印を折り返して出す。最後の行で開いても、欄の中に見せる
   const line = codeLine(page, "24");
@@ -163,7 +163,7 @@ const loop = 15;
 
 // 広い画面では収まり、幅 360px では収まらない 2 つの印
 function twoUses(line: number) {
-  return ["Alpha", "Beta"].map((name, i) => ({ name, line, users: i + 1, unused: false }));
+  return ["Alpha", "Beta"].map((name, i) => ({ name, line, users: i + 1, unused: false, function: "" }));
 }
 
 test("まとめた印の一覧は、外を押すか、Esc を押すか、別の行を開くと閉じる", async ({ page }) => {

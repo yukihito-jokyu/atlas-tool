@@ -26,6 +26,9 @@ func TestNameUsesOf(t *testing.T) {
 			fn("Wrap", "", 21),
 			{FullName: "m.Format", Name: "Format", Receiver: "T", File: "m/m.go", StartLine: 23, Satisfies: true},
 			fn("init", "T", 25),
+			// func (*A[T]) Reset() {}; func (*B[T]) Reset() {} のように、同じ行の、同じ名前のメソッド
+			{FullName: "(*m.A[T]).Reset", Name: "Reset", Receiver: "*A[T]", File: "m/m.go", StartLine: 27},
+			{FullName: "(*m.B[T]).Reset", Name: "Reset", Receiver: "*B[T]", File: "m/m.go", StartLine: 27},
 			{FullName: "m.TestUnused", Name: "TestUnused", File: "m/m_test.go", StartLine: 3},
 		},
 		Definitions: []Definition{
@@ -59,19 +62,21 @@ func TestNameUsesOf(t *testing.T) {
 		Calls: []Call{
 			{Caller: "u.Run", Callee: "m.Impl", File: "u/a.go", Kind: CallInterface},
 			{Caller: "u.Run", Callee: "m.Passed", File: "u/a.go", Kind: CallFuncValue},
+			{Caller: "u.Run", Callee: "(*m.A[T]).Reset", File: "u/a.go"},
 		},
 		Entries: []Entry{{Handler: "m.Handler", Middleware: []string{"m.Wrap"}}},
 	}
 
 	// 数は、テスト以外の別のファイルで数え、0 のものは出さない（HOT-02）。
 	// 同じファイルかテストからだけ使う関数、Go が呼ぶ関数、名前を書かずに呼ぶ関数、入口、interface に求められるメソッドは、使われていないとしない。
-	// Go が呼ぶ init は、レシーバーのない関数だけである
+	// Go が呼ぶ init は、レシーバーのない関数だけである。使われていない関数は、同じ行の同じ名前と分けられるよう、FullName も持つ
 	want := []NameUse{
 		{Name: "T", Line: 1, Users: 1},
 		{Name: "ID", Line: 2, Users: 1},
 		{Name: "Order", Line: 3, Users: 2},
-		{Name: "Unused", Line: 9, Unused: true},
-		{Name: "init", Line: 25, Unused: true},
+		{Name: "Unused", Line: 9, Unused: true, Function: "m.Unused"},
+		{Name: "init", Line: 25, Unused: true, Function: "m.init"},
+		{Name: "Reset", Line: 27, Unused: true, Function: "(*m.B[T]).Reset"},
 	}
 	a.NameUses = NameUses(a)
 

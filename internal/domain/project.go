@@ -1,6 +1,9 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // ErrOutdatedAnalysis は、保存した解析結果の形が今の版と違い、解析し直しが要ることを表す。
 var ErrOutdatedAnalysis = errors.New("saved analysis is outdated")
@@ -69,3 +72,23 @@ const (
 	// ProjectFailed は、この起動で最後に始めた解析に失敗したか、前の起動で解析の途中で止められたこと。
 	ProjectFailed ProjectState = "failed"
 )
+
+// IsBranchName は、name が git のブランチの名前に使えるか（git check-ref-format --branch と同じ決まり）。
+func IsBranchName(name string) bool {
+	if name == "" || name == "HEAD" || strings.HasPrefix(name, "-") || strings.HasSuffix(name, ".") ||
+		strings.Contains(name, "..") || strings.Contains(name, "@{") ||
+		strings.ContainsFunc(
+			name,
+			func(r rune) bool { return r < ' ' || r == 0x7f || strings.ContainsRune(" ~^:?*[\\", r) },
+		) {
+		return false
+	}
+
+	for part := range strings.SplitSeq(name, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+
+	return true
+}

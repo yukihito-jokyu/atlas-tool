@@ -16,6 +16,9 @@ type NameUse struct {
 	Users int
 	// Unused は、関数かメソッドが、テストも含めてどこからも使われていないこと。
 	Unused bool
+	// Function は、Unused のときの、関数とメソッドの FullName。ほかは空にする。
+	// 同じ行に、同じ名前で別の型のメソッドを書けるので、名前と行だけでは関数を決められない。
+	Function string
 }
 
 // NameUses は、a のファイルで宣言した、型、関数、メソッド、interface のメソッド、フィールドのうち、
@@ -132,7 +135,10 @@ func unusedFunctions(a *Analysis, named map[string]bool) []NameUse {
 			continue
 		}
 
-		unused = append(unused, NameUse{File: fn.File, Name: fn.Name, Line: fn.StartLine, Unused: true})
+		unused = append(
+			unused,
+			NameUse{File: fn.File, Name: fn.Name, Line: fn.StartLine, Unused: true, Function: fn.FullName},
+		)
 	}
 
 	return unused

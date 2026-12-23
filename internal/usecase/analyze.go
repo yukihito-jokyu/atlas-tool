@@ -16,6 +16,8 @@ import (
 var (
 	// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
 	ErrProjectNotFound = errors.New("project not found")
+	// ErrBadBranchName は、git がブランチの名前として受けない名前を、解析するブランチにしようとしたことを表す。
+	ErrBadBranchName = errors.New("bad branch name")
 	// ErrNotAnalyzed は、使える解析結果がないことを表す。まだ解析していないときと、保存した結果が古いか読めないとき。
 	ErrNotAnalyzed = errors.New("not analyzed")
 	// ErrStopped は、前の起動で、解析の途中で atlas を止めたことを表す。
@@ -354,7 +356,9 @@ func (u *AnalyzeUsecase) openAnalysis(
 
 	condition := project.Condition(u.analyzer)
 
-	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) {
+	// 中身が同じでも、コードを読む場所が違うので、作業中のフォルダとコミットの結果は使い回さない
+	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) &&
+		saved.FromCommit == exported {
 		return saved, nil
 	}
 
@@ -390,6 +394,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 	defer u.endSave(ctx)
 
 	analysis.Commit = commit
+	analysis.FromCommit = exported
 	analysis.Condition = condition
 	analysis.Finished = u.now()
 

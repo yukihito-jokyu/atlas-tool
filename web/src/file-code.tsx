@@ -6,6 +6,7 @@ import type { CodeProblemName } from "./api";
 import type { CodeResponse } from "./api-types";
 import { CodeView } from "./code-view";
 import { useLoaded } from "./loaded";
+import type { Loaded } from "./loaded";
 import { withDeclaredNames } from "./declared-names";
 import { FunctionCounts } from "./function-counts";
 import { usePaneClosed } from "./panes";
@@ -92,17 +93,14 @@ function LoadedCode({ code, file, look }: { code: CodeResponse; file: string; lo
   );
 }
 
-// file のコードを読み、読めたら show で出す
-export function CodeOf({
-  file,
-  onRetry,
-  focusRetry,
-  show,
-}: Retry & { file: string; show: (code: CodeResponse, file: string) => ReactNode }) {
-  const [project] = useScreenParam("project", "", () => true);
-  const load = useCallback(async () => await fetchCode(project, file), [project, file]);
-  const state = useLoaded(load);
+type CodeStateProps = Retry & {
+  state: Loaded<CodeResponse | CodeProblemName>;
+  file: string;
+  show: (code: CodeResponse, file: string) => ReactNode;
+};
 
+// 読んだコードを show で出す。読む間と読めないときは、その旨を出す
+export function CodeState({ state, file, show, onRetry, focusRetry }: CodeStateProps) {
   if (state.kind === "loading") {
     return (
       <StateView kind="loading" label="コードを読み込んでいます">
@@ -125,6 +123,17 @@ export function CodeOf({
     return <StateView kind="empty" {...problems[state.value]} />;
   }
   return show(state.value, file);
+}
+
+// file のコードを読み、読めたら show で出す
+export function CodeOf({
+  file,
+  show,
+  ...retry
+}: Retry & { file: string; show: (code: CodeResponse, file: string) => ReactNode }) {
+  const [project] = useScreenParam("project", "", () => true);
+  const load = useCallback(async () => await fetchCode(project, file), [project, file]);
+  return <CodeState {...retry} state={useLoaded(load)} file={file} show={show} />;
 }
 
 // URL の file のコードを出す

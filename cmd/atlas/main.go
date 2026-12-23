@@ -191,7 +191,12 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 	projects := usecase.NewProjectsUsecase(
 		at.saved,
 		gosource.FindGoMod,
-		usecase.ProjectGit{Clone: git.Clone, CheckRepository: git.CheckRepository, ChangeCounts: git.ChangeCounts},
+		usecase.ProjectGit{
+			Clone: git.Clone, CheckRepository: git.CheckRepository, ChangeCounts: git.ChangeCounts,
+			OpenCommit: func(ctx context.Context, dir, commit string) (usecase.CommitFiles, error) {
+				return git.OpenCommit(ctx, dir, commit)
+			},
+		},
 		userHome(),
 		usecase.ProjectRuns{AnalysisRuns: analyses, Comparisons: changes},
 	)
