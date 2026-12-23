@@ -150,6 +150,15 @@ func TestParseReportsTheLineAndReasonOfEachMistake(t *testing.T) {
 			"folder in two layers", "layers:\n  - a\n  - [b,\n     a]\nrules:\n  - name: x" + ok,
 			problems(4, domain.RuleReasonLayerTwice),
 		},
+		{
+			"folder in two layers by an alias", "layers:\n  - &a x\n  - *a\nrules:\n  - name: x" + ok,
+			problems(3, domain.RuleReasonLayerTwice),
+		},
+		{
+			"alias as deny", "rules:\n  - name: &n a" + ok + "  - name: b\n    deny: *n\n",
+			problems(5, domain.RuleReasonDeny),
+		},
+		{"too deep", strings.Repeat("[", 100_000), problems(1, domain.RuleReasonYAML)},
 		{"no rules", "layers:\n  - a\n", problems(1, domain.RuleReasonRules)},
 		{"rules is empty", "rules: []\n", problems(1, domain.RuleReasonRules)},
 		{"rules is not a list", "rules:\n  name: x\n  kind: has-test\n", problems(2, domain.RuleReasonRules)},

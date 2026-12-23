@@ -106,13 +106,16 @@ func yamlProblem(err error) *domain.RuleProblem {
 	return &domain.RuleProblem{Line: line, Reason: domain.RuleReasonYAML}
 }
 
-// resolve は、別名（*name）を、指している値にする。
+// resolve は、別名（*name）を、指している値にする。誤りは、別名を書いた行で指す。
 func resolve(n *yaml.Node) *yaml.Node {
-	if n.Kind == yaml.AliasNode && n.Alias != nil {
-		return n.Alias
+	if n.Kind != yaml.AliasNode || n.Alias == nil {
+		return n
 	}
 
-	return n
+	target := *n.Alias
+	target.Line, target.Column = n.Line, n.Column
+
+	return &target
 }
 
 // text は、n を文字として読む。数や true も、書いたとおりの文字にする。値がなければ false を返す。
