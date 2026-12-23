@@ -1222,6 +1222,26 @@ func TestLoadSkipTests(t *testing.T) {
 	}
 }
 
+// テストを解析しなければ、テストのファイルが壊れていても、読めなかったものに入れない。入れると、毎回解析し直す（ANA-17）
+func TestLoadSkipTestsIgnoresBrokenTests(t *testing.T) {
+	t.Parallel()
+
+	root := writeModule(t, map[string]string{
+		"go.mod":    goMod,
+		"a.go":      "package a\n\nfunc F() {}\n",
+		"a_test.go": "packge a\n",
+	})
+
+	got, err := LoadWithProgress(t.Context(), root, domain.Scope{SkipTests: true}, func(domain.Progress) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(got.Unreadable) != 0 || len(got.Files) != 1 {
+		t.Errorf("files = %v, unreadable = %v, want a.go only and nothing unreadable", got.Files, got.Unreadable)
+	}
+}
+
 func TestLoadSkipContents(t *testing.T) {
 	t.Parallel()
 
