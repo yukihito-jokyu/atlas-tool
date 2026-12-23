@@ -35,8 +35,11 @@ func TestCodeAPI(t *testing.T) {
 		},
 		Functions: []domain.Function{{FullName: "m/a.A", Name: "A", File: "a/a.go", StartLine: 3, EndLine: 5}},
 		Types:     []domain.Type{{Name: "T", File: "a/a.go", Line: 1}, {Name: "U", File: "a/a.go", Line: 2}},
-		Uses:      []domain.NameUse{{Name: "T", Line: 1, Users: 4}, {Name: "A", Line: 3, Unused: true}},
-		Changed:   true,
+		Uses: []domain.NameUse{
+			{Name: "T", Line: 1, Users: 4},
+			{Name: "A", Line: 3, Unused: true, Function: "m/a.A"},
+		},
+		Changed: true,
 	}
 	list := &projectList{code: map[string]usecase.Code{"app a/a.go": code}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), list)
@@ -52,7 +55,8 @@ func TestCodeAPI(t *testing.T) {
 		`{"text":"{}, ","kind":""},{"text":"B","kind":"","definition":0}]],` +
 		`"functions":[{"fullName":"m/a.A","startLine":3,"endLine":5}],"types":2,"changed":true,` +
 		`"definitions":[{"file":"b/b.go","line":4,"function":"m/b.B"},{"file":"a/a.go","line":1,"function":""}],` +
-		`"uses":[{"name":"T","line":1,"users":4,"unused":false},{"name":"A","line":3,"users":0,"unused":true}]}` + "\n"
+		`"uses":[{"name":"T","line":1,"users":4,"unused":false,"function":""},` +
+		`{"name":"A","line":3,"users":0,"unused":true,"function":"m/a.A"}]}` + "\n"
 	if body != want {
 		t.Errorf("GET code body = %s, want %s", body, want)
 	}
