@@ -142,11 +142,13 @@ func TestLoadApartStopsTheProcessWhenCanceled(t *testing.T) {
 
 // ANA-20、ANA-21。複数モジュールの解析を、go が動いている間に止めても、一時のフォルダ（go.work など）を残さない。
 func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
-	// cgo のコンパイラを、呼ばれたと知らせて止まるものにし、go が動いている間に止める
+	// cgo のコンパイラを、呼ばれたと知らせて止まるものにし、go が動いている間に止める。
+	// 割り込みで止まらないものにするのは、go が割り込みですぐ終わり、残ったコンパイラには、ほかに止める合図が来ないから。
+	// 割り込みを無視しないコンパイラでも、macOS の sh（bash）は、待っている子が割り込みで終わらなければ、続きを動かす
 	called := filepath.Join(t.TempDir(), "called")
 	compiler := filepath.Join(t.TempDir(), "cc")
 	//nolint:gosec // コンパイラの代わりに動かすので、実行できるようにする
-	if err := os.WriteFile(compiler, []byte("#!/bin/sh\ntouch "+called+"\nsleep 60\n"), 0o700); err != nil {
+	if err := os.WriteFile(compiler, []byte("#!/bin/sh\ntrap '' INT\ntouch "+called+"\nsleep 60\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,16 +196,26 @@ func TestLoadApartLeavesNoTempFolderWhenCanceled(t *testing.T) {
 	assertNoProcess(t, compiler)
 }
 
+// 止める合図を送っても、プロセスが消えるまでには少しかかるので、消えるまで見る。
+// 期限は、残ったときに数十秒動き続ける、止まらないプロセスより短くする
 func assertNoProcess(t *testing.T, mark string) {
 	t.Helper()
 
-	out, err := exec.CommandContext(t.Context(), "ps", "-A", "-ww", "-o", "command=").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		out, err := exec.CommandContext(t.Context(), "ps", "-A", "-ww", "-o", "command=").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	if strings.Contains(string(out), mark) {
-		t.Errorf("processes with %s are left after being stopped", mark)
+		if !strings.Contains(string(out), mark) {
+			return
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("processes with %s are left after being stopped", mark)
+		}
+
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
