@@ -86,6 +86,11 @@ func TestUpdateRefusesWithReason(t *testing.T) {
 			t.Helper()
 			gitOutput(t, remote, "branch", "-q", "-D", "dev")
 		}, domain.ErrBranchNotFound},
+		{"大文字と小文字だけが違う名前に変えたブランチ", "dev", func(t *testing.T, remote string) {
+			t.Helper()
+			pushCommit(t, remote, "dev", "new.go")
+			gitOutput(t, remote, "branch", "-M", "dev", "Dev")
+		}, domain.ErrBranchNotFound},
 		{"消したリポジトリ", "", func(t *testing.T, remote string) {
 			t.Helper()
 

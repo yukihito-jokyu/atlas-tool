@@ -42,19 +42,15 @@ func Update(ctx context.Context, dir, branch string) error {
 		return nil
 	}
 
-	commit, err := output(dir, readCommand(ctx, "show-ref", "--verify", "--hash", "refs/remotes/origin/"+current))
-	if ctx.Err() != nil {
-		return fmt.Errorf("update: %w", ctx.Err())
-	}
-
+	commit, err := findExactRef(ctx, dir, current, originPrefix+current)
 	if err != nil {
-		return fmt.Errorf("update %s: %w", current, domain.ErrBranchNotFound)
+		return fmt.Errorf("update: %w", err)
 	}
 
 	// 作業中のフォルダに書き出すときに、LFS のようなフィルターが取得元とやりとりすることがあるので、取得と同じく尋ねさせない。
 	// 作業中のフォルダの監視のフックは、遅いと止めた後も残るので、動かさない。
 	return runFetch(ctx, "update", "-C", dir, "-c", "core.fsmonitor=false",
-		"reset", "--hard", "--quiet", string(bytes.TrimSpace(commit)))
+		"reset", "--hard", "--quiet", commit)
 }
 
 // removeLocks は、取得と書き出しの途中で止めた git が残した、.git の中の *.lock を消す。

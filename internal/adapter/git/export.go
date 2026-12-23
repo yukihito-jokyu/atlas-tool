@@ -160,8 +160,11 @@ func findRef(ctx context.Context, dir, branch string, prefixes ...string) (strin
 // findExact は、ローカル、origin の順に探した、名前が branch と同じブランチのコミットを返す。
 // show-ref は、大文字と小文字を区別しないファイルシステムでは、大文字と小文字だけが違う別のブランチも返す。
 func findExact(ctx context.Context, dir, branch string) (string, error) {
-	refs := []string{headsPrefix + branch, originPrefix + branch}
+	return findExactRef(ctx, dir, branch, headsPrefix+branch, originPrefix+branch)
+}
 
+// findExactRef は、refs のうち、名前がちょうど同じものが最初に見つかった ref のコミットを返す。
+func findExactRef(ctx context.Context, dir, branch string, refs ...string) (string, error) {
 	// パターンとして読まれてほかのものにも当たるので、名前を比べ直す
 	list, err := output(dir, readCommand(ctx,
 		append([]string{"for-each-ref", "--format=%(objectname) %(refname)"}, refs...)...))
