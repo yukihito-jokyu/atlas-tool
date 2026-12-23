@@ -19,7 +19,7 @@ function largeCode() {
   const lines = Array.from({ length: lineCount }, (_, i) =>
     tokensOf(i % longLineEvery === 0 ? `\tx := "${"長い行".repeat(longLineRepeat)}" + y` : "\treturn o, nil // 記録"),
   );
-  return { lines, functions: [], types: 0, changed: false, definitions: [] };
+  return { lines, functions: [], types: 0, changed: false, definitions: [], uses: [] };
 }
 
 for (const { name, body } of [
