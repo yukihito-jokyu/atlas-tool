@@ -26,19 +26,18 @@ function actionsOf({ path, users, tested }: HotspotItem, code: CodeResponse): Ac
     });
   }
   // 解析の後に書き換えたファイルでも出す。行は解析したときのもので、移る先の「つながり」も解析の結果で開くからである
-  for (const { name, line, unused } of code.uses ?? []) {
-    const fn = functions.find(({ startLine }) => startLine === line);
-    if (!unused || fn === undefined) {
+  for (const { name, line, unused, function: fullName } of code.uses ?? []) {
+    if (!unused) {
       continue;
     }
     actions.push({
-      key: `${line}:${name}`,
+      key: fullName,
       kind: "unused",
       title: `${name} を消せるか確かめる`,
       text: isExported(name)
         ? "どのファイルからも呼ばれていません。外のリポジトリから使われていなければ消せます"
         : "どのファイルからも呼ばれていません。export していないので、外のリポジトリからも使えません",
-      href: graphHref({ unit: "function", file: path, function: fn.fullName, line: String(line) }),
+      href: graphHref({ unit: "function", file: path, function: fullName, line: String(line) }),
     });
   }
   return actions;

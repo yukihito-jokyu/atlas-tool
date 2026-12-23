@@ -84,7 +84,7 @@ test("どのファイルも使っていないファイルと、export してい�
           ...sampleCode(asked),
           lines: Array.from({ length: 5 }, () => []),
           functions: [{ fullName: "shop-api/internal/gen.helper", startLine: 3, endLine: 5 }],
-          uses: [{ name: "helper", line: 3, users: 0, unused: true }],
+          uses: [{ name: "helper", line: 3, users: 0, unused: true, function: "shop-api/internal/gen.helper" }],
         }
       : codeOf(asked),
   );
@@ -95,6 +95,50 @@ test("どのファイルも使っていないファイルと、export してい�
       "テストを足す: テストがありません",
       "helper を消せるか確かめる: どのファイルからも呼ばれていません。export していないので、外のリポジトリからも使えません",
     ]);
+});
+
+test("同じ行に宣言した関数と、別の型の同じ名前のメソッドは、それぞれの関数へ移る", async ({ page }) => {
+  const file = fillerPath(1);
+  const fn = (fullName: string, line: number) => ({ fullName, startLine: line, endLine: line });
+  // func First() {}; func Second[T any]() {} と、func (*A[T]) Reset() {}; func (*B[T]) Reset() {}; func (*C[T]) Reset() {}
+  await open(page, file, (asked) =>
+    asked === file
+      ? {
+          ...sampleCode(asked),
+          lines: Array.from({ length: 6 }, () => []),
+          functions: [
+            fn("shop-api/internal/gen.First", 3),
+            fn("shop-api/internal/gen.Second", 3),
+            fn("(*shop-api/internal/gen.A[T]).Reset", 6),
+            fn("(*shop-api/internal/gen.B[T]).Reset", 6),
+            fn("(*shop-api/internal/gen.C[T]).Reset", 6),
+          ],
+          uses: [
+            { name: "First", line: 3, users: 0, unused: true, function: "shop-api/internal/gen.First" },
+            { name: "Second", line: 3, users: 0, unused: true, function: "shop-api/internal/gen.Second" },
+            // A の Reset は使われていて、B と C の Reset だけが使われていない
+            { name: "Reset", line: 6, users: 1, unused: false, function: "" },
+            { name: "Reset", line: 6, users: 0, unused: true, function: "(*shop-api/internal/gen.B[T]).Reset" },
+            { name: "Reset", line: 6, users: 0, unused: true, function: "(*shop-api/internal/gen.C[T]).Reset" },
+          ],
+        }
+      : codeOf(asked),
+  );
+
+  const links = actions(page).getByRole("link", { name: /を消せるか確かめる$/u });
+  await expect(links).toHaveCount(4);
+  const targets = await links.evaluateAll((found: HTMLAnchorElement[]) =>
+    found.map((link) => {
+      const params = new URLSearchParams(link.hash.replace(/^#\/graph\?/u, ""));
+      return `${link.textContent} → ${params.get("function")} ${params.get("line")}`;
+    }),
+  );
+  expect(targets).toEqual([
+    "First を消せるか確かめる → shop-api/internal/gen.First 3",
+    "Second を消せるか確かめる → shop-api/internal/gen.Second 3",
+    "Reset を消せるか確かめる → (*shop-api/internal/gen.B[T]).Reset 6",
+    "Reset を消せるか確かめる → (*shop-api/internal/gen.C[T]).Reset 6",
+  ]);
 });
 
 test("関数のないファイルでは、テストを足すを出さない", async ({ page }) => {
