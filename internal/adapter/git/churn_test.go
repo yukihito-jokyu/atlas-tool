@@ -3,7 +3,6 @@ package git
 import (
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -347,6 +346,194 @@ func TestChangeCountsOfAFileAddedOnABranchAsItIsBeforeThePeriod(t *testing.T) {
 	}
 }
 
+// 期間より古い日付のコミットの先にある、期間の中のコミットも数える。古い日付のコミットは数えない（#227）。
+func TestChangeCountsBehindAnOlderDate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+	writeFile(t, filepath.Join(dir, "store.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n// old\n")
+	commitAt(t, dir, now.AddDate(0, 0, -100))
+	writeFile(t, filepath.Join(dir, "b.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+
+	want := map[string]int{"store.go": 1, "b.go": 1}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+// 期間の中で変えたファイルを、期間より古い日付のコミットで名前を変えても、今のパスで数える。
+func TestChangeCountsFollowRenamesInAnOlderDate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now()
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+
+	body := "package a\n" + strings.Repeat("func f() {}\n", 20)
+	writeFile(t, filepath.Join(dir, "old.go"), body)
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+	writeFile(t, filepath.Join(dir, "old.go"), body+"// one\n")
+	commitAt(t, dir, now.AddDate(0, 0, -10))
+	gitOutput(t, dir, "mv", "old.go", "new.go")
+	commitAt(t, dir, now.AddDate(0, 0, -100))
+	writeFile(t, filepath.Join(dir, "new.go"), body+"// one\n// two\n")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+
+	want := map[string]int{"new.go": 2}
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+		t.Errorf("ChangeCounts() = %v, want %v", got, want)
+	}
+}
+
+// 期間の前に別のブランチで名前を変えたファイルは、期間より古い日付のマージがそのブランチと同じ中身でも、期間の中で前の名前で変えた分を数える。
+func TestChangeCountsFollowRenamesOnABranchBeforeThePeriod(t *testing.T) {
+	t.Parallel()
+
+	for _, into := range []string{"main", "side"} {
+		t.Run("into "+into, func(t *testing.T) {
+			t.Parallel()
+
+			now := time.Now()
+			dir := t.TempDir()
+			body := "package a\n" + strings.Repeat("func f() {}\n", 20)
+
+			gitOutput(t, dir, "init", "-q", "-b", "main")
+			writeFile(t, filepath.Join(dir, "old.go"), body)
+			commitAt(t, dir, now.AddDate(0, 0, -400))
+			gitOutput(t, dir, "switch", "-q", "-c", "side")
+			gitOutput(t, dir, "mv", "old.go", "new.go")
+			commitAt(t, dir, now.AddDate(0, 0, -300))
+			gitOutput(t, dir, "switch", "-q", "main")
+			writeFile(t, filepath.Join(dir, "old.go"), body+"// edit\n")
+			commitAt(t, dir, now.AddDate(0, 0, -10))
+			writeFile(t, filepath.Join(dir, "old.go"), body)
+			commitAt(t, dir, now.AddDate(0, 0, -9))
+
+			other := map[string]string{"main": "side", "side": "main"}[into]
+			gitOutput(t, dir, "switch", "-q", into)
+			gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", other)
+			commitAt(t, dir, now.AddDate(0, 0, -200))
+
+			want := map[string]int{"new.go": 2}
+			if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+				t.Errorf("ChangeCounts() = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// 期間の中のコミットがマージだけなら、数えるコミットがないので、差分を読まない。
+func TestChangeCountsOfOnlyAMergeInThePeriodReadNoDiffs(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+
+	gitOutput(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+	gitOutput(t, dir, "switch", "-q", "-c", "side")
+	writeFile(t, filepath.Join(dir, "b.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -300))
+	gitOutput(t, dir, "switch", "-q", "main")
+	writeFile(t, filepath.Join(dir, "c.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -200))
+	gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	commitAt(t, dir, now.AddDate(0, 0, -5))
+	writeFile(t, filepath.Join(dir, "d.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(0, 0, -100))
+
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); len(got) != 0 {
+		t.Errorf("ChangeCounts() = %v, want empty", got)
+	}
+
+	ran, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(ran), "diff-tree") {
+		t.Errorf("ChangeCounts() read diffs with no commits to count:\n%s", ran)
+	}
+}
+
+// 消したファイルと似た中身のファイルを、別のコミットで足したら、関係のないブランチとマージして名前の変更に見えても、つながない。
+func TestChangeCountsOfAFileAddedAfterADeleteAcrossAMerge(t *testing.T) {
+	t.Parallel()
+
+	for _, into := range []string{"main", "side"} {
+		t.Run("into "+into, func(t *testing.T) {
+			t.Parallel()
+
+			now := time.Now()
+			dir := t.TempDir()
+			body := "package a\n" + strings.Repeat("func f() {}\n", 20)
+
+			gitOutput(t, dir, "init", "-q", "-b", "main")
+			writeFile(t, filepath.Join(dir, "a.go"), body)
+			commitAt(t, dir, now.AddDate(0, 0, -400))
+			gitOutput(t, dir, "branch", "side")
+			writeFile(t, filepath.Join(dir, "a.go"), body+"// edit\n")
+			commitAt(t, dir, now.AddDate(0, 0, -10))
+			gitOutput(t, dir, "rm", "-q", "a.go")
+			commitAt(t, dir, now.AddDate(0, 0, -9))
+			writeFile(t, filepath.Join(dir, "b.go"), body+"// edit\n")
+			commitAt(t, dir, now.AddDate(0, 0, -8))
+
+			gitOutput(t, dir, "switch", "-q", "side")
+			writeFile(t, filepath.Join(dir, "c.go"), "package a\n")
+			commitAt(t, dir, now.AddDate(0, 0, -7))
+
+			other := map[string]string{"main": "side", "side": "main"}[into]
+			gitOutput(t, dir, "switch", "-q", into)
+			gitOutput(t, dir, "merge", "-q", "--no-ff", "--no-commit", other)
+			commitAt(t, dir, now.AddDate(0, 0, -5))
+
+			want := map[string]int{"b.go": 1, "c.go": 1}
+			if got := countsSince(t, dir, now.AddDate(0, 0, -30)); !maps.Equal(got, want) {
+				t.Errorf("ChangeCounts() = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// 今より後の日付のコミットは、数えず、その子孫の差分も読まない。
+func TestChangeCountsSkipCommitsInTheFuture(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+
+	gitOutput(t, dir, "init", "-q")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	commitAt(t, dir, now.AddDate(1, 0, 0))
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n// old\n")
+	commitAt(t, dir, now.AddDate(0, 0, -400))
+
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+
+	if got := countsSince(t, dir, now.AddDate(0, 0, -30)); len(got) != 0 {
+		t.Errorf("ChangeCounts() = %v, want empty", got)
+	}
+
+	ran, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(ran), "diff-tree") {
+		t.Errorf("ChangeCounts() read diffs with no commits to count:\n%s", ran)
+	}
+}
+
 // 始まりがゼロ値か、1970 年より前か、1970 年代の初めなら、すべてのコミットを数える。
 func TestChangeCountsSinceTheBeginning(t *testing.T) {
 	t.Parallel()
@@ -450,10 +637,23 @@ func TestChangeCountsIgnoreTheSettingsOfTheUser(t *testing.T) {
 	}
 }
 
+// コミットがまだないリポジトリでは、どのファイルも変えていない。
+func TestChangeCountsWithNoCommits(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	gitOutput(t, dir, "init", "-q")
+	writeFile(t, filepath.Join(dir, "main.go"), "package main\n")
+
+	if got := countsSince(t, dir, time.Now().AddDate(0, 0, -90)); len(got) != 0 {
+		t.Errorf("ChangeCounts() = %v, want empty", got)
+	}
+}
+
 func countsSince(t *testing.T, dir string, since time.Time) map[string]int {
 	t.Helper()
 
-	counts, err := ChangeCounts(t.Context(), dir, since)
+	counts, err := ChangeCounts(t.Context(), dir, "", since)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,15 +667,8 @@ func commitAt(t *testing.T, dir string, when time.Time) {
 	gitOutput(t, dir, "add", "-A")
 
 	date := when.Format(time.RFC3339)
-	cmd := exec.CommandContext(t.Context(), "git", "commit", "-q", "-m", "change")
-
-	cmd.Env = append(os.Environ(),
-		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=atlas", "GIT_AUTHOR_EMAIL=atlas@example.com",
-		"GIT_COMMITTER_NAME=atlas", "GIT_COMMITTER_EMAIL=atlas@example.com",
-		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date,
-	)
-	cmd.Dir = dir
+	cmd := testGit(t, dir, "commit", "-q", "-m", "change")
+	cmd.Env = append(cmd.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git commit: %v\n%s", err, out)

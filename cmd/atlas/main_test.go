@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,25 +29,40 @@ import (
 var (
 	errNoBrowser = errors.New("no browser")
 	errNotFound  = errors.New("not found")
-
-	lastPort = newLastPort()
 )
+
+// プロキシの設定があると、0.0.0.0 などへの問い合わせがプロキシに向かい、テストが確かめたい相手に届かない。
+// net/http はこの値をプロセスで一度しか読まないので、t.Setenv ではなく、テストを始める前に消す
+func TestMain(m *testing.M) {
+	proxies := []string{
+		"HTTP_PROXY",
+		"http_proxy",
+		"HTTPS_PROXY",
+		"https_proxy",
+		"NO_PROXY",
+		"no_proxy",
+		"REQUEST_METHOD",
+	}
+	for _, name := range proxies {
+		if err := os.Unsetenv(name); err != nil {
+			panic(err)
+		}
+	}
+
+	m.Run()
+}
 
 func TestRunOpensPrintedURL(t *testing.T) {
 	t.Parallel()
 
-	address := freeAddress(t)
-
-	printed, opened := startRun(t, address, nil)
-
-	if printed != "http://"+address {
-		t.Errorf("printed %q, want http://%s", printed, address)
-	}
+	dir := t.TempDir()
+	printed, opened := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	if opened != printed {
 		t.Errorf("opened %q, want printed %q", opened, printed)
 	}
 
+	assertServesStore(t, printed, dir)
 	assertServes(t, printed)
 }
 
@@ -74,7 +89,7 @@ func TestRunListsSavedProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+	site, _ := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site+"/api/projects", http.NoBody)
 	if err != nil {
@@ -113,7 +128,7 @@ func TestRunAnswersPackagesWithoutAnalysis(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	site, _ := startRunIn(t, dir, freeAddress(t), nil)
+	site, _ := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	for path, want := range map[string]string{
 		"/api/projects/market-api/packages": "409 {\"problem\":\"notAnalyzed\"}\n",
@@ -141,7 +156,7 @@ func TestRunAddsFolderAndListsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	site, _ := startRun(t, freeAddress(t), nil)
+	site, _ := startRun(t, anyLoopbackPort, nil)
 	add := `{"location":` + strconv.Quote(repo) + `,"skip":["vendor/"]}`
 
 	for _, want := range []int{http.StatusCreated, http.StatusUnprocessableEntity} {
@@ -196,7 +211,7 @@ func TestRunAgainOpensRunningAtlas(t *testing.T) {
 		name    string
 		address string
 	}{
-		{"default port", freeAddress(t)},
+		{"default port", anyLoopbackPort},
 		{"free port taken instead of busy one", listenLoopback(t).Addr().String()},
 	}
 	for _, tt := range tests {
@@ -206,7 +221,13 @@ func TestRunAgainOpensRunningAtlas(t *testing.T) {
 			dir := t.TempDir()
 			running, _ := startRunIn(t, dir, tt.address, nil)
 
-			printed, opened := runAgain(t, dir, tt.address)
+			// 2 度目も同じポートを頼む。番号 0 で起動したときは、動いている atlas が受け取ったポートを頼む
+			again := tt.address
+			if again == anyLoopbackPort {
+				again = strings.TrimPrefix(running, "http://")
+			}
+
+			printed, opened := runAgain(t, dir, again)
 
 			if printed != running || opened != running {
 				t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
@@ -219,7 +240,7 @@ func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	running, _ := startRunIn(t, dir, freeAddress(t), nil)
+	running, _ := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	browserClosed := make(chan struct{})
 
@@ -233,7 +254,7 @@ func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
 
 	var out strings.Builder
 
-	at := place{freeAddress(t), openStore(t, dir), gosource.LoadWithProgress}
+	at := place{anyLoopbackPort, openStore(t, dir), gosource.LoadWithProgress}
 	done := make(chan error, 1)
 
 	go func() { done <- run(t.Context(), slog.New(slog.DiscardHandler), &out, at, open) }()
@@ -256,15 +277,18 @@ func TestRunAgainEndsWhileBrowserIsOpen(t *testing.T) {
 func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 	t.Parallel()
 
-	other, _ := startRun(t, freeAddress(t), nil)
+	other, _ := startRun(t, anyLoopbackPort, nil)
+	answering := answeringToken(t, "token")
 
 	tests := []struct {
 		name     string
 		instance store.Instance
 	}{
-		{"closed port", store.Instance{Address: freeAddress(t), Token: "token"}},
+		{"closed port", store.Instance{Address: closedAddress(t), Token: "token"}},
 		{"atlas of another folder", store.Instance{Address: strings.TrimPrefix(other, "http://"), Token: "token"}},
-		{"not loopback", store.Instance{Address: "example.com:80", Token: "token"}},
+		{"not an address", store.Instance{Address: "example.com:80", Token: "token"}},
+		// 0.0.0.0 はループバックではないが、つなぐとこの PC に届く。判定を外すと、印を返す相手を開いてしまう
+		{"not loopback", store.Instance{Address: "0.0.0.0:" + answering.Port(), Token: "token"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -275,14 +299,18 @@ func TestRunStartsWhenRecordedAtlasIsGone(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			address := freeAddress(t)
-
-			printed, opened := startRunIn(t, dir, address, nil)
-			if printed != "http://"+address || opened != printed {
-				t.Errorf("printed %q and opened %q, want a new atlas at http://%s", printed, opened, address)
+			printed, opened := startRunIn(t, dir, anyLoopbackPort, nil)
+			if recorded := "http://" + tt.instance.Address; printed == recorded {
+				t.Errorf("printed %q, want a new atlas, not the recorded one", printed)
 			}
 
-			again, _ := runAgain(t, dir, freeAddress(t))
+			if opened != printed {
+				t.Errorf("opened %q, want printed %q", opened, printed)
+			}
+
+			assertServesStore(t, printed, dir)
+
+			again, _ := runAgain(t, dir, anyLoopbackPort)
 			if again != printed {
 				t.Errorf("run again printed %q, want the new atlas %q", again, printed)
 			}
@@ -294,18 +322,18 @@ func TestRunStartsInCopiedFolder(t *testing.T) {
 	t.Parallel()
 
 	original, copied := t.TempDir(), t.TempDir()
-	running, _ := startRunIn(t, original, freeAddress(t), nil)
+	running, _ := startRunIn(t, original, anyLoopbackPort, nil)
 
 	if err := os.CopyFS(copied, os.DirFS(original)); err != nil {
 		t.Fatal(err)
 	}
 
-	address := freeAddress(t)
-
-	printed, _ := startRunIn(t, copied, address, nil)
-	if printed != "http://"+address {
-		t.Errorf("printed %q, want a new atlas at http://%s, not the original %q", printed, address, running)
+	printed, _ := startRunIn(t, copied, anyLoopbackPort, nil)
+	if printed == running {
+		t.Errorf("printed %q, want a new atlas, not the original", printed)
 	}
+
+	assertServesStore(t, printed, copied)
 }
 
 func TestRunAgainThroughLinkOpensRunningAtlas(t *testing.T) {
@@ -313,13 +341,13 @@ func TestRunAgainThroughLinkOpensRunningAtlas(t *testing.T) {
 
 	tmp := t.TempDir()
 	dir := filepath.Join(tmp, "store")
-	running, _ := startRunIn(t, dir, freeAddress(t), nil)
+	running, _ := startRunIn(t, dir, anyLoopbackPort, nil)
 
 	if err := os.Symlink(dir, filepath.Join(tmp, "link")); err != nil {
 		t.Fatal(err)
 	}
 
-	printed, opened := runAgain(t, filepath.Join(tmp, "link"), freeAddress(t))
+	printed, opened := runAgain(t, filepath.Join(tmp, "link"), anyLoopbackPort)
 	if printed != running || opened != running {
 		t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
 	}
@@ -329,13 +357,13 @@ func TestRunAgainWithOtherCaseOpensRunningAtlas(t *testing.T) {
 	t.Parallel()
 
 	tmp := t.TempDir()
-	running, _ := startRunIn(t, filepath.Join(tmp, "store"), freeAddress(t), nil)
+	running, _ := startRunIn(t, filepath.Join(tmp, "store"), anyLoopbackPort, nil)
 
 	if _, err := os.Stat(filepath.Join(tmp, "STORE")); err != nil {
 		t.Skip("the file system tells upper and lower case apart")
 	}
 
-	printed, opened := runAgain(t, filepath.Join(tmp, "STORE"), freeAddress(t))
+	printed, opened := runAgain(t, filepath.Join(tmp, "STORE"), anyLoopbackPort)
 	if printed != running || opened != running {
 		t.Errorf("printed %q and opened %q, want running %q", printed, opened, running)
 	}
@@ -349,17 +377,18 @@ func TestRunStartsWhenRecordIsBroken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	address := freeAddress(t)
+	printed, _ := startRunIn(t, dir, anyLoopbackPort, nil)
+	assertServesStore(t, printed, dir)
 
-	if printed, _ := startRunIn(t, dir, address, nil); printed != "http://"+address {
-		t.Errorf("printed %q, want a new atlas at http://%s", printed, address)
+	if again, _ := runAgain(t, dir, anyLoopbackPort); again != printed {
+		t.Errorf("run again printed %q, want the new atlas %q", again, printed)
 	}
 }
 
 func TestRunServesWhenBrowserFails(t *testing.T) {
 	t.Parallel()
 
-	printed, _ := startRun(t, freeAddress(t), errNoBrowser)
+	printed, _ := startRun(t, anyLoopbackPort, errNoBrowser)
 
 	assertServes(t, printed)
 }
@@ -694,38 +723,53 @@ func assertServes(t *testing.T, site string) {
 	}
 }
 
-// newLastPort は、OS が番号 0 に割り当てる範囲（Linux で 32768、macOS で 49152 から）より下で、同時に動くほかのテストのプロセスと離れた番号を返す。
-func newLastPort() *atomic.Int32 {
-	var port atomic.Int32
-
-	const first, processes, perProcess = 10000, 200, 100
-
-	port.Store(int32(first + os.Getpid()%processes*perProcess))
-
-	return &port
-}
-
-// freeAddress は、空いている番号を順に返す。
-// OS に選ばせると、閉じてから使うまでの間に、並んで動くほかのテストが、番号 0 で同じものを受け取ることがある。
-func freeAddress(t *testing.T) string {
+// assertServesStore は、site が dir の保存先の atlas を配っていることを、その atlas が記録した印で確かめる。
+// 古い記録の場所や、ほかの atlas の場所を出したときは、印が合わないか、つながらない。
+func assertServesStore(t *testing.T, site, dir string) {
 	t.Helper()
 
-	var lc net.ListenConfig
-
-	for {
-		address := net.JoinHostPort("127.0.0.1", strconv.Itoa(int(lastPort.Add(1))))
-
-		ln, err := lc.Listen(t.Context(), "tcp", address)
-		if err != nil {
-			continue
-		}
-
-		if err = ln.Close(); err != nil {
-			t.Fatal(err)
-		}
-
-		return address
+	instance, err := openStore(t, dir).Instance()
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	if want := "http://" + instance.Address; site != want {
+		t.Errorf("site %q, want the recorded atlas %q", site, want)
+	}
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site+"/api/instance", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Errorf("GET %s/api/instance: %v, want the atlas of the store", site, err)
+
+		return
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if res.StatusCode != http.StatusOK || string(body) != instance.Token {
+		t.Errorf("GET %s/api/instance = %d with another token, want the token the store recorded", site, res.StatusCode)
+	}
+}
+
+// closedAddress は、閉じたばかりのポートを返す。ほかのものがすぐ取り直すこともある。
+func closedAddress(t *testing.T) string {
+	t.Helper()
+
+	ln := listenLoopback(t)
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	return ln.Addr().String()
 }
 
 func listenLoopback(t *testing.T) net.Listener {
@@ -783,4 +827,23 @@ func otherHostAddresses(t *testing.T) []string {
 	}
 
 	return others
+}
+
+// answeringToken は、ループバックで待ち受け、/api/instance に token を返す相手を立てる。
+func answeringToken(t *testing.T, token string) *url.URL {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := io.WriteString(w, token); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	site, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return site
 }

@@ -2,7 +2,6 @@ import type {
   AddProjectProblem,
   AddProjectRequest,
   AddProjectResponse,
-  AnalysisResponse,
   BranchesResponse,
   ChangedFilesResponse,
   ChangesResponse,
@@ -14,6 +13,9 @@ import type {
   FilesResponse,
   FunctionMapResponse,
   GitResponse,
+  HotspotsResponse,
+  MarkRequest,
+  MarksResponse,
   NamesResponse,
   OverviewResponse,
   PackagesProblem,
@@ -21,6 +23,7 @@ import type {
   ProjectItem,
   ProjectsResponse,
   SearchResponse,
+  TourResponse,
   VersionResponse,
   WorktreeFilesResponse,
 } from "./api-types";
@@ -63,7 +66,7 @@ const conflict = 409;
 const unprocessable = 422;
 
 // 登録していないプロジェクトは missing を、使える解析結果がないプロジェクトは notAnalyzed を返す
-async function fetchSaved<T>(path: string): Promise<T | "missing" | "notAnalyzed"> {
+export async function fetchSaved<T>(path: string): Promise<T | "missing" | "notAnalyzed"> {
   const response = await fetch(path);
   if (response.status === notFound) {
     return "missing";
@@ -99,6 +102,17 @@ export type FunctionChoice = { file: string; function: string; line: string };
 export async function fetchFunctionMap(project: string, choice: FunctionChoice, depth: string) {
   const query = new URLSearchParams({ ...choice, depth }).toString();
   return await fetchSaved<FunctionMapResponse>(`/api/projects/${encodeURIComponent(project)}/function-map?${query}`);
+}
+
+// HOT-01、HOT-03、HOT-06。注意度の高い順に、テスト以外のすべてのファイルを返す
+export async function fetchHotspots(project: string, period: string) {
+  const query = new URLSearchParams({ period }).toString();
+  return await fetchSaved<HotspotsResponse>(`/api/projects/${encodeURIComponent(project)}/hotspots?${query}`);
+}
+
+// TUR-01、TUR-02。初めて読む人がファイルを読む順番を返す
+export async function fetchTour(project: string) {
+  return await fetchSaved<TourResponse>(`/api/projects/${encodeURIComponent(project)}/tour`);
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
@@ -166,33 +180,6 @@ export async function fetchCode(project: string, file: string): Promise<CodeResp
     throw new Error(`GET ${path}: ${response.status}`);
   }
   return response.json();
-}
-
-async function requestAnalysis(project: string, method: "GET" | "POST", action = ""): Promise<AnalysisResponse | null> {
-  const path = `/api/projects/${encodeURIComponent(project)}/analysis${action}`;
-  const response = await fetch(path, { method });
-  if (response.status === notFound) {
-    return null;
-  }
-  if (!response.ok) {
-    throw new Error(`${method} ${path}: ${response.status}`);
-  }
-  return response.json();
-}
-
-// 登録していないプロジェクトは null を返す
-export async function readAnalysis(project: string) {
-  return await requestAnalysis(project, "GET");
-}
-
-// 解析が動いていれば、新しく始めずに、その様子を返す。登録していないプロジェクトは null を返す
-export async function startAnalysis(project: string) {
-  return await requestAnalysis(project, "POST");
-}
-
-// やめた後の様子を返す。解析していなければ、何もせずに今の様子を返す。登録していないプロジェクトは null を返す
-export async function cancelAnalysis(project: string) {
-  return await requestAnalysis(project, "POST", "/cancel");
 }
 
 async function requestChanges(project: string, method: "GET" | "POST", query = ""): Promise<ChangesResponse | null> {
@@ -292,6 +279,37 @@ export async function fetchBranches(project: string, base: string): Promise<Bran
     throw new Error(`GET ${path}: ${response.status}`);
   }
   return response.json();
+}
+
+// DIF-10。印をまとめる単位。branch は、選んだ名前でなく、changes の応答の branch にする
+export type MarkScope = { branch: string; worktree: boolean };
+
+function marksPath(project: string, { branch, worktree }: MarkScope) {
+  return `/api/projects/${encodeURIComponent(project)}/marks${queryOf({ branch, worktree: worktreeQuery(worktree) })}`;
+}
+
+// 確認した関数の fullName ごとに、確認したときの指紋を返す
+export async function fetchMarks(project: string, scope: MarkScope): Promise<Map<string, string>> {
+  const path = marksPath(project, scope);
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  const body: MarksResponse = await response.json();
+  return new Map((body.functions ?? []).map(({ function: fullName, digest }) => [fullName, digest]));
+}
+
+// 付けるか外すかを送るので、送り直しても同じ印になる
+export async function saveMark(project: string, scope: MarkScope, request: MarkRequest): Promise<void> {
+  const path = marksPath(project, scope);
+  const response = await fetch(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) {
+    throw new Error(`PUT ${path}: ${response.status}`);
+  }
 }
 
 // 登録できない理由は 422 で返るので、投げずに返す。ほかの失敗は投げる

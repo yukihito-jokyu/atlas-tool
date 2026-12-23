@@ -75,6 +75,45 @@ func FindGoMod(dir string, skip []string) error {
 	}
 }
 
+// OutsideWorkspace は、dir からの folders（/ で区切る）のうち、そこで go を動かすと go.work を使い、
+// その use にそこのモジュールがないので、go が始める前に止まるものを返す。
+// どの go.work が効くかは、go がそのフォルダから上へ探し、環境の GOWORK でも変わるので、フォルダごとに go env で聞く。
+// 聞けないフォルダは、返さない。
+func OutsideWorkspace(ctx context.Context, dir string, folders []string) []string {
+	var outside []string
+
+	for _, folder := range folders {
+		out, err := runGo(ctx, filepath.Join(dir, filepath.FromSlash(folder)), "env", "GOWORK", "GOMOD")
+		if err != nil {
+			continue
+		}
+
+		file, mod, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+		if !filepath.IsAbs(file) || !filepath.IsAbs(mod) || mod == os.DevNull {
+			continue
+		}
+
+		var work struct{ Use []usedFolder }
+		if readJSON(ctx, dir, &work, "work", "edit", "-json", file) != nil {
+			continue
+		}
+
+		isUsed := slices.ContainsFunc(work.Use, func(use usedFolder) bool {
+			used := use.DiskPath
+			if !filepath.IsAbs(used) {
+				used = filepath.Join(filepath.Dir(file), used)
+			}
+
+			return isSameFolder(used, filepath.Dir(mod))
+		})
+		if !isUsed {
+			outside = append(outside, folder)
+		}
+	}
+
+	return outside
+}
+
 func findModules(ctx context.Context, root string, skip []string) ([]module, error) {
 	var dirs []string
 

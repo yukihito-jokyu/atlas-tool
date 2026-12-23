@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { isFromURL, removeProject, startAnalysis } from "./api";
+import { startAnalysis } from "./analysis-api";
+import { isFromURL, removeProject } from "./api";
 import type { ProjectItem } from "./api-types";
 import { MoreIcon } from "./icons";
 import { useMenuButton } from "./menu-button";
+import { forgetReadFiles } from "./read-files";
 import { screenHref, screenTitles } from "./screens";
 
 export type RowActions = {
@@ -88,6 +90,7 @@ export function RemoveDialog({
     setRemove("removing");
     try {
       await removeProject(project.name);
+      forgetReadFiles(project.name);
       onRemoved(project.name);
     } catch {
       setRemove("error");

@@ -25,8 +25,8 @@ var passedErrors = []error{domain.ErrNoGoMod, domain.ErrNoGo, fs.ErrNotExist}
 var errNoResult = errors.New("analysis process ended without a result")
 
 type apartRequest struct {
-	Dir  string
-	Skip []string
+	Dir   string
+	Scope domain.Scope
 }
 
 // apartMessage は、子のプロセスが送るもの。進み具合を段階ごとに送り、最後に結果か失敗を 1 つ送る。
@@ -59,10 +59,10 @@ func (e *apartError) Unwrap() []error {
 // go/ssa と vta は ctx を見ないので、同じプロセスで動かすと、止めても計算とメモリが残る。
 // 子のプロセスなら、ctx が切れたときに、go list などの孫も含めて止め、メモリも OS に返せる。
 func LoadApart(name string, args ...string) func(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	return func(
-		ctx context.Context, dir string, skip []string, report func(domain.Progress),
+		ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 	) (*domain.Analysis, error) {
 		// 子が自分で終わらなければ SIGKILL で止めるので、子が作る一時のファイル（go.work、go のビルド）は、親が消す
 		temp, err := os.MkdirTemp("", "atlas-apart-")
@@ -95,7 +95,7 @@ func LoadApart(name string, args ...string) func(
 			return nil, fmt.Errorf("start analysis process: %w", err)
 		}
 
-		analysis, err := exchange(in, out, apartRequest{Dir: dir, Skip: skip}, report)
+		analysis, err := exchange(in, out, apartRequest{Dir: dir, Scope: scope}, report)
 		in.Close()
 
 		waitErr := cmd.Wait()
@@ -132,7 +132,17 @@ func ServeApart(ctx context.Context, in io.Reader, out io.Writer) error {
 	go func() {
 		//nolint:errcheck // 読めなくなったことだけを使う
 		io.Copy(io.Discard, in)
+
+		// 解析を終えて返った後なら、止めるものがない
+		if ctx.Err() != nil {
+			return
+		}
+
+		// ctx を切る前に go を止めると、ほかの go を動かして、止まった理由を調べ始めるので、調べてから切り、その後で止める
+		groups := childGroups(ctx)
+
 		cancel()
+		killGroups(groups)
 	}()
 
 	// 止めた後も、裏に残った段階が進み具合を知らせることがあるので、書くのを 1 つずつにする
@@ -150,7 +160,7 @@ func ServeApart(ctx context.Context, in io.Reader, out io.Writer) error {
 		return nil
 	}
 
-	analysis, err := LoadWithProgress(ctx, req.Dir, req.Skip, func(p domain.Progress) {
+	analysis, err := LoadWithProgress(ctx, req.Dir, req.Scope, func(p domain.Progress) {
 		//nolint:errcheck // 書けないのは親が終わったときで、そのときは ctx も切れる
 		send(apartMessage{Progress: &p})
 	})

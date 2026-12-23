@@ -1,14 +1,16 @@
 // 画面ごとの中身。プロジェクトを選んでいなければ、project は空
-import { useEffect, useState } from "react";
-
-import { fetchGitProblem } from "./api";
 import { Changes } from "./changes";
 import { cannotReview } from "./changes-failures";
 import { Connections } from "./connections";
-import { gitProblemText } from "./git-problems";
+import { Entry } from "./entry";
+import { gitProblemText, useGitProblem } from "./git-problems";
+import { Hotspots } from "./hotspots";
+import { Report } from "./report";
 import { screenTitles } from "./screens";
 import type { ScreenId } from "./screens";
 import { Reloadable, StateView } from "./state-view";
+import type { ReloadableView } from "./state-view";
+import { Tour } from "./tour";
 
 function NotYet({ id }: { id: ScreenId }) {
   return (
@@ -17,47 +19,23 @@ function NotYet({ id }: { id: ScreenId }) {
       <StateView
         kind="empty"
         title="この画面はまだありません"
-        description="今は「つながり」「変更の確認」「プロジェクト」の画面だけを使えます。"
+        description="今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「読む順番」「プロジェクトの設定」「プロジェクト」「全体の設定」の画面だけを使えます。"
       />
     </>
   );
 }
 
 // ANA-24。変更の確認と注意するファイルは git を使うので、git を使えないプロジェクトでは、画面の代わりに理由を出す
-const gitUses: Partial<Record<ScreenId, string>> = {
-  diff: cannotReview,
-  hotspot: "変更の回数を数えられません",
+const gitUses: Partial<Record<ScreenId, { use: string; view: ReloadableView }>> = {
+  diff: { use: cannotReview, view: Changes },
+  report: { use: cannotReview, view: Report },
+  hotspot: { use: "変更の回数を数えられません", view: Hotspots },
 };
 
-// 理由を読めないときは、git の外と言わずに、そのまま画面を出す。読み込みは、晴天の決まりで 0.3 秒までは何も出さない
-function useGitProblem(project: string) {
-  const [problem, setProblem] = useState<string | null>(null);
+// git を使わず、プロジェクトの解析の結果だけで出す画面
+const needsProject: Partial<Record<ScreenId, ReloadableView>> = { entry: Entry, tour: Tour };
 
-  useEffect(() => {
-    let stopped = false;
-
-    async function check() {
-      let found = "";
-      try {
-        found = await fetchGitProblem(project);
-      } catch {
-        found = "";
-      }
-      if (!stopped) {
-        setProblem(found);
-      }
-    }
-    void check();
-
-    return () => {
-      stopped = true;
-    };
-  }, [project]);
-
-  return problem;
-}
-
-function NeedsGit({ id, use, project }: { id: ScreenId; use: string; project: string }) {
+function NeedsGit({ id, use, view, project }: { id: ScreenId; use: string; view: ReloadableView; project: string }) {
   const problem = useGitProblem(project);
 
   if (problem === null) {
@@ -69,7 +47,7 @@ function NeedsGit({ id, use, project }: { id: ScreenId; use: string; project: st
   }
   const reason = gitProblemText(problem, use);
   if (reason === undefined) {
-    return id === "diff" ? <Reloadable view={Changes} /> : <NotYet id={id} />;
+    return <Reloadable view={view} />;
   }
   return (
     <>
@@ -80,21 +58,25 @@ function NeedsGit({ id, use, project }: { id: ScreenId; use: string; project: st
 }
 
 export function ScreenContent({ id, project }: { id: ScreenId; project: string }) {
-  const use = gitUses[id];
-  if (use !== undefined && project !== "") {
-    return <NeedsGit id={id} use={use} project={project} />;
+  const git = gitUses[id];
+  if (git !== undefined && project !== "") {
+    return <NeedsGit id={id} {...git} project={project} />;
   }
   if (id === "graph") {
     return <Connections project={project} />;
   }
-  if (id === "diff") {
+  const view = needsProject[id];
+  if (view !== undefined && project !== "") {
+    return <Reloadable view={view} />;
+  }
+  if (git !== undefined || view !== undefined) {
     return (
       <>
         <h1>{screenTitles[id]}</h1>
         <StateView
           kind="empty"
           title="プロジェクトを選んでいません"
-          description="プロジェクトの一覧からプロジェクトを開いて、左のメニューの「変更の確認」を押してください。"
+          description={`プロジェクトの一覧からプロジェクトを開いて、左のメニューの「${screenTitles[id === "report" ? "diff" : id]}」を押してください。`}
         />
       </>
     );

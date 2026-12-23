@@ -52,6 +52,19 @@ func TestOpenUsesTheSavedAnalysisOfTheSameCommitAndCondition(t *testing.T) {
 	}
 }
 
+// 解析しないフォルダの並びは、解析の結果を変えないので、並べ替えただけでは解析し直さない
+func TestOpenUsesTheSavedAnalysisWhenOnlyTheOrderOfSkippedFoldersChanges(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	open(t, r, analyzer, domain.Project{ID: "p1", Dir: "/src/app", Skip: []string{"vendor/", "testdata/"}})
+	open(t, r, analyzer, domain.Project{ID: "p1", Dir: "/src/app", Skip: []string{"testdata/", "vendor/"}})
+
+	if r.loads != 1 {
+		t.Errorf("analyzed %d times, want 1", r.loads)
+	}
+}
+
 func TestOpenAnalyzesAgainWhenTheCommitOrConditionChanges(t *testing.T) {
 	t.Parallel()
 
@@ -65,6 +78,11 @@ func TestOpenAnalyzesAgainWhenTheCommitOrConditionChanges(t *testing.T) {
 		},
 		"skipped folders": func(_ *repository, project domain.Project) (string, domain.Project) {
 			project.Skip = []string{"vendor/", "internal/db/"}
+
+			return analyzer, project
+		},
+		"tests": func(_ *repository, project domain.Project) (string, domain.Project) {
+			project.SkipTests = true
 
 			return analyzer, project
 		},
@@ -370,6 +388,20 @@ func TestOpenFetchesTheNewCommitOfARepositoryAddedByURL(t *testing.T) {
 	}
 }
 
+func TestOpenAnalyzesTheFetchedCommitOfAnotherBranchOfARepositoryAddedByURL(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	r.temp = t.TempDir()
+	project := domain.Project{ID: "app", Dir: "/repos/app", URL: "https://github.com/owner/app.git", Branch: "dev"}
+	r.branches = map[string]string{"dev": commitA}
+	r.fetched = map[string]string{"dev": commitB}
+
+	if got := open(t, r, analyzer, project); got.Commit != commitB || !got.FromCommit {
+		t.Errorf("Open() analyzed %s (from commit %t), want the fetched commit %s", got.Commit, got.FromCommit, commitB)
+	}
+}
+
 func TestOpenDoesNotFetchAFolder(t *testing.T) {
 	t.Parallel()
 
@@ -453,10 +485,12 @@ type repository struct {
 	marking sync.Mutex
 	markErr error
 	clock   time.Time
-	// updates は、取得したリポジトリのフォルダとブランチ。取得すると、updateErr を返すか、今のコミットを updated にする。
+	// updates は、取得したリポジトリのフォルダとブランチ。取得すると、updateErr を返すか、今のコミットを updated にして、fetched のコミットを返す。
 	updates   []string
 	updateErr error
 	updated   string
+	// fetched は、取得元が答えた、今いるブランチのほかのブランチのコミット。
+	fetched map[string]string
 }
 
 func assertEmpty(t *testing.T, dir string) {
@@ -552,6 +586,42 @@ func (r *repository) SaveProjects(projects []domain.Project) error {
 	return nil
 }
 
+func (*repository) Marks(string) ([]domain.Mark, error) {
+	return nil, nil
+}
+
+func (*repository) SaveMarks(string, []domain.Mark) error {
+	return nil
+}
+
+func (*repository) RemoveMarks(string) error {
+	return nil
+}
+
+func (*repository) ReadFiles(string) ([]string, error) {
+	return nil, nil
+}
+
+func (*repository) SaveReadFiles(string, []string) error {
+	return nil
+}
+
+func (*repository) RemoveReadFiles(string) error {
+	return nil
+}
+
+func (*repository) TourOrder(string) (domain.TourOrder, error) {
+	return domain.TourOrder{}, nil
+}
+
+func (*repository) SaveTourOrder(string, domain.TourOrder) error {
+	return nil
+}
+
+func (*repository) RemoveTourOrder(string) error {
+	return nil
+}
+
 func (*repository) ReposDir() string {
 	return ""
 }
@@ -564,18 +634,18 @@ func (r *repository) git() Git {
 	return Git{Commit: r.commit, Branch: r.branch, Export: r.export, Update: r.update}
 }
 
-func (r *repository) update(_ context.Context, dir, branch string) error {
+func (r *repository) update(_ context.Context, dir, branch string) (string, error) {
 	r.updates = append(r.updates, dir+" "+branch)
 
 	if r.updateErr != nil {
-		return r.updateErr
+		return "", r.updateErr
 	}
 
 	if r.updated != "" {
 		r.commits = []string{r.updated}
 	}
 
-	return nil
+	return r.fetched[branch], nil
 }
 
 func (r *repository) branch(_ context.Context, _, branch string) (string, error) {
@@ -614,7 +684,7 @@ func (r *repository) commit(context.Context, string) string {
 func (r *repository) load(
 	_ context.Context,
 	dir string,
-	_ []string,
+	_ domain.Scope,
 	_ func(domain.Progress),
 ) (*domain.Analysis, error) {
 	if r.loadErr != nil {

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 export type ScreenId =
   | "graph"
   | "diff"
+  | "report"
   | "entry"
   | "hotspot"
   | "tour"
@@ -17,6 +18,7 @@ export type ScreenId =
 export const screenTitles: Record<ScreenId, string> = {
   graph: "つながり",
   diff: "変更の確認",
+  report: "PRに貼る報告",
   entry: "入口から見る",
   hotspot: "注意するファイル",
   tour: "読む順番",
@@ -71,10 +73,29 @@ const functionMapParams = new Set([...mapParams, "function", "line"]);
 const changesMapParams = new Set(["branch", "base", "worktree"]);
 
 function paramsOfMap(unit: string | null) {
-  if (readScreen() === "diff") {
+  if (readScreen() === "diff" || readScreen() === "report") {
     return changesMapParams;
   }
   return unit === "function" ? functionMapParams : mapParams;
+}
+
+// 今と同じ条件で、別の画面を開く URL の # から後ろ。「変更の確認」と「PRに貼る報告」は、同じ比べたものと深さを見せる
+// next の条件は、空なら除き、そうでなければ置き換える
+function sameParamsHref(id: ScreenId, next: Record<string, string>) {
+  const { params } = splitHash();
+  for (const [name, value] of Object.entries(next)) {
+    if (value === "") {
+      params.delete(name);
+    } else {
+      params.set(name, value);
+    }
+  }
+  return `#/${id}?${params.toString()}`;
+}
+
+// 左でファイルを選ぶような、URL の変化に合わせて描き直す
+export function useSameParamsHref(id: ScreenId, next: Record<string, string> = {}) {
+  return useSyncExternalStore(subscribe, () => sameParamsHref(id, next));
 }
 
 // 今の画面の条件のうち、next の名前のものだけを変えた URL の # から後ろ。空の値の条件は除く
@@ -117,13 +138,13 @@ export function replaceScreenParams(next: Record<string, string>) {
   globalThis.location.replace(screenParamsHref(next));
 }
 
-// 値が壊れていれば initial を返す。今と同じ値への書き換えは、履歴に積まないように無視する
+// 値が壊れていれば initial を返す。URL と同じ値への書き換えは、履歴に積まないように無視する。壊れた値と空の値は、initial を選んでも書き換える
 export function useScreenParam(name: string, initial: string, isValid: (value: string) => boolean) {
   const param = useSyncExternalStore(subscribe, () => splitHash().params.get(name));
   const value = param !== null && isValid(param) ? param : initial;
 
   function setValue(next: string) {
-    if (next !== value) {
+    if (param === "" || next !== (param ?? initial)) {
       setScreenParams({ [name]: next });
     }
   }

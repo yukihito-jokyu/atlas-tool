@@ -16,6 +16,8 @@ import (
 var (
 	// ErrProjectNotFound は、その ID のプロジェクトを登録していないことを表す。
 	ErrProjectNotFound = errors.New("project not found")
+	// ErrBadBranchName は、git がブランチの名前として受けない名前を、解析するブランチにしようとしたことを表す。
+	ErrBadBranchName = errors.New("bad branch name")
 	// ErrNotAnalyzed は、使える解析結果がないことを表す。まだ解析していないときと、保存した結果が古いか読めないとき。
 	ErrNotAnalyzed = errors.New("not analyzed")
 	// ErrStopped は、前の起動で、解析の途中で atlas を止めたことを表す。
@@ -51,9 +53,9 @@ type AnalysisStore interface {
 	TempDir() string
 }
 
-// LoadFunc は、dir のリポジトリを、skip のフォルダを除いて解析し、段階に入るたびに、進み具合を report で知らせる。
+// LoadFunc は、dir のリポジトリを、scope の範囲で解析し、段階に入るたびに、進み具合を report で知らせる。
 type LoadFunc func(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error)
 
 // CommitFunc は、dir の今のコミットを返す。中身がコミットと同じと言えなければ、空を返す。
@@ -65,8 +67,9 @@ type BranchFunc func(ctx context.Context, dir, branch string) (string, error)
 // ExportFunc は、dir があるリポジトリの commit のファイルを、空のフォルダ into に書き出し、into の中で dir に当たるフォルダを返す。
 type ExportFunc func(ctx context.Context, dir, commit, into string) (string, error)
 
-// UpdateFunc は、URL から取得した dir のリポジトリに、取得元の新しいコミットを取得し、branch のコミットを解析できるようにする。
-type UpdateFunc func(ctx context.Context, dir, branch string) error
+// UpdateFunc は、URL から取得した dir のリポジトリに、取得元の新しいコミットを取得し、取得元の branch のコミットを返す。
+// branch が今いるブランチか空なら、作業中のフォルダをそのコミットに合わせて、空を返す。
+type UpdateFunc func(ctx context.Context, dir, branch string) (string, error)
 
 // Git は、端末の git でリポジトリを読む。Update のほかは、作業中のフォルダ、索引、ブランチ、HEAD、stash を変えない。
 // Update が変えるのは、atlas が URL から取得したリポジトリだけである。
@@ -333,17 +336,9 @@ func (u *AnalyzeUsecase) state(id string) (AnalysisRun, error) {
 func (u *AnalyzeUsecase) openAnalysis(
 	ctx context.Context, project domain.Project, report func(domain.Progress),
 ) (*domain.Analysis, error) {
-	if err := u.update(ctx, project); err != nil {
-		return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
-	}
-
-	var commit string
-
-	if project.Branch != "" {
-		var err error
-		if commit, err = u.git.Branch(ctx, project.Dir, project.Branch); err != nil {
-			return nil, fmt.Errorf("analyze %s: %w", project.ID, err)
-		}
+	commit, branchErr := u.branchCommit(ctx, project)
+	if branchErr != nil {
+		return nil, fmt.Errorf("analyze %s: %w", project.ID, branchErr)
 	}
 
 	exported := commit != ""
@@ -352,9 +347,11 @@ func (u *AnalyzeUsecase) openAnalysis(
 		u.analyzingWorkingFolder(project.ID)
 	}
 
-	condition := domain.Condition{Skip: project.Skip, Analyzer: u.analyzer}
+	condition := project.Condition(u.analyzer)
 
-	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) {
+	// 中身が同じでも、コードを読む場所が違うので、作業中のフォルダとコミットの結果は使い回さない
+	if saved, err := u.store.Analysis(project.ID); err == nil && saved.Reusable(commit, condition) &&
+		saved.FromCommit == exported {
 		return saved, nil
 	}
 
@@ -366,7 +363,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 	if exported {
 		analysis, err = commitLoader{u.store.TempDir(), u.git.Export, u.load}.loadCommit(ctx, project, commit, report)
 	} else {
-		analysis, err = u.load(ctx, project.Dir, project.Skip, report)
+		analysis, err = u.load(ctx, project.Dir, project.Scope(), report)
 	}
 
 	if err != nil {
@@ -390,6 +387,7 @@ func (u *AnalyzeUsecase) openAnalysis(
 	defer u.endSave(ctx)
 
 	analysis.Commit = commit
+	analysis.FromCommit = exported
 	analysis.Condition = condition
 	analysis.Finished = u.now()
 
@@ -567,23 +565,33 @@ func (u *AnalyzeUsecase) analyzeMarked(
 	return err
 }
 
-// フォルダのプロジェクトは利用者の作業中のフォルダなので、取得しない
-func (u *AnalyzeUsecase) update(ctx context.Context, project domain.Project) error {
-	if project.URL == "" {
-		return nil
+// branchCommit は、project の解析するブランチのコミットを返す。作業中のフォルダを解析するなら、空を返す。
+// フォルダのプロジェクトは利用者の作業中のフォルダなので、取得しない。
+// URL から取得したプロジェクトは、取得したリポジトリの中から読まず、取得元が答えたコミットを使う。
+func (u *AnalyzeUsecase) branchCommit(ctx context.Context, project domain.Project) (string, error) {
+	if project.URL != "" {
+		return u.update(ctx, project)
 	}
 
+	if project.Branch == "" {
+		return "", nil
+	}
+
+	return u.git.Branch(ctx, project.Dir, project.Branch)
+}
+
+func (u *AnalyzeUsecase) update(ctx context.Context, project domain.Project) (string, error) {
 	fetching, cancel := context.WithTimeout(ctx, fetchLimit)
 	defer cancel()
 
-	err := u.git.Update(fetching, project.Dir, project.Branch)
+	commit, err := u.git.Update(fetching, project.Dir, project.Branch)
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		return fmt.Errorf("fetch %s: %w", project.ID, ErrFetchTimeout)
+		return "", fmt.Errorf("fetch %s: %w", project.ID, ErrFetchTimeout)
 	}
 
 	if err != nil {
-		return fmt.Errorf("fetch %s: %w", project.ID, err)
+		return "", fmt.Errorf("fetch %s: %w", project.ID, err)
 	}
 
-	return nil
+	return commit, nil
 }

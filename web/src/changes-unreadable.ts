@@ -35,19 +35,25 @@ function isIn(side: UnreadablePackage[], item: UnreadablePackage) {
   return side.some((other) => other.package === item.package);
 }
 
-// 前から読めないものは、このブランチの誤りではないので、後だけで読めないものと分ける。場所は、直す側の、後のコードのものにする
-export function unreadableNotices({ unreadable, worktree }: ChangesResponse) {
+// 前から読めないものは、このブランチの誤りではないので、後だけで読めないものと分ける。前と後の両方で読めないものは 1 件にする
+export function unreadableGroups({ unreadable }: ChangesResponse) {
   const before = (unreadable ?? []).filter(({ end }) => end === "before");
   const after = (unreadable ?? []).filter(({ end }) => end === "after");
-  const fix = `影響を見落としているかもしれません。誤りを直して${worktree ? "調べ直す" : "コミットする"}と、結果に入ります`;
+  return {
+    both: after.filter((item) => isIn(before, item)),
+    after: after.filter((item) => !isIn(before, item)),
+    before: before.filter((item) => !isIn(after, item)),
+  };
+}
+
+// 場所は、直す側の、後のコードのものにする
+export function unreadableNotices(data: ChangesResponse) {
+  const { both, after, before } = unreadableGroups(data);
+  const fix = `影響を見落としているかもしれません。誤りを直して${data.worktree ? "調べ直す" : "コミットする"}と、結果に入ります`;
   return [
-    { where: "変える前と後のどちらのコードでも", items: after.filter((item) => isIn(before, item)), missed: fix },
-    { where: "変えた後のコードで", items: after.filter((item) => !isIn(before, item)), missed: fix },
-    {
-      where: "変える前のコードで",
-      items: before.filter((item) => !isIn(after, item)),
-      missed: "消した関数とその影響を見落としているかもしれません",
-    },
+    { where: "変える前と後のどちらのコードでも", items: both, missed: fix },
+    { where: "変えた後のコードで", items: after, missed: fix },
+    { where: "変える前のコードで", items: before, missed: "消した関数とその影響を見落としているかもしれません" },
   ]
     .filter(({ items }) => items.length > 0)
     .map(

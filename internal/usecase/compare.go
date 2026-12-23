@@ -109,6 +109,8 @@ type Comparison struct {
 	Progress ComparisonProgress
 	// Review は、解析済みのときの結果。後のコードで 1 つも読めずに失敗したときは、Unreadable だけを入れる。
 	Review domain.ChangeReview
+	// Dir は、解析済みのときの、プロジェクトのフォルダ。Review のパスは、ここから数える。
+	Dir string
 }
 
 // BranchList は、比べるブランチの候補（DIF-01）。
@@ -201,7 +203,7 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	}
 
 	// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
-	switch state, progress, failed := u.requested(id, found.commits); state {
+	switch state, progress, failed := u.requested(project, found.commits); state {
 	case domain.ProjectFailed:
 		return failedAnalysis(found, failed), nil
 	case domain.ProjectAnalyzing:
@@ -240,6 +242,7 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	}
 
 	result.Review = domain.ReviewOf(changes, before, after, limit)
+	result.Dir = project.Dir
 
 	return result, nil
 }
@@ -431,7 +434,7 @@ func (u *CompareUsecase) saved(project domain.Project, end domain.ChangeEnd, com
 }
 
 func (u *CompareUsecase) condition(project domain.Project) domain.Condition {
-	return domain.Condition{Skip: project.Skip, Analyzer: u.analyzer}
+	return project.Condition(u.analyzer)
 }
 
 // failedComparison は、利用者に見分けて出す理由なら失敗した Comparison を、ほかの理由なら err を返す。

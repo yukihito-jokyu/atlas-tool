@@ -46,7 +46,7 @@ type Projects interface {
 	Overview(id string) (usecase.Overview, error)
 	// Code は、保存した解析結果にある path のファイルのコードを返す。返すエラーは Packages と同じほか、
 	// usecase.ErrCodeNotAnalyzed、usecase.ErrCodeUnreadable、usecase.ErrCodeTooLarge を返す。
-	Code(id, path string) (usecase.Code, error)
+	Code(ctx context.Context, id, path string) (usecase.Code, error)
 	// FileMap は、保存した解析結果から、path のファイルの前後を返す。返すエラーは Packages と同じ。
 	FileMap(id, path string) (usecase.FileView, error)
 	// FunctionMap は、保存した解析結果から、choice の関数の前後と届く入口を返す。limit は、呼んでいる側をたどる段の上限で、0 ならすべてたどる。返すエラーは Packages と同じ。
@@ -63,9 +63,24 @@ type API struct {
 	Names Names
 	// CodeSearcher は、/api/projects/{id}/search で、コードの中から探す。
 	CodeSearcher CodeSearcher
+	// Entries は、/api/projects/{id}/entry で、入口から呼ばれる関数を返す。
+	Entries Entries
 	// Changes は、/api/projects/{id}/changes で、変更で確かめる場所を、branches で、比べるブランチの候補を返す。
 	Changes Changes
+	// Hotspots は、/api/projects/{id}/hotspots で、注意するファイルを返す。
+	Hotspots Hotspots
+	// Tours は、/api/projects/{id}/tour で、読む順番を返し、tour/order で、読む順番を変え、tour/read で、読んだファイルを読み、足す。
+	Tours Tours
+	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
+	Marks Marks
+	// GoWork は、/api/projects/{id}/changes の流すテストのコマンドで、GOWORK=off で流すパッケージを選ぶ。
+	GoWork GoWork
+	// Settings は、/api/projects/{id}/settings で、プロジェクトの設定を読み、置き換える。
+	Settings Settings
 }
+
+// GoWork は、dir からの folders（/ で区切る）のうち、そこで go を動かすと go.work を使い、その use にそこのモジュールがないものを返す。
+type GoWork func(ctx context.Context, dir string, folders []string) []string
 
 // Analyses は、プロジェクトの解析を始め、その様子を返す。どちらも、登録していないプロジェクトには usecase.ErrProjectNotFound を返す。
 type Analyses interface {
@@ -80,6 +95,31 @@ type Analyses interface {
 // 使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
 type Names interface {
 	Names(id string) (usecase.Names, error)
+}
+
+// Entries は、保存した解析結果から、choice の入口から呼ばれる関数を、呼ばれる順に返す（ENT-01〜ENT-07）。
+// 返すエラーは Names と同じ。
+type Entries interface {
+	Entry(id string, choice usecase.EntryChoice) (usecase.EntryView, error)
+}
+
+// Hotspots は、保存した解析結果のファイルの注意度を、高い順に返す。変更回数は since からの履歴で数える。
+// 登録していなければ usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
+type Hotspots interface {
+	Hotspots(ctx context.Context, id string, since time.Time) ([]domain.Hotspot, error)
+}
+
+// Tours は、保存した解析結果から、初めて読む人がファイルを読む順番を返す（TUR-01〜TUR-03）。
+// 登録していなければ usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を返す。
+// ReadFiles と MarkRead は、読む順番で読んだファイルを読み、足す（TUR-04、TUR-06）。どちらも、登録していなければ
+// usecase.ErrProjectNotFound を返す。ArrangeTour は、読む順番を files の順に並べ、removed を外して保存する（TUR-05、TUR-06）。登録していなければ
+// usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を、読む順番にないファイルを含めば
+// usecase.ErrNotInTour を返す。
+type Tours interface {
+	Tour(id string) (usecase.TourView, error)
+	ArrangeTour(id string, files, removed []string) (usecase.TourView, error)
+	ReadFiles(id string) ([]string, error)
+	MarkRead(id, path string) error
 }
 
 // ProjectsResponse は、GET /api/projects の応答。
@@ -97,6 +137,8 @@ type ProjectItem struct {
 	Files     int    `json:"files"`
 	// Finished は、最後に解析が終わった時刻を RFC 3339 で書いたもの。解析結果がなければ空にする。
 	Finished string `json:"finished"`
+	// Stale は、保存した解析結果が、今の設定と違う解析しないフォルダかテストで作ったものであること（SET-05）。
+	Stale bool `json:"stale,omitempty"`
 }
 
 // GitResponse は、GET /api/projects/{id}/git の応答。
@@ -163,7 +205,8 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map で、使える解析結果がないときの、409 の応答。
+// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map、hotspots、tour で、
+// 使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。
 	Problem string `json:"problem"`
@@ -281,6 +324,7 @@ func handleProjects(logger *slog.Logger, projects Projects) http.HandlerFunc {
 		for _, s := range summaries {
 			item := ProjectItem{
 				Name: s.Name, Location: s.Location, State: string(s.State), GoVersion: s.GoVersion, Files: s.Files,
+				Stale: s.Stale,
 			}
 			if !s.Finished.IsZero() {
 				item.Finished = s.Finished.Format(time.RFC3339)

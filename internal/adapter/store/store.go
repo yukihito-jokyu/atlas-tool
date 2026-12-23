@@ -1,4 +1,4 @@
-// Package store は、プロジェクトと解析結果を、端末のフォルダに保存する。
+// Package store は、プロジェクト、解析結果、確認した印、読んだ記録、変えた読む順番を、端末のフォルダに保存する。
 package store
 
 import (
@@ -22,8 +22,15 @@ import (
 
 // 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
 const (
-	AnalysisVersion uint32 = 4
-	ProjectsVersion uint32 = 3
+	AnalysisVersion  uint32 = 9
+	ProjectsVersion  uint32 = 4
+	MarksVersion     uint32 = 2
+	ReadVersion      uint32 = 1
+	TourOrderVersion uint32 = 1
+	// 中身の指紋のない印の版。今の中身と照らせないので、読むと空にする（DIF-11）
+	marksVersionWithoutDigest uint32 = 1
+	// プロジェクトの設定（SET-03）のない一覧の版。足したフィールドは、空のときに初めの値になるので、そのまま読む
+	projectsVersionWithoutSettings uint32 = 3
 )
 
 const (
@@ -31,6 +38,9 @@ const (
 	fileMode     = 0o600
 	projectsFile = "projects.gob"
 	analysesDir  = "analyses"
+	marksDir     = "marks"
+	readDir      = "read"
+	orderDir     = "order"
 	reposDir     = "repos"
 	tempDir      = "tmp"
 	appDir       = "atlas-tool"
@@ -198,9 +208,18 @@ func (s *Store) SaveProjects(projects []domain.Project) error {
 func (s *Store) Projects() ([]domain.Project, error) {
 	var projects []domain.Project
 
-	err := load(filepath.Join(s.dir, projectsFile), ProjectsVersion, &projects)
+	path := filepath.Join(s.dir, projectsFile)
+
+	err := load(path, ProjectsVersion, &projects)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
+	}
+
+	if errors.Is(err, errVersion) {
+		var old []domain.Project
+		if load(path, projectsVersionWithoutSettings, &old) == nil {
+			return old, nil
+		}
 	}
 
 	if err != nil {
@@ -251,7 +270,151 @@ func (s *Store) Compared(id string, end domain.ChangeEnd) (*domain.Analysis, err
 	return loadAnalysis(id, comparedPath(path, end))
 }
 
+// SaveMarks は、プロジェクト id の確認した印を置き換える。
+func (s *Store) SaveMarks(id string, marks []domain.Mark) error {
+	path, err := s.projectPath(marksDir, id)
+	if err != nil {
+		return err
+	}
+
+	return save(path, MarksVersion, marks)
+}
+
+// Marks は、プロジェクト id の確認した印を返す。まだ保存していなければ、空を返す。
+// 版が今と違えば、空とせずにエラーにする。空として扱うと、次に印を付けたときに、作り直せない印が消えるからである。
+// 中身の指紋のない前の版は、どれも今の中身と照らせず、出すことがないので、空にする。
+func (s *Store) Marks(id string) ([]domain.Mark, error) {
+	path, err := s.projectPath(marksDir, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var marks []domain.Mark
+
+	err = load(path, MarksVersion, &marks)
+	if errors.Is(err, fs.ErrNotExist) ||
+		errors.Is(err, errVersion) && load(path, marksVersionWithoutDigest, &[]domain.Mark{}) == nil {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return marks, nil
+}
+
+// RemoveMarks は、プロジェクト id の確認した印を消す。なくてもエラーにしない。
+func (s *Store) RemoveMarks(id string) error {
+	path, err := s.projectPath(marksDir, id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove marks of %s: %w", id, err)
+	}
+
+	return nil
+}
+
+// SaveReadFiles は、プロジェクト id の読む順番で読んだファイルを置き換える（TUR-06）。
+func (s *Store) SaveReadFiles(id string, files []string) error {
+	path, err := s.projectPath(readDir, id)
+	if err != nil {
+		return err
+	}
+
+	return save(path, ReadVersion, files)
+}
+
+// ReadFiles は、プロジェクト id の読む順番で読んだファイルを返す。まだ保存していなければ、空を返す。
+// 版が今と違えば、確認した印と同じく、空とせずにエラーにする。
+func (s *Store) ReadFiles(id string) ([]string, error) {
+	path, err := s.projectPath(readDir, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var files []string
+
+	err = load(path, ReadVersion, &files)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return files, nil
+}
+
+// RemoveReadFiles は、プロジェクト id の読んだ記録を消す。なくてもエラーにしない。
+func (s *Store) RemoveReadFiles(id string) error {
+	path, err := s.projectPath(readDir, id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove read files of %s: %w", id, err)
+	}
+
+	return nil
+}
+
+// SaveTourOrder は、プロジェクト id の変えた読む順番を置き換える（TUR-06）。
+func (s *Store) SaveTourOrder(id string, order domain.TourOrder) error {
+	path, err := s.projectPath(orderDir, id)
+	if err != nil {
+		return err
+	}
+
+	return save(path, TourOrderVersion, order)
+}
+
+// TourOrder は、プロジェクト id の変えた読む順番を返す。まだ保存していなければ、空を返す。
+// 版が今と違えば、読んだ記録と同じく、空とせずにエラーにする。
+func (s *Store) TourOrder(id string) (domain.TourOrder, error) {
+	path, err := s.projectPath(orderDir, id)
+	if err != nil {
+		return domain.TourOrder{}, err
+	}
+
+	var order domain.TourOrder
+
+	err = load(path, TourOrderVersion, &order)
+	if errors.Is(err, fs.ErrNotExist) {
+		return domain.TourOrder{}, nil
+	}
+
+	if err != nil {
+		return domain.TourOrder{}, err
+	}
+
+	return order, nil
+}
+
+// RemoveTourOrder は、プロジェクト id の変えた読む順番を消す。なくてもエラーにしない。
+func (s *Store) RemoveTourOrder(id string) error {
+	path, err := s.projectPath(orderDir, id)
+	if err != nil {
+		return err
+	}
+
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove tour order of %s: %w", id, err)
+	}
+
+	return nil
+}
+
 func (s *Store) analysisPath(id string) (string, error) {
+	return s.projectPath(analysesDir, id)
+}
+
+func (s *Store) projectPath(dir, id string) (string, error) {
 	if id == "" {
 		return "", errID
 	}
@@ -259,7 +422,7 @@ func (s *Store) analysisPath(id string) (string, error) {
 	// ID をそのまま名前にすると、macOS では大文字と小文字や正規化だけが違う ID が、同じファイルになる。
 	sum := sha256.Sum256([]byte(id))
 
-	return filepath.Join(s.dir, analysesDir, hex.EncodeToString(sum[:])+".gob"), nil
+	return filepath.Join(s.dir, dir, hex.EncodeToString(sum[:])+".gob"), nil
 }
 
 func (s *Store) unfinishedPath(id string) (string, error) {
@@ -301,7 +464,7 @@ func loadAnalysis(id, path string) (*domain.Analysis, error) {
 
 // 同じフォルダの一時ファイルに書いてから名前を変えるので、途中で止まっても前の内容が残る。
 //
-//nolint:gosec // path は Store が組み立てる。プロジェクトの id は analysisPath でハッシュにしている
+//nolint:gosec // path は Store が組み立てる。プロジェクトの id は projectPath でハッシュにしている
 func save(path string, version uint32, value any) (err error) {
 	dir := filepath.Dir(path)
 	if err = os.MkdirAll(dir, folderMode); err != nil {

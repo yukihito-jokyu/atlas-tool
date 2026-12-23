@@ -162,6 +162,7 @@
 }
 
 .changes-again,
+.changes-report,
 .changes-notices button {
   min-height: var(--touch-min);
   padding: var(--space-xs) 14px;
@@ -172,6 +173,13 @@
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+
+.changes-report {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  text-decoration: none;
 }
 
 .changes-notices button {
@@ -342,4 +350,81 @@
 .call-badge[data-kind="untested"] svg {
   width: 14px;
   height: 14px;
+}
+
+/* DIF-10。箱は画面案の大きさにし、押せる所は指で押せる大きさにする */
+.changes-check {
+  flex: none;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  margin-left: calc(-1 * var(--space-md));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.changes-check input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: inherit;
+}
+
+.changes-marks-failed {
+  margin: 0 0 var(--space-xs);
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* 深さのメニューが右に寄せているので、その隣に並べる */
+.changes-depth + .copy-button {
+  margin-left: 0;
+}
+
+/* DIF-12。画面案 Fin-Diff の「流すテスト」 */
+.changes-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 10px var(--space-md);
+  background: var(--ground);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+}
+
+/* 長いコマンドも省かずに折り返し、送って読めるようにする */
+.changes-command code {
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 160px;
+  overflow: auto;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+
+.changes-tests-text {
+  margin: var(--space-sm) 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.changes-tests-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.changes-untested {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--warning);
+}
+
+.changes-untested svg {
+  flex: 0 0 auto;
 }

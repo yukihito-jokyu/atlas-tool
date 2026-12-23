@@ -5,8 +5,10 @@ import { hideToast, showToast } from "./toast";
 // 書き込みは押した順に終わるとは限らないので、最後に押した分の結果だけを知らせる
 let latest = 0;
 
+type CopyButtonProps = { label: string; what: string; textOf: () => string; disabled?: boolean };
+
 // NAV-05。textOf は写す文を作る。what は、写したと知らせるものの名前
-export function CopyButton({ label, what, textOf }: { label: string; what: string; textOf: () => string }) {
+export function CopyButton({ label, what, textOf, disabled = false }: CopyButtonProps) {
   const [failed, setFailed] = useState(false);
 
   async function copy() {
@@ -29,7 +31,7 @@ export function CopyButton({ label, what, textOf }: { label: string; what: strin
 
   return (
     <>
-      <button type="button" className="copy-button" onClick={() => void copy()}>
+      <button type="button" className="copy-button" disabled={disabled} onClick={() => void copy()}>
         {label}
       </button>
       {failed && (

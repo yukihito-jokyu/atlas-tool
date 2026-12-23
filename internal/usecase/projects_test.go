@@ -62,6 +62,48 @@ func TestListShowsEachProjectWithItsLastAnalysis(t *testing.T) {
 	}
 }
 
+// SET-05。保存した結果の解析しないフォルダかテストが、今の設定と違えば、古いとする。解析したプログラムとブランチ、フォルダの並びは比べない。
+func TestListTellsWhetherTheResultWasMadeWithOtherSettings(t *testing.T) {
+	t.Parallel()
+
+	skip := []string{"vendor/", "testdata/"}
+	now := domain.Condition{Skip: skip, Analyzer: "new"}
+
+	cases := []struct {
+		name      string
+		condition domain.Condition
+		want      bool
+	}{
+		{"same settings", now, false},
+		{"other analyzer", domain.Condition{Skip: skip, Analyzer: "old"}, false},
+		{"other folders", domain.Condition{Skip: []string{"vendor/"}, Analyzer: "new"}, true},
+		// 並びは解析の結果を変えない
+		{"folders in other order", domain.Condition{Skip: []string{"testdata/", "vendor/"}, Analyzer: "new"}, false},
+		{"tests skipped", domain.Condition{Skip: skip, SkipTests: true, Analyzer: "new"}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			saved := &savedProjects{
+				projects: []domain.Project{
+					{ID: "app", Dir: filepath.FromSlash("/srv/app"), Branch: "main", Skip: skip},
+				},
+				analyses: map[string]*domain.Analysis{"app": {Condition: c.condition}},
+			}
+
+			got, err := newProjects(saved, home).List()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if len(got) != 1 || got[0].Stale != c.want {
+				t.Errorf("List() = %+v, want Stale %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestListWithoutProjectsIsEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -90,6 +132,13 @@ type savedProjects struct {
 	saveErr     error
 	removed     []string
 	removeErr   error
+	marks       map[string][]domain.Mark
+	unmarked    []string
+	read        map[string][]string
+	unread      []string
+	orders      map[string]domain.TourOrder
+	unordered   []string
+	orderErr    error
 	repos       string
 	temp        string
 }
@@ -116,6 +165,72 @@ func (s *savedProjects) RemoveAnalysis(id string) error {
 	}
 
 	s.removed = append(s.removed, id)
+
+	return nil
+}
+
+func (s *savedProjects) Marks(id string) ([]domain.Mark, error) {
+	return s.marks[id], nil
+}
+
+func (s *savedProjects) SaveMarks(id string, marks []domain.Mark) error {
+	if s.marks == nil {
+		s.marks = map[string][]domain.Mark{}
+	}
+
+	s.marks[id] = marks
+
+	return nil
+}
+
+func (s *savedProjects) RemoveMarks(id string) error {
+	delete(s.marks, id)
+
+	s.unmarked = append(s.unmarked, id)
+
+	return nil
+}
+
+func (s *savedProjects) ReadFiles(id string) ([]string, error) {
+	return s.read[id], nil
+}
+
+func (s *savedProjects) SaveReadFiles(id string, files []string) error {
+	if s.read == nil {
+		s.read = map[string][]string{}
+	}
+
+	s.read[id] = files
+
+	return nil
+}
+
+func (s *savedProjects) RemoveReadFiles(id string) error {
+	delete(s.read, id)
+
+	s.unread = append(s.unread, id)
+
+	return nil
+}
+
+func (s *savedProjects) TourOrder(id string) (domain.TourOrder, error) {
+	return s.orders[id], s.orderErr
+}
+
+func (s *savedProjects) SaveTourOrder(id string, order domain.TourOrder) error {
+	if s.orders == nil {
+		s.orders = map[string]domain.TourOrder{}
+	}
+
+	s.orders[id] = order
+
+	return nil
+}
+
+func (s *savedProjects) RemoveTourOrder(id string) error {
+	delete(s.orders, id)
+
+	s.unordered = append(s.unordered, id)
 
 	return nil
 }

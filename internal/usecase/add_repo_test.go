@@ -147,6 +147,30 @@ func TestAddRefusesARepositoryWithReasonAndLeavesNothing(t *testing.T) {
 	}
 }
 
+// git がブランチの名前として受けない名前は、取得せずに、ないブランチとする
+func TestAddRefusesABadBranchName(t *testing.T) {
+	t.Parallel()
+
+	repos := t.TempDir()
+	saved := &savedProjects{}
+	fake := &fakeClone{goMod: true, saved: saved}
+
+	_, err := newRepoProjects(
+		saved,
+		fake,
+		repos,
+	).Add(t.Context(), "https://github.com/golang/example", "release\nnext", nil)
+	if !errors.Is(err, domain.ErrBranchNotFound) {
+		t.Errorf("Add() error = %v, want ErrBranchNotFound", err)
+	}
+
+	if fake.url != "" {
+		t.Errorf("cloned %s, want no clone", fake.url)
+	}
+
+	assertNothingAdded(t, saved, repos)
+}
+
 func TestAddRemovesTheClonedRepositoryWhenTheProjectsCannotBeSaved(t *testing.T) {
 	t.Parallel()
 

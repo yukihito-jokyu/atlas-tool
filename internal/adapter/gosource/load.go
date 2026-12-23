@@ -4,12 +4,15 @@ package gosource
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"go/types"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,13 +61,16 @@ var (
 // 当たるフォルダの壊れたパッケージは、残したパッケージが直接 import しているものだけを Unreadable に入れる。
 // go は ./... に vendor、testdata、_ か . で始まるフォルダを含めないので、それらは skip になくても結果に入らない。
 func Load(ctx context.Context, dir string, skip []string) (*domain.Analysis, error) {
-	return LoadWithProgress(ctx, dir, skip, func(domain.Progress) {})
+	return LoadWithProgress(ctx, dir, domain.Scope{Skip: skip}, func(domain.Progress) {})
 }
 
-// LoadWithProgress は、Load と同じく解析し、段階に入るたびに、進み具合を report で知らせる。
+// LoadWithProgress は、Load と同じく scope.Skip を除いて解析し、段階に入るたびに、進み具合を report で知らせる。
+// scope.SkipTests なら、テストのファイルを読まない（SET-03）。
 func LoadWithProgress(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error) {
+	skip := scope.Skip
+
 	report(domain.Progress{Stage: domain.StageReadFiles})
 
 	root, err := resolveFolder(dir)
@@ -77,7 +83,13 @@ func LoadWithProgress(
 		return nil, err
 	}
 
-	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}}
+	r := repository{root: root, dir: root, modules: modules, packages: map[string]bool{}, tests: !scope.SkipTests}
+	if scope.SkipTests {
+		if r.overlay, err = hiddenTests(root); err != nil {
+			return nil, err
+		}
+	}
+
 	if len(modules) == 1 {
 		r.dir = modules[0].dir
 	}
@@ -124,11 +136,13 @@ func (r repository) analyze(
 	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
 	c := collector{
-		root:      r.root,
-		files:     map[string]string{},
-		uses:      map[reference]bool{},
-		values:    map[token.Pos]code{token.NoPos: {}},
-		functions: map[token.Position]domain.Function{},
+		root:       r.root,
+		files:      map[string]string{},
+		uses:       map[reference]bool{},
+		values:     map[token.Pos]code{token.NoPos: {}},
+		functions:  map[token.Position]domain.Function{},
+		fields:     map[token.Position]*pendingField{},
+		satisfying: methodSetsOf(pkgs).satisfying(pkgs),
 	}
 	c.analysis.Unreadable = unreadable
 	c.analysis.Missing = missing
@@ -189,7 +203,7 @@ func resolveFolder(dir string) (string, error) {
 
 func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, error) {
 	config := &packages.Config{
-		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: true,
+		Context: ctx, Mode: loadMode, Dir: r.dir, Tests: r.tests, Overlay: r.overlay,
 		Env: append(exec.CommandContext(ctx, "go").Environ(), noTelemetryUpload),
 	}
 
@@ -221,6 +235,9 @@ func (r repository) load(ctx context.Context) ([]*packages.Package, workspace, e
 		config.Env = append(config.Env, "GOWORK="+work.file())
 		config.BuildFlags = []string{readonly}
 	}
+
+	// -trimpath があると、go は cgo の写しを置き場所によらず使い回し、写しの //line が先に写したフォルダを指す。
+	config.BuildFlags = append(config.BuildFlags, "-trimpath=false")
 
 	patterns := make([]string, 0, len(r.modules))
 	for _, m := range r.modules {
@@ -306,6 +323,9 @@ type collector struct {
 	initials []body
 	values   map[token.Pos]code
 	refs     []pendingRef
+	fields   map[token.Position]*pendingField
+	// satisfying は、interface を満たすために型に求められるメソッドの、宣言の場所（HOT-08）。
+	satisfying map[token.Position]bool
 	// functions は、関数とメソッドの名前を書いた場所ごとの Function。
 	functions map[token.Position]domain.Function
 	analysis  domain.Analysis
@@ -384,8 +404,14 @@ func (c *collector) addSyntax(pkg *packages.Package, syntax *ast.File, files map
 		c.uses[reference{file: src.file, used: used}] = true
 
 		// cgo の写しの構文木は、行と列が元のファイルとずれる
-		if src.syntax == syntax {
-			c.addRef(src, ident, pkg.TypesInfo.Uses[ident], used)
+		if src.syntax != syntax {
+			continue
+		}
+
+		c.addRef(src, ident, pkg.TypesInfo.Uses[ident], used)
+
+		if field, ok := pkg.TypesInfo.Uses[ident].(*types.Var); ok && field.IsField() {
+			c.addFieldUse(src, field, used)
 		}
 	}
 
@@ -426,6 +452,7 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 			}
 
 			function := newFunction(src, decl, fn)
+			function.Satisfies = c.satisfying[src.fset.PositionFor(fn.Pos(), false)]
 			c.analysis.Functions = append(c.analysis.Functions, function)
 			c.functions[src.fset.PositionFor(fn.Pos(), false)] = function
 
@@ -468,6 +495,7 @@ func (c *collector) addValues(src source, decl *ast.GenDecl, info *types.Info) {
 func (c *collector) sorted() *domain.Analysis {
 	a := &c.analysis
 	c.addRefs()
+	c.addFields()
 
 	for ref := range c.uses {
 		if used, _ := locate(ref.used, c.files); used != "" && used != ref.file {
@@ -495,6 +523,8 @@ func (c *collector) sorted() *domain.Analysis {
 	slices.SortStableFunc(a.Calls, func(x, y domain.Call) int { return cmp.Compare(x.File, y.File) })
 	slices.SortStableFunc(a.Entries, func(x, y domain.Entry) int { return cmp.Compare(x.File, y.File) })
 
+	a.NameUses = domain.NameUses(a)
+
 	return a
 }
 
@@ -502,6 +532,8 @@ type source struct {
 	fset   *token.FileSet
 	file   string
 	syntax *ast.File
+	// text は、syntax を読んだファイルの中身。
+	text []byte
 }
 
 // cgo を使うファイルの構文木は写しのもので、行が元のファイルとずれるので、元のファイルを読み直す。
@@ -509,14 +541,23 @@ func readSource(fset *token.FileSet, syntax *ast.File, files map[string]string) 
 	whole := fset.File(syntax.FileStart)
 	file, name := locate(whole, files)
 
-	if file != "" && name != whole.Name() {
+	if file == "" {
+		return source{}, nil
+	}
+
+	if name != whole.Name() {
 		var err error
 		if syntax, err = parser.ParseFile(fset, name, nil, parser.ParseComments); err != nil {
 			return source{}, fmt.Errorf("read %s: %w", file, errSyntax)
 		}
 	}
 
-	return source{fset: fset, file: file, syntax: syntax}, nil
+	text, err := os.ReadFile(name)
+	if err != nil {
+		return source{}, fmt.Errorf("read %s: %w", file, err)
+	}
+
+	return source{fset: fset, file: file, syntax: syntax, text: text}, nil
 }
 
 // cgo が書き換えた写しは、この行からが元の中身で、直前の //line が元のファイルを指す。
@@ -554,7 +595,20 @@ func newFunction(src source, decl *ast.FuncDecl, fn *types.Func) domain.Function
 		StartLine: src.line(decl.Pos()),
 		EndLine:   src.line(decl.End()),
 		Comment:   comment(decl.Doc),
+		Digest:    src.digest(decl),
 	}
+}
+
+// digest は、func から閉じ括弧までの中身の指紋を返す。
+func (s source) digest(decl *ast.FuncDecl) string {
+	start, end := s.fset.PositionFor(decl.Pos(), false).Offset, s.fset.PositionFor(decl.End(), false).Offset
+	if start < 0 || start > end || end > len(s.text) {
+		return ""
+	}
+
+	sum := sha256.Sum256(s.text[start:end])
+
+	return hex.EncodeToString(sum[:])
 }
 
 func newTypes(src source, decl *ast.GenDecl) []domain.Type {
@@ -584,4 +638,28 @@ func newTypes(src source, decl *ast.GenDecl) []domain.Type {
 
 func comment(doc *ast.CommentGroup) string {
 	return strings.TrimSuffix(doc.Text(), "\n")
+}
+
+// hiddenTests は、root の下のテストのファイルを、ビルドしないファイルの中身に置き換えるものを返す。
+// go list は、テストを読まなくてもテストのファイルを読み、名前の順で最初のファイルからパッケージの名前を決め、誤りを本体に入れるからである。
+func hiddenTests(root string) (map[string][]byte, error) {
+	overlay := map[string][]byte{}
+
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case name != root && entry.IsDir() && isUnlisted(entry.Name()):
+			return filepath.SkipDir
+		case !entry.IsDir() && strings.HasSuffix(entry.Name(), "_test.go"):
+			overlay[name] = []byte("//go:build ignore\n\npackage ignore\n")
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find test files: %w", err)
+	}
+
+	return overlay, nil
 }

@@ -89,6 +89,7 @@ export function serviceCode(): CodeResponse {
     types: expected.types.filter((type) => type.file === servicePath).length,
     changed: false,
     definitions,
+    uses: [],
   };
 }
 
@@ -108,6 +109,7 @@ export function sampleCode(file: string): CodeResponse {
     types: types.length,
     changed: false,
     definitions: [],
+    uses: [],
   };
 }
 

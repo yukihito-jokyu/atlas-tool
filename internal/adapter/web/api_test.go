@@ -68,6 +68,7 @@ func TestProjectsAPI(t *testing.T) {
 		{
 			Name: "shop-api", Location: "https://github.com/example/shop-api", State: domain.ProjectAnalyzed,
 			GoVersion: "1.23.0", Files: 27, Finished: time.Date(2026, time.December, 7, 14, 32, 5, 0, tokyo),
+			Stale: true,
 		},
 		{Name: "market-api", Location: "~/work/market-api", State: domain.ProjectNotAnalyzed},
 	}})
@@ -79,7 +80,7 @@ func TestProjectsAPI(t *testing.T) {
 
 	want := `{"projects":[` +
 		`{"name":"shop-api","location":"https://github.com/example/shop-api","state":"analyzed",` +
-		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00"},` +
+		`"goVersion":"1.23.0","files":27,"finished":"2026-12-07T14:32:05+09:00","stale":true},` +
 		`{"name":"market-api","location":"~/work/market-api","state":"notAnalyzed",` +
 		`"goVersion":"","files":0,"finished":""}` +
 		`]}` + "\n"
@@ -695,6 +696,8 @@ func TestDisplayVersion(t *testing.T) {
 }
 
 type projectList struct {
+	settings       map[string]usecase.ProjectSettings
+	settingsErr    error
 	summaries      []usecase.ProjectSummary
 	err            error
 	added          string
@@ -724,15 +727,53 @@ type projectList struct {
 	functionMapErr error
 	chosen         []usecase.FunctionChoice
 	limits         []int
+	entries        map[string]usecase.EntryView
+	entryErr       error
+	entryChoices   []usecase.EntryChoice
+	tours          map[string][]domain.TourFile
+	tourErr        error
 	names          map[string]usecase.Names
 	namesErr       error
 	searches       map[string]usecase.CodeSearch
 	searched       []string
-	searchErr      error
+	// outside は、GoWork が返すフォルダ。
+	outside   []string
+	searchErr error
 	// searching を決めると、SearchCode は、要求がやめられるまで返らない
 	searching     chan struct{}
 	searchStopped chan struct{}
 	changes       *comparisons
+	hotspots      map[string][]domain.Hotspot
+	hotspotsErr   error
+	since         []time.Time
+	marks         []domain.Mark
+	markErr       error
+	read          []string
+	readErr       error
+	orders        map[string]domain.TourOrder
+	orderErr      error
+}
+
+func (p *projectList) Marked(id string, scope domain.MarkScope) ([]domain.Mark, error) {
+	if !slices.Contains(p.registered, id) {
+		return nil, fmt.Errorf("read marks of %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return domain.MarkedIn(p.marks, scope), p.markErr
+}
+
+func (p *projectList) Mark(id string, mark domain.Mark, checked bool) error {
+	if !slices.Contains(p.registered, id) {
+		return fmt.Errorf("mark %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	if p.markErr != nil {
+		return p.markErr
+	}
+
+	p.marks = domain.WithMark(p.marks, mark, checked)
+
+	return nil
 }
 
 func (p *projectList) Files(id string) ([]domain.FileSize, error) {
@@ -780,6 +821,29 @@ func (p *projectList) Add(_ context.Context, location, branch string, skip []str
 	p.adding = append([]string{location, branch}, skip...)
 
 	return p.added, p.addErr
+}
+
+func (p *projectList) Settings(id string) (usecase.ProjectSettings, error) {
+	settings, ok := p.settings[id]
+	if !ok {
+		return usecase.ProjectSettings{}, fmt.Errorf("find project %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	return settings, nil
+}
+
+func (p *projectList) SaveSettings(id string, settings usecase.ProjectSettings) error {
+	if p.settingsErr != nil {
+		return p.settingsErr
+	}
+
+	if _, ok := p.settings[id]; !ok {
+		return fmt.Errorf("save settings of %s: %w", id, usecase.ErrProjectNotFound)
+	}
+
+	p.settings[id] = settings
+
+	return nil
 }
 
 func (p *projectList) Remove(id string) error {

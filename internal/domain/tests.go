@@ -3,6 +3,8 @@ package domain
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // IsTest は、テストのファイルかどうかを返す。
@@ -53,6 +55,26 @@ func TestedFiles(a *Analysis) map[string]bool {
 	}
 
 	return files
+}
+
+// IsTestEntry は、go test の -run で名前を選んで流せる、テストのファイルの関数かを返す。
+// go test と同じく、Test か Fuzz の後が空か小文字でない名前の、レシーバのない関数にする。TestMain は流すものではない。
+// Example は、// Output: がないと選んでも流れず、それは解析の結果からわからないので入れない。
+// 引数の型は見ないので、名前だけが合う関数も入る。
+func (f Function) IsTestEntry() bool {
+	if !f.IsTest() || f.Receiver != "" || f.Name == "TestMain" {
+		return false
+	}
+
+	for _, prefix := range []string{"Test", "Fuzz"} {
+		if rest, ok := strings.CutPrefix(f.Name, prefix); ok {
+			next, _ := utf8.DecodeRuneInString(rest)
+
+			return rest == "" || !unicode.IsLower(next)
+		}
+	}
+
+	return false
 }
 
 func isTestFile(path string) bool {

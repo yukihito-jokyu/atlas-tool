@@ -1,7 +1,9 @@
 Analysis {
   Commit string
+  FromCommit bool
   Condition Condition {
     Skip []string
+    SkipTests bool
     Analyzer string
   }
   GoVersion string
@@ -26,6 +28,8 @@ Analysis {
     StartLine int
     EndLine int
     Comment string
+    Digest string
+    Satisfies bool
   }
   Types []Type {
     Name string
@@ -54,6 +58,20 @@ Analysis {
     Name string
     File string
     Line int
+    Function string
+  }
+  Fields []Field {
+    Name string
+    File string
+    Line int
+    Users []string
+  }
+  NameUses []NameUse {
+    File string
+    Name string
+    Line int
+    Users int
+    Unused bool
     Function string
   }
   Calls []Call {

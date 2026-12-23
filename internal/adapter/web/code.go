@@ -21,6 +21,20 @@ type CodeResponse struct {
 	Changed bool `json:"changed"`
 	// Definitions は、Lines の名前が指す定義。同じ定義は 1 件だけにする。
 	Definitions []CodeDefinition `json:"definitions"`
+	// Uses は、ファイルで宣言した名前を使っているファイルの数と、使われていない関数を、行と名前の順に並べたもの（HOT-08）。
+	Uses []CodeUse `json:"uses"`
+}
+
+// CodeUse は、ファイルで宣言した名前に添える印。
+type CodeUse struct {
+	Name string `json:"name"`
+	Line int    `json:"line"`
+	// Users は、名前を書いた、テスト以外の別のファイルの数。
+	Users int `json:"users"`
+	// Unused は、関数かメソッドが、テストも含めてどこからも使われていないこと。Users は 0 になる。
+	Unused bool `json:"unused"`
+	// Function は、Unused のときの、関数とメソッドの FullName。ほかは空にする。
+	Function string `json:"function"`
 }
 
 // CodeToken は、1 行の中の、同じ種類が続く部分。
@@ -66,7 +80,7 @@ var codeProblems = []struct {
 
 func handleCode(logger *slog.Logger, projects Projects) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		code, err := projects.Code(r.PathValue("id"), r.URL.Query().Get("file"))
+		code, err := projects.Code(r.Context(), r.PathValue("id"), r.URL.Query().Get("file"))
 		if problem := codeProblem(err); problem != "" {
 			// 消えたのか、リポジトリの外を指すリンクなのかを調べられるよう、記録に出す
 			logger.WarnContext(r.Context(), "code not shown", "path", r.URL.Path, "error", err)
@@ -102,6 +116,7 @@ func newCodeResponse(code usecase.Code) CodeResponse {
 		Types:       len(code.Types),
 		Changed:     code.Changed,
 		Definitions: []CodeDefinition{},
+		Uses:        make([]CodeUse, 0, len(code.Uses)),
 	}
 	numbers := map[*domain.Definition]int{}
 
@@ -132,6 +147,12 @@ func newCodeResponse(code usecase.Code) CodeResponse {
 	for _, fn := range code.Functions {
 		res.Functions = append(res.Functions, CodeFunction{
 			FullName: fn.FullName, StartLine: fn.StartLine, EndLine: fn.EndLine,
+		})
+	}
+
+	for _, use := range code.Uses {
+		res.Uses = append(res.Uses, CodeUse{
+			Name: use.Name, Line: use.Line, Users: use.Users, Unused: use.Unused, Function: use.Function,
 		})
 	}
 

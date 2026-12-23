@@ -27,6 +27,9 @@ func TestSavedShapeChangesOnlyWithVersion(t *testing.T) {
 		{"projects", ProjectsVersion, reflect.TypeFor[[]domain.Project]()},
 		{"analysis", AnalysisVersion, reflect.TypeFor[domain.Analysis]()},
 		{"instance", InstanceVersion, reflect.TypeFor[instanceRecord]()},
+		{"marks", MarksVersion, reflect.TypeFor[[]domain.Mark]()},
+		{"read", ReadVersion, reflect.TypeFor[[]string]()},
+		{"order", TourOrderVersion, reflect.TypeFor[domain.TourOrder]()},
 	}
 	for _, shape := range shapes {
 		var b strings.Builder

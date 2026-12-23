@@ -29,10 +29,30 @@ type ProjectStore interface {
 	SaveProjects(projects []domain.Project) error
 	// RemoveAnalysis は、保存した解析結果と、解析を始めた印を消す。なくてもエラーにしない。
 	RemoveAnalysis(id string) error
+	// Marks は、確認した印を返す。保存していなければ空を返す。SaveMarks は、確認した印を置き換え、RemoveMarks は消す。
+	Marks(id string) ([]domain.Mark, error)
+	SaveMarks(id string, marks []domain.Mark) error
+	RemoveMarks(id string) error
+	ReadFileStore
+	TourOrderStore
 	// ReposDir は、GitHub から取得したリポジトリを置くフォルダを返す。まだ作っていないこともある。
 	ReposDir() string
 	// TempDir は、atlas が動いている間だけ使う一時のフォルダを置く場所を返す。ReposDir と同じボリュームにある。
 	TempDir() string
+}
+
+// ReadFileStore は、読む順番で読んだファイルを読み、置き換え、消す（TUR-06）。読むときは、保存していなければ空を返す。
+type ReadFileStore interface {
+	ReadFiles(id string) ([]string, error)
+	SaveReadFiles(id string, files []string) error
+	RemoveReadFiles(id string) error
+}
+
+// TourOrderStore は、利用者が変えた読む順番を読み、置き換え、消す（TUR-06）。読むときは、保存していなければ空を返す。
+type TourOrderStore interface {
+	TourOrder(id string) (domain.TourOrder, error)
+	SaveTourOrder(id string, order domain.TourOrder) error
+	RemoveTourOrder(id string) error
 }
 
 // AnalysisRuns は、この起動で始めた解析の様子を返す。
@@ -53,6 +73,8 @@ type ProjectSummary struct {
 	GoVersion string
 	Files     int
 	Finished  time.Time
+	// Stale は、保存した解析結果の、解析しないフォルダかテストを解析するかが、今の設定と違うこと（SET-05）。
+	Stale bool
 }
 
 // GitProblem は、変更の確認と注意するファイルで git を使えない理由。
@@ -71,6 +93,8 @@ const (
 type ProjectGit struct {
 	Clone           CloneFunc
 	CheckRepository CheckRepositoryFunc
+	ChangeCounts    ChangeCountsFunc
+	OpenCommit      OpenCommitFunc
 }
 
 // ProjectsUsecase は、登録したプロジェクトの一覧を作り、プロジェクトを登録する。
@@ -130,6 +154,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 			summary.GoVersion = analysis.GoVersion
 			summary.Files = len(analysis.Files)
 			summary.Finished = analysis.Finished
+			summary.Stale = !analysis.Condition.Scope().Equal(p.Scope())
 		}
 
 		// 失敗しても前の解析結果は残るので、Go の版などは保存した結果のものを出す
@@ -143,7 +168,7 @@ func (u *ProjectsUsecase) List() ([]ProjectSummary, error) {
 	return summaries, nil
 }
 
-// Remove は、id のプロジェクトを一覧から外す（PRJ-12）。解析していればやめて、止まるのを待ってから、解析結果と解析を始めた印を消す。
+// Remove は、id のプロジェクトを一覧から外す（PRJ-12）。解析していればやめて、止まるのを待ってから、解析結果、解析を始めた印、確認した印、読んだ記録、変えた読む順番を消す。
 // フォルダで追加したプロジェクトのフォルダは消さない。URL から取得したリポジトリは、atlas が保存先に置いた写しなので消す。
 // 登録は結果の後に外すので、結果を消せなければ一覧に残り、もう一度外せる。登録していなければ ErrProjectNotFound を返す。
 func (u *ProjectsUsecase) Remove(id string) error {
@@ -171,6 +196,18 @@ func (u *ProjectsUsecase) Remove(id string) error {
 		return fmt.Errorf("remove %s: %w", id, err)
 	}
 
+	if err = u.saved.RemoveMarks(id); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	if err = u.saved.RemoveReadFiles(id); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
+	if err = u.saved.RemoveTourOrder(id); err != nil {
+		return fmt.Errorf("remove %s: %w", id, err)
+	}
+
 	if err = u.saved.SaveProjects(slices.Delete(slices.Clone(projects), i, i+1)); err != nil {
 		return fmt.Errorf("remove %s: %w", id, err)
 	}
@@ -181,6 +218,66 @@ func (u *ProjectsUsecase) Remove(id string) error {
 		if err = removeInStore(u.repos, project.ID); err != nil {
 			return fmt.Errorf("remove %s: %w", id, err)
 		}
+	}
+
+	return nil
+}
+
+// ProjectSettings は、プロジェクトの設定（SET-03、PRJ-18）。Depth と Period は、空なら初めの値にする。
+type ProjectSettings struct {
+	// Branch は、解析するブランチ。書き方は domain.Project の Branch と同じ。
+	Branch    string
+	Skip      []string
+	SkipTests bool
+	Depth     string
+	Period    domain.ChurnPeriod
+}
+
+// Settings は、id のプロジェクトの設定を返す。登録していなければ ErrProjectNotFound を返す。
+func (u *ProjectsUsecase) Settings(id string) (ProjectSettings, error) {
+	project, err := findProject(u.saved.Projects, id)
+	if err != nil {
+		return ProjectSettings{}, err
+	}
+
+	return ProjectSettings{
+		Branch: project.Branch, Skip: project.Skip, SkipTests: project.SkipTests,
+		Depth: project.Depth, Period: project.Period,
+	}, nil
+}
+
+// SaveSettings は、id のプロジェクトの設定を置き換える。ブランチ、解析しないフォルダ、テストは、次に解析したときに効く。
+// ブランチがあるかは確かめない。なければ、解析が domain.ErrBranchNotFound で失敗する。
+// git がブランチの名前として受けない名前なら ErrBadBranchName を、登録していなければ ErrProjectNotFound を返す。
+func (u *ProjectsUsecase) SaveSettings(id string, settings ProjectSettings) error {
+	branch := strings.TrimSpace(settings.Branch)
+	if branch != "" && !domain.IsBranchName(branch) {
+		return fmt.Errorf("save settings of %s: %w", id, ErrBadBranchName)
+	}
+
+	// 追加や外すのと同時に読んで書き戻すと、その登録が消えるので、1 つずつにする
+	u.adding.Lock()
+	defer u.adding.Unlock()
+
+	projects, err := u.saved.Projects()
+	if err != nil {
+		return fmt.Errorf("save settings of %s: %w", id, err)
+	}
+
+	i := slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
+	if i < 0 {
+		return fmt.Errorf("save settings of %s: %w", id, ErrProjectNotFound)
+	}
+
+	projects = slices.Clone(projects)
+	projects[i].Branch = branch
+	projects[i].Skip = cleanFolders(settings.Skip)
+	projects[i].SkipTests = settings.SkipTests
+	projects[i].Depth = settings.Depth
+	projects[i].Period = settings.Period
+
+	if err = u.saved.SaveProjects(projects); err != nil {
+		return fmt.Errorf("save settings of %s: %w", id, err)
 	}
 
 	return nil

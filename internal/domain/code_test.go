@@ -108,11 +108,15 @@ func TestCodeOf(t *testing.T) {
 
 	a := &Analysis{
 		Functions: []Function{
-			{FullName: "m/a.A", File: "a/a.go", StartLine: 3, EndLine: 5},
-			{FullName: "m/b.B", File: "b/b.go", StartLine: 1, EndLine: 2},
-			{FullName: "m/a.C", File: "a/a.go", StartLine: 7, EndLine: 9},
+			{FullName: "m/a.A", Name: "A", File: "a/a.go", StartLine: 3, EndLine: 5},
+			{FullName: "m/b.B", Name: "B", File: "b/b.go", StartLine: 1, EndLine: 2},
+			{FullName: "m/a.C", Name: "C", File: "a/a.go", StartLine: 7, EndLine: 9},
 		},
 		Types: []Type{{Name: "T", File: "a/a.go", Line: 1}, {Name: "U", File: "b/b.go", Line: 4}},
+		NameUses: []NameUse{
+			{File: "a/a.go", Name: "A", Line: 3, Unused: true},
+			{File: "b/b.go", Name: "B", Line: 1, Unused: true},
+		},
 	}
 
 	got := CodeOf(a, "a/a.go", []byte("package a\n"), openAll)
@@ -120,10 +124,12 @@ func TestCodeOf(t *testing.T) {
 	want := Code{
 		Lines: [][]Token{{{Text: "package a"}}},
 		Functions: []Function{
-			{FullName: "m/a.A", File: "a/a.go", StartLine: 3, EndLine: 5},
-			{FullName: "m/a.C", File: "a/a.go", StartLine: 7, EndLine: 9},
+			{FullName: "m/a.A", Name: "A", File: "a/a.go", StartLine: 3, EndLine: 5},
+			{FullName: "m/a.C", Name: "C", File: "a/a.go", StartLine: 7, EndLine: 9},
 		},
 		Types: []Type{{Name: "T", File: "a/a.go", Line: 1}},
+		// 印は、解析のときに数えた NameUses のうち、そのファイルの分（HOT-08）
+		Uses: []NameUse{{File: "a/a.go", Name: "A", Line: 3, Unused: true}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("CodeOf() = %+v, want %+v", got, want)

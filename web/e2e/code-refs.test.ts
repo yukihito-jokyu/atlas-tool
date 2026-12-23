@@ -52,6 +52,7 @@ function longCode(): CodeResponse {
     types: 1,
     changed: false,
     definitions: [{ file: servicePath, line: nearLine, function: "" }],
+    uses: [],
   };
 }
 

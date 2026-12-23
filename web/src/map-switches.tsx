@@ -1,7 +1,15 @@
 import { DepthMenu } from "./depth-menu";
 import { useImpactView, useTestView } from "./map-views";
 
-function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+export function Switch({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
     <label className="map-switch">
       {label}

@@ -16,17 +16,27 @@ import "./place-list.css";
 import "./map-zoom.css";
 import "./overview.css";
 import "./changes.css";
+import "./entry.css";
 import "./changes-map.css";
 import "./changed-files.css";
+import "./report.css";
+import "./hotspots.css";
+import "./tour.css";
 import "./copy-button.css";
 import "./search.css";
+import "./settings.css";
 import "./toast.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
+import { applyTheme, followOtherTabs } from "./theme";
 import { ToastView } from "./toast-view";
+
+// 中身を描く前に明暗を決め、描いた後に色が替わるのを防ぐ
+applyTheme();
+followOtherTabs();
 
 const rootElement = document.querySelector("#root");
 if (rootElement === null) {

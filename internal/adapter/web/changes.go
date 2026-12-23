@@ -75,6 +75,21 @@ type ChangesResponse struct {
 	// どちらかがあれば、影響も見落としているかもしれない。Unreadable は、nothingReadable で failed のときも入れる。
 	Unreadable []UnreadablePackage `json:"unreadable"`
 	Missing    []string            `json:"missing"`
+	// Tests は、流すテスト（DIF-12）。変更したテストと、変更した関数から届くテストを、depth に関わらず、ファイル、行の順に並べる。
+	// 作業中のフォルダにあるとは限らない、後のコードのテストである。
+	Tests []ChangeTest `json:"tests"`
+	// TestCommand は、tests を流すコマンド。端末に貼れば、どのフォルダからでも、作業中のフォルダのコードで流す。tests がなければ空にする。
+	TestCommand string `json:"testCommand"`
+	// TestRun は、TestCommand から、作業中のフォルダへ移る cd を除いたもの。PR に貼る報告（REP-01）に書く。
+	// 読む人の手元では、作業中のフォルダの場所が違い、場所を書くと、利用者のフォルダの名前が人に伝わる。
+	TestRun string `json:"testRun"`
+}
+
+// ChangeTest は、流すテストの関数。line は、始まる行。
+type ChangeTest struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Name string `json:"name"`
 }
 
 // UnreadablePackage は、読めなかったパッケージと、その理由。コードの中身と、go の出した文は入れない。
@@ -155,6 +170,8 @@ type ChangePlace struct {
 	Callees []int `json:"callees"`
 	// Entries は、この関数が受け付ける入口の、entries の番号。
 	Entries []int `json:"entries"`
+	// Digest は、この関数と、前か後のコードで呼ぶ関数をたどって届く関数の中身の指紋（DIF-11）。確認した印は、これが同じときだけ出す。depth を変えても変わらない。
+	Digest string `json:"digest"`
 }
 
 // ChangeCall は、file の line 行目で、name の関数を呼ぶこと。
@@ -178,6 +195,7 @@ func handleChanges(
 	logger *slog.Logger,
 	status int,
 	read func(ctx context.Context, id string, selected usecase.Selection, limit int) (usecase.Comparison, error),
+	goWork GoWork,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
@@ -194,7 +212,12 @@ func handleChanges(
 			return
 		}
 
-		writeJSON(w, r, logger, status, newChangesResponse(found, limit))
+		var outside []string
+		if len(found.Review.Tests) > 0 {
+			outside = goWork(r.Context(), found.Dir, testFolders(found.Review.Tests))
+		}
+
+		writeJSON(w, r, logger, status, newChangesResponse(found, limit, outside))
 	}
 }
 
@@ -202,7 +225,7 @@ func isWorktree(query url.Values) bool {
 	return query.Get("worktree") == "1"
 }
 
-func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
+func newChangesResponse(found usecase.Comparison, limit int, outside []string) ChangesResponse {
 	review := found.Review
 	res := ChangesResponse{
 		State:       string(found.State),
@@ -224,13 +247,20 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 			Untested: review.Untested(),
 			Entries:  len(review.Entries),
 		},
-		Functions:  newFileFunctions(review.Files),
-		Deeper:     review.Deeper,
-		Places:     make([]ChangePlace, 0, len(review.Places)),
-		Entries:    make([]ChangeEntry, 0, len(review.Entries)),
-		Unread:     append([]string{}, review.Unread...),
-		Unreadable: newUnreadable(review.Unreadable),
-		Missing:    append([]string{}, review.Missing...),
+		Functions:   newFileFunctions(review.Files),
+		Deeper:      review.Deeper,
+		Places:      make([]ChangePlace, 0, len(review.Places)),
+		Entries:     make([]ChangeEntry, 0, len(review.Entries)),
+		Unread:      append([]string{}, review.Unread...),
+		Unreadable:  newUnreadable(review.Unreadable),
+		Missing:     append([]string{}, review.Missing...),
+		Tests:       make([]ChangeTest, 0, len(review.Tests)),
+		TestCommand: testCommand(found.Dir, review.Tests, outside),
+		TestRun:     testRun(review.Tests, outside),
+	}
+
+	for _, test := range review.Tests {
+		res.Tests = append(res.Tests, ChangeTest{File: test.File, Line: test.StartLine, Name: test.Name})
 	}
 
 	if found.State == domain.ProjectAnalyzing {
@@ -261,6 +291,7 @@ func newChangesResponse(found usecase.Comparison, limit int) ChangesResponse {
 			Calls:    calls,
 			Callees:  append([]int{}, place.Callees...),
 			Entries:  append([]int{}, place.Entries...),
+			Digest:   place.Digest,
 		})
 	}
 

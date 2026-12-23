@@ -11,6 +11,7 @@ export type ProjectItem = {
   goVersion: string;
   files: number;
   finished: string;
+  stale?: boolean;
 };
 
 export type ProjectsResponse = {
@@ -19,6 +20,14 @@ export type ProjectsResponse = {
 
 export type GitResponse = {
   problem: string;
+};
+
+export type ProjectSettings = {
+  branch: string;
+  skip: string[] | null;
+  tests: boolean;
+  depth: string;
+  period: string;
 };
 
 export type AddProjectRequest = {
@@ -124,12 +133,21 @@ export type CodeDefinition = {
   function: string;
 };
 
+export type CodeUse = {
+  name: string;
+  line: number;
+  users: number;
+  unused: boolean;
+  function: string;
+};
+
 export type CodeResponse = {
   lines: Array<CodeToken[] | null> | null;
   functions: CodeFunction[] | null;
   types: number;
   changed: boolean;
   definitions: CodeDefinition[] | null;
+  uses: CodeUse[] | null;
 };
 
 export type CodeProblem = {
@@ -191,6 +209,40 @@ export type FunctionMapResponse = {
   depth: number;
   counts: FunctionCounts;
   entries: ReachedEntry[] | null;
+};
+
+export type EntryFunction = {
+  fullName: string;
+  name: string;
+  file: string;
+  line: number;
+};
+
+export type EntryItem = {
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  handler: EntryFunction;
+  middleware: number;
+};
+
+export type EntryStepItem = {
+  number: number;
+  depth: number;
+  first: number;
+  fn: EntryFunction;
+  comment: string;
+  callFile: string;
+  callLine: number;
+};
+
+export type EntryResponse = {
+  entries: EntryItem[] | null;
+  selected: number;
+  steps: EntryStepItem[] | null;
+  tests: EntryFunction[] | null;
+  unsure: EntryFunction[] | null;
 };
 
 export type NamedFile = {
@@ -272,6 +324,7 @@ export type ChangePlace = {
   calls: ChangeCall[] | null;
   callees: number[] | null;
   entries: number[] | null;
+  digest: string;
 };
 
 export type ChangeEntry = {
@@ -290,6 +343,12 @@ export type UnreadablePackage = {
   file?: string;
   line?: number;
   cause?: string;
+};
+
+export type ChangeTest = {
+  file: string;
+  line: number;
+  name: string;
 };
 
 export type ChangesResponse = {
@@ -316,6 +375,9 @@ export type ChangesResponse = {
   unread: string[] | null;
   unreadable: UnreadablePackage[] | null;
   missing: string[] | null;
+  tests: ChangeTest[] | null;
+  testCommand: string;
+  testRun: string;
 };
 
 export type BranchItem = {
@@ -372,4 +434,55 @@ export type FileDiffResponse = {
   hunks: DiffHunk[] | null;
   omitted: number;
   replaced: boolean;
+};
+
+export type HotspotItem = {
+  path: string;
+  users: number;
+  changes: number;
+  tested: boolean;
+  score: string;
+};
+
+export type HotspotsResponse = {
+  period: string;
+  hotspots: HotspotItem[] | null;
+};
+
+export type TourItem = {
+  path: string;
+  reason: string;
+};
+
+export type TourResponse = {
+  files: TourItem[] | null;
+  original: TourItem[] | null;
+};
+
+export type TourOrderRequest = {
+  files: string[] | null;
+  removed: string[] | null;
+};
+
+export type ReadFilesResponse = {
+  files: string[] | null;
+};
+
+export type ReadFileRequest = {
+  file: string;
+};
+
+export type MarkedFunction = {
+  function: string;
+  digest: string;
+};
+
+export type MarksResponse = {
+  functions: MarkedFunction[] | null;
+};
+
+export type MarkRequest = {
+  function: string;
+  checked: boolean;
+  digest?: string;
 };

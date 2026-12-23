@@ -33,6 +33,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[VersionResponse](),
 		reflect.TypeFor[ProjectsResponse](),
 		reflect.TypeFor[GitResponse](),
+		reflect.TypeFor[ProjectSettings](),
 		reflect.TypeFor[AddProjectRequest](),
 		reflect.TypeFor[AddProjectResponse](),
 		reflect.TypeFor[AddProjectProblem](),
@@ -45,6 +46,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[CodeProblem](),
 		reflect.TypeFor[FileMapResponse](),
 		reflect.TypeFor[FunctionMapResponse](),
+		reflect.TypeFor[EntryResponse](),
 		reflect.TypeFor[NamesResponse](),
 		reflect.TypeFor[SearchResponse](),
 		reflect.TypeFor[ChangesResponse](),
@@ -52,6 +54,13 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[ChangedFilesResponse](),
 		reflect.TypeFor[WorktreeFilesResponse](),
 		reflect.TypeFor[FileDiffResponse](),
+		reflect.TypeFor[HotspotsResponse](),
+		reflect.TypeFor[TourResponse](),
+		reflect.TypeFor[TourOrderRequest](),
+		reflect.TypeFor[ReadFilesResponse](),
+		reflect.TypeFor[ReadFileRequest](),
+		reflect.TypeFor[MarksResponse](),
+		reflect.TypeFor[MarkRequest](),
 	)
 	if err != nil {
 		t.Fatal(err)

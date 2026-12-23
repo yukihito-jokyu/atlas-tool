@@ -1,10 +1,12 @@
 import { useCallback, useMemo } from "react";
+import type { ReactNode } from "react";
 
 import { fetchCode } from "./api";
 import type { CodeProblemName } from "./api";
 import type { CodeResponse } from "./api-types";
 import { CodeView } from "./code-view";
 import { useLoaded } from "./loaded";
+import type { Loaded } from "./loaded";
 import { withDeclaredNames } from "./declared-names";
 import { FunctionCounts } from "./function-counts";
 import { usePaneClosed } from "./panes";
@@ -43,8 +45,20 @@ export function MapProblem({ problem }: { problem: CodeProblemName }) {
   return codeClosed || file === "" ? <StateView kind="empty" {...problems[problem]} /> : null;
 }
 
+// 「つながり」のほかの画面で、コードの下に出すもの
+export type CodeLook = { hint: string; foot: ReactNode };
+
+function graphLook(inFunctions: boolean): CodeLook {
+  return inFunctions
+    ? {
+        hint: "下線の名前を押すと、右の図で関数を選びます。型はファイルの単位で開きます。",
+        foot: <FunctionCounts />,
+      }
+    : { hint: "下線の名前を押すと、右の図で定義先のファイルを選びます。", foot: null };
+}
+
 // function の関数の行に色を付ける。function が無ければ line の行を見せる
-function LoadedCode({ code, file }: { code: CodeResponse; file: string }) {
+function LoadedCode({ code, file, look }: { code: CodeResponse; file: string; look?: CodeLook }) {
   const [unit] = useScreenParam("unit", "", () => true);
   const [fn] = useScreenParam("function", "", () => true);
   const [line] = useScreenParam("line", "", () => true);
@@ -74,23 +88,19 @@ function LoadedCode({ code, file }: { code: CodeResponse; file: string }) {
         function: definedFunction,
         line: String(definedLine),
       })}
-      hint={
-        inFunctions
-          ? "下線の名前を押すと、右の図で関数を選びます。型はファイルの単位で開きます。"
-          : "下線の名前を押すと、右の図で定義先のファイルを選びます。"
-      }
-      foot={inFunctions && <FunctionCounts />}
+      {...(look ?? graphLook(inFunctions))}
     />
   );
 }
 
-// URL の file のコードを出す
-export function FileCode({ onRetry, focusRetry }: Retry) {
-  const [project] = useScreenParam("project", "", () => true);
-  const [file] = useScreenParam("file", "", () => true);
-  const load = useCallback(async () => await fetchCode(project, file), [project, file]);
-  const state = useLoaded(load);
+type CodeStateProps = Retry & {
+  state: Loaded<CodeResponse | CodeProblemName>;
+  file: string;
+  show: (code: CodeResponse, file: string) => ReactNode;
+};
 
+// 読んだコードを show で出す。読む間と読めないときは、その旨を出す
+export function CodeState({ state, file, show, onRetry, focusRetry }: CodeStateProps) {
   if (state.kind === "loading") {
     return (
       <StateView kind="loading" label="コードを読み込んでいます">
@@ -112,5 +122,26 @@ export function FileCode({ onRetry, focusRetry }: Retry) {
   if (typeof state.value === "string") {
     return <StateView kind="empty" {...problems[state.value]} />;
   }
-  return <LoadedCode code={state.value} file={file} />;
+  return show(state.value, file);
+}
+
+// file のコードを読み、読めたら show で出す
+export function CodeOf({
+  file,
+  show,
+  ...retry
+}: Retry & { file: string; show: (code: CodeResponse, file: string) => ReactNode }) {
+  const [project] = useScreenParam("project", "", () => true);
+  const load = useCallback(async () => await fetchCode(project, file), [project, file]);
+  return <CodeState {...retry} state={useLoaded(load)} file={file} show={show} />;
+}
+
+// URL の file のコードを出す
+export function FileCode({ look, ...retry }: Retry & { look?: CodeLook }) {
+  const [file] = useScreenParam("file", "", () => true);
+  const show = useCallback(
+    (code: CodeResponse, shown: string) => <LoadedCode code={code} file={shown} look={look} />,
+    [look],
+  );
+  return <CodeOf {...retry} file={file} show={show} />;
 }

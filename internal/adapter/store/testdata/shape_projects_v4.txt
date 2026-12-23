@@ -4,4 +4,7 @@
   URL string
   Branch string
   Skip []string
+  SkipTests bool
+  Depth string
+  Period string
 }

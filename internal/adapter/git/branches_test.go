@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -237,6 +236,24 @@ func TestCommitsBetweenWithAFileNamedLikeTheRange(t *testing.T) {
 	}
 }
 
+// domain.IsBranchName は、git check-ref-format --branch と同じ名前を受ける
+func TestIsBranchNameAgreesWithGit(t *testing.T) {
+	t.Parallel()
+
+	dir := newRepository(t)
+
+	for _, name := range []string{
+		"main", "feature/pay", "日本語", "a.b", "a-", "a/-b", "@", "a@b", "@/x", "a]", "a{", "HEAD/x", "x/HEAD",
+		"release\nnext", "a\tb", "a\x7fb", "a b", "a..b", "a.lock", "a.lock/b", "a/b.lock", ".a", "a/.b", "a.",
+		"a/", "/a", "a//b", "a@{b", "@{-1}", "a\\b", "-a", "-", "a~", "a^", "a:", "a?", "a*", "a[", "HEAD", ".", "..",
+	} {
+		accepted := testGit(t, dir, "check-ref-format", "--branch", name).Run() == nil
+		if got := domain.IsBranchName(name); got != accepted {
+			t.Errorf("IsBranchName(%q) = %v, git check-ref-format --branch accepts it: %v", name, got, accepted)
+		}
+	}
+}
+
 // tangledHistory は、ばらばらの所から分かれ、取り込み合い、日時が前後する履歴を、git fast-import の形で返す。
 func tangledHistory(random *rand.Rand) string {
 	const commits = 60
@@ -268,8 +285,7 @@ func tangledHistory(random *rand.Rand) string {
 func importCommits(t *testing.T, dir, stream string) {
 	t.Helper()
 
-	cmd := exec.CommandContext(t.Context(), "git", "fast-import", "--quiet")
-	cmd.Dir = dir
+	cmd := testGit(t, dir, "fast-import", "--quiet")
 	cmd.Stdin = strings.NewReader(stream)
 
 	if out, err := cmd.CombinedOutput(); err != nil {

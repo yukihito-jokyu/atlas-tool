@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
-import { fetchProjects, startAnalysis } from "./api";
+import { startAnalysis } from "./analysis-api";
+import { fetchProjects } from "./api";
 
 import type { ProjectItem } from "./api-types";
 import {
@@ -19,6 +20,7 @@ import { ProjectSwitch } from "./project-switch";
 import { screenHref, screenTitles, useScreenParam } from "./screens";
 import type { ScreenId } from "./screens";
 import { Search } from "./search";
+import { onSettingsSaved } from "./settings-api";
 import { formatTime } from "./time";
 
 const menuItems: Array<{ id: ScreenId; icon: ReactNode }> = [
@@ -56,7 +58,7 @@ function useProjects(project: string) {
     let stopped = false;
     let latest = 0;
 
-    async function load() {
+    async function load(afterSave = false) {
       latest += 1;
       const mine = latest;
       try {
@@ -66,8 +68,8 @@ function useProjects(project: string) {
           setRead({ project, projects });
         }
       } catch {
-        // 読めなくても画面は使えるので、版と時刻を出さずにおく
-        if (!stopped && mine === latest) {
+        // 読めなくても画面は使えるので、版と時刻を出さずにおく。保存しただけでは結果は変わらないので、保存の後は前の一覧のまま出す
+        if (!stopped && mine === latest && !afterSave) {
           setRead({ project, projects: null });
         }
       }
@@ -82,10 +84,16 @@ function useProjects(project: string) {
     }
     void load();
     globalThis.addEventListener("hashchange", reload);
+    const stopListening = onSettingsSaved((saved) => {
+      if (saved === project) {
+        void load(true);
+      }
+    });
 
     return () => {
       stopped = true;
       globalThis.removeEventListener("hashchange", reload);
+      stopListening();
     };
   }, [project]);
 
@@ -121,7 +129,8 @@ function AnalyzeButton({ project }: { project: string }) {
 function ProjectHeader() {
   const [project] = useScreenParam("project", "", () => true);
   const projects = useProjects(project);
-  const finished = projects?.find(({ name }) => name === project)?.finished ?? "";
+  const item = projects?.find(({ name }) => name === project);
+  const finished = item?.finished ?? "";
 
   return (
     <header className="header">
@@ -132,6 +141,9 @@ function ProjectHeader() {
       {/* 前のプロジェクトの文字、候補、読み込みの結果を引き継がない */}
       <Search key={project} project={project} />
       <div className="header-actions">
+        {/* SET-05。直すのは隣の「解析する」なので、その前に出す */}
+        {/* 後から入れた文だけが読み上げられるので、出していない間も、空の入れ物を置いておく */}
+        <output className="stale-result">{item?.stale === true && "設定を変える前の結果です"}</output>
         {finished !== "" && <span className="last-analyzed">最終解析 {formatTime(finished)}</span>}
         {project === "" ? (
           // プロジェクトを選んでいなければ、「解析しています」が一覧から開くよう案内する

@@ -28,8 +28,10 @@ func DefaultSkippedFolders() []string {
 // ファイルのパスとフォルダは、解析したフォルダからの相対パスで、区切りは / にする。
 type Analysis struct {
 	// Commit は、解析したコミット。未コミットの変更があったときと、git で管理していないフォルダでは、空にする。
-	Commit    string
-	Condition Condition
+	Commit string
+	// FromCommit は、作業中のフォルダでなく、ブランチのコミットを書き出して解析したこと。コードは、Commit から読む。
+	FromCommit bool
+	Condition  Condition
 	// GoVersion は、解析したモジュールの go.mod に書いた go の版のうち、最も新しいもの。どれにも書いていなければ空にする。
 	GoVersion string
 	// Finished は、解析が終わった時刻。
@@ -44,8 +46,12 @@ type Analysis struct {
 	Refs []FileRefs
 	// Definitions は、Refs が指す定義。同じ定義は 1 件だけにする。
 	Definitions []Definition
-	Calls       []Call
-	Entries     []Entry
+	// Fields は、構造体のフィールドのうち、宣言したファイルとは別のファイルで名前を書いたもの（HOT-08）。
+	Fields []Field
+	// NameUses は、Refs、Fields、Calls、Entries から NameUses で数えた、ファイルで宣言した名前の印（HOT-08）。
+	NameUses []NameUse
+	Calls    []Call
+	Entries  []Entry
 	// Requests は、テストが送るリクエスト。ほかのテストの関数から呼ばれる補助の関数が送るものは、呼ぶ側のテストの関数ごとに入れる。
 	Requests []Request
 	// Unreadable は、読めなかったパッケージ。1 つのパッケージは 1 件だけにする。
@@ -58,14 +64,25 @@ type Analysis struct {
 type Condition struct {
 	// Skip は、解析しなかったフォルダ。書き方は Project の Skip と同じ。
 	Skip []string
+	// SkipTests は、テストのファイルを解析しなかったこと。
+	SkipTests bool
 	// Analyzer は、解析したプログラムを見分ける値。わからなければ空にする。
 	Analyzer string
 }
 
+// Equal は、c と other が同じ条件かを返す。
+func (c Condition) Equal(other Condition) bool {
+	return c.Analyzer == other.Analyzer && c.Scope().Equal(other.Scope())
+}
+
+// Scope は、c のうち、プロジェクトの設定で変える範囲を返す。
+func (c Condition) Scope() Scope {
+	return Scope{Skip: c.Skip, SkipTests: c.SkipTests}
+}
+
 // IsOf は、a が、commit を condition で解析したものかを返す。
 func (a *Analysis) IsOf(commit string, condition Condition) bool {
-	return a.Commit == commit && a.Condition.Analyzer == condition.Analyzer &&
-		slices.Equal(a.Condition.Skip, condition.Skip)
+	return a.Commit == commit && a.Condition.Equal(condition)
 }
 
 // Reusable は、commit と condition で解析し直す代わりに、a を使えるかを返す。
@@ -102,6 +119,11 @@ type Function struct {
 	StartLine int
 	EndLine   int
 	Comment   string
+	// Digest は、func から閉じ括弧までの中身の指紋。中身が 1 バイトでも違えば違う値になり、行がずれただけでは変わらない（DIF-11）。
+	Digest string
+	// Satisfies は、メソッドが、読んだパッケージの直下の interface か error のメソッドとして、型に求められていること（HOT-08）。
+	// 標準ライブラリだけが呼ぶ String や ServeHTTP は、呼び出しがつながらないので、これで使われていないとしない。
+	Satisfies bool
 }
 
 // Type は、パッケージの直下で宣言した型。
@@ -142,6 +164,17 @@ type Ref struct {
 	Column int
 	// Definition は、Analysis の Definitions の番号。
 	Definition int
+}
+
+// Field は、構造体のフィールドと、その名前を書いたファイル（HOT-08）。
+// 参照の数は多いので、Ref と違い、書いた場所ではなくファイルだけを持つ。
+type Field struct {
+	Name string
+	File string
+	// Line は、フィールドの名前の行。
+	Line int
+	// Users は、名前を書いた、File とは別のファイル。テストのファイルも含め、パスの順に 1 回ずつ入れる。
+	Users []string
 }
 
 // Definition は、関数、メソッド、パッケージの直下の型の定義。
