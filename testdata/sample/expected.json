@@ -753,78 +753,78 @@
   ],
   "nameUses": {
     "internal/auth/auth.go": [
-      {"name": "Verify", "line": 10, "users": 1, "unused": false}
+      {"name": "Verify", "line": 10, "users": 1, "unused": false, "function": ""}
     ],
     "internal/db/db.go": [
-      {"name": "DB", "line": 9, "users": 1, "unused": false},
-      {"name": "InsertOrder", "line": 18, "users": 1, "unused": false}
+      {"name": "DB", "line": 9, "users": 1, "unused": false, "function": ""},
+      {"name": "InsertOrder", "line": 18, "users": 1, "unused": false, "function": ""}
     ],
     "internal/handler/health.go": [
-      {"name": "Health", "line": 6, "users": 1, "unused": false}
+      {"name": "Health", "line": 6, "users": 1, "unused": false, "function": ""}
     ],
     "internal/handler/middleware.go": [
-      {"name": "Set", "line": 10, "users": 1, "unused": false},
-      {"name": "Order", "line": 11, "users": 1, "unused": false},
-      {"name": "Quote", "line": 12, "users": 1, "unused": false},
-      {"name": "Default", "line": 15, "users": 1, "unused": false},
-      {"name": "Middleware", "line": 22, "users": 1, "unused": false}
+      {"name": "Set", "line": 10, "users": 1, "unused": false, "function": ""},
+      {"name": "Order", "line": 11, "users": 1, "unused": false, "function": ""},
+      {"name": "Quote", "line": 12, "users": 1, "unused": false, "function": ""},
+      {"name": "Default", "line": 15, "users": 1, "unused": false, "function": ""},
+      {"name": "Middleware", "line": 22, "users": 1, "unused": false, "function": ""}
     ],
     "internal/handler/order.go": [
-      {"name": "OrderHandler", "line": 9, "users": 1, "unused": false},
-      {"name": "svc", "line": 10, "users": 1, "unused": false},
-      {"name": "Create", "line": 14, "users": 1, "unused": false}
+      {"name": "OrderHandler", "line": 9, "users": 1, "unused": false, "function": ""},
+      {"name": "svc", "line": 10, "users": 1, "unused": false, "function": ""},
+      {"name": "Create", "line": 14, "users": 1, "unused": false, "function": ""}
     ],
     "internal/handler/quote.go": [
-      {"name": "QuoteHandler", "line": 9, "users": 1, "unused": false},
-      {"name": "Get", "line": 12, "users": 1, "unused": false}
+      {"name": "QuoteHandler", "line": 9, "users": 1, "unused": false, "function": ""},
+      {"name": "Get", "line": 12, "users": 1, "unused": false, "function": ""}
     ],
     "internal/model/item.go": [
-      {"name": "Item", "line": 3, "users": 4, "unused": false},
-      {"name": "Price", "line": 4, "users": 1, "unused": false},
-      {"name": "Qty", "line": 5, "users": 2, "unused": false},
-      {"name": "Subtotal", "line": 8, "users": 1, "unused": false}
+      {"name": "Item", "line": 3, "users": 4, "unused": false, "function": ""},
+      {"name": "Price", "line": 4, "users": 1, "unused": false, "function": ""},
+      {"name": "Qty", "line": 5, "users": 2, "unused": false, "function": ""},
+      {"name": "Subtotal", "line": 8, "users": 1, "unused": false, "function": ""}
     ],
     "internal/model/order.go": [
-      {"name": "Order", "line": 4, "users": 4, "unused": false},
-      {"name": "ID", "line": 5, "users": 3, "unused": false},
-      {"name": "UserID", "line": 6, "users": 3, "unused": false},
-      {"name": "Items", "line": 7, "users": 2, "unused": false},
-      {"name": "Total", "line": 8, "users": 2, "unused": false},
-      {"name": "Status", "line": 9, "users": 1, "unused": false},
-      {"name": "ItemCount", "line": 13, "users": 0, "unused": true},
-      {"name": "IsPaid", "line": 22, "users": 1, "unused": false}
+      {"name": "Order", "line": 4, "users": 4, "unused": false, "function": ""},
+      {"name": "ID", "line": 5, "users": 3, "unused": false, "function": ""},
+      {"name": "UserID", "line": 6, "users": 3, "unused": false, "function": ""},
+      {"name": "Items", "line": 7, "users": 2, "unused": false, "function": ""},
+      {"name": "Total", "line": 8, "users": 2, "unused": false, "function": ""},
+      {"name": "Status", "line": 9, "users": 1, "unused": false, "function": ""},
+      {"name": "ItemCount", "line": 13, "users": 0, "unused": true, "function": "(*shop-api/internal/model.Order).ItemCount"},
+      {"name": "IsPaid", "line": 22, "users": 1, "unused": false, "function": ""}
     ],
     "internal/order/input.go": [
-      {"name": "Input", "line": 10, "users": 2, "unused": false},
-      {"name": "Validate", "line": 15, "users": 1, "unused": false},
-      {"name": "newOrder", "line": 25, "users": 1, "unused": false}
+      {"name": "Input", "line": 10, "users": 2, "unused": false, "function": ""},
+      {"name": "Validate", "line": 15, "users": 1, "unused": false, "function": ""},
+      {"name": "newOrder", "line": 25, "users": 1, "unused": false, "function": ""}
     ],
     "internal/order/price.go": [
-      {"name": "CalcTotal", "line": 6, "users": 2, "unused": false}
+      {"name": "CalcTotal", "line": 6, "users": 2, "unused": false, "function": ""}
     ],
     "internal/order/quote.go": [
-      {"name": "ParseLines", "line": 18, "users": 1, "unused": false},
-      {"name": "Quote", "line": 38, "users": 1, "unused": false}
+      {"name": "ParseLines", "line": 18, "users": 1, "unused": false, "function": ""},
+      {"name": "Quote", "line": 38, "users": 1, "unused": false, "function": ""}
     ],
     "internal/order/repository.go": [
-      {"name": "Repository", "line": 11, "users": 1, "unused": false},
-      {"name": "Save", "line": 12, "users": 1, "unused": false},
-      {"name": "NewService", "line": 23, "users": 1, "unused": false}
+      {"name": "Repository", "line": 11, "users": 1, "unused": false, "function": ""},
+      {"name": "Save", "line": 12, "users": 1, "unused": false, "function": ""},
+      {"name": "NewService", "line": 23, "users": 1, "unused": false, "function": ""}
     ],
     "internal/order/service.go": [
-      {"name": "Service", "line": 12, "users": 2, "unused": false},
-      {"name": "repo", "line": 13, "users": 1, "unused": false},
-      {"name": "payment", "line": 14, "users": 1, "unused": false},
-      {"name": "PlaceOrder", "line": 18, "users": 1, "unused": false}
+      {"name": "Service", "line": 12, "users": 2, "unused": false, "function": ""},
+      {"name": "repo", "line": 13, "users": 1, "unused": false, "function": ""},
+      {"name": "payment", "line": 14, "users": 1, "unused": false, "function": ""},
+      {"name": "PlaceOrder", "line": 18, "users": 1, "unused": false, "function": ""}
     ],
     "internal/payment/client.go": [
-      {"name": "Client", "line": 9, "users": 2, "unused": false},
-      {"name": "baseURL", "line": 10, "users": 1, "unused": false},
-      {"name": "Charge", "line": 14, "users": 1, "unused": false}
+      {"name": "Client", "line": 9, "users": 2, "unused": false, "function": ""},
+      {"name": "baseURL", "line": 10, "users": 1, "unused": false, "function": ""},
+      {"name": "Charge", "line": 14, "users": 1, "unused": false, "function": ""}
     ],
     "internal/payment/post.go": [
-      {"name": "NewClient", "line": 12, "users": 1, "unused": false},
-      {"name": "post", "line": 16, "users": 1, "unused": false}
+      {"name": "NewClient", "line": 12, "users": 1, "unused": false, "function": ""},
+      {"name": "post", "line": 16, "users": 1, "unused": false, "function": ""}
     ]
   },
   "tour": [

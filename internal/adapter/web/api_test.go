@@ -696,6 +696,7 @@ func TestDisplayVersion(t *testing.T) {
 
 type projectList struct {
 	settings       map[string]usecase.ProjectSettings
+	settingsErr    error
 	summaries      []usecase.ProjectSummary
 	err            error
 	added          string
@@ -831,6 +832,10 @@ func (p *projectList) Settings(id string) (usecase.ProjectSettings, error) {
 }
 
 func (p *projectList) SaveSettings(id string, settings usecase.ProjectSettings) error {
+	if p.settingsErr != nil {
+		return p.settingsErr
+	}
+
 	if _, ok := p.settings[id]; !ok {
 		return fmt.Errorf("save settings of %s: %w", id, usecase.ErrProjectNotFound)
 	}
