@@ -1,7 +1,9 @@
 package gosource
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -112,6 +114,29 @@ type Count int
 func (Count) String() int { return 0 }
 
 func Run() {}
+
+type Worker interface {
+	Work() int
+	Ready()
+}
+
+type Base struct{}
+
+func (Base) Work() int { return 1 }
+
+type Job struct{ Base }
+
+func (Job) Ready() {}
+
+var _ Worker = Job{}
+
+type Reader interface{ Read() int }
+
+type Box[T any] struct{ value T }
+
+func (b Box[T]) Read() T { return b.value }
+
+var _ Reader = Box[int]{}
 `,
 	})
 
@@ -125,7 +150,8 @@ func Run() {}
 		satisfies[fn.FullName] = fn.Satisfies
 	}
 
-	// 型パラメーターのある interface と、名前だけが合うメソッドは、求められていないとする
+	// 型パラメーターのある interface と、名前だけが合うメソッドは、求められていないとする。
+	// 埋め込んだ型のメソッドは、埋め込み先の型に求められても、型引数を決めた型に求められても、求められているとする
 	want := map[string]bool{
 		"(example.com/app/core.Name).String":  true,
 		"(*example.com/app/core.Name).Error":  true,
@@ -133,8 +159,38 @@ func Run() {}
 		"(example.com/app/core.Name).Left":    false,
 		"(example.com/app/core.Count).String": false,
 		"example.com/app/core.Run":            false,
+		"(example.com/app/core.Base).Work":    true,
+		"(example.com/app/core.Job).Ready":    true,
+		"(example.com/app/core.Box[T]).Read":  true,
 	}
 	if !reflect.DeepEqual(satisfies, want) {
 		t.Errorf("Satisfies = %v, want %v", satisfies, want)
+	}
+}
+
+// HOT-08。同じ名前のメソッドを持つ interface が多くても、メソッドの数と interface の数の積で遅くならない。
+// どの型も、名前だけが合う interface を満たさない。
+func BenchmarkLoadSameMethodName(b *testing.B) {
+	files := map[string]string{"go.mod": goMod}
+
+	for f := range 200 {
+		var src strings.Builder
+
+		src.WriteString("package p\n")
+
+		for i := f * 4; i < f*4+4; i++ {
+			fmt.Fprintf(&src, "type I%d interface {\n\tRead() int\n\tUnique%d()\n}\n", i, i)
+			fmt.Fprintf(&src, "type T%d struct{}\n\nfunc (T%d) Read() int { return 0 }\n", i, i)
+		}
+
+		files[fmt.Sprintf("p/f%03d.go", f)] = src.String()
+	}
+
+	dir := writeModule(b, files)
+
+	for b.Loop() {
+		if _, err := Load(b.Context(), dir, nil); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

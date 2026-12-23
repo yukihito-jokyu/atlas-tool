@@ -126,13 +126,13 @@ func (r repository) analyze(
 	pkgs, unreadable := r.splitUnreadable(pkgs, skip)
 
 	c := collector{
-		root:      r.root,
-		files:     map[string]string{},
-		uses:      map[reference]bool{},
-		values:    map[token.Pos]code{token.NoPos: {}},
-		functions: map[token.Position]domain.Function{},
-		fields:    map[token.Position]*pendingField{},
-		methods:   methodSetsOf(pkgs),
+		root:       r.root,
+		files:      map[string]string{},
+		uses:       map[reference]bool{},
+		values:     map[token.Pos]code{token.NoPos: {}},
+		functions:  map[token.Position]domain.Function{},
+		fields:     map[token.Position]*pendingField{},
+		satisfying: methodSetsOf(pkgs).satisfying(pkgs),
 	}
 	c.analysis.Unreadable = unreadable
 	c.analysis.Missing = missing
@@ -311,7 +311,8 @@ type collector struct {
 	values   map[token.Pos]code
 	refs     []pendingRef
 	fields   map[token.Position]*pendingField
-	methods  methodSets
+	// satisfying は、interface を満たすために型に求められるメソッドの、宣言の場所（HOT-08）。
+	satisfying map[token.Position]bool
 	// functions は、関数とメソッドの名前を書いた場所ごとの Function。
 	functions map[token.Position]domain.Function
 	analysis  domain.Analysis
@@ -438,7 +439,7 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 			}
 
 			function := newFunction(src, decl, fn)
-			function.Satisfies = c.methods.satisfies(fn)
+			function.Satisfies = c.satisfying[src.fset.PositionFor(fn.Pos(), false)]
 			c.analysis.Functions = append(c.analysis.Functions, function)
 			c.functions[src.fset.PositionFor(fn.Pos(), false)] = function
 

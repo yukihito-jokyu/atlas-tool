@@ -1448,19 +1448,19 @@ func withoutDigests(functions []domain.Function) []domain.Function {
 	return found
 }
 
-func writeModule(t *testing.T, files map[string]string) string {
-	t.Helper()
+func writeModule(tb testing.TB, files map[string]string) string {
+	tb.Helper()
 
-	dir := t.TempDir()
+	dir := tb.TempDir()
 
 	for name, content := range files {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 	}
 
