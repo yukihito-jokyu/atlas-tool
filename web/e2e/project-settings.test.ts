@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { ProjectSettings } from "../src/api-types";
+import { answerChanges, changesHash, sampleChanges } from "./changes-server";
 import { hashParams } from "./file-map-helpers";
 import { answerAll, chooseDepth, chosen, depthButton, functionHash } from "./function-map-helpers";
 import { answerFunctionMap, calcTotal, sampleFunctionMap } from "./function-server";
@@ -161,6 +162,18 @@ test("SET-03。深さの初めの値は、URL に depth がないときのつな
   await expect(depthButton(page)).toHaveText("3 段まで");
   expect(hashParams(page).depth).toBe("3");
   expect(asked.at(-1)?.depth).toBe("3");
+});
+
+test("SET-03。深さの初めの値は、URL に depth がないときの変更の確認の深さにもなる", async ({ page }) => {
+  const asked = await answerChanges(page, () => ({ ...sampleChanges, depth: 1 }));
+  await answerSettings(page, { ...initial, depth: "1" });
+  await page.goto(changesHash);
+
+  await expect(depthButton(page)).toHaveText("1 段だけ");
+  const gets = () => asked.filter((request) => request.startsWith("GET"));
+  await expect.poll(() => gets().length).toBeGreaterThan(0);
+  expect(gets().every((request) => request.startsWith("GET 1"))).toBe(true);
+  expect(hashParams(page).depth).toBeUndefined();
 });
 
 test("URL の depth は、深さの初めの値より優先する", async ({ page }) => {
