@@ -64,6 +64,8 @@ const (
 	RuleReasonYAML RuleReason = "yaml"
 	// RuleReasonDocuments は、--- で文書を 2 つ以上書いたこと。
 	RuleReasonDocuments RuleReason = "documents"
+	// RuleReasonAlias は、アンカー（&a）か別名（*a）を書いたこと。別名は使えない。
+	RuleReasonAlias RuleReason = "alias"
 	// RuleReasonTop は、一番上が、鍵と値の組でないこと。
 	RuleReasonTop RuleReason = "top"
 	// RuleReasonUnknownKey は、書けない鍵を書いたこと。

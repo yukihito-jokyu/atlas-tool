@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
 )
@@ -81,14 +82,6 @@ func TestParseAcceptsOtherWaysToWriteTheSameRules(t *testing.T) {
 				}},
 			},
 		},
-		{
-			name: "an alias as a name",
-			src:  "layers:\n  - &api cmd/api\nrules:\n  - name: *api\n    kind: layer-order\n",
-			want: domain.RuleFile{
-				Layers: [][]string{{"cmd/api"}},
-				Rules:  []domain.Rule{{Name: "cmd/api", Kind: domain.RuleLayerOrder}},
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -123,6 +116,10 @@ func TestParseReportsTheLineAndReasonOfEachMistake(t *testing.T) {
 		{"two documents", "rules:\n  - name: x" + ok + "---\nrules: []\n", problems(4, domain.RuleReasonDocuments)},
 		{"empty file", "", problems(1, domain.RuleReasonRules)},
 		{"only comments", "# rules later\n", problems(1, domain.RuleReasonRules)},
+		{"only ---", "---\n", problems(1, domain.RuleReasonRules)},
+		{"only --- and a comment", "--- # rules later\n", problems(1, domain.RuleReasonRules)},
+		{"only --- and a comment below", "---\n# rules later\n", problems(1, domain.RuleReasonRules)},
+		{"null at the top", "~\n", problems(1, domain.RuleReasonTop)},
 		{"top is a list", "- rules\n", problems(1, domain.RuleReasonTop)},
 		{
 			"unknown top key", "layer:\n  - a\nrules:\n  - name: x" + ok,
@@ -151,12 +148,25 @@ func TestParseReportsTheLineAndReasonOfEachMistake(t *testing.T) {
 			problems(4, domain.RuleReasonLayerTwice),
 		},
 		{
-			"folder in two layers by an alias", "layers:\n  - &a x\n  - *a\nrules:\n  - name: x" + ok,
-			problems(3, domain.RuleReasonLayerTwice),
+			"anchor and alias", "layers:\n  - &a x\n  - *a\nrules:\n  - name: x" + ok,
+			[]domain.RuleProblem{{Line: 2, Reason: domain.RuleReasonAlias}, {Line: 3, Reason: domain.RuleReasonAlias}},
+		},
+		{"anchor without alias", "rules:\n  - name: &n x" + ok, problems(2, domain.RuleReasonAlias)},
+		{
+			"anchor above its value", "rules:\n  - &r\n    name: x" + ok + "  - *r\n",
+			[]domain.RuleProblem{{Line: 2, Reason: domain.RuleReasonAlias}, {Line: 5, Reason: domain.RuleReasonAlias}},
 		},
 		{
-			"alias as deny", "rules:\n  - name: &n a" + ok + "  - name: b\n    deny: *n\n",
-			problems(5, domain.RuleReasonDeny),
+			"aliases on one line", "layers:\n  - &a x\n  - [*a, *a]\nrules:\n  - name: x" + ok,
+			[]domain.RuleProblem{{Line: 2, Reason: domain.RuleReasonAlias}, {Line: 3, Reason: domain.RuleReasonAlias}},
+		},
+		{
+			"anchor under an unknown key", "base: &b x\nrules:\n  - name: x" + ok,
+			[]domain.RuleProblem{{Line: 1, Reason: domain.RuleReasonAlias}},
+		},
+		{
+			"merge key", "rules:\n  - &r\n    name: x" + ok + "  - <<: *r\n    name: y\n",
+			[]domain.RuleProblem{{Line: 2, Reason: domain.RuleReasonAlias}, {Line: 5, Reason: domain.RuleReasonAlias}},
 		},
 		{"too deep", strings.Repeat("[", 100_000), problems(1, domain.RuleReasonYAML)},
 		{"no rules", "layers:\n  - a\n", problems(1, domain.RuleReasonRules)},
@@ -208,6 +218,56 @@ func TestParseReportsTheLineAndReasonOfEachMistake(t *testing.T) {
 
 			if !reflect.DeepEqual(file, domain.RuleFile{}) {
 				t.Errorf("Parse(%q) = %+v, want nothing when there are mistakes", tt.src, file)
+			}
+		})
+	}
+}
+
+func TestParseDoesNotExpandAliases(t *testing.T) {
+	t.Parallel()
+
+	const rules = "rules:\n  - name: x\n    kind: layer-order\n"
+
+	folders := "[f0" + strings.Repeat(", f", 3000) + "]"
+
+	tests := []struct {
+		name string
+		src  string
+		want []domain.RuleProblem
+	}{
+		{
+			"many aliases on one line",
+			"a: &a " + folders + "\nlayers: [*a" + strings.Repeat(", *a", 3000) + "]\n" + rules,
+			[]domain.RuleProblem{{Line: 1, Reason: domain.RuleReasonAlias}, {Line: 2, Reason: domain.RuleReasonAlias}},
+		},
+		{
+			"an alias on each line",
+			"layers:\n  - &l " + folders + "\n" + strings.Repeat("  - *l\n", 3000) + rules,
+			func() []domain.RuleProblem {
+				want := []domain.RuleProblem{}
+				for line := 2; line <= 3002; line++ {
+					want = append(want, domain.RuleProblem{Line: line, Reason: domain.RuleReasonAlias})
+				}
+
+				return want
+			}(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			start := time.Now()
+			_, got := Parse([]byte(tt.src))
+			took := time.Since(start)
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Parse(%d bytes) gave %d problems, want %d", len(tt.src), len(got), len(tt.want))
+			}
+
+			if took > time.Second {
+				t.Errorf("Parse(%d bytes) took %v, want under 1s", len(tt.src), took)
 			}
 		})
 	}
