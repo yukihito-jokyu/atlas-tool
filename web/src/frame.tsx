@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
-import { fetchProjects, startAnalysis } from "./api";
+import { startAnalysis } from "./analysis-api";
+import { fetchProjects } from "./api";
 
 import type { ProjectItem } from "./api-types";
 import {

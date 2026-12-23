@@ -8,7 +8,7 @@ import { hashParams } from "./file-map-helpers";
 import { answerAll, chooseDepth, chosen, depthButton, functionHash } from "./function-map-helpers";
 import { answerFunctionMap, calcTotal, sampleFunctionMap } from "./function-server";
 import { answer as answerHotspots, hash as hotspotHash, sampleResponse } from "./hotspots-server";
-import { answer as answerProjects, newApi, shopApi } from "./project-server";
+import { answer as answerProjects, newApi, serverError, shopApi } from "./project-server";
 
 const noContent = 204;
 const settingsAPI = "/api/projects/shop-api/settings";
@@ -112,9 +112,12 @@ test("保存できなければ、その理由を出す", async ({ page }) => {
 
 // 1 つ目の PUT を、release を呼ぶまで止める。送られた順ではなく、終わった順に覚えるので、遅れた保存が後の保存を上書きすると、それが残る
 async function holdFirstSave(page: Page) {
-  const server = { settings: initial, puts: 0, release: () => {} };
-  const held = new Promise<void>((resolve) => {
-    server.release = resolve;
+  const server = { settings: initial, puts: 0, release: (): boolean => false };
+  const held = new Promise((resolve) => {
+    server.release = () => {
+      resolve(true);
+      return true;
+    };
   });
   await page.route(settingsAPI, async (route) => {
     if (route.request().method() !== "PUT") {
@@ -151,7 +154,7 @@ test("開き直しても、前に開いたときの保存が終わってから�
   // 直す前は、保存が止まっている間に設定を読んで出していた。直した後は、保存が終わるまで出さない
   await testsSwitch(page)
     .waitFor({ timeout: 1000 })
-    .catch(() => undefined);
+    .catch(() => null);
   server.release();
   await testsSwitch(page).click();
 
@@ -161,7 +164,7 @@ test("開き直しても、前に開いたときの保存が終わってから�
 test("解析しないフォルダを変えてすぐ「解析する」を押すと、保存してから解析を頼む", async ({ page }) => {
   await answerProjects(page, [shopApi]);
   const server = await holdFirstSave(page);
-  const analyzed: (string[] | null)[] = [];
+  const analyzed: Array<string[] | null> = [];
   await page.route("/api/projects/shop-api/analysis", async (route) => {
     if (route.request().method() === "POST") {
       analyzed.push(server.settings.skip);
@@ -177,7 +180,7 @@ test("解析しないフォルダを変えてすぐ「解析する」を押す�
     .waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/analysis"), {
       timeout: 1000,
     })
-    .catch(() => undefined);
+    .catch(() => null);
   server.release();
 
   await expect.poll(() => analyzed).toStrictEqual([["internal/db/"]]);
@@ -192,7 +195,7 @@ test("解析しないフォルダを保存できなければ、同じ値でも�
       return;
     }
     puts.push(route.request().postDataJSON() as ProjectSettings);
-    await route.fulfill({ status: puts.length === 1 ? 500 : noContent });
+    await route.fulfill({ status: puts.length === 1 ? serverError : noContent });
   });
   await page.goto("/#/project-settings?project=shop-api");
 
@@ -201,21 +204,26 @@ test("解析しないフォルダを保存できなければ、同じ値でも�
   await expect(page.getByRole("alert")).toBeVisible();
   await skipInput(page).press("Enter");
 
-  await expect.poll(() => puts.length).toBe(2);
-  expect(puts[1]).toStrictEqual({ ...initial, skip: ["internal/db/"] });
+  await expect
+    .poll(() => puts)
+    .toStrictEqual([
+      { ...initial, skip: ["internal/db/"] },
+      { ...initial, skip: ["internal/db/"] },
+    ]);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("幅 320px でも、区切りのない長いプロジェクトの名前を折り返して収める", async ({ page }) => {
-  const name = "verylongrepositoryname".repeat(4);
-  await page.setViewportSize({ width: 320, height: 900 });
+  const name = "verylongrepositorynameverylongrepositorynameverylongrepositorynameverylongrepositoryname";
+  const width = 320;
+  await page.setViewportSize({ width, height: 900 });
   await answerProjects(page, [{ ...shopApi, name }]);
   await page.route(`/api/projects/${name}/settings`, (route) => route.fulfill({ json: initial }));
   await page.goto(`/#/project-settings?project=${name}`);
 
   const box = await page.locator(".project-settings-title").getByText(name).boundingBox();
   expect(box?.x).toBeGreaterThanOrEqual(0);
-  expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(320);
+  expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(width);
 });
 
 test("SET-04。設定から一覧から外すと、確かめてから外し、一覧へ移る", async ({ page }) => {

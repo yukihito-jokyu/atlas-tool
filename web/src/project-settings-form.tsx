@@ -14,15 +14,19 @@ function useSaved(project: string, saved: ProjectSettings) {
   const [settings, setSettings] = useState(saved);
   const [failed, setFailed] = useState(false);
 
+  async function send(next: ProjectSettings) {
+    try {
+      await saveSettings(project, next);
+      setFailed(false);
+      showToast("保存しました。解析しないフォルダとテストは、次に解析したときに効きます");
+    } catch {
+      setFailed(true);
+    }
+  }
+
   function save(next: ProjectSettings) {
     setSettings(next);
-    saveSettings(project, next).then(
-      () => {
-        setFailed(false);
-        showToast("保存しました。解析しないフォルダとテストは、次に解析したときに効きます");
-      },
-      () => setFailed(true),
-    );
+    void send(next);
   }
 
   return { settings, failed, save };

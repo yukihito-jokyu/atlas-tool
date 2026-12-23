@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { readAnalysis } from "./api";
+import { readAnalysis } from "./analysis-api";
 import { defaultProjectSettings, ProjectDefaultsContext } from "./project-defaults";
 import type { ProjectDefaults } from "./project-defaults";
 import { ProjectSettings } from "./project-settings";

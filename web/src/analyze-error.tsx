@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { fetchProjects, isFromURL, readAnalysis, startAnalysis } from "./api";
+import { readAnalysis, startAnalysis } from "./analysis-api";
+import { fetchProjects, isFromURL } from "./api";
 import type { AnalysisResponse } from "./api-types";
 import { ErrorIcon } from "./icons";
 import { screenHref, useScreenParam } from "./screens";
