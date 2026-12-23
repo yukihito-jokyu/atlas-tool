@@ -253,16 +253,8 @@
   border-radius: var(--radius-lg);
 }
 
-.hotspot-actions-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-md);
-  margin-bottom: var(--space-sm);
-}
-
 .hotspot-actions h2 {
-  margin: 0;
+  margin: 0 0 var(--space-sm);
   min-width: 0;
   font-size: 17px;
   line-height: 1.4;
@@ -270,7 +262,12 @@
   overflow-wrap: anywhere;
 }
 
-.hotspot-actions-head span,
+.hotspot-actions h2 span {
+  margin-left: var(--space-sm);
+  font-weight: 400;
+}
+
+.hotspot-actions h2 span,
 .hotspot-action-text,
 .hotspot-actions-none {
   font-size: 13px;

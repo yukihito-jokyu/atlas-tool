@@ -19,7 +19,7 @@ async function open(page: Page, file: string, code: (file: string) => CodeRespon
 }
 
 function actions(page: Page) {
-  return page.getByRole("region", { name: /でできること$/u });
+  return page.getByRole("region", { name: /でできること/u });
 }
 
 // できることごとに「題: 説明」を返す
@@ -38,7 +38,7 @@ test("テストがなく、使われていない関数があるファイルで�
 
   // 画面案 Fin-Hotspot の文
   const found = actions(page);
-  await expect(found.getByRole("heading", { name: "model/order.go でできること" })).toBeVisible();
+  await expect(found.getByRole("heading", { name: "model/order.go でできること 2件" })).toBeVisible();
   await expect(found.getByText("2件")).toBeVisible();
   await expect
     .poll(async () => await actionsOf(page))
@@ -70,7 +70,7 @@ test("テストがあり、使われていない関数もないファイルで�
   await open(page, pricePath);
 
   const found = actions(page);
-  await expect(found.getByRole("heading", { name: "order/price.go でできること" })).toBeVisible();
+  await expect(found.getByRole("heading", { name: "order/price.go でできること 0件" })).toBeVisible();
   await expect(found.getByText("0件")).toBeVisible();
   await expect(found.getByText("テストがあり、使われていない関数もありません。")).toBeVisible();
   await expect(found.getByRole("listitem")).toHaveCount(0);
@@ -171,6 +171,6 @@ test("ほかのファイルを選ぶと、そのファイルのできること�
   await expect(actions(page).getByText("2件")).toBeVisible();
 
   await page.getByRole("button", { name: pricePath }).click();
-  await expect(actions(page).getByRole("heading", { name: "order/price.go でできること" })).toBeVisible();
+  await expect(actions(page).getByRole("heading", { name: "order/price.go でできること 0件" })).toBeVisible();
   await expect(actions(page).getByText("0件")).toBeVisible();
 });

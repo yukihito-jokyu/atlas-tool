@@ -59,10 +59,10 @@ export function HotspotActions({ hotspot, code }: { hotspot: HotspotItem; code: 
   const name = hotspot.path.split("/").slice(-nameParts).join("/");
   return (
     <section className="hotspot-actions" aria-labelledby="hotspot-actions-title">
-      <div className="hotspot-actions-head">
-        <h2 id="hotspot-actions-title">{name} でできること</h2>
-        <span>{actions.length.toLocaleString()}件</span>
-      </div>
+      {/* 件数も見出しの名前に入れ、見出しでたどったときにも聞こえるようにする */}
+      <h2 id="hotspot-actions-title">
+        {name} でできること <span>{actions.length.toLocaleString()}件</span>
+      </h2>
       {actions.length === 0 ? (
         <p className="hotspot-actions-none">{noneText(code)}</p>
       ) : (
