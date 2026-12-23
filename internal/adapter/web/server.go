@@ -35,6 +35,8 @@ func Serve(ctx context.Context, logger *slog.Logger, ln net.Listener, token stri
 	mux.HandleFunc("GET /api/projects", handleProjects(logger, api.Projects))
 	mux.HandleFunc("POST /api/projects", handleAddProject(logger, api.Projects))
 	mux.HandleFunc("DELETE /api/projects/{id}", handleRemoveProject(logger, api.Projects))
+	mux.HandleFunc("GET /api/projects/{id}/settings", handleSettings(logger, api.Settings))
+	mux.HandleFunc("PUT /api/projects/{id}/settings", handleSaveSettings(logger, api.Settings))
 	mux.HandleFunc("GET /api/projects/{id}/git", handleGit(logger, api.Projects))
 	mux.HandleFunc("GET /api/projects/{id}/packages", handlePackages(logger, api.Projects))
 	mux.HandleFunc("GET /api/projects/{id}/files", handleFiles(logger, api.Projects))

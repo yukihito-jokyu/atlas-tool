@@ -203,7 +203,7 @@ func (u *CompareUsecase) Read(ctx context.Context, id string, selected Selection
 	}
 
 	// 解析は結果を保存してから終わるので、様子を先に読めば、間に終わっても保存した結果を読める
-	switch state, progress, failed := u.requested(id, found.commits); state {
+	switch state, progress, failed := u.requested(project, found.commits); state {
 	case domain.ProjectFailed:
 		return failedAnalysis(found, failed), nil
 	case domain.ProjectAnalyzing:
@@ -434,7 +434,7 @@ func (u *CompareUsecase) saved(project domain.Project, end domain.ChangeEnd, com
 }
 
 func (u *CompareUsecase) condition(project domain.Project) domain.Condition {
-	return domain.Condition{Skip: project.Skip, Analyzer: u.analyzer}
+	return project.Condition(u.analyzer)
 }
 
 // failedComparison は、利用者に見分けて出す理由なら失敗した Comparison を、ほかの理由なら err を返す。

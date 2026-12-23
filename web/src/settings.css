@@ -96,3 +96,138 @@
   border-radius: 50%;
   background: var(--ink);
 }
+
+.project-settings {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+/* 読み込んだ後のカードは、読み直しのための外側の要素の中に並ぶ */
+.project-settings > .reload-holder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.project-settings h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.project-settings-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+
+.project-settings .project-settings-title h2 {
+  margin: 0;
+}
+
+/* 区切りのない長い名前も、狭い幅で右へはみ出さないよう、どこでも折り返す */
+.project-settings-title .settings-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-settings-skip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--space-sm);
+}
+
+.project-settings-skip label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.project-settings-skip input {
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.project-settings-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 60px;
+  border-top: 1px solid var(--hairline);
+}
+
+.project-settings-name {
+  flex: 1;
+  font-size: 16px;
+}
+
+/* 画面案のトグル。押せる大きさを保つよう、つまみの外側も押せる行の label に入れる */
+.project-settings-switch {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--edge);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.project-settings-switch::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.project-settings-switch:checked {
+  justify-content: flex-end;
+  background: var(--ink);
+}
+
+.project-settings-problem {
+  margin: var(--space-sm) 0 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.project-settings-remove {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.project-settings-remove-button {
+  box-sizing: border-box;
+  height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--danger);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.project-settings-link {
+  font-size: 14px;
+  color: var(--link);
+}

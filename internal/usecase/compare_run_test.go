@@ -138,13 +138,13 @@ func TestOneAtATimeShowsTheWaitingAnalysis(t *testing.T) {
 		c, stuck := newStuck(t)
 		steps := newSteppedLoad(c.repository)
 		load := OneAtATime(func(
-			ctx context.Context, dir string, skip []string, report func(domain.Progress),
+			ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 		) (*domain.Analysis, error) {
 			if dir == c.projects[0].Dir {
-				return steps.load(ctx, dir, skip, report)
+				return steps.load(ctx, dir, scope, report)
 			}
 
-			return stuck.load(ctx, dir, skip, report)
+			return stuck.load(ctx, dir, scope, report)
 		})
 		comparisons := startComparing(t, c, load, nil)
 		analyses := startWorking(t, c.repository, load, nil)
@@ -183,20 +183,23 @@ func TestOneAtATimeStopsWaitingWhenCanceled(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		load := OneAtATime(func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
-			<-release
+		load := OneAtATime(
+			func(context.Context, string, domain.Scope, func(domain.Progress)) (*domain.Analysis, error) {
+				<-release
 
-			return &domain.Analysis{}, nil
-		})
+				return &domain.Analysis{}, nil
+			},
+		)
 
-		go load(t.Context(), "", nil, func(domain.Progress) {}) //nolint:errcheck // 枠をふさぐだけ
+		go load(t.Context(), "", domain.Scope{}, func(domain.Progress) {}) //nolint:errcheck // 枠をふさぐだけ
 
 		synctest.Wait()
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 
-		if _, err := load(ctx, "", nil, func(domain.Progress) {}); !errors.Is(err, context.DeadlineExceeded) {
+		_, err := load(ctx, "", domain.Scope{}, func(domain.Progress) {})
+		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("load() = %v, want %v", err, context.DeadlineExceeded)
 		}
 

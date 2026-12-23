@@ -210,7 +210,7 @@ func TestFailedAnalysisKeepsTheReasonAndThePreviousResult(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+		load := func(context.Context, string, domain.Scope, func(domain.Progress)) (*domain.Analysis, error) {
 			time.Sleep(time.Minute)
 
 			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
@@ -260,7 +260,7 @@ func TestFailedAnalysisReturnsThePreviousResultSavedAfterStart(t *testing.T) {
 		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app"}}
 
 		saved := make(chan struct{})
-		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+		load := func(context.Context, string, domain.Scope, func(domain.Progress)) (*domain.Analysis, error) {
 			<-saved
 
 			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
@@ -297,7 +297,7 @@ func TestAnalysisOfTheCurrentBranchShowsTheWorkingFolder(t *testing.T) {
 		r.projects = []domain.Project{{ID: "p1", Dir: "/src/app", Branch: "main"}}
 		r.branches = map[string]string{"main": ""}
 
-		load := func(context.Context, string, []string, func(domain.Progress)) (*domain.Analysis, error) {
+		load := func(context.Context, string, domain.Scope, func(domain.Progress)) (*domain.Analysis, error) {
 			return nil, fmt.Errorf("load: %w", domain.ErrNoGoMod)
 		}
 		u := startWorking(t, r, load, nil)
@@ -324,7 +324,7 @@ func TestStoppingRemovesTheWrittenOutFilesBeforeWorkReturns(t *testing.T) {
 	r.projects = []domain.Project{{ID: "p1", Dir: "/src/app", Branch: "feature"}}
 
 	loading := make(chan struct{})
-	load := func(ctx context.Context, _ string, _ []string, _ func(domain.Progress)) (*domain.Analysis, error) {
+	load := func(ctx context.Context, _ string, _ domain.Scope, _ func(domain.Progress)) (*domain.Analysis, error) {
 		close(loading)
 		<-ctx.Done()
 
@@ -634,7 +634,7 @@ func newSteppedLoad(r *repository) *steppedLoad {
 }
 
 func (s *steppedLoad) load(
-	ctx context.Context, dir string, skip []string, report func(domain.Progress),
+	ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 ) (*domain.Analysis, error) {
 	s.loads++
 
@@ -650,7 +650,7 @@ func (s *steppedLoad) load(
 		}
 	}
 
-	return s.r.load(ctx, dir, skip, report)
+	return s.r.load(ctx, dir, scope, report)
 }
 
 func (s *steppedLoad) finish() {

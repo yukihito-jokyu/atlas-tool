@@ -113,17 +113,82 @@ func TestAnalyzeFolderOutsideGit(t *testing.T) {
 	}
 }
 
+// SET-03。設定で解析しないフォルダとテストを変えて解析し直すと、同じコミットでも、結果から消える
+func TestAnalyzeAgainFollowsTheProjectSettings(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module example.com/app\n\ngo 1.23\n")
+	write(t, dir, "main.go", "package main\n\nimport \"example.com/app/internal/db\"\n\nfunc main() { db.Open() }\n")
+	write(t, dir, "main_test.go", "package main\n\nimport \"testing\"\n\nfunc TestMain(t *testing.T) { main() }\n")
+
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, dir, filepath.Join("internal", "db", "db.go"), "package db\n\nfunc Open() {}\n")
+	runGit(t, dir, "init", "-q", "-b", "main")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", "first")
+
+	saved := store.New(t.TempDir())
+
+	project := domain.Project{ID: "app", Dir: dir, Skip: domain.DefaultSkippedFolders()}
+	if err := saved.SaveProjects([]domain.Project{project}); err != nil {
+		t.Fatal(err)
+	}
+
+	analyses := usecase.NewAnalyzeUsecase(saved, gosource.LoadWithProgress, usecase.Git{
+		Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update,
+	}, "test", time.Now)
+	projects := usecase.NewProjectsUsecase(saved, gosource.FindGoMod, usecase.ProjectGit{}, "", analyses)
+
+	open := func() []string {
+		t.Helper()
+
+		list, err := saved.Projects()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		analysis, err := analyses.Open(t.Context(), list[0], func(domain.Progress) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var files []string
+		for _, f := range analysis.Files {
+			files = append(files, f.Path)
+		}
+
+		return files
+	}
+
+	if got, want := open(), []string{"internal/db/db.go", "main.go", "main_test.go"}; !slices.Equal(got, want) {
+		t.Fatalf("files before = %v, want %v", got, want)
+	}
+
+	settings := usecase.ProjectSettings{Skip: []string{"vendor/", "testdata/", "internal/db/"}, SkipTests: true}
+	if err := projects.SaveSettings("app", settings); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := open(), []string{"main.go"}; !slices.Equal(got, want) {
+		t.Errorf("files after = %v, want %v", got, want)
+	}
+}
+
 // openTwice は、dir のプロジェクトを 2 回開き、解析した回数を返す。
 func openTwice(t *testing.T, dir string) int {
 	t.Helper()
 
 	loads := 0
 	load := func(
-		ctx context.Context, dir string, skip []string, report func(domain.Progress),
+		ctx context.Context, dir string, scope domain.Scope, report func(domain.Progress),
 	) (*domain.Analysis, error) {
 		loads++
 
-		return gosource.LoadWithProgress(ctx, dir, skip, report)
+		return gosource.LoadWithProgress(ctx, dir, scope, report)
 	}
 	u := usecase.NewAnalyzeUsecase(store.New(t.TempDir()), load, usecase.Git{
 		Commit: git.Commit, Branch: git.BranchCommit, Export: git.Export, Update: git.Update,

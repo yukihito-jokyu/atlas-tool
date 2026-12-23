@@ -22,13 +22,15 @@ import (
 
 // 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
 const (
-	AnalysisVersion  uint32 = 5
-	ProjectsVersion  uint32 = 3
+	AnalysisVersion  uint32 = 6
+	ProjectsVersion  uint32 = 4
 	MarksVersion     uint32 = 2
 	ReadVersion      uint32 = 1
 	TourOrderVersion uint32 = 1
 	// 中身の指紋のない印の版。今の中身と照らせないので、読むと空にする（DIF-11）
 	marksVersionWithoutDigest uint32 = 1
+	// プロジェクトの設定（SET-03）のない一覧の版。足したフィールドは、空のときに初めの値になるので、そのまま読む
+	projectsVersionWithoutSettings uint32 = 3
 )
 
 const (
@@ -206,9 +208,18 @@ func (s *Store) SaveProjects(projects []domain.Project) error {
 func (s *Store) Projects() ([]domain.Project, error) {
 	var projects []domain.Project
 
-	err := load(filepath.Join(s.dir, projectsFile), ProjectsVersion, &projects)
+	path := filepath.Join(s.dir, projectsFile)
+
+	err := load(path, ProjectsVersion, &projects)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
+	}
+
+	if errors.Is(err, errVersion) {
+		var old []domain.Project
+		if load(path, projectsVersionWithoutSettings, &old) == nil {
+			return old, nil
+		}
 	}
 
 	if err != nil {
