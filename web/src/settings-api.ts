@@ -4,7 +4,9 @@ const badRequest = 400;
 const notFound = 404;
 
 // 画面が送る設定で 400 になるのは、git がブランチの名前として受けない名前だけ
-export class BadBranchError extends Error {}
+export class BadBranchError extends Error {
+  override name = "BadBranchError";
+}
 
 // 送った順に保存先に残るよう、プロジェクトごとに 1 つずつ送る。画面を開き直しても前の保存を待つよう、画面の外に持つ
 const saving = new Map<string, Promise<void>>();
