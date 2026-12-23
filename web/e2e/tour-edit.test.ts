@@ -122,6 +122,29 @@ test("つまみを押したまま動かすと、その位置へ移る", async ({
   );
 });
 
+test("窓の外でボタンを離して、ボタンを押さずに戻ってきたら、動かすのを終える", async ({ page }) => {
+  await open(page);
+  await startEditing(page);
+  const handle = editor(page).getByRole("button", { name: `${main} を動かす` });
+  const from = await handle.boundingBox();
+  const to = await rows(page).nth(third).boundingBox();
+  if (from === null || to === null) {
+    throw new Error("rows are not shown");
+  }
+  await page.mouse.move(from.x + from.width / half, from.y + from.height / half);
+  await page.mouse.down();
+
+  // 窓の外で離すと pointerup が届かず、戻ってきたときの動きは、ボタンを押していない
+  await page.evaluate(
+    (y) => globalThis.dispatchEvent(new PointerEvent("pointermove", { buttons: 0, clientY: y })),
+    to.y + to.height - inside,
+  );
+  await page.mouse.move(from.x + from.width / half, to.y + to.height - inside, { steps: dragSteps });
+  await page.mouse.up();
+
+  await expect(rows(page).locator(".tour-edit-file")).toHaveText(paths.map((path, i) => `${i + 1}. ${path}`));
+});
+
 test("保存した順番も、「初めの順番に戻す」で、解析した順番に戻せる", async ({ page }) => {
   const { arranged } = await open(page);
   await startEditing(page);

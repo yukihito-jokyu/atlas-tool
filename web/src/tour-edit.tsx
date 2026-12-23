@@ -94,18 +94,25 @@ function useHandle(
     ).length;
   };
   const drag = (path: string) => {
-    const follow = (event: globalThis.PointerEvent) => latest.current(path, targetAt(path, event.clientY), null);
-    const stop = () => {
-      globalThis.removeEventListener("pointermove", follow);
-      globalThis.removeEventListener("pointerup", stop);
-      globalThis.removeEventListener("pointercancel", stop);
+    const ended = new AbortController();
+    const stop = () => ended.abort();
+    // 窓の外でボタンを離すと pointerup が届かないので、ボタンを押していない動きが来たら終える
+    const follow = (event: globalThis.PointerEvent) => {
+      if (event.buttons === 0) {
+        stop();
+        return;
+      }
+      latest.current(path, targetAt(path, event.clientY), null);
     };
-    globalThis.addEventListener("pointermove", follow);
-    globalThis.addEventListener("pointerup", stop);
-    globalThis.addEventListener("pointercancel", stop);
+    globalThis.addEventListener("pointermove", follow, { signal: ended.signal });
+    globalThis.addEventListener("pointerup", stop, { signal: ended.signal });
+    globalThis.addEventListener("pointercancel", stop, { signal: ended.signal });
   };
   return (path: string, at: number) => ({
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0) {
+        return;
+      }
       event.preventDefault();
       drag(path);
     },
