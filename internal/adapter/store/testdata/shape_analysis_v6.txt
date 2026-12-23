@@ -27,6 +27,7 @@ Analysis {
     EndLine int
     Comment string
     Digest string
+    Satisfies bool
   }
   Types []Type {
     Name string
@@ -56,6 +57,12 @@ Analysis {
     File string
     Line int
     Function string
+  }
+  Fields []Field {
+    Name string
+    File string
+    Line int
+    Users []string
   }
   Calls []Call {
     Caller string

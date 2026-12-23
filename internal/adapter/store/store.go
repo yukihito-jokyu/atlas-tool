@@ -22,7 +22,7 @@ import (
 
 // 保存の形の版。保存する型を変えたら上げる。解析結果の型が変わっても、プロジェクトの一覧を読めるように分ける。
 const (
-	AnalysisVersion uint32 = 5
+	AnalysisVersion uint32 = 6
 	ProjectsVersion uint32 = 3
 	MarksVersion    uint32 = 2
 	// 中身の指紋のない印の版。今の中身と照らせないので、読むと空にする（DIF-11）

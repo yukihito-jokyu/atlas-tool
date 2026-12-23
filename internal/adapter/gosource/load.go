@@ -131,6 +131,8 @@ func (r repository) analyze(
 		uses:      map[reference]bool{},
 		values:    map[token.Pos]code{token.NoPos: {}},
 		functions: map[token.Position]domain.Function{},
+		fields:    map[token.Position]*pendingField{},
+		methods:   methodSetsOf(pkgs),
 	}
 	c.analysis.Unreadable = unreadable
 	c.analysis.Missing = missing
@@ -308,6 +310,8 @@ type collector struct {
 	initials []body
 	values   map[token.Pos]code
 	refs     []pendingRef
+	fields   map[token.Position]*pendingField
+	methods  methodSets
 	// functions は、関数とメソッドの名前を書いた場所ごとの Function。
 	functions map[token.Position]domain.Function
 	analysis  domain.Analysis
@@ -386,8 +390,14 @@ func (c *collector) addSyntax(pkg *packages.Package, syntax *ast.File, files map
 		c.uses[reference{file: src.file, used: used}] = true
 
 		// cgo の写しの構文木は、行と列が元のファイルとずれる
-		if src.syntax == syntax {
-			c.addRef(src, ident, pkg.TypesInfo.Uses[ident], used)
+		if src.syntax != syntax {
+			continue
+		}
+
+		c.addRef(src, ident, pkg.TypesInfo.Uses[ident], used)
+
+		if field, ok := pkg.TypesInfo.Uses[ident].(*types.Var); ok && field.IsField() {
+			c.addFieldUse(src, field, used)
 		}
 	}
 
@@ -428,6 +438,7 @@ func (c *collector) addDecls(src source, syntax *ast.File, info *types.Info) err
 			}
 
 			function := newFunction(src, decl, fn)
+			function.Satisfies = c.methods.satisfies(fn)
 			c.analysis.Functions = append(c.analysis.Functions, function)
 			c.functions[src.fset.PositionFor(fn.Pos(), false)] = function
 
@@ -470,6 +481,7 @@ func (c *collector) addValues(src source, decl *ast.GenDecl, info *types.Info) {
 func (c *collector) sorted() *domain.Analysis {
 	a := &c.analysis
 	c.addRefs()
+	c.addFields()
 
 	for ref := range c.uses {
 		if used, _ := locate(ref.used, c.files); used != "" && used != ref.file {

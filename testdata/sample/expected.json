@@ -32,6 +32,9 @@
     "functionMaps には、from を選んだ関数の図に、呼んでいる側を limit の段まで描くものを書く。limit は、functionImpacts と同じく、0 ならすべて。functions は、段、name の順で、呼ばれる側だけの関数は depth を -1 にして最後に置く。links は、描く線を文字の順に並べたもので、呼び出しを書いた行と、その呼び出しで登録する、from から届く入口を添える。callers、tests、callees は、from を呼ぶ関数、呼ぶテストの関数、from が呼ぶ関数の数（FUN-06）。",
     "firstFunction は、関数を選ばずに関数の単位を開いたときに選ぶ関数（MAP-14）。テスト以外のほかの関数から呼ばれている数が最も多いもの。",
     "hotspots には、テスト以外のファイルのすべてと、その注意度を、パスの順に書く（HOT-01、HOT-02）。users は、テスト以外の別のファイルで、uses から数える。サンプルには git の履歴がないので、changes には画面案の変更回数を写し、画面案にないファイルは 0 回とする。画面案は service.go と handler/quote.go を使っているファイル 1 としているが、uses のとおり 2 にする。",
+    "functions の satisfies は、メソッドが、読んだパッケージの直下の interface か error のメソッドとして型に求められていること。ないものは false。",
+    "fields には、サンプルの構造体のフィールドのうち、宣言したファイルとは別のファイルで名前を書いたものを、ファイル、行の順に書く（HOT-08）。users は、名前を書いた別のファイルで、テストも含めてパスの順に書く。",
+    "nameUses には、テスト以外のファイルごとに、コードの欄に添える印を、行、名前の順に書く（HOT-08）。users は、型、関数、メソッド、interface のメソッド、フィールドの名前を書いた、テスト以外の別のファイルの数で、0 のものは書かない。unused は、テストも含めてどこからも名前を書かず、呼ばず、入口にもしていない関数とメソッドで、ItemCount だけが当たる。画面案のフィールドの印は Total だけだが、コードのとおり ID、UserID、Items、Status にも付ける。",
     "tour は、読む順番（TUR-01、TUR-02）。path と、読む理由の reason を、読む順に書く。画面案の 6 ファイルと同じ。"
   ],
   "packages": [
@@ -160,7 +163,7 @@
     {"fullName": "shop-api/internal/order.TestCalcTotal", "name": "TestCalcTotal", "receiver": "", "file": "internal/order/price_test.go", "startLine": 9, "endLine": 30, "comment": ""},
     {"fullName": "shop-api/internal/order.ParseLines", "name": "ParseLines", "receiver": "", "file": "internal/order/quote.go", "startLine": 18, "endLine": 36, "comment": ""},
     {"fullName": "shop-api/internal/order.Quote", "name": "Quote", "receiver": "", "file": "internal/order/quote.go", "startLine": 38, "endLine": 43, "comment": ""},
-    {"fullName": "(*shop-api/internal/order.dbRepository).Save", "name": "Save", "receiver": "*dbRepository", "file": "internal/order/repository.go", "startLine": 19, "endLine": 21, "comment": ""},
+    {"fullName": "(*shop-api/internal/order.dbRepository).Save", "name": "Save", "receiver": "*dbRepository", "file": "internal/order/repository.go", "startLine": 19, "endLine": 21, "comment": "", "satisfies": true},
     {"fullName": "shop-api/internal/order.NewService", "name": "NewService", "receiver": "", "file": "internal/order/repository.go", "startLine": 23, "endLine": 28, "comment": ""},
     {"fullName": "(*shop-api/internal/order.Service).PlaceOrder", "name": "PlaceOrder", "receiver": "*Service", "file": "internal/order/service.go", "startLine": 18, "endLine": 31, "comment": "PlaceOrder は注文を検証し、保存して決済する。"},
     {"fullName": "shop-api/internal/order.TestPlaceOrder", "name": "TestPlaceOrder", "receiver": "", "file": "internal/order/service_test.go", "startLine": 14, "endLine": 54, "comment": ""},
@@ -399,6 +402,24 @@
     {"file": "internal/payment/post.go", "line": 12, "column": 33, "name": "Client", "definedIn": "internal/payment/client.go", "definedLine": 9, "function": ""},
     {"file": "internal/payment/post.go", "line": 13, "column": 10, "name": "Client", "definedIn": "internal/payment/client.go", "definedLine": 9, "function": ""},
     {"file": "internal/payment/post.go", "line": 16, "column": 10, "name": "Client", "definedIn": "internal/payment/client.go", "definedLine": 9, "function": ""}
+  ],
+  "fields": [
+    {"name": "Order", "file": "internal/handler/middleware.go", "line": 11, "users": ["cmd/api/main.go"]},
+    {"name": "Quote", "file": "internal/handler/middleware.go", "line": 12, "users": ["cmd/api/main.go"]},
+    {"name": "svc", "file": "internal/handler/order.go", "line": 10, "users": ["internal/handler/middleware.go"]},
+    {"name": "Price", "file": "internal/model/item.go", "line": 4, "users": ["internal/order/price_test.go", "internal/order/quote.go", "internal/order/service_test.go"]},
+    {"name": "Qty", "file": "internal/model/item.go", "line": 5, "users": ["internal/model/order.go", "internal/order/price_test.go", "internal/order/quote.go", "internal/order/service_test.go"]},
+    {"name": "ID", "file": "internal/model/order.go", "line": 5, "users": ["internal/order/input.go", "internal/order/repository.go", "internal/order/service.go"]},
+    {"name": "UserID", "file": "internal/model/order.go", "line": 6, "users": ["internal/auth/auth.go", "internal/auth/auth_test.go", "internal/order/input.go", "internal/order/repository.go"]},
+    {"name": "Items", "file": "internal/model/order.go", "line": 7, "users": ["internal/order/input.go", "internal/order/service.go"]},
+    {"name": "Total", "file": "internal/model/order.go", "line": 8, "users": ["internal/order/repository.go", "internal/order/service.go", "internal/order/service_test.go"]},
+    {"name": "Status", "file": "internal/model/order.go", "line": 9, "users": ["internal/auth/auth_test.go", "internal/order/input.go"]},
+    {"name": "UserID", "file": "internal/order/input.go", "line": 11, "users": ["internal/order/service_test.go"]},
+    {"name": "Items", "file": "internal/order/input.go", "line": 12, "users": ["internal/order/service_test.go"]},
+    {"name": "conn", "file": "internal/order/repository.go", "line": 16, "users": ["internal/order/service_test.go"]},
+    {"name": "repo", "file": "internal/order/service.go", "line": 13, "users": ["internal/order/repository.go", "internal/order/service_test.go"]},
+    {"name": "payment", "file": "internal/order/service.go", "line": 14, "users": ["internal/order/repository.go", "internal/order/service_test.go"]},
+    {"name": "baseURL", "file": "internal/payment/client.go", "line": 10, "users": ["internal/payment/post.go"]}
   ],
   "calls": [
     {"caller": "shop-api/cmd/api.main", "callee": "shop-api/cmd/api.RegisterRoutes", "file": "cmd/api/main.go", "line": 12, "order": 1, "kind": "direct"},
@@ -730,6 +751,82 @@
     {"path": "internal/payment/client.go", "users": 2, "changes": 0, "tested": true, "score": 0},
     {"path": "internal/payment/post.go", "users": 2, "changes": 0, "tested": true, "score": 0}
   ],
+  "nameUses": {
+    "internal/auth/auth.go": [
+      {"name": "Verify", "line": 10, "users": 1, "unused": false}
+    ],
+    "internal/db/db.go": [
+      {"name": "DB", "line": 9, "users": 1, "unused": false},
+      {"name": "InsertOrder", "line": 18, "users": 1, "unused": false}
+    ],
+    "internal/handler/health.go": [
+      {"name": "Health", "line": 6, "users": 1, "unused": false}
+    ],
+    "internal/handler/middleware.go": [
+      {"name": "Set", "line": 10, "users": 1, "unused": false},
+      {"name": "Order", "line": 11, "users": 1, "unused": false},
+      {"name": "Quote", "line": 12, "users": 1, "unused": false},
+      {"name": "Default", "line": 15, "users": 1, "unused": false},
+      {"name": "Middleware", "line": 22, "users": 1, "unused": false}
+    ],
+    "internal/handler/order.go": [
+      {"name": "OrderHandler", "line": 9, "users": 1, "unused": false},
+      {"name": "svc", "line": 10, "users": 1, "unused": false},
+      {"name": "Create", "line": 14, "users": 1, "unused": false}
+    ],
+    "internal/handler/quote.go": [
+      {"name": "QuoteHandler", "line": 9, "users": 1, "unused": false},
+      {"name": "Get", "line": 12, "users": 1, "unused": false}
+    ],
+    "internal/model/item.go": [
+      {"name": "Item", "line": 3, "users": 4, "unused": false},
+      {"name": "Price", "line": 4, "users": 1, "unused": false},
+      {"name": "Qty", "line": 5, "users": 2, "unused": false},
+      {"name": "Subtotal", "line": 8, "users": 1, "unused": false}
+    ],
+    "internal/model/order.go": [
+      {"name": "Order", "line": 4, "users": 4, "unused": false},
+      {"name": "ID", "line": 5, "users": 3, "unused": false},
+      {"name": "UserID", "line": 6, "users": 3, "unused": false},
+      {"name": "Items", "line": 7, "users": 2, "unused": false},
+      {"name": "Total", "line": 8, "users": 2, "unused": false},
+      {"name": "Status", "line": 9, "users": 1, "unused": false},
+      {"name": "ItemCount", "line": 13, "users": 0, "unused": true},
+      {"name": "IsPaid", "line": 22, "users": 1, "unused": false}
+    ],
+    "internal/order/input.go": [
+      {"name": "Input", "line": 10, "users": 2, "unused": false},
+      {"name": "Validate", "line": 15, "users": 1, "unused": false},
+      {"name": "newOrder", "line": 25, "users": 1, "unused": false}
+    ],
+    "internal/order/price.go": [
+      {"name": "CalcTotal", "line": 6, "users": 2, "unused": false}
+    ],
+    "internal/order/quote.go": [
+      {"name": "ParseLines", "line": 18, "users": 1, "unused": false},
+      {"name": "Quote", "line": 38, "users": 1, "unused": false}
+    ],
+    "internal/order/repository.go": [
+      {"name": "Repository", "line": 11, "users": 1, "unused": false},
+      {"name": "Save", "line": 12, "users": 1, "unused": false},
+      {"name": "NewService", "line": 23, "users": 1, "unused": false}
+    ],
+    "internal/order/service.go": [
+      {"name": "Service", "line": 12, "users": 2, "unused": false},
+      {"name": "repo", "line": 13, "users": 1, "unused": false},
+      {"name": "payment", "line": 14, "users": 1, "unused": false},
+      {"name": "PlaceOrder", "line": 18, "users": 1, "unused": false}
+    ],
+    "internal/payment/client.go": [
+      {"name": "Client", "line": 9, "users": 2, "unused": false},
+      {"name": "baseURL", "line": 10, "users": 1, "unused": false},
+      {"name": "Charge", "line": 14, "users": 1, "unused": false}
+    ],
+    "internal/payment/post.go": [
+      {"name": "NewClient", "line": 12, "users": 1, "unused": false},
+      {"name": "post", "line": 16, "users": 1, "unused": false}
+    ]
+  },
   "tour": [
     {"path": "cmd/api/main.go", "reason": "入口を3つ登録しています"},
     {"path": "internal/handler/order.go", "reason": "Create は POST /orders を受け付ける。"},

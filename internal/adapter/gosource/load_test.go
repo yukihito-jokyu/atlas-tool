@@ -66,6 +66,8 @@ func TestLoadSample(t *testing.T) {
 		ReachedEntries  map[string][]string
 		EntrySteps      []entryStepsCase
 		Hotspots        []hotspotCase
+		Fields          []domain.Field
+		NameUses        map[string][]domain.NameUse
 		Tour            []domain.TourFile
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
@@ -129,6 +131,7 @@ func TestLoadSample(t *testing.T) {
 
 	assertEntrySteps(t, got, want.EntrySteps)
 	assertHotspots(t, got, want.Hotspots)
+	assertNameUses(t, got, want.Fields, want.NameUses)
 	assertSame(t, "tour", domain.Tour(got), want.Tour)
 
 	// サンプルのテストは、どれも HTTP のリクエストを送らない。
@@ -1557,6 +1560,21 @@ func assertHotspots(t *testing.T, got *domain.Analysis, want []hotspotCase) {
 	}
 
 	assertSame(t, "hotspots", hotspots, want)
+}
+
+// HOT-08。テストのファイルは注意するファイルに出ないので、答えを書かない。
+func assertNameUses(t *testing.T, got *domain.Analysis, fields []domain.Field, uses map[string][]domain.NameUse) {
+	t.Helper()
+
+	if !reflect.DeepEqual(got.Fields, fields) {
+		t.Errorf("fields = %+v, want %+v", got.Fields, fields)
+	}
+
+	for _, file := range got.Files {
+		if !file.IsTest() {
+			assertSame(t, "name uses of "+file.Path, domain.NameUsesOf(got, file.Path), uses[file.Path])
+		}
+	}
 }
 
 type entryStepsCase struct {
