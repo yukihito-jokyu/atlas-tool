@@ -303,6 +303,21 @@ func newRepository(t *testing.T) string {
 func gitOutput(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 
+	out, err := testGit(t, dir, args...).Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+
+	return string(out)
+}
+
+// testGit は、テストが準備に使う git を作る。
+// commit や fetch の後に git が裏で動かす自動の手入れは、終わる前に錠と objects の時刻を変え、
+// .git を書き換えないことを確かめるテストの、前と後の一覧を食い違わせるので、止める。
+func testGit(t *testing.T, dir string, args ...string) *exec.Cmd {
+	t.Helper()
+
+	args = append([]string{"-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 
 	cmd.Env = append(os.Environ(),
@@ -313,12 +328,7 @@ func gitOutput(t *testing.T, dir string, args ...string) string {
 	)
 	cmd.Dir = dir
 
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-
-	return string(out)
+	return cmd
 }
 
 func writeFile(t *testing.T, path, content string) {
