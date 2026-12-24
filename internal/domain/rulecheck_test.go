@@ -159,6 +159,40 @@ func TestCheckRulesChecksImportsOfUnreadablePackages(t *testing.T) {
 	}
 }
 
+// 誤りの場所がわからない読めなかったパッケージのフォルダは、Path が最も長く合う読めたパッケージから決める。
+// lib/x と api/h はどちらもモジュールの最後の名前と同じフォルダにあるが、lib/db は lib/x の隣にある。
+func TestCheckRulesPlacesUnreadablePackagesBesideTheClosestPackage(t *testing.T) {
+	t.Parallel()
+
+	a := &Analysis{
+		Packages: []Package{
+			{Path: "example.com/api/h", Dir: "services/api/h"},
+			{Path: "example.com/lib/x", Dir: "pkg/lib/x"},
+		},
+		Files:      []File{{Path: "services/api/h/h.go", Package: "example.com/api/h"}},
+		Imports:    []Import{{File: "services/api/h/h.go", Package: "example.com/lib/db", Line: 3}},
+		Unreadable: []Unreadable{{Package: "example.com/lib/db", Reason: ReasonSyntax}},
+	}
+	rule := Rule{
+		Name: "h は db を使わない",
+		Kind: RuleDeny,
+		Deny: Deny{From: FolderPattern{Folder: "services/api/h"}, To: FolderPattern{Folder: "pkg/lib/db"}},
+	}
+
+	got := CheckRules(a, RuleFile{Rules: []Rule{rule}})
+
+	want := []RuleResult{{Rule: rule, Violations: []RuleViolation{{
+		Package:  Package{Path: "example.com/api/h", Dir: "services/api/h"},
+		Imported: Package{Path: "example.com/lib/db", Dir: "pkg/lib/db"},
+		File:     "services/api/h/h.go",
+		Line:     3,
+	}}}}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CheckRules() = %+v, want %+v", got, want)
+	}
+}
+
 func TestCheckRulesHasTest(t *testing.T) {
 	t.Parallel()
 
