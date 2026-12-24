@@ -1,0 +1,49 @@
+/* 画面案 Fin-RulesEmpty。例の欄は、画面案の幅 760px までにする */
+.rules-example {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-2xl);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.rules-example h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.rules-example p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.rules-example .rules-lines {
+  background: var(--ground);
+  border-radius: var(--radius-md);
+}
+
+.rules-example-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+/* 画面案では、例を写すのがこの欄の主な操作なので、塗ったボタンにする */
+.rules-example .copy-button {
+  height: var(--touch-min);
+  margin-left: 0;
+  padding: 0 var(--space-xl);
+  border: 0;
+  background: var(--brand);
+  box-shadow: var(--shadow-press);
+  color: var(--on-brand);
+  font-size: 17px;
+  font-weight: 700;
+}

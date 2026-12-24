@@ -223,7 +223,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		Changes:  changes,
 		Hotspots: projects,
 		Tours:    projects,
-		Rules:    usecase.NewRulesUsecase(projects, atlasyml.Parse),
+		Rules:    usecase.NewRulesUsecase(projects, atlasyml.Parse, atlasyml.Format),
 		Marks:    projects,
 		GoWork:   gosource.OutsideWorkspace,
 		Settings: projects,

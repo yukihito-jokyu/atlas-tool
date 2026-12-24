@@ -6,6 +6,7 @@ import { fetchRules } from "./api";
 import type { RuleItem, RuleProblemItem, RulesResponse } from "./api-types";
 import { CircleCheckIcon, InfoIcon, ViolatedIcon } from "./icons";
 import { useLoaded } from "./loaded";
+import { RulesExample } from "./rules-example";
 import {
   problemText,
   keptCount,
@@ -232,17 +233,6 @@ function Loaded({ rules }: { rules: RulesResponse }) {
   );
 }
 
-// 画面案 Fin-RulesEmpty（#111）を作るまで、atlas.yml がないことと、置けば確かめられることだけを出す
-function Missing() {
-  return (
-    <StateView
-      kind="empty"
-      title="atlas.yml がありません"
-      description="リポジトリの一番上に atlas.yml を置くと、層の順番や、使ってはいけない依存を確かめられます。置いたら、この画面を開き直してください。"
-    />
-  );
-}
-
 function Unreadable({ reason }: { reason: string }) {
   return <StateView kind="empty" title="atlas.yml を読めません" description={unreadableText(reason)} />;
 }
@@ -293,7 +283,7 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
   if (state.value.state === "missing") {
     return (
       <Titled>
-        <Missing />
+        <RulesExample example={state.value.example} />
       </Titled>
     );
   }

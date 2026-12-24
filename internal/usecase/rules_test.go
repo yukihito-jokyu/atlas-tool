@@ -24,7 +24,7 @@ func TestRulesChecksTheSavedAnalysis(t *testing.T) {
 	rule := domain.Rule{Name: "tests", Kind: domain.RuleHasTest}
 	parse := &fakeParse{file: domain.RuleFile{Rules: []domain.Rule{rule}}}
 
-	got, err := NewRulesUsecase(newProjects(saved, home), parse.parse).Rules(t.Context(), "shop-api")
+	got, err := NewRulesUsecase(newProjects(saved, home), parse.parse, formatRules).Rules(t.Context(), "shop-api")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestRulesReturnsTheProblemsWithoutChecking(t *testing.T) {
 	problems := []domain.RuleProblem{{Line: 1, Reason: domain.RuleReasonUnknownKey, Key: "rule"}}
 	parse := &fakeParse{problems: problems}
 
-	got, err := NewRulesUsecase(newProjects(saved, home), parse.parse).Rules(t.Context(), "shop-api")
+	got, err := NewRulesUsecase(newProjects(saved, home), parse.parse, formatRules).Rules(t.Context(), "shop-api")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,16 +67,47 @@ func TestRulesReturnsTheProblemsWithoutChecking(t *testing.T) {
 	}
 }
 
-// RUL-07。atlas.yml がないことは、書き方の誤りにしない
+// RUL-07。atlas.yml がないことは、書き方の誤りにせず、解析結果のパッケージから作った例を返す
 func TestRulesTellsThereIsNoRuleFile(t *testing.T) {
 	t.Parallel()
 
 	saved, _ := rulesSaved(t)
-	parse := &fakeParse{}
 
-	_, err := NewRulesUsecase(newProjects(saved, home), parse.parse).Rules(t.Context(), "shop-api")
+	var written domain.RuleFile
+
+	format := func(file domain.RuleFile) ([]byte, error) {
+		written = file
+
+		return []byte("example\n"), nil
+	}
+
+	got, err := NewRulesUsecase(newProjects(saved, home), (&fakeParse{}).parse, format).Rules(t.Context(), "shop-api")
 	if !errors.Is(err, domain.ErrNoRuleFile) {
 		t.Errorf("Rules() error = %v, want %v", err, domain.ErrNoRuleFile)
+	}
+
+	if want := (Rules{Example: []byte("example\n")}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Rules() = %+v, want %+v", got, want)
+	}
+
+	// 並べ方は domain の ExampleRuleFile で確かめる
+	if want := domain.ExampleRuleFile(saved.analyses["shop-api"]); !reflect.DeepEqual(written, want) {
+		t.Errorf("wrote %+v, want the example of the saved analysis %+v", written, want)
+	}
+}
+
+// 例を書けなければ、atlas.yml がないことではなく、そのエラーを返す
+func TestRulesFailsWhenTheExampleCannotBeWritten(t *testing.T) {
+	t.Parallel()
+
+	saved, _ := rulesSaved(t)
+	broken := errors.New("broken")
+
+	format := func(domain.RuleFile) ([]byte, error) { return nil, broken }
+
+	_, err := NewRulesUsecase(newProjects(saved, home), (&fakeParse{}).parse, format).Rules(t.Context(), "shop-api")
+	if !errors.Is(err, broken) || errors.Is(err, domain.ErrNoRuleFile) {
+		t.Errorf("Rules() error = %v, want %v", err, broken)
 	}
 }
 
@@ -112,7 +143,7 @@ func TestRulesReadsTheAnalyzedCommit(t *testing.T) {
 			}}
 			projects := NewProjectsUsecase(saved, findGoModAtTop, git, home, fakeRuns(nil))
 
-			got, err := NewRulesUsecase(projects, (&fakeParse{}).parse).Rules(t.Context(), "shop-api")
+			got, err := NewRulesUsecase(projects, (&fakeParse{}).parse, formatRules).Rules(t.Context(), "shop-api")
 			if !errors.Is(err, tc.err) || string(got.Source) != tc.source {
 				t.Errorf("Rules() = %q, %v, want %q, %v", got.Source, err, tc.source, tc.err)
 			}
@@ -188,7 +219,7 @@ func TestRulesNeedsASavedAnalysis(t *testing.T) {
 
 	saved, _ := rulesSaved(t)
 
-	_, err := NewRulesUsecase(newProjects(saved, home), (&fakeParse{}).parse).Rules(t.Context(), "new-api")
+	_, err := NewRulesUsecase(newProjects(saved, home), (&fakeParse{}).parse, formatRules).Rules(t.Context(), "new-api")
 	if !errors.Is(err, ErrNotAnalyzed) {
 		t.Errorf("Rules() error = %v, want %v", err, ErrNotAnalyzed)
 	}
@@ -216,7 +247,7 @@ func readLinkedRules(t *testing.T, tc ruleLinks, fromCommit bool) (Rules, error)
 	}}
 	projects := NewProjectsUsecase(saved, findGoModAtTop, git, home, fakeRuns(nil))
 
-	return NewRulesUsecase(projects, (&fakeParse{}).parse).Rules(t.Context(), "shop-api")
+	return NewRulesUsecase(projects, (&fakeParse{}).parse, formatRules).Rules(t.Context(), "shop-api")
 }
 
 func rulesSaved(t *testing.T) (*savedProjects, string) {
@@ -246,6 +277,11 @@ func (p *fakeParse) parse(src []byte) (domain.RuleFile, []domain.RuleProblem) {
 	p.src = src
 
 	return p.file, p.problems
+}
+
+// formatRules は、atlasyml.Format の代わりに、決めた中身を返す。書き方は atlasyml で確かめる
+func formatRules(domain.RuleFile) ([]byte, error) {
+	return []byte("example\n"), nil
 }
 
 // fakeCommit は、コミットの代わりに、files の普通のファイルと、links のリンクを持つ。下にファイルのあるパスをフォルダとする
