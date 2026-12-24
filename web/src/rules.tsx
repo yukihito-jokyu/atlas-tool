@@ -2,11 +2,10 @@
 import { useCallback, useRef } from "react";
 import type { ReactNode } from "react";
 
-import { fetchRules } from "./api";
 import type { RuleItem, RuleProblemItem, RulesResponse } from "./api-types";
 import { CircleCheckIcon, InfoIcon, ViolatedIcon } from "./icons";
-import { useLoaded } from "./loaded";
 import { RulesExample } from "./rules-example";
+import { useRules } from "./rules-load";
 import {
   problemText,
   keptCount,
@@ -248,8 +247,7 @@ function Titled({ children }: { children: ReactNode }) {
 }
 
 function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
-  const load = useCallback(async () => await fetchRules(project), [project]);
-  const state = useLoaded(load);
+  const state = useRules(project);
 
   if (state.kind === "loading") {
     return (
