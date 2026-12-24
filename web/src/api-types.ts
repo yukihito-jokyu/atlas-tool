@@ -472,6 +472,39 @@ export type ReadFileRequest = {
   file: string;
 };
 
+export type RuleViolationItem = {
+  package: string;
+  dir: string;
+  imported: string;
+  file: string;
+  line: number;
+};
+
+export type RuleItem = {
+  name: string;
+  kind: string;
+  from: string;
+  to: string;
+  unchecked: boolean;
+  checked: number;
+  used: string[] | null;
+  violations: RuleViolationItem[] | null;
+};
+
+export type RuleProblemItem = {
+  line: number;
+  reason: string;
+  key: string;
+};
+
+export type RulesResponse = {
+  state: string;
+  source: string;
+  layers: Array<string[] | null> | null;
+  results: RuleItem[] | null;
+  problems: RuleProblemItem[] | null;
+};
+
 export type MarkedFunction = {
   function: string;
   digest: string;

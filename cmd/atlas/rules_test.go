@@ -1,0 +1,147 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
+	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+)
+
+// RUL-01〜RUL-04、RUL-08。testdata/sample の写しを解析すると、画面案と同じく、4 件中 3 件を守れていて、
+// テストがないのは cmd/api、internal/handler、internal/model になる。atlas.yml は読むたびに読み直す。
+func TestRunChecksTheRulesOfTheSample(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	if err := os.CopyFS(repo, os.DirFS("../../testdata/sample")); err != nil {
+		t.Fatal(err)
+	}
+
+	runGit(t, repo, "init", "-q", "-b", "main")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "first")
+
+	site, _ := startRunIn(t, t.TempDir(), anyLoopbackPort, nil)
+	analyzeProject(t, site, repo)
+
+	got := readRules(t, site)
+	if got.State != "checked" || got.Source != readFile(t, filepath.Join(repo, "atlas.yml")) {
+		t.Errorf("GET rules = %s with %q, want checked with the atlas.yml", got.State, got.Source)
+	}
+
+	layers := [][]string{
+		{"cmd/api"},
+		{"internal/handler"},
+		{"internal/order"},
+		{"internal/auth", "internal/payment", "internal/db"},
+		{"internal/model"},
+	}
+	if !reflect.DeepEqual(got.Layers, layers) {
+		t.Errorf("layers = %v, want %v", got.Layers, layers)
+	}
+
+	if results := sampleRuleResults(got.Results); !reflect.DeepEqual(results, expectedRules(t)) {
+		t.Errorf("results = %+v, want %+v", results, expectedRules(t))
+	}
+
+	write(t, repo, "atlas.yml", "rule:\n  - name: x\n")
+
+	got = readRules(t, site)
+	problems := []web.RuleProblemItem{{Line: 1, Reason: "unknown-key", Key: "rule"}, {Line: 1, Reason: "rules"}}
+
+	if got.State != "invalid" || !reflect.DeepEqual(got.Problems, problems) || len(got.Results) != 0 {
+		t.Errorf("GET rules after breaking atlas.yml = %+v, want invalid with %+v", got, problems)
+	}
+
+	if err := os.Remove(filepath.Join(repo, "atlas.yml")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got = readRules(t, site); got.State != "missing" || got.Source != "" {
+		t.Errorf("GET rules after removing atlas.yml = %+v, want missing", got)
+	}
+}
+
+// sampleRule は、expected.json の rules の 1 件。
+type sampleRule struct {
+	Name       string                `json:"name"`
+	Checked    int                   `json:"checked"`
+	Used       []string              `json:"used"`
+	Violations []sampleRuleViolation `json:"violations"`
+}
+
+type sampleRuleViolation struct {
+	Dir      string `json:"dir"`
+	Imported string `json:"imported"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+}
+
+func expectedRules(t *testing.T) []sampleRule {
+	t.Helper()
+
+	var expected struct {
+		Rules []sampleRule `json:"rules"`
+	}
+
+	if err := json.Unmarshal([]byte(readFile(t, "../../testdata/sample/expected.json")), &expected); err != nil {
+		t.Fatal(err)
+	}
+
+	return expected.Rules
+}
+
+func sampleRuleResults(results []web.RuleItem) []sampleRule {
+	rules := make([]sampleRule, 0, len(results))
+
+	for _, r := range results {
+		rule := sampleRule{Name: r.Name, Checked: r.Checked, Used: r.Used, Violations: []sampleRuleViolation{}}
+		for _, v := range r.Violations {
+			rule.Violations = append(rule.Violations, sampleRuleViolation{v.Dir, v.Imported, v.File, v.Line})
+		}
+
+		rules = append(rules, rule)
+	}
+
+	return rules
+}
+
+func analyzeProject(t *testing.T, site, repo string) {
+	t.Helper()
+
+	if got := postJSON(t, site+"/api/projects", `{"location":`+strconv.Quote(repo)+`}`); got != http.StatusCreated {
+		t.Fatalf("POST /api/projects = %d, want %d", got, http.StatusCreated)
+	}
+
+	if got := postJSON(t, site+"/api/projects/shop-api/analysis", ""); got != http.StatusAccepted {
+		t.Fatalf("POST analysis = %d, want %d", got, http.StatusAccepted)
+	}
+
+	var run web.AnalysisResponse
+	// 混んだ PC で遅くても、go test の上限まで待つ
+	for readJSON(t, site+"/api/projects/shop-api/analysis", &run); run.State == string(domain.ProjectAnalyzing); {
+		time.Sleep(50 * time.Millisecond)
+		readJSON(t, site+"/api/projects/shop-api/analysis", &run)
+	}
+
+	if run.State != string(domain.ProjectAnalyzed) {
+		t.Fatalf("analysis = %+v, want analyzed", run)
+	}
+}
+
+func readRules(t *testing.T, site string) web.RulesResponse {
+	t.Helper()
+
+	var got web.RulesResponse
+
+	readJSON(t, site+"/api/projects/shop-api/rules", &got)
+
+	return got
+}

@@ -59,6 +59,7 @@ func TestTypeScriptFile(t *testing.T) {
 		reflect.TypeFor[TourOrderRequest](),
 		reflect.TypeFor[ReadFilesResponse](),
 		reflect.TypeFor[ReadFileRequest](),
+		reflect.TypeFor[RulesResponse](),
 		reflect.TypeFor[MarksResponse](),
 		reflect.TypeFor[MarkRequest](),
 	)

@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/atlasyml"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/git"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/gosource"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/store"
@@ -222,6 +223,7 @@ func run(ctx context.Context, logger *slog.Logger, out io.Writer, at place, open
 		Changes:  changes,
 		Hotspots: projects,
 		Tours:    projects,
+		Rules:    usecase.NewRulesUsecase(projects, atlasyml.Parse),
 		Marks:    projects,
 		GoWork:   gosource.OutsideWorkspace,
 		Settings: projects,
