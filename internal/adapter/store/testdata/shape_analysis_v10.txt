@@ -20,6 +20,7 @@ Analysis {
     Path string
     Package string
   }
+  ExcludedTests []File
   Functions []Function {
     FullName string
     Name string
@@ -109,6 +110,7 @@ Analysis {
     File string
     Line int
     Cause string
+    Skipped bool
   }
   Missing []Missing {
     Package string

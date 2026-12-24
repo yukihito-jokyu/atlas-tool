@@ -156,6 +156,12 @@ func (r repository) analyze(
 		}
 	}
 
+	if r.tests {
+		if err := c.addExcludedTests(pkgs); err != nil {
+			return nil, err
+		}
+	}
+
 	progress.Stage, progress.Functions = domain.StageTraceCalls, len(c.analysis.Functions)
 	report(progress)
 
@@ -372,6 +378,34 @@ func (c *collector) addPackage(pkg *packages.Package) error {
 			return err
 		}
 	}
+
+	return nil
+}
+
+// テストを読まないときは、テストのファイルをビルドの条件で外して読むので、呼ばない。
+func (c *collector) addExcludedTests(pkgs []*packages.Package) error {
+	added := map[string]bool{}
+
+	for _, pkg := range pkgs {
+		for _, name := range pkg.IgnoredFiles {
+			if !strings.HasSuffix(name, "_test.go") || added[name] {
+				continue
+			}
+
+			file, err := c.relative(name)
+			if err != nil {
+				return err
+			}
+
+			added[name] = true
+
+			c.analysis.ExcludedTests = append(
+				c.analysis.ExcludedTests, domain.File{Path: file, Package: packagePath(pkg)},
+			)
+		}
+	}
+
+	slices.SortFunc(c.analysis.ExcludedTests, func(x, y domain.File) int { return cmp.Compare(x.Path, y.Path) })
 
 	return nil
 }

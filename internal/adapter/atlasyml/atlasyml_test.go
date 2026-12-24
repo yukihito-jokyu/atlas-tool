@@ -327,6 +327,22 @@ func TestReadReadsAtlasYmlAtTheTopOfTheRepository(t *testing.T) {
 	}
 }
 
+// testdata/sample の atlas.yml は、7 章の例と同じルールを読む。解析のテストは、この中身で sample を確かめる。
+func TestReadReadsTheSample(t *testing.T) {
+	t.Parallel()
+
+	want, _ := Parse(chapter7Example(t))
+
+	got, problems, err := Read(filepath.Join("..", "..", "..", "testdata", "sample"))
+	if err != nil || problems != nil {
+		t.Fatalf("Read(sample): problems = %v, err = %v", problems, err)
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Read(sample) = %+v, want %+v", got, want)
+	}
+}
+
 func TestReadFailsWhenAtlasYmlCannotBeRead(t *testing.T) {
 	t.Parallel()
 

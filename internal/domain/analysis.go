@@ -35,13 +35,16 @@ type Analysis struct {
 	// GoVersion は、解析したモジュールの go.mod に書いた go の版のうち、最も新しいもの。どれにも書いていなければ空にする。
 	GoVersion string
 	// Finished は、解析が終わった時刻。
-	Finished  time.Time
-	Packages  []Package
-	Files     []File
-	Functions []Function
-	Types     []Type
-	Imports   []Import
-	Uses      []Use
+	Finished time.Time
+	Packages []Package
+	Files    []File
+	// ExcludedTests は、ビルドの条件で外れて解析しなかったテストのファイル（//go:build integration の _test.go など）。
+	// Package は、そのフォルダのパッケージの Path にする。テストを解析しないときは入れない。
+	ExcludedTests []File
+	Functions     []Function
+	Types         []Type
+	Imports       []Import
+	Uses          []Use
 	// Refs は、ファイルごとの、リポジトリの中で定義した関数、メソッド、型の名前を書いた場所。1 つのファイルは 1 件だけにする。
 	Refs []FileRefs
 	// Definitions は、Refs が指す定義。同じ定義は 1 件だけにする。
@@ -270,6 +273,8 @@ type Unreadable struct {
 	Line int
 	// Cause は、このパッケージが使っている、壊れたパッケージの Path。なければ空にする。
 	Cause string
+	// Skipped は、解析しないフォルダの中のパッケージであること。解析するパッケージが import したときだけ入る。
+	Skipped bool
 }
 
 // Missing は、取得できなかった依存のパッケージと、その直し方。
