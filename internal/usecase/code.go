@@ -40,6 +40,12 @@ type CommitFiles interface {
 	// Size は、path がコミットにある普通のファイルなら、その大きさを返す。
 	Size(path string) (int64, bool)
 	Read(path string) ([]byte, error)
+	// Type は、path の種類を、リンクをたどらずに fs.FileMode の種類のビットで返す。
+	// 普通のファイルは 0、フォルダは fs.ModeDir、リンクは fs.ModeSymlink、サブモジュールは fs.ModeIrregular にする。
+	// なければ fs.ErrNotExist を返す。
+	Type(path string) (fs.FileMode, error)
+	// Readlink は、path のリンクが指す先を返す。
+	Readlink(path string) (string, error)
 	Close() error
 }
 
@@ -108,6 +114,45 @@ func (s codeSource) canOpen(path string) bool {
 	size, ok := s.commit.Size(path)
 
 	return ok && size <= maxCodeSize
+}
+
+// typeOf は、path の種類を、リンクをたどらずに返す。なければ fs.ErrNotExist を返す。
+func (s codeSource) typeOf(path string) (fs.FileMode, error) {
+	if s.commit != nil {
+		mode, err := s.commit.Type(path)
+		if err != nil {
+			return 0, fmt.Errorf("type of %s: %w", path, err)
+		}
+
+		return mode, nil
+	}
+
+	info, err := s.root.Lstat(filepath.FromSlash(path))
+	if err != nil {
+		return 0, fmt.Errorf("type of %s: %w", path, err)
+	}
+
+	return info.Mode().Type(), nil
+}
+
+// readlink は、path のリンクが指す先を、/ で区切って返す。
+func (s codeSource) readlink(path string) (string, error) {
+	var (
+		target string
+		err    error
+	)
+
+	if s.commit != nil {
+		target, err = s.commit.Readlink(path)
+	} else {
+		target, err = s.root.Readlink(filepath.FromSlash(path))
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("read link %s: %w", path, err)
+	}
+
+	return filepath.ToSlash(target), nil
 }
 
 func (s codeSource) close() {

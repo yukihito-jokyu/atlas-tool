@@ -3,8 +3,12 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -104,7 +108,7 @@ func TestRulesReadsTheAnalyzedCommit(t *testing.T) {
 					t.Errorf("OpenCommit(%s, %s), want %s at c1", opened, commit, dir)
 				}
 
-				return fakeCommit(tc.files), nil
+				return fakeCommit{files: tc.files}, nil
 			}}
 			projects := NewProjectsUsecase(saved, findGoModAtTop, git, home, fakeRuns(nil))
 
@@ -113,6 +117,67 @@ func TestRulesReadsTheAnalyzedCommit(t *testing.T) {
 				t.Errorf("Rules() = %q, %v, want %q, %v", got.Source, err, tc.source, tc.err)
 			}
 		})
+	}
+}
+
+// ruleLinks は、リンクをたどる確かめの 1 つ。files の普通のファイルと、links のリンクを置いて、atlas.yml を読む。
+type ruleLinks struct {
+	name       string
+	files      map[string]string
+	links      map[string]string
+	source     string
+	unreadable UnreadableReason
+	err        error
+}
+
+// atlas.yml のリンクは、作業中のフォルダでもコミットでも、同じ決まりでプロジェクトのフォルダの中だけをたどる。
+// 読めなければ、理由を返す
+func TestRulesFollowLinksTheSameWayInTheFolderAndTheCommit(t *testing.T) {
+	t.Parallel()
+
+	const rules = "rules: tests\n"
+
+	conf := map[string]string{"conf/rules.yml": rules}
+
+	tests := []ruleLinks{
+		{"ファイルを指すリンク", conf, map[string]string{"atlas.yml": "conf/rules.yml"}, rules, "", nil},
+		{
+			"リンクのリンクと、途中のフォルダのリンクと ..", conf,
+			map[string]string{"atlas.yml": "next.yml", "next.yml": "link/rules.yml", "link": "conf/../conf"},
+			rules, "", nil,
+		},
+		{"フォルダの外を指すリンク", nil, map[string]string{"atlas.yml": "../atlas.yml"}, "", UnreadableOutside, nil},
+		{"下へ入ってから外へ出るリンク", conf, map[string]string{"atlas.yml": "conf/../../atlas.yml"}, "", UnreadableOutside, nil},
+		{"絶対パスを指すリンク", nil, map[string]string{"atlas.yml": "/etc/atlas.yml"}, "", UnreadableOutside, nil},
+		{"輪になったリンク", nil, map[string]string{"atlas.yml": "a.yml", "a.yml": "atlas.yml"}, "", UnreadableLoop, nil},
+		{"フォルダ", map[string]string{"atlas.yml/rules.yml": rules}, nil, "", UnreadableNotFile, nil},
+		{"フォルダを指すリンク", conf, map[string]string{"atlas.yml": "conf"}, "", UnreadableNotFile, nil},
+		{
+			"大きすぎる",
+			map[string]string{"atlas.yml": strings.Repeat("#", maxCodeSize+1)},
+			nil,
+			"", UnreadableTooLarge, nil,
+		},
+		{"指す先のないリンク", nil, map[string]string{"atlas.yml": "none.yml"}, "", "", domain.ErrNoRuleFile},
+		{
+			"ファイルの下を指すリンク",
+			map[string]string{"rules.yml": rules},
+			map[string]string{"atlas.yml": "rules.yml/atlas.yml"},
+			"", "", domain.ErrNoRuleFile,
+		},
+	}
+	for _, tc := range tests {
+		for _, fromCommit := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s（コミットから: %v）", tc.name, fromCommit), func(t *testing.T) {
+				t.Parallel()
+
+				got, err := readLinkedRules(t, tc, fromCommit)
+				if !errors.Is(err, tc.err) || string(got.Source) != tc.source || got.Unreadable != tc.unreadable {
+					t.Errorf("Rules() = %q %q, %v, want %q %q, %v",
+						got.Source, got.Unreadable, err, tc.source, tc.unreadable, tc.err)
+				}
+			})
+		}
 	}
 }
 
@@ -125,6 +190,31 @@ func TestRulesNeedsASavedAnalysis(t *testing.T) {
 	if !errors.Is(err, ErrNotAnalyzed) {
 		t.Errorf("Rules() error = %v, want %v", err, ErrNotAnalyzed)
 	}
+}
+
+// readLinkedRules は、tc のファイルとリンクを、作業中のフォルダか、コミットに置いて、ルールを読む。
+func readLinkedRules(t *testing.T, tc ruleLinks, fromCommit bool) (Rules, error) {
+	t.Helper()
+
+	saved, dir := rulesSaved(t)
+	saved.analyses["shop-api"].FromCommit = fromCommit
+
+	for name, content := range tc.files {
+		writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), content)
+	}
+
+	for name, target := range tc.links {
+		if err := os.Symlink(filepath.FromSlash(target), filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	git := ProjectGit{OpenCommit: func(context.Context, string, string) (CommitFiles, error) {
+		return fakeCommit{files: tc.files, links: tc.links}, nil
+	}}
+	projects := NewProjectsUsecase(saved, findGoModAtTop, git, home, fakeRuns(nil))
+
+	return NewRulesUsecase(projects, (&fakeParse{}).parse).Rules(t.Context(), "shop-api")
 }
 
 func rulesSaved(t *testing.T) (*savedProjects, string) {
@@ -156,14 +246,38 @@ func (p *fakeParse) parse(src []byte) (domain.RuleFile, []domain.RuleProblem) {
 	return p.file, p.problems
 }
 
-type fakeCommit map[string]string
+// fakeCommit は、コミットの代わりに、files の普通のファイルと、links のリンクを持つ。下にファイルのあるパスをフォルダとする
+type fakeCommit struct {
+	files map[string]string
+	links map[string]string
+}
 
 func (c fakeCommit) Size(path string) (int64, bool) {
-	content, ok := c[path]
+	content, ok := c.files[path]
 
 	return int64(len(content)), ok
 }
 
-func (c fakeCommit) Read(path string) ([]byte, error) { return []byte(c[path]), nil }
+func (c fakeCommit) Read(path string) ([]byte, error) { return []byte(c.files[path]), nil }
+
+func (c fakeCommit) Type(path string) (fs.FileMode, error) {
+	if _, ok := c.files[path]; ok {
+		return 0, nil
+	}
+
+	if _, ok := c.links[path]; ok {
+		return fs.ModeSymlink, nil
+	}
+
+	for p := range c.files {
+		if strings.HasPrefix(p, path+"/") {
+			return fs.ModeDir, nil
+		}
+	}
+
+	return 0, fs.ErrNotExist
+}
+
+func (c fakeCommit) Readlink(path string) (string, error) { return c.links[path], nil }
 
 func (fakeCommit) Close() error { return nil }
