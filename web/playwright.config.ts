@@ -2,6 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "e2e",
+  // lint が ./fixtures の test を使うかを検査するのは .ts だけなので、ほかの拡張子はテストとして集めない
+  testMatch: "**/*.test.ts",
   outputDir: "test-results/pages",
   use: {
     baseURL: "http://127.0.0.1:28527",
