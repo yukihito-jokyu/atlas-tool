@@ -329,6 +329,27 @@ func TestCheckRulesDoesNotCheckHasTestWithoutTests(t *testing.T) {
 	}
 }
 
+// 読めなかったパッケージは import がわからないので、deny の A に当たるパッケージに数えない。
+func TestCheckRulesDenyDoesNotMatchUnreadablePackages(t *testing.T) {
+	t.Parallel()
+
+	a := &Analysis{
+		Packages:   []Package{{Path: "m/api", Dir: "api"}},
+		Files:      []File{{Path: "api/api.go", Package: "m/api"}},
+		Unreadable: []Unreadable{{Package: "m/core", Reason: ReasonSyntax, File: "core/core.go", Line: 2}},
+	}
+	rule := Rule{
+		Name: "core は api を使わない",
+		Kind: RuleDeny,
+		Deny: Deny{From: FolderPattern{Folder: "core"}, To: FolderPattern{Folder: "api"}},
+	}
+
+	got := CheckRules(a, RuleFile{Rules: []Rule{rule}})
+	if want := []RuleResult{{Rule: rule}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("CheckRules() = %+v, want %+v", got, want)
+	}
+}
+
 // ruleRepository は、上から app、[api, web]、core、model の層に並べた、小さなリポジトリの解析結果を返す。
 // web/x と tools は layers に書いていないフォルダ。
 func ruleRepository() *Analysis {

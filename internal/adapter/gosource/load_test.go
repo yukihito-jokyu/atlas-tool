@@ -1663,6 +1663,7 @@ func assertHotspots(t *testing.T, got *domain.Analysis, want []hotspotCase) {
 type ruleCase struct {
 	Name       string
 	Checked    int
+	Matched    int
 	Used       []string
 	Violations []ruleViolationCase
 }
@@ -1719,6 +1720,10 @@ func assertRules(t *testing.T, got *domain.Analysis, want []ruleCase) {
 
 		if result.Checked != want[i].Checked {
 			t.Errorf("checked by %s: got %d, want %d", want[i].Name, result.Checked, want[i].Checked)
+		}
+
+		if result.Matched != want[i].Matched {
+			t.Errorf("matched by %s: got %d, want %d", want[i].Name, result.Matched, want[i].Matched)
 		}
 
 		var used []string
