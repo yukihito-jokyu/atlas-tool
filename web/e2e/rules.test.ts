@@ -68,10 +68,12 @@ test("import の違反の数と、違反している import のフォルダの�
 
   await expect(page.getByText("4件中 1件を守れています", { exact: true })).toBeVisible();
   await expect(rule(page, "下の層から上の層を使わない")).toHaveText(
-    "下の層から上の層を使わない違反の import: internal/model → internal/handler、internal/model → internal/order2件の違反",
+    "下の層から上の層を使わない違反の import: internal/model → internal/handler、internal/model → internal/order2件の違反" +
+      "internal/model/order.go:4internal/handler を importinternal/model/order.go:5internal/order を import",
   );
   await expect(rule(page, "handler は db を直接使わない")).toHaveText(
-    "handler は db を直接使わない違反の import: internal/handler → internal/db2件の違反",
+    "handler は db を直接使わない違反の import: internal/handler → internal/db2件の違反" +
+      "internal/handler/order.go:7internal/db を importinternal/handler/quote.go:8internal/db を import",
   );
 });
 

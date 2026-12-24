@@ -1,0 +1,97 @@
+// RUL-06。import の違反の場所を並べ、押すと、左の atlas.yml の欄を原因の行のコードに替える（画面案 Fin-RulesViolation）
+import { useCallback } from "react";
+import type { MouseEvent } from "react";
+
+import type { CodeResponse, RuleItem } from "./api-types";
+import { leavePlace } from "./code-place";
+import { CodeView } from "./code-view";
+import { CodeOf } from "./file-code";
+import type { OpenedPlace } from "./rules-places";
+import { graphHref, screenParamsHref } from "./screens";
+import { ReloadableWith } from "./state-view";
+import type { Retry } from "./state-view";
+
+// 新しいタブで開くときは、今のコードの欄を離れない
+function leaving(href: string, { file, line }: OpenedPlace, then?: () => void) {
+  return (event: MouseEvent) => {
+    if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
+      leavePlace(href, file, line);
+      then?.();
+    }
+  };
+}
+
+// テストがない違反の場所は、理由のフォルダのリンクが「つながり」で開くので、ここには並べない。
+// 同じ行が 2 つのルールに違反していれば、どちらの場所も開いた場所として示す
+export function ViolationPlaces({ rule, opened }: { rule: RuleItem; opened: OpenedPlace | null }) {
+  const violations = rule.violations ?? [];
+  if (rule.kind === "has-test" || violations.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="rule-places" aria-label={`${rule.name} の違反の場所`}>
+      {violations.map(({ file, line, imported }, i) => {
+        const href = screenParamsHref({ file, line: String(line) });
+        return (
+          // 1 行に import を 2 つ書くこともできるので、順番で見分ける
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={i}>
+            <a
+              href={href}
+              aria-current={(opened?.file === file && opened.line === line) || undefined}
+              onClick={leaving(href, { file, line })}
+            >
+              <b>
+                {file}:{line}
+              </b>
+              <span>{imported} を import</span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+type CodeProps = Retry & OpenedPlace & { onBack: () => void };
+
+function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
+  const show = useCallback(
+    (code: CodeResponse, path: string) => {
+      const back = screenParamsHref({ file: "", line: "" });
+      return (
+        <CodeView
+          path={path}
+          lines={code.lines ?? []}
+          functions={code.functions?.length ?? 0}
+          types={code.types}
+          selected={null}
+          line={line}
+          changed={code.changed}
+          // 下線の名前は、右の図で定義先を選ぶものなので、図のないこの画面では付けない
+          definitions={[]}
+          paramsOf={() => ({})}
+          hint=""
+          action={
+            <a className="rules-code-back" href={back} onClick={leaving(back, { file: "", line: 0 }, onBack)}>
+              atlas.yml へ戻る
+            </a>
+          }
+          foot={
+            <p className="rules-code-foot">
+              <span>{line.toLocaleString()}行目の import が、ルールに違反しています。</span>
+              <a href={graphHref({ unit: "file", file: path, line: String(line) })}>つながりで見る</a>
+            </p>
+          }
+        />
+      );
+    },
+    [line, onBack],
+  );
+  return <CodeOf {...retry} file={file} show={show} />;
+}
+
+// 同じファイルの別の行に移るときは、コードを読み直さない
+export function ViolationCode({ opened, onBack }: { opened: OpenedPlace; onBack: () => void }) {
+  return <ReloadableWith key={opened.file} view={PlaceCode} args={{ ...opened, onBack }} />;
+}

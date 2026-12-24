@@ -37,6 +37,8 @@ export type CodeViewProps = {
   foot?: ReactNode;
   // uses は、行の右に添える、名前を使っているファイルの数と、使われていない関数の印（HOT-08）
   uses?: CodeUse[];
+  // action は、ファイルの名前の行の右に出すもの
+  action?: ReactNode;
 };
 
 type LineProps = {
@@ -137,7 +139,9 @@ function Line({ n, tokens, selected, pointed, paramsOf, onFollow, uses, usesOpen
   );
 }
 
-function Head({ path, lines, functions, types }: { path: string; lines: number; functions: number; types: number }) {
+type HeadProps = { path: string; lines: number; functions: number; types: number; action: ReactNode };
+
+function Head({ path, lines, functions, types, action }: HeadProps) {
   const folders = path.split("/");
   const name = folders.pop();
   return (
@@ -149,6 +153,7 @@ function Head({ path, lines, functions, types }: { path: string; lines: number; 
       <span className="code-size">
         {lines.toLocaleString()}行 · 関数 {functions} · 型 {types}
       </span>
+      {action}
     </div>
   );
 }
@@ -167,6 +172,7 @@ export function CodeView({
   hint,
   foot,
   uses,
+  action,
 }: CodeViewProps) {
   const { element, setElement, first, last, onScroll, visible } = useWindow(lines.length, lineHeight, overscan);
   const ruler = useMemo(() => rulerOf(lines.map((tokens) => (tokens ?? []).map(({ text }) => text).join(""))), [lines]);
@@ -252,7 +258,7 @@ export function CodeView({
 
   return (
     <section className="code-view" aria-label="コード">
-      <Head path={path} lines={lines.length} functions={functions} types={types} />
+      <Head path={path} lines={lines.length} functions={functions} types={types} action={action} />
       {changed && (
         <p className="code-changed">
           解析の後に書き換えられています。色を付けた行と関数の数が、今のコードとずれていることがあります。解析し直すと合います。
