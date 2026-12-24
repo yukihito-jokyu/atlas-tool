@@ -50,9 +50,13 @@ func (r repository) splitUnreadable(
 
 	for _, pkg := range pkgs {
 		isUsed := pkg.ForTest == "" && isBroken(pkg) && imported[packagePath(pkg)]
-		if len(pkg.Errors) > 0 && (!isOut(pkg) || isUsed) {
-			found = append(found, r.newUnreadable(pkg))
+		if len(pkg.Errors) == 0 || isOut(pkg) && !isUsed {
+			continue
 		}
+
+		u := r.newUnreadable(pkg)
+		u.Skipped = isOut(pkg)
+		found = append(found, u)
 	}
 
 	found = onePerPackage(found)
