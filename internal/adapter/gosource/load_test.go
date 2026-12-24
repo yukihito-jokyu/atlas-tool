@@ -69,6 +69,7 @@ func TestLoadSample(t *testing.T) {
 		Fields          []domain.Field
 		NameUses        map[string][]domain.NameUse
 		Tour            []domain.TourFile
+		Rules           []ruleCase
 	}
 	if err = json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
@@ -138,6 +139,7 @@ func TestLoadSample(t *testing.T) {
 	assertHotspots(t, got, want.Hotspots)
 	assertNameUses(t, got, want.Fields, want.NameUses)
 	assertSame(t, "tour", domain.Tour(got), want.Tour)
+	assertRules(t, got, want.Rules)
 
 	// サンプルのテストは、どれも HTTP のリクエストを送らない。
 	assertSame(t, "entry tests", testLines(got), nil)
@@ -1656,6 +1658,70 @@ func assertHotspots(t *testing.T, got *domain.Analysis, want []hotspotCase) {
 	}
 
 	assertSame(t, "hotspots", hotspots, want)
+}
+
+type ruleCase struct {
+	Name       string
+	Violations []ruleViolationCase
+}
+
+type ruleViolationCase struct {
+	Dir      string
+	Imported string
+	File     string
+	Line     int
+}
+
+// RUL-02。sample の atlas.yml は、要件定義書の 7 章の例と同じ（atlasyml のテストで確かめる）。
+func assertRules(t *testing.T, got *domain.Analysis, want []ruleCase) {
+	t.Helper()
+
+	results := domain.CheckRules(got, domain.RuleFile{
+		Layers: [][]string{
+			{"cmd/api"},
+			{"internal/handler"},
+			{"internal/order"},
+			{"internal/auth", "internal/payment", "internal/db"},
+			{"internal/model"},
+		},
+		Rules: []domain.Rule{
+			{Name: "下の層から上の層を使わない", Kind: domain.RuleLayerOrder},
+			{
+				Name: "handler は db を直接使わない",
+				Kind: domain.RuleDeny,
+				Deny: domain.Deny{
+					From: domain.FolderPattern{Folder: "internal/handler"},
+					To:   domain.FolderPattern{Folder: "internal/db"},
+				},
+			},
+			{
+				Name: "model はほかの internal を使わない",
+				Kind: domain.RuleDeny,
+				Deny: domain.Deny{
+					From: domain.FolderPattern{Folder: "internal/model"},
+					To:   domain.FolderPattern{Folder: "internal", Below: true},
+				},
+			},
+			{Name: "どのパッケージにもテストを置く", Kind: domain.RuleHasTest},
+		},
+	})
+
+	if len(results) != len(want) {
+		t.Fatalf("rules: got %d, want %d", len(results), len(want))
+	}
+
+	for i, result := range results {
+		if result.Rule.Name != want[i].Name || result.Unchecked {
+			t.Errorf("rule %d: got %q (unchecked %v), want %q", i, result.Rule.Name, result.Unchecked, want[i].Name)
+		}
+
+		var violations []ruleViolationCase
+		for _, v := range result.Violations {
+			violations = append(violations, ruleViolationCase{v.Package.Dir, v.Imported.Dir, v.File, v.Line})
+		}
+
+		assertSame(t, "violations of "+want[i].Name, violations, want[i].Violations)
+	}
 }
 
 // HOT-08。テストのファイルは注意するファイルに出ないので、答えを書かない。答えのファイルは、uses のキーで決まるので書かない。
