@@ -12,13 +12,28 @@ function loadOf(project: string) {
   return async () => await fetchRules(project);
 }
 
+// StateView の決まりと同じく、これより短く枠を出すとちらつくので、確かめ直すときは、答えが早く来ても枠をこれだけ出す
+const checkingAtLeastMs = 300;
+
+function recheckOf(project: string) {
+  return async () => {
+    const [rules] = await Promise.all([
+      fetchRules(project),
+      new Promise((resolve) => {
+        setTimeout(resolve, checkingAtLeastMs);
+      }),
+    ]);
+    return rules;
+  };
+}
+
 // 押すたびに新しい load に替え、前の結果を出したまま読み直させる
 export function useRecheck(project: string) {
   const [load, setLoad] = useState(() => loadOf(project));
   const [rechecked, setRechecked] = useState(false);
   const recheck: Recheck = {
     run: () => {
-      setLoad(() => loadOf(project));
+      setLoad(() => recheckOf(project));
       setRechecked(true);
     },
     refocus: rechecked,
