@@ -57,6 +57,21 @@ test("英語の作り文は、部品のコードに同じ語があっても見�
   expect(found.filter((word) => !word.endsWith(`（${madeInEnglish}）`))).toStrictEqual([]);
 });
 
+// どの語も、応答か web/src の文字列のどこかに部分としてある短い作り文
+const madeOfKnownParts = ["この関数は、注文を保存します。", "ファイルを読みます。", "入口から呼ばれます。"];
+
+for (const sentence of madeOfKnownParts) {
+  test(`語が既にある文字列の部分でできていても、作り文「${sentence}」を見つける`, async ({ page }) => {
+    const unexplained = await openEntry(page, "注文をまとめて倉庫へ送る。");
+    await addText(page, sentence);
+
+    const found = await unexplained();
+
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.filter((word) => !word.endsWith(`（${sentence}）`))).toStrictEqual([]);
+  });
+}
+
 for (const attribute of ["title", "aria-label", "placeholder"]) {
   test(`見えている要素の ${attribute} に入れた作り文を見つける`, async ({ page }) => {
     const unexplained = await openEntry(page, "注文をまとめて倉庫へ送る。");
