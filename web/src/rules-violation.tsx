@@ -73,11 +73,13 @@ function PlaceCode({ file, line, onLeave, ...retry }: CodeProps) {
       }),
     [file, line],
   );
-  // 「atlas.yml へ戻る」でもブラウザの「戻る」でも、この欄は消える。中にあったフォーカスは、消える前に左の欄に移し、BODY に落とさない
+  // 「atlas.yml へ戻る」でもブラウザの「戻る」でも、この欄は消える。中にあったフォーカスは、消える前に左の欄に移し、BODY に落とさない。
+  // 「もう一度読み込む」で読み直した後は、フォーカスがこの欄の外側の、ReloadableWith の預け先に残るので、そこも見る。
+  // 読み直すときも預け先にフォーカスがあるまま消えるが、預け先は残るので、React が描き直した後にフォーカスを預け先へ戻す
   useLayoutEffect(() => {
-    const shown = view.current;
+    const holder = view.current?.parentElement;
     return () => {
-      if (shown?.contains(document.activeElement)) {
+      if (holder?.contains(document.activeElement)) {
         onLeave();
       }
     };
