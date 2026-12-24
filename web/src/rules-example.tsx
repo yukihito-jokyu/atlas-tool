@@ -15,7 +15,7 @@ export function RulesExample({ example }: { example: string }) {
       </p>
       {hasTestOnly && (
         <p>
-          層に分けられるパッケージがないので、例はテストの有無を確かめるルールだけです。テストのないパッケージは、置くとすぐに違反に出ます。
+          層に分けられるパッケージがないので、例はテストの有無を確かめるルールだけです。テストのないパッケージは、置くと違反に出ます。テストを解析しない設定では、確かめません。
         </p>
       )}
       <ol className="rules-lines" aria-label="atlas.yml の例">
