@@ -123,6 +123,42 @@ func TestCheckRulesDenyIgnoresExternalTestsImportingTheirPackage(t *testing.T) {
 	}
 }
 
+// 読めなかったパッケージは Packages にないが、読めたパッケージからの import は、Unreadable の File のフォルダで調べる。
+// File がなければ、読めたパッケージの Path と Dir の対応から、フォルダを決める。
+func TestCheckRulesChecksImportsOfUnreadablePackages(t *testing.T) {
+	t.Parallel()
+
+	a := &Analysis{
+		Packages: []Package{{Path: "m/api", Dir: "api"}},
+		Files:    []File{{Path: "api/api.go", Package: "m/api"}},
+		Imports: []Import{
+			{File: "api/api.go", Package: "m/core", Line: 3},
+			{File: "api/api.go", Package: "m/app", Line: 4},
+		},
+		Unreadable: []Unreadable{
+			{Package: "m/core", Reason: ReasonSyntax, File: "core/core.go", Line: 2},
+			{Package: "m/app", Reason: ReasonSyntax},
+		},
+	}
+	layer := Rule{Name: "下の層から上の層を使わない", Kind: RuleLayerOrder}
+	deny := Rule{
+		Name: "api は core を使わない",
+		Kind: RuleDeny,
+		Deny: Deny{From: FolderPattern{Folder: "api"}, To: FolderPattern{Folder: "core"}},
+	}
+
+	got := CheckRules(a, RuleFile{Layers: ruleLayers(), Rules: []Rule{layer, deny}})
+
+	want := []RuleResult{
+		{Rule: layer, Violations: []RuleViolation{importViolation("api", "app", "api/api.go", 4)}},
+		{Rule: deny, Violations: []RuleViolation{importViolation("api", "core", "api/api.go", 3)}},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CheckRules() = %+v, want %+v", got, want)
+	}
+}
+
 func TestCheckRulesHasTest(t *testing.T) {
 	t.Parallel()
 
