@@ -57,38 +57,39 @@ type CodeProps = Retry & OpenedPlace & { onBack: () => void };
 
 function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
   const show = useCallback(
-    (code: CodeResponse, path: string) => {
-      const back = screenParamsHref({ file: "", line: "" });
-      return (
-        <CodeView
-          path={path}
-          lines={code.lines ?? []}
-          functions={code.functions?.length ?? 0}
-          types={code.types}
-          selected={null}
-          line={line}
-          changed={code.changed}
-          // 下線の名前は、右の図で定義先を選ぶものなので、図のないこの画面では付けない
-          definitions={[]}
-          paramsOf={() => ({})}
-          hint=""
-          action={
-            <a className="rules-code-back" href={back} onClick={leaving(back, { file: "", line: 0 }, onBack)}>
-              atlas.yml へ戻る
-            </a>
-          }
-          foot={
-            <p className="rules-code-foot">
-              <span>{line.toLocaleString()}行目の import が、ルールに違反しています。</span>
-              <a href={graphHref({ unit: "file", file: path, line: String(line) })}>つながりで見る</a>
-            </p>
-          }
-        />
-      );
-    },
-    [line, onBack],
+    (code: CodeResponse, path: string) => (
+      <CodeView
+        path={path}
+        lines={code.lines ?? []}
+        functions={code.functions?.length ?? 0}
+        types={code.types}
+        selected={null}
+        line={line}
+        changed={code.changed}
+        // 下線の名前は、右の図で定義先を選ぶものなので、図のないこの画面では付けない
+        definitions={[]}
+        paramsOf={() => ({})}
+        hint=""
+        foot={
+          <p className="rules-code-foot">
+            <span>{line.toLocaleString()}行目の import が、ルールに違反しています。</span>
+            <a href={graphHref({ unit: "file", file: path, line: String(line) })}>つながりで見る</a>
+          </p>
+        }
+      />
+    ),
+    [line],
   );
-  return <CodeOf {...retry} file={file} show={show} />;
+  const back = screenParamsHref({ file: "", line: "" });
+  // コードを読む間と読めないときも戻れるよう、コードの欄の外に置く
+  return (
+    <div className="rules-code">
+      <a className="rules-code-back" href={back} onClick={leaving(back, { file: "", line: 0 }, onBack)}>
+        atlas.yml へ戻る
+      </a>
+      <CodeOf {...retry} file={file} show={show} />
+    </div>
+  );
 }
 
 // 同じファイルの別の行に移るときは、コードを読み直さない

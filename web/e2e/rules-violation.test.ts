@@ -105,7 +105,7 @@ test("「atlas.yml へ戻る」で atlas.yml の表示に戻り、ブラウザ�
   await places(page, handlerRule).nth(1).click();
   await expect(pointed(page)).toHaveAttribute("data-line", "8");
 
-  await code(page).getByRole("link", { name: "atlas.yml へ戻る" }).click();
+  await page.getByRole("link", { name: "atlas.yml へ戻る" }).click();
 
   await expect(page).toHaveURL(hash);
   await expect(page.getByRole("region", { name: "ルールの設定" })).toBeVisible();
@@ -115,6 +115,20 @@ test("「atlas.yml へ戻る」で atlas.yml の表示に戻り、ブラウザ�
 
   await page.goBack();
   await expect(pointed(page)).toHaveAttribute("data-line", "8");
+});
+
+// 解析の後にファイルを消したときなど、コードを読めなくても atlas.yml へ戻れる
+test("コードを読めなくても、「atlas.yml へ戻る」で戻れる", async ({ page }) => {
+  await answerCode(page, () => ({ status: 500, json: {} }));
+  await open(page, violatedRules);
+  await places(page, handlerRule).first().click();
+  await expect(page.getByRole("heading", { name: "コードを読み込めませんでした" })).toBeVisible();
+
+  await page.getByRole("link", { name: "atlas.yml へ戻る" }).click();
+
+  await expect(page).toHaveURL(hash);
+  await expect(page.getByRole("region", { name: "ルールの設定" })).toBeVisible();
+  await expect(page.locator(".rules-side")).toBeFocused();
 });
 
 // 直して確かめ直した後などに、URL の場所がどの違反にも当たらなければ、atlas.yml を出したままにする

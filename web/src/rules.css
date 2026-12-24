@@ -98,7 +98,14 @@
   min-width: 0;
 }
 
+.rules-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
 .rules-code-back {
+  align-self: flex-end;
   color: var(--link);
   font-size: 13px;
   white-space: nowrap;
