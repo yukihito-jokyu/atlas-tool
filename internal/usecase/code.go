@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -85,7 +86,7 @@ func (s codeSource) read(path string) ([]byte, time.Time, error) {
 
 	switch {
 	case !ok:
-		return nil, time.Time{}, ErrCodeUnreadable
+		return nil, time.Time{}, fmt.Errorf("%w: %w", ErrCodeUnreadable, fs.ErrNotExist)
 	case size > maxCodeSize:
 		return nil, time.Time{}, ErrCodeTooLarge
 	}
