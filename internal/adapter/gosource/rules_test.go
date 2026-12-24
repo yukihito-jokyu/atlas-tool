@@ -66,3 +66,29 @@ func ruleViolationCases(result domain.RuleResult) []ruleViolationCase {
 
 	return found
 }
+
+// RUL-02。ビルドの条件で外れたテストのファイルも、ディスクにあるので、そのパッケージにはテストがあるとする。
+// plan9 は、この端末でも CI でも外れる。
+func TestLoadRulesCountTestsExcludedByBuildConstraints(t *testing.T) {
+	t.Parallel()
+
+	dir := writeModule(t, map[string]string{
+		"go.mod":            goMod,
+		"a/a.go":            "package a\n",
+		"a/a_test.go":       "//go:build integration\n\npackage a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+		"b/b.go":            "package b\n",
+		"b/b_plan9_test.go": "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n",
+		"c/c.go":            "package c\n",
+	})
+
+	got, err := Load(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	results := domain.CheckRules(got, domain.RuleFile{
+		Rules: []domain.Rule{{Name: "どのパッケージにもテストを置く", Kind: domain.RuleHasTest}},
+	})
+
+	assertSame(t, "violations", ruleViolationCases(results[0]), []ruleViolationCase{{Dir: "c"}})
+}
