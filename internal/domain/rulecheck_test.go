@@ -14,8 +14,11 @@ func TestCheckRulesLayerOrder(t *testing.T) {
 
 	// 上の層への import だけを、行ごとに違反にする。層を飛ばして下を使う app → model、同じ層の api → web、
 	// layers に書いていない web/x と tools、テストのファイルの import は違反にしない。
+	// 確かめるのは、layers に書いたフォルダどうしの、app → api、app → model、api → web、api → core、
+	// core → api、core → web の 6 組。
 	want := []RuleResult{{
-		Rule: rule,
+		Rule:    rule,
+		Checked: 6,
 		Violations: []RuleViolation{
 			importViolation("core", "web", "core/core.go", 4),
 			importViolation("core", "api", "core/core.go", 5),
@@ -37,7 +40,7 @@ func TestCheckRulesLayerOrderKeepsWhatIsObeyed(t *testing.T) {
 	layers := [][]string{{"app"}, {"api", "web", "core"}, {"model"}}
 
 	got := CheckRules(ruleRepository(), RuleFile{Layers: layers, Rules: []Rule{rule}})
-	if want := []RuleResult{{Rule: rule}}; !reflect.DeepEqual(got, want) {
+	if want := []RuleResult{{Rule: rule, Checked: 6}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("CheckRules() = %+v, want %+v", got, want)
 	}
 }
@@ -48,11 +51,14 @@ func TestCheckRulesDeny(t *testing.T) {
 	tests := []struct {
 		name string
 		deny Deny
+		// used は、A に当たるパッケージが import したパッケージのフォルダ。
+		used []string
 		want []RuleViolation
 	}{
 		{
 			"A が B を import した行",
 			Deny{From: FolderPattern{Folder: "core"}, To: FolderPattern{Folder: "api"}},
+			[]string{"api", "web"},
 			[]RuleViolation{
 				importViolation("core", "api", "core/core.go", 5),
 				importViolation("core", "api", "core/more.go", 7),
@@ -61,26 +67,31 @@ func TestCheckRulesDeny(t *testing.T) {
 		{
 			"守れている",
 			Deny{From: FolderPattern{Folder: "app"}, To: FolderPattern{Folder: "core"}},
+			[]string{"api", "model"},
 			nil,
 		},
 		{
 			"/* のないフォルダは、その下のフォルダに当たらない",
 			Deny{From: FolderPattern{Folder: "api"}, To: FolderPattern{Folder: "web"}},
+			[]string{"core", "web"},
 			[]RuleViolation{importViolation("api", "web", "api/api.go", 3)},
 		},
 		{
 			"/* は、その下のフォルダに当たる",
 			Deny{From: FolderPattern{Folder: "web", Below: true}, To: FolderPattern{Folder: "app"}},
+			[]string{"app"},
 			[]RuleViolation{importViolation("web/x", "app", "web/x/x.go", 3)},
 		},
 		{
 			"/* は、そのフォルダには当たらない",
 			Deny{From: FolderPattern{Folder: "core"}, To: FolderPattern{Folder: "web", Below: true}},
+			[]string{"api", "web"},
 			nil,
 		},
 		{
 			"テストのファイルの import は調べない",
 			Deny{From: FolderPattern{Folder: "model"}, To: FolderPattern{Folder: "core"}},
+			nil,
 			nil,
 		},
 	}
@@ -90,8 +101,15 @@ func TestCheckRulesDeny(t *testing.T) {
 
 			rule := Rule{Name: tc.name, Kind: RuleDeny, Deny: tc.deny}
 
+			var used []Package
+			for _, dir := range tc.used {
+				used = append(used, Package{Path: "m/" + dir, Dir: dir})
+			}
+
 			got := CheckRules(ruleRepository(), RuleFile{Rules: []Rule{rule}})
-			if want := []RuleResult{{Rule: rule, Violations: tc.want}}; !reflect.DeepEqual(got, want) {
+			want := []RuleResult{{Rule: rule, Checked: len(used), Used: used, Violations: tc.want}}
+
+			if !reflect.DeepEqual(got, want) {
 				t.Errorf("CheckRules() = %+v, want %+v", got, want)
 			}
 		})
@@ -150,8 +168,13 @@ func TestCheckRulesChecksImportsOfUnreadablePackages(t *testing.T) {
 	got := CheckRules(a, RuleFile{Layers: ruleLayers(), Rules: []Rule{layer, deny}})
 
 	want := []RuleResult{
-		{Rule: layer, Violations: []RuleViolation{importViolation("api", "app", "api/api.go", 4)}},
-		{Rule: deny, Violations: []RuleViolation{importViolation("api", "core", "api/api.go", 3)}},
+		{Rule: layer, Checked: 2, Violations: []RuleViolation{importViolation("api", "app", "api/api.go", 4)}},
+		{
+			Rule:       deny,
+			Checked:    2,
+			Used:       []Package{{Path: "m/app", Dir: "app"}, {Path: "m/core", Dir: "core"}},
+			Violations: []RuleViolation{importViolation("api", "core", "api/api.go", 3)},
+		},
 	}
 
 	if !reflect.DeepEqual(got, want) {
@@ -181,9 +204,10 @@ func TestCheckRulesPlacesUnreadablePackagesBesideTheClosestPackage(t *testing.T)
 
 	got := CheckRules(a, RuleFile{Rules: []Rule{rule}})
 
-	want := []RuleResult{{Rule: rule, Violations: []RuleViolation{{
+	db := Package{Path: "example.com/lib/db", Dir: "pkg/lib/db"}
+	want := []RuleResult{{Rule: rule, Checked: 1, Used: []Package{db}, Violations: []RuleViolation{{
 		Package:  Package{Path: "example.com/api/h", Dir: "services/api/h"},
-		Imported: Package{Path: "example.com/lib/db", Dir: "pkg/lib/db"},
+		Imported: db,
 		File:     "services/api/h/h.go",
 		Line:     3,
 	}}}}
@@ -202,7 +226,8 @@ func TestCheckRulesHasTest(t *testing.T) {
 	got := CheckRules(ruleRepository(), RuleFile{Rules: []Rule{rule}})
 
 	want := []RuleResult{{
-		Rule: rule,
+		Rule:    rule,
+		Checked: 7,
 		Violations: []RuleViolation{
 			untested("app"), untested("tools"), untested("web"), untested("web/x"),
 		},
@@ -225,6 +250,7 @@ func TestCheckRulesHasTestCountsUnreadableTests(t *testing.T) {
 
 	want := []RuleResult{{
 		Rule:       rule,
+		Checked:    7,
 		Violations: []RuleViolation{untested("app"), untested("tools"), untested("web/x")},
 	}}
 
@@ -245,6 +271,7 @@ func TestCheckRulesHasTestCountsExcludedTests(t *testing.T) {
 
 	want := []RuleResult{{
 		Rule:       rule,
+		Checked:    7,
 		Violations: []RuleViolation{untested("app"), untested("tools"), untested("web/x")},
 	}}
 
@@ -271,7 +298,9 @@ func TestCheckRulesDoesNotCheckHasTestWithoutTests(t *testing.T) {
 	want := []RuleResult{
 		{Rule: hasTest, Unchecked: true},
 		{
-			Rule: deny,
+			Rule:    deny,
+			Checked: 2,
+			Used:    []Package{{Path: "m/api", Dir: "api"}, {Path: "m/web", Dir: "web"}},
 			Violations: []RuleViolation{
 				importViolation("core", "api", "core/core.go", 5),
 				importViolation("core", "api", "core/more.go", 7),

@@ -1662,6 +1662,8 @@ func assertHotspots(t *testing.T, got *domain.Analysis, want []hotspotCase) {
 
 type ruleCase struct {
 	Name       string
+	Checked    int
+	Used       []string
 	Violations []ruleViolationCase
 }
 
@@ -1714,6 +1716,17 @@ func assertRules(t *testing.T, got *domain.Analysis, want []ruleCase) {
 		if result.Rule.Name != want[i].Name || result.Unchecked {
 			t.Errorf("rule %d: got %q (unchecked %v), want %q", i, result.Rule.Name, result.Unchecked, want[i].Name)
 		}
+
+		if result.Checked != want[i].Checked {
+			t.Errorf("checked by %s: got %d, want %d", want[i].Name, result.Checked, want[i].Checked)
+		}
+
+		var used []string
+		for _, pkg := range result.Used {
+			used = append(used, pkg.Dir)
+		}
+
+		assertSame(t, "used by "+want[i].Name, used, want[i].Used)
 
 		var violations []ruleViolationCase
 		for _, v := range result.Violations {

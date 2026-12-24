@@ -13,6 +13,11 @@ type RuleResult struct {
 	Rule Rule
 	// Unchecked は、テストを解析しなかったので、kind: has-test のルールを確かめなかったこと。
 	Unchecked bool
+	// Checked は、確かめたものの数で、守れているときの理由に出す（RUL-03）。import のルールでは、確かめた import を
+	// パッケージの組ごとに 1 つにして数え、kind: has-test では、パッケージを数える。
+	Checked int
+	// Used は、deny のルールで、From に当たるパッケージが import したパッケージ。Dir の順に、重ねずに並べる。
+	Used []Package
 	// Violations は、import の違反なら File、Line の順に、テストがない違反なら Package の Dir の順に並べる。
 	Violations []RuleViolation
 }
@@ -47,6 +52,12 @@ func CheckRules(a *Analysis, file RuleFile) []RuleResult {
 
 		switch rule.Kind {
 		case RuleLayerOrder:
+			results[i].Checked = len(importedBy(imports, func(from, to Package) bool {
+				_, ok := layerOf[from.Dir]
+				_, found := layerOf[to.Dir]
+
+				return ok && found
+			}))
 			results[i].Violations = violationsOf(imports, func(from, to Package) bool {
 				fromLayer, ok := layerOf[from.Dir]
 				toLayer, found := layerOf[to.Dir]
@@ -55,6 +66,9 @@ func CheckRules(a *Analysis, file RuleFile) []RuleResult {
 			})
 
 		case RuleDeny:
+			pairs := importedBy(imports, func(from, _ Package) bool { return rule.Deny.From.matches(from.Dir) })
+			results[i].Checked = len(pairs)
+			results[i].Used = usedPackages(pairs)
 			results[i].Violations = violationsOf(imports, func(from, to Package) bool {
 				return rule.Deny.From.matches(from.Dir) && rule.Deny.To.matches(to.Dir)
 			})
@@ -63,6 +77,7 @@ func CheckRules(a *Analysis, file RuleFile) []RuleResult {
 			if a.Condition.SkipTests {
 				results[i].Unchecked = true
 			} else {
+				results[i].Checked = len(a.Packages)
 				results[i].Violations = untestedPackages(a)
 			}
 		}
@@ -169,6 +184,37 @@ func folderAbove(dir, tail string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// importedBy は、imports のうち checks に当たるものを、パッケージの組ごとに 1 つにして返す。
+func importedBy(imports []RuleViolation, checks func(from, to Package) bool) map[[2]string]Package {
+	pairs := map[[2]string]Package{}
+
+	for _, imp := range imports {
+		if checks(imp.Package, imp.Imported) {
+			pairs[[2]string{imp.Package.Path, imp.Imported.Path}] = imp.Imported
+		}
+	}
+
+	return pairs
+}
+
+// usedPackages は、pairs の import したパッケージを、Dir の順に、重ねずに返す。
+func usedPackages(pairs map[[2]string]Package) []Package {
+	var used []Package
+
+	for _, pkg := range pairs {
+		if !slices.Contains(used, pkg) {
+			used = append(used, pkg)
+		}
+	}
+
+	slices.SortFunc(
+		used,
+		func(x, y Package) int { return cmp.Or(cmp.Compare(x.Dir, y.Dir), cmp.Compare(x.Path, y.Path)) },
+	)
+
+	return used
 }
 
 func violationsOf(imports []RuleViolation, violates func(from, to Package) bool) []RuleViolation {
