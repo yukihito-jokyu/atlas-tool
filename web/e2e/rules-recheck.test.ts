@@ -209,24 +209,29 @@ for (const width of widths) {
 }
 
 for (const width of widths) {
-  test(`幅 ${width}px で、確かめている間も層の図を動かさない`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const { release } = await openThenRecheck(page, sampleRules, sampleRules);
-    const layerMap = page.getByRole("list", { name: "層", exact: true });
-    // ページの送りに左右されないよう、右の欄の上端から測る
-    const layerMapTop = async () =>
-      await layerMap.evaluate((map) =>
-        Math.round(map.getBoundingClientRect().top - (map.closest(".rules-check")?.getBoundingClientRect().top ?? 0)),
-      );
-    await expect(recheckButton(page)).toBeVisible();
-    const before = await layerMapTop();
+  for (const [name, rules] of [
+    ["ない", sampleRules],
+    ["ある", violatedRules],
+  ] as const) {
+    test(`幅 ${width}px で、違反が${name}ときも、確かめている間に層の図を動かさない`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const { release } = await openThenRecheck(page, rules, rules);
+      const layerMap = page.getByRole("list", { name: "層", exact: true });
+      // ページの送りに左右されないよう、右の欄の上端から測る
+      const layerMapTop = async () =>
+        await layerMap.evaluate((map) =>
+          Math.round(map.getBoundingClientRect().top - (map.closest(".rules-check")?.getBoundingClientRect().top ?? 0)),
+        );
+      await expect(recheckButton(page)).toBeVisible();
+      const before = await layerMapTop();
 
-    await recheckButton(page).click();
+      await recheckButton(page).click();
 
-    await expect(page.getByText("確かめています…", { exact: true })).toBeVisible();
-    expect(await layerMapTop()).toBe(before);
-    release();
-    await expect(recheckButton(page)).toBeVisible();
-    expect(await layerMapTop()).toBe(before);
-  });
+      await expect(page.getByText("確かめています…", { exact: true })).toBeVisible();
+      expect(await layerMapTop()).toBe(before);
+      release();
+      await expect(recheckButton(page)).toBeVisible();
+      expect(await layerMapTop()).toBe(before);
+    });
+  }
 }
