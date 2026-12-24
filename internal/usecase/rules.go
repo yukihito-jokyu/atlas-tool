@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -103,6 +105,17 @@ func (u *RulesUsecase) Rules(ctx context.Context, id string) (Rules, error) {
 // readRuleFile は、atlas.yml を、リンクをプロジェクトのフォルダの中だけでたどって読む。
 // 作業中のフォルダとコミットで、同じ決まりでたどる。なければ fs.ErrNotExist を返す。
 func readRuleFile(source codeSource) ([]byte, UnreadableReason, error) {
+	if source.root != nil {
+		found, err := hasExactName(source.root, ruleFileName)
+		if err != nil {
+			return nil, "", err
+		}
+
+		if !found {
+			return nil, "", fmt.Errorf("%s: %w", ruleFileName, fs.ErrNotExist)
+		}
+	}
+
 	name, mode, err := resolveLinks(source, ruleFileName)
 
 	switch {
@@ -122,6 +135,24 @@ func readRuleFile(source codeSource) ([]byte, UnreadableReason, error) {
 	}
 
 	return src, "", err
+}
+
+// hasExactName は、root の一番上に name があるかを、大文字と小文字を区別して返す。
+// macOS の既定のファイルシステムは区別しないので、Lstat では Atlas.yml も atlas.yml として見つかるが、
+// コミットからは区別して読むので、それにそろえる。
+func hasExactName(root *os.Root, name string) (bool, error) {
+	top, err := root.Open(".")
+	if err != nil {
+		return false, fmt.Errorf("open the project folder: %w", err)
+	}
+	defer top.Close()
+
+	names, err := top.Readdirnames(-1)
+	if err != nil {
+		return false, fmt.Errorf("list the project folder: %w", err)
+	}
+
+	return slices.Contains(names, name), nil
 }
 
 // resolveLinks は、name の途中と最後のリンクをたどった先のパスと、その種類を返す。
