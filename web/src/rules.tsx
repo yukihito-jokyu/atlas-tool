@@ -1,11 +1,8 @@
 // 画面案 Fin-Rules。左に atlas.yml、右にルールごとの結果と層の図を出す
-import { useCallback } from "react";
 import type { ReactNode } from "react";
 
-import { fetchRules } from "./api";
 import type { RuleItem, RuleProblemItem, RulesResponse } from "./api-types";
 import { CircleCheckIcon, InfoIcon, ViolatedIcon } from "./icons";
-import { useLoaded } from "./loaded";
 import {
   problemText,
   keptCount,
@@ -16,6 +13,9 @@ import {
   violatedImports,
 } from "./rules-texts";
 import type { RuleState } from "./rules-texts";
+import { RecheckCard } from "./rules-checking";
+import { useRecheck } from "./rules-recheck";
+import type { Recheck } from "./rules-recheck";
 import { graphHref, screenTitles, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -79,12 +79,13 @@ function RuleRow({ rule }: { rule: RuleItem }) {
   );
 }
 
-function RuleList({ results }: { results: RuleItem[] }) {
+function RuleList({ results, action }: { results: RuleItem[]; action: ReactNode }) {
   return (
     <div className="rules-card">
       <div className="rules-card-head">
         <h2 id="rules-check-title">ルールの確認</h2>
         <span className="rules-count">{keptCount(results)}</span>
+        {action}
       </div>
       <ul className="rule-rows" aria-labelledby="rules-check-title">
         {results.map((rule, i) => (
@@ -127,12 +128,13 @@ function LayerMap({ layers }: { layers: string[][] }) {
 }
 
 // RUL-08。行がわからない誤りは、行を出さない
-function ProblemList({ problems: found }: { problems: RuleProblemItem[] }) {
+function ProblemList({ problems: found, action }: { problems: RuleProblemItem[]; action: ReactNode }) {
   return (
     <div className="rules-card">
       <div className="rules-card-head">
         <h2 id="rules-problems-title">atlas.yml の書き方が違います</h2>
         <span className="rules-count">直すまで、ルールは確かめません</span>
+        {action}
       </div>
       <ul className="rule-problems" aria-labelledby="rules-problems-title">
         {found.map((problem, i) => (
@@ -191,7 +193,7 @@ function RuleSource({ source, marked, count }: { source: string; marked: Readonl
 
 const noLines: ReadonlySet<number> = new Set();
 
-function Loaded({ rules }: { rules: RulesResponse }) {
+function Loaded({ rules, checking, recheck }: { rules: RulesResponse; checking: boolean; recheck: Recheck }) {
   const results = rules.results ?? [];
   const found = rules.problems ?? [];
   const invalid = rules.state === "invalid";
@@ -204,14 +206,12 @@ function Loaded({ rules }: { rules: RulesResponse }) {
       />
       <section className="rules-check" aria-labelledby="rules-title">
         <h1 id="rules-title">{screenTitles.rules}</h1>
-        {invalid ? (
-          <ProblemList problems={found} />
-        ) : (
-          <>
-            <RuleList results={results} />
-            <LayerMap layers={(rules.layers ?? []).map((layer) => layer ?? [])} />
-          </>
-        )}
+        <RecheckCard rules={rules} checking={checking} recheck={recheck}>
+          {(action) =>
+            invalid ? <ProblemList problems={found} action={action} /> : <RuleList results={results} action={action} />
+          }
+        </RecheckCard>
+        {!invalid && <LayerMap layers={(rules.layers ?? []).map((layer) => layer ?? [])} />}
       </section>
     </div>
   );
@@ -243,8 +243,7 @@ function Titled({ children }: { children: ReactNode }) {
 }
 
 function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
-  const load = useCallback(async () => await fetchRules(project), [project]);
-  const state = useLoaded(load);
+  const { state, recheck } = useRecheck(project);
 
   if (state.kind === "loading") {
     return (
@@ -289,7 +288,7 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
       </Titled>
     );
   }
-  return <Loaded rules={state.value} />;
+  return <Loaded rules={state.value} checking={state.renewing} recheck={recheck} />;
 }
 
 export function Rules({ onRetry, focusRetry }: Retry) {
