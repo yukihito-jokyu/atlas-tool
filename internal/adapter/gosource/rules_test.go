@@ -58,15 +58,6 @@ func TestLoadRulesCheckImportsOfUnreadablePackages(t *testing.T) {
 	}
 }
 
-func ruleViolationCases(result domain.RuleResult) []ruleViolationCase {
-	var found []ruleViolationCase
-	for _, v := range result.Violations {
-		found = append(found, ruleViolationCase{v.Package.Dir, v.Imported.Dir, v.File, v.Line})
-	}
-
-	return found
-}
-
 // RUL-02。ビルドの条件で外れたテストのファイルも、ディスクにあるので、そのパッケージにはテストがあるとする。
 // plan9 は、この端末でも CI でも外れる。
 func TestLoadRulesCountTestsExcludedByBuildConstraints(t *testing.T) {
@@ -75,9 +66,9 @@ func TestLoadRulesCountTestsExcludedByBuildConstraints(t *testing.T) {
 	dir := writeModule(t, map[string]string{
 		"go.mod":            goMod,
 		"a/a.go":            "package a\n",
-		"a/a_test.go":       "//go:build integration\n\npackage a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+		"a/a_test.go":       "//go:build integration\n\npackage a\n",
 		"b/b.go":            "package b\n",
-		"b/b_plan9_test.go": "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n",
+		"b/b_plan9_test.go": "package b\n",
 		"c/c.go":            "package c\n",
 	})
 
@@ -91,4 +82,23 @@ func TestLoadRulesCountTestsExcludedByBuildConstraints(t *testing.T) {
 	})
 
 	assertSame(t, "violations", ruleViolationCases(results[0]), []ruleViolationCase{{Dir: "c"}})
+
+	// テストを読まないときは、どのテストのファイルもビルドの条件で外して読むが、外れたテストのファイルとしない。
+	skipped, err := LoadWithProgress(t.Context(), dir, domain.Scope{SkipTests: true}, func(domain.Progress) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if skipped.ExcludedTests != nil {
+		t.Errorf("ExcludedTests without tests = %+v, want none", skipped.ExcludedTests)
+	}
+}
+
+func ruleViolationCases(result domain.RuleResult) []ruleViolationCase {
+	var found []ruleViolationCase
+	for _, v := range result.Violations {
+		found = append(found, ruleViolationCase{v.Package.Dir, v.Imported.Dir, v.File, v.Line})
+	}
+
+	return found
 }
