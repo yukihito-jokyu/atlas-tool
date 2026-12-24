@@ -1,4 +1,4 @@
-package gosource
+package domain
 
 import (
 	"encoding/json"
@@ -23,16 +23,40 @@ func TestMadeOf(t *testing.T) {
 	lines := []string{"Service は注文の受付をまとめる。", "Client sends payments."}
 
 	for reason, want := range map[string]bool{
-		"Service は注文の受付をまとめる。5つの関数を呼びます":        true,
-		"Client sends payments. 4ファイルが使っています":   true,
-		"入口を3つ登録しています":                          true,
-		"ほかのファイルからは使われていません":                    true,
-		"Service は注文の受付をまとめる。注文を保存してから決済します":    false,
-		"この関数は注文の合計を計算します":                      false,
-		"Service は注文の受付をまとめる。5つの関数を呼びます。よく使います": false,
+		"Service は注文の受付をまとめる。5つの関数を呼びます":              true,
+		"Client sends payments. 4ファイルが使っています":         true,
+		"入口を3つ登録しています":                                true,
+		"ほかのファイルからは使われていません":                          true,
+		"Service は注文の受付をまとめる。注文を保存してから決済します":          false,
+		"この関数は注文の合計を計算します":                            false,
+		"Service は注文の受付をまとめる。5つの関数を呼びます。よく使います":       false,
+		"3つの関数を呼びます。ほかのファイルからは使われていません":               true,
+		"3つの関数を呼びます。3ファイルが使っています":                     true,
+		"Service は注文の受付をまとめる。5つの関数を呼びます。4ファイルが使っています": true,
 	} {
 		if got := madeOf(reason, lines); got != want {
 			t.Errorf("madeOf(%q) = %v, want %v", reason, got, want)
+		}
+	}
+}
+
+// tour.go の reason が作るすべての形を、madeOf が認める。reason が定型文を変えたら、ここで気づく
+func TestMadeOfAcceptsEveryReason(t *testing.T) {
+	t.Parallel()
+
+	for _, comment := range []string{"", "Run は処理をまとめる。", "Run は処理をまとめる", "Run sends payments.", "Run sends payments!"} {
+		for _, callees := range []int{0, manyThreshold - 1, manyThreshold} {
+			for _, users := range []int{0, 1, manyThreshold} {
+				tr := &tour{
+					comment: map[string]string{"s.go": comment},
+					users:   map[string]int{"s.go": users},
+					callees: map[string]int{"s.go": callees},
+				}
+
+				if reason := tr.reason("s.go"); !madeOf(reason, []string{comment}) {
+					t.Errorf("madeOf(%q) = false。コメント %q、呼ぶ関数 %d、使うファイル %d", reason, comment, callees, users)
+				}
+			}
 		}
 	}
 }
@@ -42,7 +66,7 @@ func TestMadeOf(t *testing.T) {
 func TestTourReasonsAreMadeOfCommentsAndFixedTexts(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "sample", "expected.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "sample", "expected.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
