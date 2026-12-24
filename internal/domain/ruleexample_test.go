@@ -70,6 +70,40 @@ func TestExampleRuleFileWithoutFolders(t *testing.T) {
 	}
 }
 
+// atlas.yml に書けないフォルダ（Go の import path に使えないフォルダ）のパッケージは、層に入れず、
+// それを import するパッケージの層も上げない。
+func TestExampleRuleFileLeavesOutFoldersThatAtlasYmlCannotName(t *testing.T) {
+	t.Parallel()
+
+	a := &Analysis{
+		Packages: []Package{
+			{Path: "m/app", Dir: "app"},
+			{Path: "m/my lib", Dir: "my lib"},
+			{Path: "m/サーバー", Dir: "サーバー"},
+			{Path: "m/model", Dir: "model"},
+		},
+		Files: []File{
+			{Path: "app/app.go", Package: "m/app"},
+			{Path: "my lib/lib.go", Package: "m/my lib"},
+			{Path: "サーバー/s.go", Package: "m/サーバー"},
+			{Path: "model/model.go", Package: "m/model"},
+		},
+		Imports: []Import{
+			{File: "app/app.go", Package: "m/my lib", Line: 3},
+			{File: "my lib/lib.go", Package: "m/model", Line: 3},
+			{File: "サーバー/s.go", Package: "m/app", Line: 3},
+		},
+	}
+
+	want := RuleFile{
+		Layers: [][]string{{"app", "model"}},
+		Rules:  []Rule{{Name: "下の層から上の層を使わない", Kind: RuleLayerOrder}},
+	}
+	if got := ExampleRuleFile(a); !reflect.DeepEqual(got, want) {
+		t.Errorf("ExampleRuleFile() = %+v, want %+v", got, want)
+	}
+}
+
 // import が輪になっていても止まり、どのパッケージも 1 つの層にだけ入れ、空の層を作らない。
 func TestExampleRuleFileStopsAtImportCycles(t *testing.T) {
 	t.Parallel()

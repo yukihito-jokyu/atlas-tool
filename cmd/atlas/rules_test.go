@@ -115,6 +115,46 @@ func TestRunMakesAnExampleThatChecksAsItIs(t *testing.T) {
 	}
 }
 
+// RUL-07。go.mod が、空白や日本語を含むフォルダにあっても、go はそのパッケージを読める。atlas.yml には書けない
+// フォルダなので例に入れず、例をそのまま置くと、書き方の誤りなく読める。
+func TestRunLeavesFoldersThatAtlasYmlCannotNameOutOfTheExample(t *testing.T) {
+	t.Parallel()
+
+	for _, module := range []string{"my app", "サーバー"} {
+		t.Run(module, func(t *testing.T) {
+			t.Parallel()
+
+			repo := filepath.Join(t.TempDir(), "shop-api")
+			if err := os.MkdirAll(filepath.Join(repo, module, "lib"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+
+			write(t, repo, module+"/go.mod", "module example.com/app\n\ngo 1.23\n")
+			write(t, repo, module+"/main.go", "package main\n\nimport _ \"example.com/app/lib\"\n\nfunc main() {}\n")
+			write(t, repo, module+"/lib/lib.go", "package lib\n")
+			runGit(t, repo, "init", "-q", "-b", "main")
+			runGit(t, repo, "add", ".")
+			runGit(t, repo, "commit", "-q", "-m", "first")
+
+			site, _ := startRunIn(t, t.TempDir(), anyLoopbackPort, nil)
+			analyzeProject(t, site, repo)
+
+			const want = "rules:\n  - name: どのパッケージにもテストを置く\n    kind: has-test\n"
+
+			got := readRules(t, site)
+			if got.State != "missing" || got.Example != want {
+				t.Errorf("GET rules without atlas.yml = %s with example %q, want missing with %q", got.State, got.Example, want)
+			}
+
+			write(t, repo, "atlas.yml", got.Example)
+
+			if got = readRules(t, site); got.State != "checked" || len(got.Problems) != 0 {
+				t.Errorf("GET rules with the example = %+v, want checked without problems", got)
+			}
+		})
+	}
+}
+
 // sampleExample は、testdata/sample から作る例。web/e2e/rules-server.ts の exampleLines と同じにする
 const sampleExample = "layers:\n" +
 	"  - cmd/api\n" +
