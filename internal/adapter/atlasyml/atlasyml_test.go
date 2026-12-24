@@ -82,6 +82,21 @@ func TestParseAcceptsOtherWaysToWriteTheSameRules(t *testing.T) {
 				}},
 			},
 		},
+		{
+			name: "folders with the signs Go allows in import paths",
+			src:  "layers:\n  - [a-b, .c_d.e, f~g, h++]\nrules:\n  - name: x\n    deny: a-b -> h++/*\n",
+			want: domain.RuleFile{
+				Layers: [][]string{{"a-b", ".c_d.e", "f~g", "h++"}},
+				Rules: []domain.Rule{{
+					Name: "x",
+					Kind: domain.RuleDeny,
+					Deny: domain.Deny{
+						From: domain.FolderPattern{Folder: "a-b"},
+						To:   domain.FolderPattern{Folder: "h++", Below: true},
+					},
+				}},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -197,6 +212,22 @@ func TestParseReportsTheLineAndReasonOfEachMistake(t *testing.T) {
 		{"* alone", "rules:\n  - name: x\n    deny: a -> *\n", problems(3, domain.RuleReasonFolder)},
 		{"* in the middle", "rules:\n  - name: x\n    deny: a/*/b -> c\n", problems(3, domain.RuleReasonFolder)},
 		{"* in a name", "rules:\n  - name: x\n    deny: a -> b*\n", problems(3, domain.RuleReasonFolder)},
+		{
+			"two folders in a layer without [ ]",
+			"layers:\n  - internal/a, internal/b\nrules:\n  - name: x\n    kind: layer-order\n",
+			problems(2, domain.RuleReasonFolder),
+		},
+		{
+			"two folders as B",
+			"rules:\n  - name: x\n    deny: internal/handler -> internal/db, internal/auth\n",
+			problems(3, domain.RuleReasonFolder),
+		},
+		{"->>", "rules:\n  - name: x\n    deny: internal/a ->> internal/b\n", problems(3, domain.RuleReasonFolder)},
+		{"space in a folder", "layers:\n  - a b\nrules:\n  - name: x" + ok, problems(2, domain.RuleReasonFolder)},
+		{"not ASCII", "layers:\n  - internal/注文\nrules:\n  - name: x" + ok, problems(2, domain.RuleReasonFolder)},
+		{"ending in .", "layers:\n  - a.\nrules:\n  - name: x" + ok, problems(2, domain.RuleReasonFolder)},
+		{"Windows name", "layers:\n  - internal/aux.x\nrules:\n  - name: x" + ok, problems(2, domain.RuleReasonFolder)},
+		{"Windows short name", "layers:\n  - a~1\nrules:\n  - name: x" + ok, problems(2, domain.RuleReasonFolder)},
 		{
 			"all mistakes in line order", "rules:\n  - kind: has-test\n  - name: y\nlayers: [/a]\n",
 			[]domain.RuleProblem{
