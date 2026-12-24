@@ -17,13 +17,15 @@ const checkingAtLeastMs = 300;
 
 function recheckOf(project: string) {
   return async () => {
-    const [rules] = await Promise.all([
-      fetchRules(project),
-      new Promise((resolve) => {
-        setTimeout(resolve, checkingAtLeastMs);
-      }),
-    ]);
-    return rules;
+    const shown = new Promise((resolve) => {
+      setTimeout(resolve, checkingAtLeastMs);
+    });
+    // 確かめ直せなかったときも、枠を出したまま待つ
+    try {
+      return await fetchRules(project);
+    } finally {
+      await shown;
+    }
   };
 }
 
