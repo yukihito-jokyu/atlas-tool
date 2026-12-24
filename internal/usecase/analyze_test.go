@@ -65,6 +65,19 @@ func TestOpenUsesTheSavedAnalysisWhenOnlyTheOrderOfSkippedFoldersChanges(t *test
 	}
 }
 
+// ほかの指定が当たるフォルダの中を指す指定は、除くフォルダを変えないので、外しただけでは解析し直さない
+func TestOpenUsesTheSavedAnalysisWhenOnlyAFolderInsideASkippedFolderIsRemoved(t *testing.T) {
+	t.Parallel()
+
+	r := newRepository(commitA)
+	open(t, r, analyzer, domain.Project{ID: "p1", Dir: "/src/app", Skip: []string{"vendor/", "vendor/x/"}})
+	open(t, r, analyzer, domain.Project{ID: "p1", Dir: "/src/app", Skip: []string{"vendor/"}})
+
+	if r.loads != 1 {
+		t.Errorf("analyzed %d times, want 1", r.loads)
+	}
+}
+
 func TestOpenAnalyzesAgainWhenTheCommitOrConditionChanges(t *testing.T) {
 	t.Parallel()
 

@@ -63,6 +63,7 @@ func TestListShowsEachProjectWithItsLastAnalysis(t *testing.T) {
 }
 
 // SET-05。保存した結果の解析しないフォルダかテストが、今の設定と違えば、古いとする。解析したプログラムとブランチ、フォルダの並びは比べない。
+// ほかの指定が当たるフォルダの中を指す指定は、除くフォルダを変えないので比べない。
 func TestListTellsWhetherTheResultWasMadeWithOtherSettings(t *testing.T) {
 	t.Parallel()
 
@@ -79,6 +80,12 @@ func TestListTellsWhetherTheResultWasMadeWithOtherSettings(t *testing.T) {
 		{"other folders", domain.Condition{Skip: []string{"vendor/"}, Analyzer: "new"}, true},
 		// 並びは解析の結果を変えない
 		{"folders in other order", domain.Condition{Skip: []string{"testdata/", "vendor/"}, Analyzer: "new"}, false},
+		// vendor/ が vendor/x/ を含むので、vendor/x/ を外しても除くフォルダは変わらない
+		{
+			"folder inside a skipped folder removed",
+			domain.Condition{Skip: []string{"vendor/", "vendor/x/", "testdata/"}, Analyzer: "new"},
+			false,
+		},
 		{"tests skipped", domain.Condition{Skip: skip, SkipTests: true, Analyzer: "new"}, true},
 	}
 	for _, c := range cases {
