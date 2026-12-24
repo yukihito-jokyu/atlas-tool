@@ -133,7 +133,9 @@ test("誤りが最後の改行の後の行を指すときも、左にその行�
   await open(page, endOfFileRules);
 
   const found = page.getByRole("list", { name: "atlas.yml の書き方が違います" }).getByRole("listitem");
-  await expect(found).toHaveText(["2行目YAML として読めません。字下げ、: の後の空白、かっこの閉じ忘れを確かめてください"]);
+  await expect(found).toHaveText([
+    "2行目YAML として読めません。字下げ、: の後の空白、かっこの閉じ忘れを確かめてください",
+  ]);
   await expect(source(page)).toHaveText(["1layers: [a, b", "2誤りのある行:"]);
   await expect(source(page).nth(1)).toHaveAttribute("data-marked", "true");
 });
@@ -147,7 +149,10 @@ test("CR、CRLF、U+2028 も改行として行を分け、誤りの行に印を�
 
 // 500 の「atlas が動いているか」ではなく、atlas.yml を読めない理由と、直したら開き直すことを出す
 const unreadableTexts = [
-  ["outside", "atlas.yml が、リポジトリの外を指すリンクです。atlas は、リポジトリの中のファイルだけを読みます。"],
+  [
+    "outside",
+    "atlas.yml が、リポジトリの外か、絶対パスを指すリンクです。atlas は、リポジトリの中を相対パスで指すリンクだけをたどります。",
+  ],
   ["loop", "atlas.yml のリンクが輪になっていて、指す先のファイルにたどり着けません。"],
   ["not-file", "atlas.yml が、ファイルでなく、フォルダなどになっています。"],
   ["too-large", "atlas.yml が 4MB より大きいので、読みません。"],

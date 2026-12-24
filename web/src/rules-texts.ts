@@ -30,7 +30,8 @@ export function problemText({ reason, key }: RuleProblemItem) {
 
 // atlas.yml があるのに読めない理由（usecase.UnreadableReason）ごとの文
 const unreadableTexts: Record<string, string> = {
-  outside: "atlas.yml が、リポジトリの外を指すリンクです。atlas は、リポジトリの中のファイルだけを読みます。",
+  outside:
+    "atlas.yml が、リポジトリの外か、絶対パスを指すリンクです。atlas は、リポジトリの中を相対パスで指すリンクだけをたどります。",
   loop: "atlas.yml のリンクが輪になっていて、指す先のファイルにたどり着けません。",
   "not-file": "atlas.yml が、ファイルでなく、フォルダなどになっています。",
   "too-large": "atlas.yml が 4MB より大きいので、読みません。",
