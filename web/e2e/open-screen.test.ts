@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("画面を開くと、名前と版が出る", async ({ page }) => {
   await page.goto("/#/graph");

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { layoutLayers } from "../src/layout";
 import type { Edge, Layout, Point } from "../src/layout";

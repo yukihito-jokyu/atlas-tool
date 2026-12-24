@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { AnalysisResponse, GitResponse, ProjectItem } from "../src/api-types";

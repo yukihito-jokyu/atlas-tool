@@ -1,5 +1,5 @@
 // NFR-01。件数の多い「変更の確認」
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { changeCounts, changePlaces, changeRows, changesOf, madePlace, openChanges } from "./changes-server";
 

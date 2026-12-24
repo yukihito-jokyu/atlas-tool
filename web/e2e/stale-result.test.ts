@@ -1,5 +1,5 @@
 // SET-05。解析しないフォルダかテストを変えたら、解析し直すまで、結果が古いことをヘッダーに出す（#113）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { AnalysisResponse, ProjectSettings } from "../src/api-types";

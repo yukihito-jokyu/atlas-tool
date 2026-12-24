@@ -1,5 +1,5 @@
 // 「読む順番」（#12、#105）。画面案 Fin-Tour
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { sampleCode } from "./code-server";

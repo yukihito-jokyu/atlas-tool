@@ -1,5 +1,5 @@
 // 「変更の確認」を開いてから結果が出るまで
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Route } from "@playwright/test";
 
 import type { ChangesResponse } from "../src/api-types";

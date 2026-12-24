@@ -1,5 +1,5 @@
 // 「注意するファイル」の期間のメニュー（#100）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 
 import type { HotspotsResponse } from "../src/api-types";

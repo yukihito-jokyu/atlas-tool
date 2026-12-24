@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { answerCode, sampleCode } from "./code-server";
 import { answerEntry, sampleEntries, sampleSteps } from "./entry-server";

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Locator, Page, Request } from "@playwright/test";
 
 import type { AddProjectProblem, AddProjectRequest, AnalysisResponse, ProjectsResponse } from "../src/api-types";

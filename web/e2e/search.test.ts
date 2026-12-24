@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { calcTotal } from "./function-server";
 import { chosen } from "./function-map-helpers";

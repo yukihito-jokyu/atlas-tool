@@ -1,5 +1,5 @@
 // 要件定義書 4.2、4.3 の移り先（#116）。表の 1 行を、移る先ごとに 1 件にする
-import { expect } from "@playwright/test";
+import { expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 // 画面の一覧（4.1）のうち、移り方の表に出るもの。メニューと確かめの窓も、移る先として数える

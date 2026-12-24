@@ -1,5 +1,5 @@
 // プロジェクトの設定の画面のテストが使う、設定の答えと欄（#14、#112）
-import { expect } from "@playwright/test";
+import { expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { ProjectSettings } from "../src/api-types";

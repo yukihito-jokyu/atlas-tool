@@ -1,5 +1,5 @@
 // DIF-09、NAV-03。一覧と図を切り替えても、ほかのものが変わらないこと
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 
 import {

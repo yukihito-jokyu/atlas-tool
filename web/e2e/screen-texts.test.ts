@@ -1,5 +1,5 @@
 // NFR-04 の確かめ方（#116）が、応答とコードにない文を見つけ、応答の文を認めることを確かめる
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { answerEntry, sampleEntry } from "./entry-server";

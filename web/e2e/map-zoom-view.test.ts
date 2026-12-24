@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { button, fileBox, hashParams, pricePath, rectOf, servicePath } from "./file-map-helpers";
 import { core, coreFile, openLarge, servicePath as packagePath } from "./large-server";

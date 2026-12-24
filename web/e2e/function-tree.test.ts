@@ -1,5 +1,5 @@
 // FUN-02。関数の木
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import type { MapFunction } from "../src/api-types";
 import { hashParams } from "./file-map-helpers";

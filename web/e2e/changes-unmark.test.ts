@@ -1,5 +1,5 @@
 // DIF-11。確認した後に中身が変わった関数の印を外す（#92）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { viewButton } from "./changes-map-helpers";

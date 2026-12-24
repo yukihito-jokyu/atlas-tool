@@ -1,5 +1,5 @@
 // NAV-08（#116）。左にコードを出すすべての画面に「つながりで見る」があり、左のファイルを選んだ「つながり」へ移る
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { arrivals, expectGraphLink, screens } from "./navigation-routes";

@@ -1,5 +1,5 @@
 // DIF-04。「変更の確認」の、変更したファイルの一覧と差分
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import {

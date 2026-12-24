@@ -104,7 +104,7 @@ tasks:
         fi
 
   web:e2e:
-    desc: ビルドした atlas をブラウザで開き、画面の動きを確かめる（失敗した画面の画像は web/test-results/ に残る）
+    desc: ビルドした atlas をブラウザで開き、画面の動きを確かめる（失敗したテストの画面の画像と trace は web/test-results/pages/ に残る）
     dir: web
     deps: [web:dist:check]
     cmds:

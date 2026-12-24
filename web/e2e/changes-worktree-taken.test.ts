@@ -1,5 +1,5 @@
 // DIF-02。作業中の変更の結果を、編集した後も、調べたときの中身のままにする
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import {
   answerChanges,

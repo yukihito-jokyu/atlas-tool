@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 import { answerCode, serviceCode } from "./code-server";

@@ -1,5 +1,5 @@
 // FUN-02。関数の木の、枝の開閉、選び直し、キー操作
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { hashParams } from "./file-map-helpers";
 import { chooseDepth, chosen } from "./function-map-helpers";

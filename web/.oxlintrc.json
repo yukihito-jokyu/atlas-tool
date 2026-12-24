@@ -117,6 +117,27 @@
       "rules": { "import/no-default-export": "off" }
     },
     {
+      "files": ["e2e/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@playwright/test",
+                "allowTypeImports": true,
+                "message": "ページが落ちたことなどを記録するので、test と expect は ./fixtures から import する。@playwright/test からは型だけを import する"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["e2e/fixtures.ts"],
+      "rules": { "eslint/no-restricted-imports": "off" }
+    },
+    {
       "files": ["src/api-types.ts"],
       "rules": { "eslint/max-lines": "off" }
     }

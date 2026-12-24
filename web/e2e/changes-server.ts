@@ -1,5 +1,5 @@
 // 「変更の確認」（#8）の答え
-import { expect } from "@playwright/test";
+import { expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type {

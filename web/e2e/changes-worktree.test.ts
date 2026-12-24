@@ -1,5 +1,5 @@
 // DIF-02。「変更の確認」で、まだコミットしていない変更だけを確かめる
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 
 import {

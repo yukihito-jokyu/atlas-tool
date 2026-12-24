@@ -1,5 +1,5 @@
 // DIF-10。確認した印を保存できないときと読めないときの知らせ（#91、#236）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import {

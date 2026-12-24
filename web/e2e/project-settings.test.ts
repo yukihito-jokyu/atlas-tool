@@ -1,5 +1,5 @@
 // プロジェクトの設定（#14）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { ProjectSettings } from "../src/api-types";

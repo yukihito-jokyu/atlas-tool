@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { answerCode, serviceCode, tokensOf } from "./code-server";
 import { code, fileHash, rectOf, servicePath } from "./file-map-helpers";

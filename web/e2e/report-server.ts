@@ -1,5 +1,5 @@
 // PR に貼る報告（#9、#94）の、テストで使う文と操作
-import { expect } from "@playwright/test";
+import { expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { ChangesResponse } from "../src/api-types";

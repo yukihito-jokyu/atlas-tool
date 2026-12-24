@@ -1,5 +1,5 @@
 // 「構造のルール」の atlas.yml がないとき（#111、RUL-07）。画面案 Fin-RulesEmpty
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { example, exampleLines, hasTestMissingRules, missingRules, open } from "./rules-server";
 

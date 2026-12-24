@@ -1,5 +1,5 @@
 // DIF-10。確認した場所に印を付け、進み具合を出し、一覧を写す（#91）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { viewButton } from "./changes-map-helpers";
