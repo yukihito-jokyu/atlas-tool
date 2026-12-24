@@ -2,12 +2,8 @@
 import type { Page } from "@playwright/test";
 import { parseSync, Visitor } from "vite";
 
-// 句読点、記号、数字、空白で切った語ごとに比べる。名前と数を差し込んだ定型文も、語に分ければ定型文の一部になる
+// 句読点、記号、数字、空白で切った語ごとに比べる。名前と数を差し込んだ定型文も、語に分ければ定型文の語になる
 const separators = /[\s\p{P}\p{S}\p{N}]+/u;
-// 「ファイルを読む」と「を進めています」のように、定型文の 2 つの部分が切れ目なく続く語がある。
-// 1 文字ずつに分ければどの語も見つかるので、分けるのは 3 つまで、1 つを 2 文字以上にする
-const maxPieces = 3;
-const minPiece = 2;
 // 英字の続き（英語の語）は、応答か画面のコードの文字列の中に、前後に英字が続かない形であることを確かめる。
 // 部分で見つかればよいとすると、is が list の中に見つかるように、短い英語の作り文を見逃す
 const latinWord = /[A-Za-z]+/gu;
@@ -101,15 +97,33 @@ function sourceStrings() {
   return strings;
 }
 
-function isMadeOf(word: string, known: string, pieces: number): boolean {
-  if (known.includes(word)) {
+// 応答と web/src の文字列を語に切ったもの。firsts と lasts は、文字列の最初と最後の語
+type Known = { words: Set<string>; firsts: Set<string>; lasts: Set<string>; latinWords: Set<string> };
+
+function knownOf(strings: string[]): Known {
+  const known: Known = { words: new Set(), firsts: new Set(), lasts: new Set(), latinWords: new Set() };
+  for (const string of strings) {
+    const words = string.split(separators);
+    for (const word of words) {
+      known.words.add(word);
+    }
+    known.firsts.add(words[0] ?? "");
+    known.lasts.add(words.at(-1) ?? "");
+    for (const word of string.match(latinWord) ?? []) {
+      known.latinWords.add(word);
+    }
+  }
+  return known;
+}
+
+// 語は、1 つの文字列の語か、ある文字列の最後の語に別の文字列の最初の語が切れ目なく続いたもの（「ファイルを読む」と
+// 「を進めています」）。3 つ以上が続く語は今の画面になく、認めると短い文字列をつないだ作り文を見逃す
+function isMadeOf(word: string, known: Known): boolean {
+  if (known.words.has(word)) {
     return true;
   }
-  if (pieces === 1) {
-    return false;
-  }
-  for (let end = minPiece; end <= word.length - minPiece; end += 1) {
-    if (known.includes(word.slice(0, end)) && isMadeOf(word.slice(end), known, pieces - 1)) {
+  for (let end = 1; end < word.length; end += 1) {
+    if (known.lasts.has(word.slice(0, end)) && known.firsts.has(word.slice(end))) {
       return true;
     }
   }
@@ -124,13 +138,12 @@ export async function recordAnswers(page: Page) {
   return async function unexplained() {
     // 文字を読んだ後に応答を読む。先に読むと、その間に届いた応答で描いた文字を、応答にない語として数える
     const texts = await shownTexts(page);
-    const known = [...(await answeredOf(page)), ...strings].join("\n");
-    const latinWords = new Set(known.match(latinWord));
+    const known = knownOf([...(await answeredOf(page)), ...strings]);
     return texts.flatMap((text) =>
       [
         ...new Set([
-          ...text.split(separators).filter((word) => word !== "" && !isMadeOf(word, known, maxPieces)),
-          ...(text.match(latinWord) ?? []).filter((word) => !latinWords.has(word)),
+          ...text.split(separators).filter((word) => word !== "" && !isMadeOf(word, known)),
+          ...(text.match(latinWord) ?? []).filter((word) => !known.latinWords.has(word)),
         ]),
       ].map((word) => `${word}（${text}）`),
     );
