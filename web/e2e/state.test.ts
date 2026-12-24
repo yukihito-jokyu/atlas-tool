@@ -124,14 +124,12 @@ test("読み直しを待つ間にほかへ移ったら、また失敗しても�
   await expect(elsewhere).toBeFocused();
 });
 
-test("まだない画面は、空白にせず、ないことを文で出す", async ({ page }) => {
+test("プロジェクトを選ばずに開いた画面は、空白にせず、選び方を文で出す", async ({ page }) => {
   await page.goto("/#/rules");
 
   await expect(page.getByRole("heading", { name: "構造のルール", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "この画面はまだありません", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "プロジェクトを選んでいません", level: 2 })).toBeVisible();
   await expect(
-    page.getByText(
-      "今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「読む順番」「プロジェクトの設定」「プロジェクト」「全体の設定」の画面だけを使えます。",
-    ),
+    page.getByText("プロジェクトの一覧からプロジェクトを開いて、左のメニューの「構造のルール」を押してください。"),
   ).toBeVisible();
 });

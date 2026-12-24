@@ -22,6 +22,7 @@ import type {
   PackagesResponse,
   ProjectItem,
   ProjectsResponse,
+  RulesResponse,
   SearchResponse,
   TourResponse,
   VersionResponse,
@@ -113,6 +114,11 @@ export async function fetchHotspots(project: string, period: string) {
 // TUR-01、TUR-02。初めて読む人がファイルを読む順番を返す
 export async function fetchTour(project: string) {
   return await fetchSaved<TourResponse>(`/api/projects/${encodeURIComponent(project)}/tour`);
+}
+
+// RUL-01〜RUL-04、RUL-08。読むたびに atlas.yml を読み直し、ルールを確かめた結果か、書き方の誤りを返す
+export async function fetchRules(project: string) {
+  return await fetchSaved<RulesResponse>(`/api/projects/${encodeURIComponent(project)}/rules`);
 }
 
 // 登録していないときと、使える解析結果がないときは null を返す。理由は、同じ結果を読むパッケージの図が出す
