@@ -1,6 +1,10 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"slices"
+	"strings"
+)
 
 // ErrNoRuleFile は、リポジトリの一番上に atlas.yml がないこと（RUL-07）。
 var ErrNoRuleFile = errors.New("atlas.yml not found")
@@ -91,3 +95,47 @@ const (
 	// RuleReasonFolder は、フォルダの書き方が違うこと。
 	RuleReasonFolder RuleReason = "folder"
 )
+
+// IsRuleFolder は、s が、atlas.yml に書けるフォルダであること。リポジトリの一番上から / で区切ったフォルダで、
+// Go の import path に使えるものに限る。使えないフォルダのパッケージは import できない。
+// 決まりは golang.org/x/mod/module の CheckImportPath に合わせる。
+func IsRuleFolder(s string) bool {
+	for part := range strings.SplitSeq(s, "/") {
+		if !isPathElement(part) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// pathChars は、Go が import path に使わせる文字。
+const pathChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+"
+
+// windowsNames は、Windows が使わせない名前。Go は、. の前がこの名前の要素を、大文字と小文字を区別せずに使わせない。
+var windowsNames = []string{
+	"CON", "PRN", "AUX", "NUL",
+	"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+	"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+}
+
+func isPathElement(e string) bool {
+	if strings.Trim(e, ".") == "" || strings.HasSuffix(e, ".") {
+		return false
+	}
+
+	if strings.ContainsFunc(e, func(r rune) bool { return !strings.ContainsRune(pathChars, r) }) {
+		return false
+	}
+
+	short, _, _ := strings.Cut(e, ".")
+
+	if slices.ContainsFunc(windowsNames, func(name string) bool { return strings.EqualFold(name, short) }) {
+		return false
+	}
+
+	// ~ と数字で終わる名前は、Windows の短い名前に見えるので、Go は使わせない。
+	tilde := strings.LastIndexByte(short, '~')
+
+	return tilde < 0 || tilde == len(short)-1 || strings.Trim(short[tilde+1:], "0123456789") != ""
+}

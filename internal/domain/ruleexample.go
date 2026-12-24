@@ -12,15 +12,15 @@ const (
 )
 
 // ExampleRuleFile は、atlas.yml がないときに出す例を、a の読めたパッケージと import から作る（RUL-07）。
-// ほかのパッケージを import しないパッケージを一番下の層に置き、ほかのパッケージは、import した先で最も上の層の
+// 層に入れるのは、atlas.yml に書けるフォルダ（IsRuleFolder）のパッケージで、リポジトリの一番上のパッケージは入らない。
+// 層に入れるパッケージを import しないパッケージを一番下の層に置き、ほかのパッケージは、import した先で最も上の層の
 // 1 つ上に置いて、kind: layer-order のルールを 1 つ書く。CheckRules と同じ import で並べるので、例をそのまま置けば
-// 違反は出ない。リポジトリの一番上のパッケージは、atlas.yml にフォルダを書けないので入れない。
-// 入れるパッケージがなければ、layers のいらない kind: has-test のルールだけにする。
+// layer-order の違反は出ない。入れるパッケージがなければ、layers のいらない kind: has-test のルールだけにする。
 func ExampleRuleFile(a *Analysis) RuleFile {
 	imported := map[string][]string{}
 
 	for _, pkg := range a.Packages {
-		if pkg.Dir != "." {
+		if IsRuleFolder(pkg.Dir) {
 			imported[pkg.Dir] = nil
 		}
 	}
