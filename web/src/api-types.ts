@@ -499,6 +499,7 @@ export type RuleProblemItem = {
 
 export type RulesResponse = {
   state: string;
+  unreadable: string;
   source: string;
   layers: Array<string[] | null> | null;
   results: RuleItem[] | null;

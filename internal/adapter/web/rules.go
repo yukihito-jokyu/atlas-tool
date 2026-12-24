@@ -18,6 +18,8 @@ const (
 	rulesInvalid = "invalid"
 	// rulesMissing は、リポジトリの一番上に atlas.yml がないこと。
 	rulesMissing = "missing"
+	// rulesUnreadable は、atlas.yml があるのに読めないこと。
+	rulesUnreadable = "unreadable"
 )
 
 // Rules は、保存した解析結果が、atlas.yml のルールを守っているかを返す（RUL-01〜RUL-04、RUL-08）。
@@ -29,9 +31,11 @@ type Rules interface {
 
 // RulesResponse は、GET /api/projects/{id}/rules の応答（RUL-01〜RUL-04、RUL-08）。読むたびに atlas.yml を読み直す。
 type RulesResponse struct {
-	// State は、checked、invalid、missing のどれか。
+	// State は、checked、invalid、missing、unreadable のどれか。
 	State string `json:"state"`
-	// Source は、atlas.yml の中身。missing では空にする。
+	// Unreadable は、unreadable のときの読めない理由で、usecase.UnreadableReason の値。画面の文は、画面で決める。
+	Unreadable string `json:"unreadable"`
+	// Source は、atlas.yml の中身。missing と unreadable では空にする。
 	Source string `json:"source"`
 	// Layers は、上の層から順に並べた層。1 つの層は、atlas.yml に書いた順のフォルダ。checked のほかでは空にする。
 	Layers [][]string `json:"layers"`
@@ -92,6 +96,8 @@ func handleRules(logger *slog.Logger, rules Rules) http.HandlerFunc {
 			// 画面を離れて、要求をやめたとき。もう返す相手がいない
 		case err != nil:
 			failSaved(w, r, logger, err)
+		case view.Unreadable != "":
+			writeJSON(w, r, logger, http.StatusOK, newRulesResponse(rulesUnreadable, view))
 		case len(view.Problems) > 0:
 			writeJSON(w, r, logger, http.StatusOK, newRulesResponse(rulesInvalid, view))
 		default:
@@ -102,11 +108,12 @@ func handleRules(logger *slog.Logger, rules Rules) http.HandlerFunc {
 
 func newRulesResponse(state string, view usecase.Rules) RulesResponse {
 	res := RulesResponse{
-		State:    state,
-		Source:   string(view.Source),
-		Layers:   make([][]string, 0, len(view.File.Layers)),
-		Results:  make([]RuleItem, 0, len(view.Results)),
-		Problems: make([]RuleProblemItem, 0, len(view.Problems)),
+		State:      state,
+		Unreadable: string(view.Unreadable),
+		Source:     string(view.Source),
+		Layers:     make([][]string, 0, len(view.File.Layers)),
+		Results:    make([]RuleItem, 0, len(view.Results)),
+		Problems:   make([]RuleProblemItem, 0, len(view.Problems)),
 	}
 
 	for _, layer := range view.File.Layers {

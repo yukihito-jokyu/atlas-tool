@@ -50,7 +50,8 @@ func TestRulesAPI(t *testing.T) {
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 
 	status, contentType, body := get(t, base+"/api/projects/app/rules")
-	want := `{"state":"checked","source":"layers: []\n","layers":[["cmd/api"],["internal/order","internal/db"]],` +
+	want := `{"state":"checked","unreadable":"","source":"layers: []\n",` +
+		`"layers":[["cmd/api"],["internal/order","internal/db"]],` +
 		`"results":[` +
 		`{"name":"model はほかの internal を使わない","kind":"deny","from":"internal/model","to":"internal/*",` +
 		`"unchecked":false,"checked":1,"used":["internal/order"],"violations":[{"package":"m/internal/model",` +
@@ -66,7 +67,7 @@ func TestRulesAPI(t *testing.T) {
 	}
 }
 
-// RUL-08、RUL-07。書き方の誤りと、atlas.yml がないことは、確かめた結果と同じく 200 で返す
+// RUL-08、RUL-07。書き方の誤りと、atlas.yml がないことと、読めないことは、確かめた結果と同じく 200 で返す
 func TestRulesAPIWithoutRules(t *testing.T) {
 	t.Parallel()
 
@@ -78,11 +79,12 @@ func TestRulesAPIWithoutRules(t *testing.T) {
 				{Line: 1, Reason: domain.RuleReasonRules},
 			},
 		},
+		"outside": {Unreadable: usecase.UnreadableOutside},
 	}}
 	base := startServerWith(t, slog.New(slog.DiscardHandler), projects)
 
 	status, _, body := get(t, base+"/api/projects/invalid/rules")
-	want := `{"state":"invalid","source":"rule:\n","layers":[],"results":[],"problems":[` +
+	want := `{"state":"invalid","unreadable":"","source":"rule:\n","layers":[],"results":[],"problems":[` +
 		`{"line":1,"reason":"unknown-key","key":"rule"},{"line":1,"reason":"rules","key":""}]}` + "\n"
 
 	if status != http.StatusOK || body != want {
@@ -90,10 +92,17 @@ func TestRulesAPIWithoutRules(t *testing.T) {
 	}
 
 	status, _, body = get(t, base+"/api/projects/missing/rules")
-	want = `{"state":"missing","source":"","layers":[],"results":[],"problems":[]}` + "\n"
+	want = `{"state":"missing","unreadable":"","source":"","layers":[],"results":[],"problems":[]}` + "\n"
 
 	if status != http.StatusOK || body != want {
 		t.Errorf("GET rules of missing = %d %s, want 200 %s", status, body, want)
+	}
+
+	status, _, body = get(t, base+"/api/projects/outside/rules")
+	want = `{"state":"unreadable","unreadable":"outside","source":"","layers":[],"results":[],"problems":[]}` + "\n"
+
+	if status != http.StatusOK || body != want {
+		t.Errorf("GET rules of outside = %d %s, want 200 %s", status, body, want)
 	}
 }
 
