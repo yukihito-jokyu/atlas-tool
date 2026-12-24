@@ -1,6 +1,6 @@
 // 「構造のルール」の違反の場所を開く（#110）。画面案 Fin-RulesViolation
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import type { CodeResponse, RulesResponse } from "../src/api-types";
 import { answerCode, tokensOf } from "./code-server";
@@ -159,4 +159,121 @@ test("2 つのルールに違反する行を開くと、どちらの場所も開
   await expect(places(page, modelRule).first()).toHaveAttribute("aria-current", "true");
   await expect(places(page, layerRule).first()).toHaveAttribute("aria-current", "true");
   await expect(places(page, layerRule).nth(1)).not.toHaveAttribute("aria-current");
+});
+
+const manyCount = 30;
+const manyLine = 8;
+
+// handler のルールに、30 の違反がある答え。場所の並びが画面より長くなる。
+// file を渡すと、そのファイルの 8 行目から 37 行目に、渡さないと f00.go から f29.go の 8 行目に違反を置く
+function manyViolations(file?: string): RulesResponse {
+  const many = structuredClone(violatedRules);
+  const handler = many.results?.[1];
+  if (handler === undefined) {
+    throw new Error("violatedRules にルールがありません");
+  }
+  handler.violations = Array.from({ length: manyCount }, (_, i) => ({
+    package: "shop-api/internal/handler",
+    dir: "internal/handler",
+    imported: "internal/db",
+    file: file ?? `internal/handler/f${String(i).padStart("00".length, "0")}.go`,
+    line: file === undefined ? manyLine : manyLine + i,
+  }));
+  return many;
+}
+
+function isStacked(page: Page) {
+  return page.evaluate(() => {
+    const checkTop = document.querySelector(".rules-check")?.getBoundingClientRect().top ?? 0;
+    const sideBottom = document.querySelector(".rules-side")?.getBoundingClientRect().bottom ?? 0;
+    return checkTop >= sideBottom;
+  });
+}
+
+// 開いた行の全体が画面に入っていること
+async function expectShown(page: Page, line: string) {
+  await expect(pointed(page)).toHaveAttribute("data-line", line);
+  await expect(pointed(page)).toBeInViewport({ ratio: 1 });
+}
+
+// 押す場所までページを下へ送る。送った後は、左（狭い幅では上）の欄が画面の外にある
+async function scrollTo(page: Page, place: Locator) {
+  await place.scrollIntoViewIfNeeded();
+  await expect(page.locator(".rules-side")).not.toBeInViewport();
+}
+
+// 場所の並びが長いときと、狭い幅で欄が縦に並ぶときは、押した場所までページを下へ送ってある。
+// 押した後に、開いた行を画面に入れる
+for (const { width, found, stacked } of [
+  { width: 1280, found: manyViolations(), stacked: false },
+  { width: 1000, found: violatedRules, stacked: true },
+]) {
+  test(`幅 ${width} で、ページを下へ送ってから違反の場所を押しても、開いた行が画面に入る`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await openViolations(page, found);
+    const last = places(page, handlerRule).last();
+    await expect(last).toBeVisible();
+    expect(await isStacked(page)).toBe(stacked);
+    await scrollTo(page, last);
+
+    await last.click();
+
+    await expectShown(page, "8");
+  });
+}
+
+// 同じファイルの場所に移るときと、開いている場所を押し直すときは、コードを読み直さない。そのときも行を画面に入れる
+test("ページを下へ送ってから、同じファイルの別の場所や、開いている場所を押しても、開いた行が画面に入る", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openViolations(page, manyViolations("internal/handler/many.go"));
+  const last = places(page, handlerRule).filter({ hasText: "many.go:37" });
+  const previous = places(page, handlerRule).filter({ hasText: "many.go:36" });
+  await scrollTo(page, last);
+  await last.click();
+  await expectShown(page, "37");
+
+  await scrollTo(page, previous);
+  await previous.click();
+  await expectShown(page, "36");
+
+  await scrollTo(page, previous);
+  await previous.click();
+  await expectShown(page, "36");
+
+  await page.goBack();
+  await expectShown(page, "37");
+});
+
+// 開いた行のコードの欄は、ブラウザの「戻る」でも消えるので、「atlas.yml へ戻る」と同じく、フォーカスを左の欄に移す
+test("コードの欄にフォーカスがあるときにブラウザの「戻る」で atlas.yml に戻ると、フォーカスを左の欄に移す", async ({
+  page,
+}) => {
+  await openViolations(page);
+  await places(page, handlerRule).nth(1).click();
+  await expect(pointed(page)).toHaveAttribute("data-line", "8");
+  await code(page).locator(".code-body").focus();
+
+  await page.goBack();
+
+  await expect(page.getByRole("region", { name: "ルールの設定" })).toBeVisible();
+  await expect(page.locator(".rules-side")).toBeFocused();
+});
+
+// 別のファイルの場所に戻るときも、コードの欄を作り直すので、フォーカスを BODY に落とさない
+test("コードの欄にフォーカスがあるときにブラウザの「戻る」で別のファイルの場所に戻ると、フォーカスを左の欄に移す", async ({
+  page,
+}) => {
+  await openViolations(page);
+  await places(page, handlerRule).nth(0).click();
+  await expect(pointed(page)).toHaveAttribute("data-line", "7");
+  await places(page, handlerRule).nth(1).click();
+  await expect(pointed(page)).toHaveAttribute("data-line", "8");
+  await code(page).locator(".code-body").focus();
+
+  await page.goBack();
+
+  await expect(code(page).getByRole("heading", { level: 2 })).toHaveText("internal / handler / order.go");
+  await expect(page.locator(".rules-side")).toBeFocused();
 });
