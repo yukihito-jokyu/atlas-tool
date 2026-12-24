@@ -92,6 +92,45 @@
   color: var(--muted);
 }
 
+/* 左の欄は、atlas.yml か、開いた違反のコード（RUL-06）を出す */
+.rules-side {
+  flex: 1 1 400px;
+  min-width: 0;
+}
+
+/* 押した後にページを送るときは、画面の端に付けずに見せる */
+.rules-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  scroll-margin: var(--space-lg) 0;
+}
+
+.rules-code-back {
+  align-self: flex-end;
+  color: var(--link);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rules-code-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rules-code-foot a {
+  margin-left: auto;
+  color: var(--link);
+  white-space: nowrap;
+}
+
 .rules-check {
   flex: 999 1 560px;
   min-width: 0;
@@ -202,6 +241,56 @@
 
 .rule-row[data-state="unchecked"] .rule-badge {
   background: var(--tint);
+}
+
+/* RUL-06。違反の場所は、ルールの行の下に、印の幅だけ字下げして並べる */
+.rule-row:has(.rule-places) {
+  flex-wrap: wrap;
+}
+
+.rule-places {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 var(--space-sm);
+  padding: 0 0 0 32px;
+  list-style: none;
+}
+
+.rule-places a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-md);
+  min-height: 44px;
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.rule-places a:hover {
+  background: var(--ground);
+}
+
+/* NAV-07。開いた場所は、地の色のほかに、左の線でも示す */
+.rule-places a[aria-current] {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--link);
+}
+
+.rule-places span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rules-places-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .rule-layers {

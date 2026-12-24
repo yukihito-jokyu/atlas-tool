@@ -1,12 +1,11 @@
 // 画面案 Fin-Rules。左に atlas.yml、右にルールごとの結果と層の図を出す
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { ReactNode } from "react";
 
-import { fetchRules } from "./api";
 import type { RuleItem, RuleProblemItem, RulesResponse } from "./api-types";
 import { CircleCheckIcon, InfoIcon, ViolatedIcon } from "./icons";
-import { useLoaded } from "./loaded";
 import { RulesExample } from "./rules-example";
+import { useRules } from "./rules-load";
 import {
   problemText,
   keptCount,
@@ -17,6 +16,9 @@ import {
   violatedImports,
 } from "./rules-texts";
 import type { RuleState } from "./rules-texts";
+import { hasPlaces, useOpenedPlace } from "./rules-places";
+import type { OpenedPlace } from "./rules-places";
+import { ViolationCode, ViolationPlaces } from "./rules-violation";
 import { graphHref, screenTitles, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
 import type { Retry } from "./state-view";
@@ -39,7 +41,7 @@ const states: Record<RuleState, { icon: ReactNode; badge: (rule: RuleItem) => st
   unchecked: { icon: <InfoIcon />, badge: () => "確かめていません" },
 };
 
-// 原因の行を開くのは #110 の違反の場所なので、ここでは、テストがないパッケージだけを、つながりで開けるようにする
+// import の違反の原因の行は、理由の下の違反の場所から開く（RUL-06）。テストがないパッケージは、理由から「つながり」で開く
 function Reason({ rule, state }: { rule: RuleItem; state: RuleState }) {
   if (state === "unchecked") {
     return uncheckedText;
@@ -63,7 +65,7 @@ function Reason({ rule, state }: { rule: RuleItem; state: RuleState }) {
   );
 }
 
-function RuleRow({ rule }: { rule: RuleItem }) {
+function RuleRow({ rule, opened }: { rule: RuleItem; opened: OpenedPlace | null }) {
   const state = ruleState(rule);
   const { icon, badge } = states[state];
   return (
@@ -76,11 +78,12 @@ function RuleRow({ rule }: { rule: RuleItem }) {
         </span>
       </span>
       <span className="rule-badge">{badge(rule)}</span>
+      <ViolationPlaces rule={rule} opened={opened} />
     </li>
   );
 }
 
-function RuleList({ results }: { results: RuleItem[] }) {
+function RuleList({ results, opened }: { results: RuleItem[]; opened: OpenedPlace | null }) {
   return (
     <div className="rules-card">
       <div className="rules-card-head">
@@ -91,7 +94,7 @@ function RuleList({ results }: { results: RuleItem[] }) {
         {results.map((rule, i) => (
           // 同じ名前のルールも書けるので、順番で見分ける
           // oxlint-disable-next-line react/no-array-index-key
-          <RuleRow key={i} rule={rule} />
+          <RuleRow key={i} rule={rule} opened={opened} />
         ))}
       </ul>
     </div>
@@ -196,20 +199,31 @@ function Loaded({ rules }: { rules: RulesResponse }) {
   const results = rules.results ?? [];
   const found = rules.problems ?? [];
   const invalid = rules.state === "invalid";
+  const opened = useOpenedPlace(results);
+  // 開いた違反のコードの欄が消えるときは、フォーカスを左の欄に預けて BODY に落とさない
+  const side = useRef<HTMLDivElement>(null);
+  const onLeave = useCallback(() => side.current?.focus({ preventScroll: true }), []);
   return (
     <div className="rules">
-      <RuleSource
-        source={rules.source}
-        marked={invalid ? new Set(found.map(({ line }) => line)) : noLines}
-        count={invalid ? `誤り ${found.length.toLocaleString()}` : `ルール ${results.length.toLocaleString()}`}
-      />
+      <div ref={side} className="rules-side" tabIndex={-1}>
+        {opened === null ? (
+          <RuleSource
+            source={rules.source}
+            marked={invalid ? new Set(found.map(({ line }) => line)) : noLines}
+            count={invalid ? `誤り ${found.length.toLocaleString()}` : `ルール ${results.length.toLocaleString()}`}
+          />
+        ) : (
+          <ViolationCode opened={opened} onLeave={onLeave} />
+        )}
+      </div>
       <section className="rules-check" aria-labelledby="rules-title">
         <h1 id="rules-title">{screenTitles.rules}</h1>
         {invalid ? (
           <ProblemList problems={found} />
         ) : (
           <>
-            <RuleList results={results} />
+            <RuleList results={results} opened={opened} />
+            {hasPlaces(results) && <p className="rules-places-note">違反の場所を押すと、原因の行を左に開きます。</p>}
             <LayerMap layers={(rules.layers ?? []).map((layer) => layer ?? [])} />
           </>
         )}
@@ -233,8 +247,7 @@ function Titled({ children }: { children: ReactNode }) {
 }
 
 function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
-  const load = useCallback(async () => await fetchRules(project), [project]);
-  const state = useLoaded(load);
+  const state = useRules(project);
 
   if (state.kind === "loading") {
     return (
