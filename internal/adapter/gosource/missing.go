@@ -50,7 +50,7 @@ func (r repository) findMissing(pkgs []*packages.Package, skip []string) []domai
 	}
 
 	for _, root := range pkgs {
-		if !isGeneratedMain(root) && !isSkipped(r.folder(root), skip) {
+		if !isGeneratedMain(root) && !domain.IsSkipped(r.folder(root), skip) {
 			visit(root, module{})
 		}
 	}

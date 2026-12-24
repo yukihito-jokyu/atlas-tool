@@ -60,7 +60,7 @@ func (u *ProjectsUsecase) Add(ctx context.Context, location, branch string, skip
 
 // cleanFolders は、解析しないフォルダの指定から、前後の空白と空の指定を除き、末尾を / にそろえて、重なりを除く。
 // 同じフォルダに当たる書き方を 1 つにそろえ、保存した結果を使えるかの比べ（ANA-17）で、解析し直さないようにする。
-// gosource の isSkipped と同じく、/ を含む指定は根からの場所で、含まない指定はどこにあってもその名前のフォルダに当たる。
+// domain.IsSkipped と同じく、/ を含む指定は根からの場所で、含まない指定はどこにあってもその名前のフォルダに当たる。
 // 根からの場所で 1 つの名前になるもの（./gen など）は、名前の指定と分けるため、/ から書く。
 // 根そのもの（a/.. など）と根より上（../x など）を指す指定は、どのフォルダにも当たらないので捨てる。
 func cleanFolders(skip []string) []string {
