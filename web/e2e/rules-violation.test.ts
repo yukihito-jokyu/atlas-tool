@@ -1,5 +1,5 @@
 // 「構造のルール」の違反の場所を開く（#110）。画面案 Fin-RulesViolation
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 import type { CodeResponse, RulesResponse } from "../src/api-types";

@@ -1,5 +1,5 @@
 // DIF-01、DIF-14。「変更の確認」のブランチのメニュー
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 
 import {

@@ -1,5 +1,5 @@
 // プロジェクトの設定で、解析するブランチを変える（#112）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { branchInput, holdFirstSave, initial, openSettings, testsSwitch } from "./project-settings-helpers";
 import { answer as answerProjects, mailWorker, shopApi } from "./project-server";

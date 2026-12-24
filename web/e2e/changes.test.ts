@@ -1,5 +1,5 @@
 // DIF-07、DIF-08。「変更の確認」の数と一覧
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import {
   brokenIn,

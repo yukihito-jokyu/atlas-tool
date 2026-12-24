@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };
 import goStdCmd from "./go-std-cmd.json" with { type: "json" };

@@ -1,5 +1,5 @@
 // NAV-02、NFR-04（#116）。4.2 と 4.3 の移り先を、最初に開いた後は押すことだけで通しでたどる
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { journeys } from "./navigation-journeys";

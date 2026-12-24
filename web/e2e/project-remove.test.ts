@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { answer, menu, moreButton, row, serverError, shopApi } from "./project-server";
 

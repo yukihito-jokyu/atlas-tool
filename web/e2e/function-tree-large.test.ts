@@ -1,5 +1,5 @@
 // NFR-01。深い木と、呼び合いの多い木
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { functionMapOf } from "./function-server";

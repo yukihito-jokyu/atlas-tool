@@ -1,5 +1,5 @@
 // 「構造のルール」の「もう一度確かめる」（#109）。画面案 Fin-RulesChecking
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { RulesResponse } from "../src/api-types";

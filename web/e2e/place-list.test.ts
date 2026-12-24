@@ -1,5 +1,5 @@
 // MAP-10。「直したら見る場所」の一覧
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };

@@ -1,5 +1,5 @@
 // 「注意するファイル」のコードに添える、名前を使っているファイルの数（HOT-08、#102）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import expected from "../../testdata/sample/expected.json" with { type: "json" };

@@ -1,5 +1,5 @@
 // REP-02。PR に貼る報告の、含める内容（#94）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { ChangesResponse, FileDiffResponse } from "../src/api-types";

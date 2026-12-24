@@ -1,5 +1,5 @@
 // FUN-05、NAV-05。「直したら見る場所」の一覧を写すことと、その通知
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { openFile, pricePath, rectOf } from "./file-map-helpers";

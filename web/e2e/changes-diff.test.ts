@@ -1,5 +1,5 @@
 // DIF-04。差分に出すものと、並び
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import type { ChangedFileItem, FileDiffResponse } from "../src/api-types";

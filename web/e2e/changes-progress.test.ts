@@ -1,5 +1,5 @@
 // DIF-16。「変更の確認」で、変える前と後のコードを解析している間
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import {

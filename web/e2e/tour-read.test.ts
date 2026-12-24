@@ -1,5 +1,5 @@
 // 「読む順番」の読んだ印の保存（#105）。一覧から外したとき、保存できないとき、読めないとき
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { answerCode, sampleCode } from "./code-server";
 import { answerPackages } from "./packages-server";

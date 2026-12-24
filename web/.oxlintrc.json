@@ -117,6 +117,27 @@
       "rules": { "import/no-default-export": "off" }
     },
     {
+      "files": ["e2e/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@playwright/test",
+                "importNames": ["test"],
+                "message": "ページが落ちたことなどを記録するので、test は ./fixtures から import する"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["e2e/fixtures.ts"],
+      "rules": { "eslint/no-restricted-imports": "off" }
+    },
+    {
       "files": ["src/api-types.ts"],
       "rules": { "eslint/max-lines": "off" }
     }

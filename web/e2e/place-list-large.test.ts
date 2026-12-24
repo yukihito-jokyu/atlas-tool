@@ -1,5 +1,5 @@
 // NFR-01。件数の多い「直したら見る場所」
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { functionMapOf } from "./function-server";

@@ -1,5 +1,5 @@
 // 「注意するファイル」のフォルダとテストの有無の絞り込み（#101）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { answer, codeHead, hash, orderPath, pricePath, rows } from "./hotspots-server";

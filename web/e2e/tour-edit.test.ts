@@ -1,5 +1,5 @@
 // 「読む順番」の順番を変える（#106）。画面案 Fin-TourEdit
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { code } from "./file-map-helpers";

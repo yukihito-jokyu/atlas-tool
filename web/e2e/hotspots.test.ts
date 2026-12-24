@@ -1,5 +1,5 @@
 // 「注意するファイル」（#11）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 
 import type { HotspotItem, HotspotsResponse } from "../src/api-types";

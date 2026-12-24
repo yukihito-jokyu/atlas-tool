@@ -1,5 +1,5 @@
 // DIF-15。「変更の確認」で、変更がないときと、コンパイルできないときの理由
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import {

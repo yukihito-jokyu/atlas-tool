@@ -1,5 +1,5 @@
 // DIF-09。「変更の確認」の、確認する場所の図
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import type { ChangedFunction } from "../src/api-types";
 import {

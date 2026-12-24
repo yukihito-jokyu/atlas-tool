@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 
 // release を呼ぶまで版の応答を止めておき、読み込み中の表示を確かめる

@@ -1,5 +1,5 @@
 // NAV-05。続けて写したときに、最後に押した結果だけを知らせること
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 import { openSampleTree } from "./function-tree-helpers";

@@ -1,5 +1,5 @@
 // REP-01、REP-03。PR に貼る報告（#9）
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import type { ChangesResponse } from "../src/api-types";
 import {
