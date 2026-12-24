@@ -200,9 +200,9 @@ function Loaded({ rules }: { rules: RulesResponse }) {
   const found = rules.problems ?? [];
   const invalid = rules.state === "invalid";
   const opened = useOpenedPlace(results);
-  // 「atlas.yml へ戻る」は押すと消えるので、フォーカスを左の欄に預けて BODY に落とさない
+  // 開いた違反のコードの欄が消えるときは、フォーカスを左の欄に預けて BODY に落とさない
   const side = useRef<HTMLDivElement>(null);
-  const onBack = useCallback(() => side.current?.focus(), []);
+  const onLeave = useCallback(() => side.current?.focus({ preventScroll: true }), []);
   return (
     <div className="rules">
       <div ref={side} className="rules-side" tabIndex={-1}>
@@ -213,7 +213,7 @@ function Loaded({ rules }: { rules: RulesResponse }) {
             count={invalid ? `誤り ${found.length.toLocaleString()}` : `ルール ${results.length.toLocaleString()}`}
           />
         ) : (
-          <ViolationCode opened={opened} onBack={onBack} />
+          <ViolationCode opened={opened} onLeave={onLeave} />
         )}
       </div>
       <section className="rules-check" aria-labelledby="rules-title">

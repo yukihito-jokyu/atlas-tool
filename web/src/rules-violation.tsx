@@ -12,11 +12,10 @@ import { ReloadableWith } from "./state-view";
 import type { Retry } from "./state-view";
 
 // 新しいタブで開くときは、今のコードの欄を離れない
-function leaving(href: string, { file, line }: OpenedPlace, then?: () => void) {
+function leaving(href: string, { file, line }: OpenedPlace) {
   return (event: MouseEvent) => {
     if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
       leavePlace(href, file, line);
-      then?.();
     }
   };
 }
@@ -53,9 +52,9 @@ export function ViolationPlaces({ rule, opened }: { rule: RuleItem; opened: Open
   );
 }
 
-type CodeProps = Retry & OpenedPlace & { onBack: () => void };
+type CodeProps = Retry & OpenedPlace & { onLeave: () => void };
 
-function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
+function PlaceCode({ file, line, onLeave, ...retry }: CodeProps) {
   const view = useRef<HTMLDivElement>(null);
   // 場所の並びが長いときと、狭い幅で欄が縦に並ぶときは、押した場所までページを送ってあり、この欄が画面の外にあることがある。
   // 欄の上端は読む前と後で動かないので、読み終わるのを待たずに送る。
@@ -74,6 +73,15 @@ function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
       }),
     [file, line],
   );
+  // 「atlas.yml へ戻る」でもブラウザの「戻る」でも、この欄は消える。中にあったフォーカスは、消える前に左の欄に移し、BODY に落とさない
+  useLayoutEffect(() => {
+    const shown = view.current;
+    return () => {
+      if (shown?.contains(document.activeElement)) {
+        onLeave();
+      }
+    };
+  }, [onLeave]);
   const show = useCallback(
     (code: CodeResponse, path: string) => (
       <CodeView
@@ -102,7 +110,7 @@ function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
   // コードを読む間と読めないときも戻れるよう、コードの欄の外に置く
   return (
     <div ref={view} className="rules-code">
-      <a className="rules-code-back" href={back} onClick={leaving(back, { file: "", line: 0 }, onBack)}>
+      <a className="rules-code-back" href={back} onClick={leaving(back, { file: "", line: 0 })}>
         atlas.yml へ戻る
       </a>
       <CodeOf {...retry} file={file} show={show} />
@@ -111,6 +119,6 @@ function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
 }
 
 // 同じファイルの別の行に移るときは、コードを読み直さない
-export function ViolationCode({ opened, onBack }: { opened: OpenedPlace; onBack: () => void }) {
-  return <ReloadableWith key={opened.file} view={PlaceCode} args={{ ...opened, onBack }} />;
+export function ViolationCode({ opened, onLeave }: { opened: OpenedPlace; onLeave: () => void }) {
+  return <ReloadableWith key={opened.file} view={PlaceCode} args={{ ...opened, onLeave }} />;
 }
