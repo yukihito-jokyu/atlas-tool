@@ -57,7 +57,7 @@ test("英語の作り文は、部品のコードに同じ語があっても見�
   expect(found.filter((word) => !word.endsWith(`（${madeInEnglish}）`))).toStrictEqual([]);
 });
 
-for (const attribute of ["title", "aria-label"]) {
+for (const attribute of ["title", "aria-label", "placeholder"]) {
   test(`見えている要素の ${attribute} に入れた作り文を見つける`, async ({ page }) => {
     const unexplained = await openEntry(page, "注文をまとめて倉庫へ送る。");
     await page
