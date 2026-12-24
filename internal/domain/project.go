@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -50,10 +51,22 @@ type Scope struct {
 	SkipTests bool
 }
 
-// Equal は、s と other が同じ範囲かを返す。解析しないフォルダの並びは、範囲を変えないので比べない。
+// Equal は、s と other が同じ範囲かを返す。解析しないフォルダは、除くフォルダが同じかで比べる。
+// 指定の並びと、ほかの指定が当たるフォルダの中を指す指定（vendor/ があるときの vendor/x/）は、範囲を変えない。
 func (s Scope) Equal(other Scope) bool {
-	return s.SkipTests == other.SkipTests &&
-		slices.Equal(slices.Sorted(slices.Values(s.Skip)), slices.Sorted(slices.Values(other.Skip)))
+	return s.SkipTests == other.SkipTests && skipsAll(s.Skip, other.Skip) && skipsAll(other.Skip, s.Skip)
+}
+
+// IsSkipped は、根から / で始めて書いたフォルダ fromRoot（/a/b）が、解析しないフォルダの指定 skip のどれかに当たるかを返す。
+// / を含む指定は根からの場所で、そのフォルダと下のフォルダに当たる。含まない指定は、どこにあってもその名前のフォルダと下のフォルダに当たる。
+func IsSkipped(fromRoot string, skip []string) bool {
+	return slices.ContainsFunc(skip, func(folder string) bool {
+		if place, isPlace := skippedPlace(folder); isPlace {
+			return strings.HasPrefix(fromRoot+"/", place+"/")
+		}
+
+		return strings.Contains(fromRoot+"/", "/"+strings.TrimSuffix(folder, "/")+"/")
+	})
 }
 
 // Scope は、p を解析する範囲を返す。
@@ -98,4 +111,30 @@ func IsBranchName(name string) bool {
 	}
 
 	return true
+}
+
+// skipsAll は、folders のどの指定が当たるフォルダも、skip が除くかを返す。
+// 場所の指定は 1 つのフォルダとその下に当たるので、そのフォルダを除けばよい。名前の指定はどの深さのフォルダにも当たるので、同じ名前の指定でしか除けない。
+func skipsAll(skip, folders []string) bool {
+	return !slices.ContainsFunc(folders, func(folder string) bool {
+		if place, isPlace := skippedPlace(folder); isPlace {
+			return !IsSkipped(place, skip)
+		}
+
+		return !slices.ContainsFunc(skip, func(other string) bool {
+			_, isPlace := skippedPlace(other)
+
+			return !isPlace && strings.TrimSuffix(other, "/") == strings.TrimSuffix(folder, "/")
+		})
+	})
+}
+
+// skippedPlace は、指定 folder が根からの場所なら、その場所を / で始めて返す。
+func skippedPlace(folder string) (string, bool) {
+	folder = strings.TrimSuffix(folder, "/")
+	if !strings.Contains(folder, "/") {
+		return "", false
+	}
+
+	return "/" + strings.TrimPrefix(filepath.ToSlash(filepath.Clean(folder)), "/"), true
 }

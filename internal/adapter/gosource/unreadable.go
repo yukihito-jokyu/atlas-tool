@@ -30,7 +30,7 @@ func (r repository) splitUnreadable(
 ) ([]*packages.Package, []domain.Unreadable) {
 	pkgs = slices.DeleteFunc(pkgs, isGeneratedMain)
 
-	isOut := func(pkg *packages.Package) bool { return isSkipped(r.folder(pkg), skip) }
+	isOut := func(pkg *packages.Package) bool { return domain.IsSkipped(r.folder(pkg), skip) }
 
 	imported := map[string]bool{}
 

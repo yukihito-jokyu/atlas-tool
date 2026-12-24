@@ -143,7 +143,8 @@ func findModules(ctx context.Context, root string, skip []string) ([]module, err
 func walkGoMods(root string, skip []string, found func(dir string) error) error {
 	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
 		switch {
-		case name != root && entry.IsDir() && (isUnlisted(entry.Name()) || isSkipped(fromRoot(root, name), skip)):
+		case name != root && entry.IsDir() &&
+			(isUnlisted(entry.Name()) || domain.IsSkipped(fromRoot(root, name), skip)):
 			return filepath.SkipDir
 		case err == nil && name != root && !entry.IsDir() && entry.Name() == "go.mod":
 			return found(filepath.Dir(name))
