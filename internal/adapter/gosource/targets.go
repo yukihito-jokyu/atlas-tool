@@ -5,7 +5,9 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"runtime"
 	"slices"
+	"sync"
 
 	"golang.org/x/tools/go/callgraph"
 	"golang.org/x/tools/go/callgraph/vta"
@@ -141,7 +143,7 @@ func newCallGraph(pkgs []*packages.Package) *callgraph.Graph {
 
 	isIllTyped := func(pkg *packages.Package) bool { return pkg.IllTyped }
 	if slices.ContainsFunc(pkgs, isIllTyped) && survives(func() {
-		funcs := buildFunctions(pkgs, ssa.BuildSerially, func(pkg *packages.Package) bool {
+		funcs := buildFunctions(pkgs, trialBuild, func(pkg *packages.Package) bool {
 			return !pkg.IllTyped || canBuild(pkg)
 		})
 
@@ -154,14 +156,14 @@ func newCallGraph(pkgs []*packages.Package) *callgraph.Graph {
 		return graph
 	}
 
-	return resolve(buildFunctions(pkgs, 0, func(pkg *packages.Package) bool { return !pkg.IllTyped }))
+	return resolve(buildFunctions(pkgs, finalBuild, func(pkg *packages.Package) bool { return !pkg.IllTyped }))
 }
 
 func canBuild(pkg *packages.Package) bool {
 	only := func(p *packages.Package) bool { return p == pkg }
 
 	return !isBroken(pkg) && survives(func() {
-		buildFunctions([]*packages.Package{pkg}, ssa.BuildSerially, only)
+		buildFunctions([]*packages.Package{pkg}, trialBuild, only)
 	})
 }
 
@@ -188,25 +190,70 @@ func survives(build func()) bool {
 	return survived
 }
 
+type buildKind int
+
+const (
+	// trialBuild は、panic せずに作れるかを試す作り方。panic を受け取れるように 1 つずつ作り、作り直せるように pkgs をそのまま残す。
+	trialBuild buildKind = iota
+	// finalBuild は、最後の 1 回の作り方。並行に作り、作り終えたパッケージの構文木と型の情報を手放す。
+	finalBuild
+)
+
 func buildFunctions(
-	pkgs []*packages.Package, mode ssa.BuilderMode, hasBody func(*packages.Package) bool,
+	pkgs []*packages.Package, kind buildKind, hasBody func(*packages.Package) bool,
 ) map[*ssa.Function]bool {
-	prog := ssa.NewProgram(pkgs[0].Fset, ssa.InstantiateGenerics|mode)
+	mode := ssa.InstantiateGenerics
+	if kind == trialBuild {
+		mode |= ssa.BuildSerially
+	}
+
+	prog := ssa.NewProgram(pkgs[0].Fset, mode)
+	created := map[*ssa.Package]*packages.Package{}
 
 	packages.Visit(pkgs, nil, func(pkg *packages.Package) {
 		if hasBody(pkg) {
-			prog.CreatePackage(pkg.Types, pkg.Syntax, pkg.TypesInfo, true).SetDebugMode(slices.Contains(pkgs, pkg))
+			built := prog.CreatePackage(pkg.Types, pkg.Syntax, pkg.TypesInfo, true)
+			built.SetDebugMode(slices.Contains(pkgs, pkg))
+
+			created[built] = pkg
 		} else {
-			prog.CreatePackage(pkg.Types, nil, nil, true)
+			created[prog.CreatePackage(pkg.Types, nil, nil, true)] = pkg
 		}
 	})
 
-	prog.Build()
+	if kind == trialBuild {
+		prog.Build()
+	} else {
+		buildReleasing(created)
+	}
 
 	funcs := ssautil.AllFunctions(prog)
 	linkReceived(funcs)
 
 	return funcs
+}
+
+// buildReleasing は、prog.Build と同じく GOMAXPROCS の数まで並行にパッケージを作り、作り終えるたびに、その構文木と型の情報を手放す。
+// go/ssa は作った後も要るものを自分で持ち、collector は自分の読んだファイルの分を持つ。
+// 型の情報は大きく、すべてを vta まで残すと、go/ssa を作り終える頃に使うメモリが最も多くなる。
+func buildReleasing(created map[*ssa.Package]*packages.Package) {
+	var wg sync.WaitGroup
+
+	limit := make(chan struct{}, runtime.GOMAXPROCS(0))
+
+	for built, pkg := range created {
+		limit <- struct{}{}
+
+		wg.Go(func() {
+			defer func() { <-limit }()
+
+			built.Build()
+
+			pkg.Syntax, pkg.TypesInfo = nil, nil
+		})
+	}
+
+	wg.Wait()
 }
 
 // vta（x/tools v0.54.0）は、range と v, ok で channel から受け取った値に、送った値を流さないので、代入の命令を足して流す。
