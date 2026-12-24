@@ -92,7 +92,6 @@ export const routes = {
   "error-settings": row("analyze-error", "設定を開く", "project-settings"),
   "directory-file": row("directory", "ファイル", "file"),
   "file-function-unit": row("file", "関数単位で見る", "function"),
-  "file-function-name": row("file", "関数の名前", "function"),
   "function-entry": row("function", "届く入口の名前", "entry"),
   "diff-function": row("diff", "影響する関数の名前", "function"),
   "diff-entry": row("diff", "届く入口の名前", "entry"),
@@ -111,12 +110,6 @@ export const routes = {
 } satisfies Record<string, Route>;
 
 export type RouteId = keyof typeof routes;
-
-// たどれない移り先と、その理由。直すには、画面案にない判断が要る
-export const gaps: Partial<Record<RouteId, string>> = {
-  "file-function-name":
-    "ファイルの単位では、コードの名前を押しても単位を変えず、その定義を選ぶ（5.3 の MAP-11 の段落）。関数の単位へ移る関数の名前は、画面案にもない",
-};
 
 function title(page: Page, name: string) {
   return page.getByRole("heading", { name, exact: true, level: 1 });

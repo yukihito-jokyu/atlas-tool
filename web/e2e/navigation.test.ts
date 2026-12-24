@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 
 import { journeys } from "./navigation-journeys";
 import type { Step } from "./navigation-journeys";
-import { arrivals, expectGraphLink, gaps, isFramed, routes, screens } from "./navigation-routes";
+import { arrivals, expectGraphLink, isFramed, routes, screens } from "./navigation-routes";
 import type { RouteId, Screen } from "./navigation-routes";
 import { answerWorld } from "./navigation-world";
 import type { World } from "./navigation-world";
@@ -67,7 +67,7 @@ test("4.2 と 4.3 のすべての移り先を、どれかの道筋でたどる",
   );
   const left = (Object.keys(routes) as RouteId[]).filter((id) => !taken.has(id));
 
-  expect(left).toStrictEqual(Object.keys(gaps));
+  expect(left).toStrictEqual([]);
 });
 
 test("行き止まりの画面がない。どの画面も道筋で開き、開いた画面からは、どこかの道筋で表の移り先を押して移る", () => {

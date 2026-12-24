@@ -84,7 +84,7 @@ export const journeys: Journey[] = [
       { route: "add-analyze", act: addProject },
       { route: "analyzing-done", act: settle("shop-api", analyzed) },
       { route: "directory-file", act: openFile },
-      // 4.3 の「関数の名前」は、ファイルの単位ではコードの名前で、押しても単位を変えない（gaps）
+      // ファイルの単位でコードの名前を押しても、単位を変えずに定義を選ぶ（MAP-11）
       {
         to: "file",
         act: async (page) =>
