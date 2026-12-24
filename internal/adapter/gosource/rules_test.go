@@ -58,6 +58,56 @@ func TestLoadRulesCheckImportsOfUnreadablePackages(t *testing.T) {
 	}
 }
 
+// RUL-02。解析しないフォルダのパッケージへの import は、読めても読めなくても調べない。外の db への import は調べる。
+// gen は //line で誤りの場所がファイルを指さないので、読めなかったパッケージの File が空になる。
+func TestLoadRulesSkipImportsOfSkippedFolders(t *testing.T) {
+	t.Parallel()
+
+	dir := writeModule(t, map[string]string{
+		"go.mod": goMod,
+		"internal/handler/h.go": "package handler\n\nimport (\n" +
+			"\t_ \"example.com/app/internal/db\"\n\t_ \"example.com/app/internal/legacy/ok\"\n" +
+			"\t_ \"example.com/app/internal/legacy/bad\"\n\t_ \"example.com/app/internal/legacy/gen\"\n)\n",
+		"internal/handler/h_test.go": "package handler\n",
+		"internal/db/db.go":          "package db\n\nfunc F( {\n",
+		"internal/legacy/ok/ok.go":   "package ok\n",
+		"internal/legacy/bad/bad.go": "package bad\n\nvar X int = \"s\"\n",
+		"internal/legacy/gen/gen.go": "package gen\n\n//line gen.y:10\nfunc F( {\n",
+	})
+
+	got, err := Load(t.Context(), dir, []string{"internal/legacy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	layer := domain.Rule{Name: "下の層から上の層を使わない", Kind: domain.RuleLayerOrder}
+	deny := domain.Rule{
+		Name: "handler は internal の下を直接使わない",
+		Kind: domain.RuleDeny,
+		Deny: domain.Deny{
+			From: domain.FolderPattern{Folder: "internal/handler"},
+			To:   domain.FolderPattern{Folder: "internal", Below: true},
+		},
+	}
+	results := domain.CheckRules(got, domain.RuleFile{
+		Layers: [][]string{
+			{"internal/db", "internal/legacy/ok", "internal/legacy/bad", "internal/legacy/gen"},
+			{"internal/handler"},
+		},
+		Rules: []domain.Rule{layer, deny},
+	})
+
+	want := []ruleViolationCase{{"internal/handler", "internal/db", "internal/handler/h.go", 4}}
+
+	if len(results) != 2 {
+		t.Fatalf("rules: got %d, want 2", len(results))
+	}
+
+	for _, result := range results {
+		assertSame(t, "violations of "+result.Rule.Name, ruleViolationCases(result), want)
+	}
+}
+
 // RUL-02。ビルドの条件で外れたテストのファイルも、ディスクにあるので、そのパッケージにはテストがあるとする。
 // plan9 は、この端末でも CI でも外れる。
 func TestLoadRulesCountTestsExcludedByBuildConstraints(t *testing.T) {
