@@ -273,6 +273,8 @@ type Unreadable struct {
 	Line int
 	// Cause は、このパッケージが使っている、壊れたパッケージの Path。なければ空にする。
 	Cause string
+	// Skipped は、解析しないフォルダの中のパッケージであること。解析するパッケージが import したときだけ入る。
+	Skipped bool
 }
 
 // Missing は、取得できなかった依存のパッケージと、その直し方。

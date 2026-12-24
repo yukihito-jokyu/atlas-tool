@@ -110,6 +110,7 @@ Analysis {
     File string
     Line int
     Cause string
+    Skipped bool
   }
   Missing []Missing {
     Package string

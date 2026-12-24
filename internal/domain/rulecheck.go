@@ -83,6 +83,7 @@ func (p FolderPattern) matches(dir string) bool {
 // packageImportLines は、テスト以外のファイルの、解析したリポジトリのパッケージへの import を、File、Line の順に返す。
 // つながりのパッケージの図（PackageMapOf）と同じく、テストのファイルの import は入れない。
 // 読めなかったパッケージへの import も入れ、読めなかったパッケージからの import は、解析の結果にないので入れない。
+// 解析しないフォルダのパッケージへの import は、読めたパッケージが解析の結果にないのにそろえて、読めなくても入れない。
 func packageImportLines(a *Analysis) []RuleViolation {
 	byPath := map[string]Package{}
 	for _, pkg := range a.Packages {
@@ -92,7 +93,7 @@ func packageImportLines(a *Analysis) []RuleViolation {
 	imported := maps.Clone(byPath)
 
 	for _, u := range a.Unreadable {
-		if dir, ok := unreadableDir(u, a.Packages); ok && !u.Test {
+		if dir, ok := unreadableDir(u, a.Packages); ok && !u.Test && !u.Skipped {
 			imported[u.Package] = Package{Path: u.Package, Dir: dir}
 		}
 	}

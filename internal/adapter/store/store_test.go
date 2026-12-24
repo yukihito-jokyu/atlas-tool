@@ -440,6 +440,7 @@ func sampleAnalysis() *domain.Analysis {
 		},
 		Unreadable: []domain.Unreadable{
 			{Package: "example.com/app/broken", Reason: domain.ReasonSyntax, File: "broken/a.go", Line: 3},
+			{Package: "example.com/app/legacy", Reason: domain.ReasonType, File: "legacy/a.go", Line: 5, Skipped: true},
 		},
 	}
 }

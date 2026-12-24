@@ -1330,7 +1330,7 @@ func B() { two.A() }
 	const app = "example.com/app"
 
 	assertSame(t, "unreadable", got.Unreadable, []domain.Unreadable{
-		{Package: app + "/b/one", Reason: domain.ReasonType, File: "b/one/one.go", Line: 7},
+		{Package: app + "/b/one", Reason: domain.ReasonType, File: "b/one/one.go", Line: 7, Skipped: true},
 	})
 	assertSame(t, "packages", got.Packages, []domain.Package{
 		{Path: app + "/a/one", Dir: "a/one"},
