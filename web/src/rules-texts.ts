@@ -28,6 +28,19 @@ export function problemText({ reason, key }: RuleProblemItem) {
   return text?.(key) ?? "書き方が違います";
 }
 
+// atlas.yml があるのに読めない理由（usecase.UnreadableReason）ごとの文
+const unreadableTexts: Record<string, string> = {
+  outside: "atlas.yml が、リポジトリの外を指すリンクです。atlas は、リポジトリの中のファイルだけを読みます。",
+  loop: "atlas.yml のリンクが輪になっていて、指す先のファイルにたどり着けません。",
+  "not-file": "atlas.yml が、ファイルでなく、フォルダなどになっています。",
+  "too-large": "atlas.yml が 4MB より大きいので、読みません。",
+};
+
+export function unreadableText(reason: string) {
+  const text = Object.hasOwn(unreadableTexts, reason) ? unreadableTexts[reason] : undefined;
+  return `${text ?? "atlas.yml を読めません。"}直したら、この画面を開き直してください。`;
+}
+
 // 守れているか。unchecked は、テストを解析しない設定なので、has-test を確かめていないこと
 export type RuleState = "kept" | "violated" | "unchecked";
 

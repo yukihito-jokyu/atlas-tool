@@ -6,7 +6,15 @@ import { fetchRules } from "./api";
 import type { RuleItem, RuleProblemItem, RulesResponse } from "./api-types";
 import { CircleCheckIcon, InfoIcon, ViolatedIcon } from "./icons";
 import { useLoaded } from "./loaded";
-import { problemText, keptCount, keptText, ruleState, uncheckedText, violatedImports } from "./rules-texts";
+import {
+  problemText,
+  keptCount,
+  keptText,
+  ruleState,
+  uncheckedText,
+  unreadableText,
+  violatedImports,
+} from "./rules-texts";
 import type { RuleState } from "./rules-texts";
 import { graphHref, screenTitles, useScreenParam } from "./screens";
 import { StateView } from "./state-view";
@@ -140,9 +148,18 @@ function ProblemList({ problems: found }: { problems: RuleProblemItem[] }) {
   );
 }
 
-// 書き方の誤りの行には、色のほかに左の線と読み上げの文で印を付ける
+// YAML の部品と同じく、CRLF、CR、LF、NEL、U+2028、U+2029 を改行として数える
+const lineBreak = /\r\n|[\n\r\u0085\u2028\u2029]/u;
+const lastLineBreak = /(?:\r\n|[\n\r\u0085\u2028\u2029])$/u;
+
+// 書き方の誤りの行には、色のほかに左の線と読み上げの文で印を付ける。
+// 誤りは、最後の改行の後の空の行を指すこともあるので、印を付ける行まで出す
 function RuleSource({ source, marked, count }: { source: string; marked: ReadonlySet<number>; count: string }) {
-  const lines = source.replace(/\n$/u, "").split("\n");
+  const lines = source.replace(lastLineBreak, "").split(lineBreak);
+  const last = Math.max(lines.length, ...marked);
+  while (lines.length < last) {
+    lines.push("");
+  }
   return (
     <section className="rules-file" aria-label="ルールの設定">
       <div className="rules-file-head">
@@ -211,6 +228,10 @@ function Missing() {
   );
 }
 
+function Unreadable({ reason }: { reason: string }) {
+  return <StateView kind="empty" title="atlas.yml を読めません" description={unreadableText(reason)} />;
+}
+
 // 読めるまでは、見出しの下に様子を出す。読めたら、画面案のとおり、見出しを右の欄の上に置く
 function Titled({ children }: { children: ReactNode }) {
   return (
@@ -258,6 +279,13 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
     return (
       <Titled>
         <Missing />
+      </Titled>
+    );
+  }
+  if (state.value.state === "unreadable") {
+    return (
+      <Titled>
+        <Unreadable reason={state.value.unreadable} />
       </Titled>
     );
   }

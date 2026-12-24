@@ -142,7 +142,7 @@ test("CR、CRLF、U+2028 も改行として行を分け、誤りの行に印を�
   await open(page, lineBreakRules);
 
   await expect(source(page)).toHaveText(["1誤りのある行: layers:", "2  - a", "3# x", "4誤りのある行: rule: x"]);
-  await expect(source(page).nth(3)).toHaveAttribute("data-marked", "true");
+  await expect(source(page).last()).toHaveAttribute("data-marked", "true");
 });
 
 // 500 の「atlas が動いているか」ではなく、atlas.yml を読めない理由と、直したら開き直すことを出す
