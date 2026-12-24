@@ -296,8 +296,8 @@ for (const { to, failed } of [
     await places(page, handlerRule).nth(1).click();
     await page.getByRole("button", { name: "もう一度読み込む" }).click();
     await expect(pointed(page)).toHaveAttribute("data-line", "8");
-    // 読み直すときは、まだ欄が残るので、左の欄に移さない
-    await expect(page.locator(".rules-side")).not.toBeFocused();
+    // 読み直すときは、欄の外側に預けたフォーカスを、左の欄に移さない
+    await expect(page.locator(".rules-side > .reload-holder")).toBeFocused();
 
     await page.goBack();
 
