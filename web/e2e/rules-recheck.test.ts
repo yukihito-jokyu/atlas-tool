@@ -178,3 +178,55 @@ for (const [name, next] of [
     expect(shownMs).toBeGreaterThanOrEqual(checkingAtLeastMs);
   });
 }
+
+// 幅 480px 以下では、見出しの行が折り返し、ルールの行も高くなる
+const phone = 390;
+const wrapped = 480;
+const wide = 1280;
+const widths = [phone, wrapped, wide];
+// ボタンを、窓の下の端からこれだけ上に出す
+const fromBottom = 100;
+
+// 押したボタンが動かないよう、フォーカスを預けるときも戻すときも、ページを送らない
+for (const width of widths) {
+  test(`幅 ${width}px で、押してもページを送らない`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const { release } = await openThenRecheck(page, sampleRules, sampleRules);
+    // ボタンが窓の下の方に見える所まで送る
+    await recheckButton(page).evaluate((button, below) => {
+      window.scrollTo(0, button.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + below);
+    }, fromBottom);
+    const scrolled = await page.evaluate(() => window.scrollY);
+
+    await recheckButton(page).click();
+
+    await expect(page.getByText("確かめています…", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    release();
+    await expect(recheckButton(page)).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  });
+}
+
+for (const width of widths) {
+  test(`幅 ${width}px で、確かめている間も層の図を動かさない`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { release } = await openThenRecheck(page, sampleRules, sampleRules);
+    const layerMap = page.getByRole("list", { name: "層", exact: true });
+    // ページの送りに左右されないよう、右の欄の上端から測る
+    const layerMapTop = async () =>
+      await layerMap.evaluate((map) =>
+        Math.round(map.getBoundingClientRect().top - (map.closest(".rules-check")?.getBoundingClientRect().top ?? 0)),
+      );
+    await expect(recheckButton(page)).toBeVisible();
+    const before = await layerMapTop();
+
+    await recheckButton(page).click();
+
+    await expect(page.getByText("確かめています…", { exact: true })).toBeVisible();
+    expect(await layerMapTop()).toBe(before);
+    release();
+    await expect(recheckButton(page)).toBeVisible();
+    expect(await layerMapTop()).toBe(before);
+  });
+}
