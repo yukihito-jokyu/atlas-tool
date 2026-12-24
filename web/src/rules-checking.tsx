@@ -1,8 +1,9 @@
 // 画面案 Fin-RulesChecking。「もう一度確かめる」のボタンと、確かめている間の枠
 import { useEffect, useRef } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 
 import type { RulesResponse } from "./api-types";
+import type { Renewed } from "./loaded";
 import type { Recheck } from "./rules-recheck";
 
 // 前の結果の行の数だけ、行の形の枠を出す
@@ -28,7 +29,7 @@ function Checking({ rows }: { rows: number }) {
 }
 
 // 確かめる間はボタンが消えるので、押したらフォーカスを外側に預け、出し直したボタンに戻す
-function RecheckButton({ recheck, holder }: { recheck: Recheck; holder: RefObject<HTMLDivElement | null> }) {
+function RecheckButton({ recheck }: { recheck: Recheck }) {
   const ref = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -39,13 +40,8 @@ function RecheckButton({ recheck, holder }: { recheck: Recheck; holder: RefObjec
     }
   }, [recheck.refocus]);
 
-  function run() {
-    holder.current?.focus();
-    recheck.run();
-  }
-
   return (
-    <button ref={ref} type="button" className="rules-recheck" onClick={run}>
+    <button ref={ref} type="button" className="rules-recheck" onClick={recheck.run}>
       もう一度確かめる
     </button>
   );
@@ -63,12 +59,28 @@ export function RecheckCard({
   recheck: Recheck;
   children: (action: ReactNode) => ReactNode;
 }) {
-  const holder = useRef<HTMLDivElement>(null);
   const rows = (rules.state === "invalid" ? rules.problems : rules.results)?.length ?? 0;
+  return checking ? <Checking rows={rows} /> : children(<RecheckButton recheck={recheck} />);
+}
+
+// 確かめ直した答えによっては、ルールの欄ごと替わる。フォーカスを預ける要素と読み上げは、答えが何でも残す。
+// 確かめ直せなかったときは、StateView が知らせて「もう一度読み込む」へフォーカスを移すので、読み上げない
+export function RecheckHolder({
+  state,
+  recheck,
+  children,
+}: {
+  state: Renewed<unknown>;
+  recheck: Recheck;
+  children: ReactNode;
+}) {
+  const checking = state.kind === "done" && state.renewing;
   return (
-    <div ref={holder} className="reload-holder" tabIndex={-1}>
-      {checking ? <Checking rows={rows} /> : children(<RecheckButton recheck={recheck} holder={holder} />)}
-      <output className="visually-hidden">{checking ? "確かめています" : recheck.refocus && "確かめました"}</output>
+    <div ref={recheck.holder} className="reload-holder" tabIndex={-1}>
+      {children}
+      <output className="visually-hidden">
+        {checking ? "確かめています" : recheck.refocus && state.kind === "done" && "確かめました"}
+      </output>
     </div>
   );
 }

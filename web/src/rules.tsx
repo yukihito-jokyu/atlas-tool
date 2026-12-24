@@ -13,7 +13,7 @@ import {
   violatedImports,
 } from "./rules-texts";
 import type { RuleState } from "./rules-texts";
-import { RecheckCard } from "./rules-checking";
+import { RecheckCard, RecheckHolder } from "./rules-checking";
 import { useRecheck } from "./rules-recheck";
 import type { Recheck } from "./rules-recheck";
 import { graphHref, screenTitles, useScreenParam } from "./screens";
@@ -242,9 +242,7 @@ function Titled({ children }: { children: ReactNode }) {
   );
 }
 
-function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
-  const { state, recheck } = useRecheck(project);
-
+function Body({ state, recheck, onRetry, focusRetry }: Retry & ReturnType<typeof useRecheck>) {
   if (state.kind === "loading") {
     return (
       <Titled>
@@ -294,5 +292,10 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
 
 export function Rules({ onRetry, focusRetry }: Retry) {
   const [project] = useScreenParam("project", "", () => true);
-  return <Body project={project} onRetry={onRetry} focusRetry={focusRetry} />;
+  const { state, recheck } = useRecheck(project);
+  return (
+    <RecheckHolder state={state} recheck={recheck}>
+      <Body state={state} recheck={recheck} onRetry={onRetry} focusRetry={focusRetry} />
+    </RecheckHolder>
+  );
 }

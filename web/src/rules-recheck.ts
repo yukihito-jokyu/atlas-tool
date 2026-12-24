@@ -1,11 +1,13 @@
 // RUL-05。「もう一度確かめる」で、atlas.yml を読み直して確かめる
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { RefObject } from "react";
 
 import { fetchRules } from "./api";
 import { useRenewed } from "./loaded";
 
+// holder は、確かめる間はボタンが消えるので、押したときにフォーカスを預ける要素。答えが何でも画面に残す。
 // refocus は、確かめ直した後に出るボタンへ、預けたフォーカスを戻すためのもの
-export type Recheck = { run: () => void; refocus: boolean };
+export type Recheck = { run: () => void; refocus: boolean; holder: RefObject<HTMLDivElement | null> };
 
 // プロジェクトを切り替えると、部品ごと作り直すので、project は変わらない
 function loadOf(project: string) {
@@ -33,12 +35,15 @@ function recheckOf(project: string) {
 export function useRecheck(project: string) {
   const [load, setLoad] = useState(() => loadOf(project));
   const [rechecked, setRechecked] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
   const recheck: Recheck = {
     run: () => {
+      holder.current?.focus();
       setLoad(() => recheckOf(project));
       setRechecked(true);
     },
     refocus: rechecked,
+    holder,
   };
   return { state: useRenewed(load), recheck };
 }
