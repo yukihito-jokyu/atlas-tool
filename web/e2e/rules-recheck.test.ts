@@ -94,6 +94,7 @@ test("確かめ直せなければ、理由を出し、もう一度読み込め�
   await recheckButton(page).click();
 
   await expect(page.getByRole("heading", { name: "ルールを確かめられませんでした", level: 2 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "もう一度読み込む" })).toBeFocused();
   await page.getByRole("button", { name: "もう一度読み込む" }).click();
   await expect.poll(() => asked.length).toBe(askedTwice + 1);
 });

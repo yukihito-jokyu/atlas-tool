@@ -262,7 +262,8 @@ function Body({ project, onRetry, focusRetry }: Retry & { project: string }) {
           title="ルールを確かめられませんでした"
           description="atlas が動いているかを確かめて、もう一度読み込んでください。続くときは、atlas を起動した端末の記録に理由があります。"
           onRetry={onRetry}
-          focusRetry={focusRetry}
+          // 確かめ直せなかったときも、消えた「もう一度確かめる」の代わりに、このボタンへフォーカスを移す
+          focusRetry={focusRetry || recheck.refocus}
         />
       </Titled>
     );
