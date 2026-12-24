@@ -6,15 +6,16 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
 )
 
-// CommitTree は、コミットにある普通のファイルを読む。Read は、ほかの goroutine と同時に呼んでよい。
+// CommitTree は、コミットにある普通のファイルを読む。Read と Readlink は、ほかの goroutine と同時に呼んでよい。
 type CommitTree struct {
-	// files は、dir から数えたパスごとの、中身の名前と大きさ。
+	// files は、dir から数えたパスごとの、ファイル、リンク、サブモジュールの種類と、中身の名前と大きさ。
 	files map[string]treeFile
 
 	mu      sync.Mutex
@@ -25,6 +26,8 @@ type CommitTree struct {
 }
 
 type treeFile struct {
+	// mode は、fs.FileMode の種類のビット。普通のファイルは 0、リンクは fs.ModeSymlink、サブモジュールは fs.ModeIrregular
+	mode   fs.FileMode
 	object string
 	size   int64
 }
@@ -69,48 +72,89 @@ func OpenCommit(ctx context.Context, dir, commit string) (*CommitTree, error) {
 	return nil, fmt.Errorf("open commit: cat-file: %w", err)
 }
 
-// ls-tree -l -z は、ファイルごとに「モード 種類 名前 大きさ」、タブ、パスを返す。大きさの前は、桁をそろえる空白が続く
+// ls-tree -l -z は、ファイルごとに「モード 種類 名前 大きさ」、タブ、パスを返す。大きさの前は、桁をそろえる空白が続く。
+// サブモジュールの大きさは - になる
 func treeFiles(list []byte, prefix string) map[string]treeFile {
 	files := map[string]treeFile{}
 
 	for line := range bytes.SplitSeq(bytes.TrimSuffix(list, []byte{0}), []byte{0}) {
 		info, path, _ := bytes.Cut(line, []byte("\t"))
 		fields := strings.Fields(string(info))
+		rest, inside := strings.CutPrefix(string(path), prefix)
 
-		// リンクとサブモジュールは読まない。作業中のフォルダと違い、根の中を指すリンクも、先を探さない
-		if len(fields) != 4 || fields[0] != "100644" && fields[0] != "100755" {
+		if len(fields) != 4 || !inside {
 			continue
 		}
 
-		rest, inside := strings.CutPrefix(string(path), prefix)
-		size, err := strconv.ParseInt(fields[3], 10, 64)
+		file := treeFile{object: fields[2]}
 
-		if inside && err == nil {
-			files[rest] = treeFile{object: fields[2], size: size}
+		switch fields[0] {
+		case "100644", "100755":
+		case linkMode:
+			file.mode = fs.ModeSymlink
+		case submoduleMode:
+			file.mode = fs.ModeIrregular
+		default:
+			continue
 		}
+
+		if size, err := strconv.ParseInt(fields[3], 10, 64); err == nil {
+			file.size = size
+		} else if file.mode != fs.ModeIrregular {
+			continue
+		}
+
+		files[rest] = file
 	}
 
 	return files
 }
 
 // Size は、path がコミットにある普通のファイルなら、その大きさを返す。
+// リンクは読まない。作業中のフォルダと違い、根の中を指すリンクも、先を探さない
 func (t *CommitTree) Size(path string) (int64, bool) {
 	f, ok := t.files[path]
 
-	return f.size, ok
+	return f.size, ok && f.mode == 0
 }
 
-// Read は、path の中身を返す。
+// Read は、path の普通のファイルの中身を返す。
 func (t *CommitTree) Read(path string) ([]byte, error) {
 	f, ok := t.files[path]
-	if !ok {
+	if !ok || f.mode != 0 {
 		return nil, fmt.Errorf("read %s: %w", path, errBadObject)
 	}
 
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	return t.readObject(f.object)
+}
 
-	return t.objects.read(f.object)
+// Type は、path の種類を、リンクをたどらずに返す。普通のファイルは 0、フォルダは fs.ModeDir、
+// リンクは fs.ModeSymlink、サブモジュールは fs.ModeIrregular にする。なければ fs.ErrNotExist を返す。
+// コミットはフォルダを持たないので、下にファイルのあるパスをフォルダとする。
+func (t *CommitTree) Type(path string) (fs.FileMode, error) {
+	if f, ok := t.files[path]; ok {
+		return f.mode, nil
+	}
+
+	for p := range t.files {
+		if strings.HasPrefix(p, path+"/") {
+			return fs.ModeDir, nil
+		}
+	}
+
+	return 0, fmt.Errorf("type of %s: %w", path, fs.ErrNotExist)
+}
+
+// Readlink は、path のリンクが指す先を返す。
+func (t *CommitTree) Readlink(path string) (string, error) {
+	f, ok := t.files[path]
+	if !ok || f.mode != fs.ModeSymlink {
+		return "", fmt.Errorf("read link %s: %w", path, errBadObject)
+	}
+
+	target, err := t.readObject(f.object)
+
+	return string(target), err
 }
 
 // Close は、読むのに使う git を終える。
@@ -125,4 +169,11 @@ func (t *CommitTree) Close() error {
 	}
 
 	return nil
+}
+
+func (t *CommitTree) readObject(object string) ([]byte, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	return t.objects.read(object)
 }
