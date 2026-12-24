@@ -199,6 +199,26 @@ func TestCheckRulesHasTestCountsUnreadableTests(t *testing.T) {
 	}
 }
 
+// ビルドの条件で外れたテストのファイルも、ディスクにあるテストのファイルなので、違反にしない。
+func TestCheckRulesHasTestCountsExcludedTests(t *testing.T) {
+	t.Parallel()
+
+	a := ruleRepository()
+	a.ExcludedTests = []File{{Path: "web/web_integration_test.go", Package: "m/web"}}
+	rule := Rule{Name: "どのパッケージにもテストを置く", Kind: RuleHasTest}
+
+	got := CheckRules(a, RuleFile{Rules: []Rule{rule}})
+
+	want := []RuleResult{{
+		Rule:       rule,
+		Violations: []RuleViolation{untested("app"), untested("tools"), untested("web/x")},
+	}}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CheckRules() = %+v, want %+v", got, want)
+	}
+}
+
 // テストを解析しなかった結果では、どのパッケージにもテストのファイルがないように見えるので、確かめない。
 func TestCheckRulesDoesNotCheckHasTestWithoutTests(t *testing.T) {
 	t.Parallel()

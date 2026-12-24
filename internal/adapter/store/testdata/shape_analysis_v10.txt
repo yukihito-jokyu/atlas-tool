@@ -20,6 +20,7 @@ Analysis {
     Path string
     Package string
   }
+  ExcludedTests []File
   Functions []Function {
     FullName string
     Name string

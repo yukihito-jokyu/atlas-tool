@@ -157,7 +157,8 @@ func violationsOf(imports []RuleViolation, violates func(from, to Package) bool)
 }
 
 // untestedPackages は、テストのファイルが 1 つもないパッケージを、Dir の順に返す。
-// テストだけが読めなかったパッケージは、テストのファイルが Files に入らないが、テストのファイルはあるので、違反にしない。
+// テストだけが読めなかったパッケージと、テストのファイルがビルドの条件で外れたパッケージは、
+// テストのファイルが Files に入らないが、テストのファイルはあるので、違反にしない。
 func untestedPackages(a *Analysis) []RuleViolation {
 	tested := map[string]bool{}
 
@@ -165,6 +166,10 @@ func untestedPackages(a *Analysis) []RuleViolation {
 		if f.IsTest() {
 			tested[f.Package] = true
 		}
+	}
+
+	for _, f := range a.ExcludedTests {
+		tested[f.Package] = true
 	}
 
 	for _, u := range a.Unreadable {
