@@ -164,19 +164,18 @@
   border-top: 1px solid var(--hairline);
 }
 
-/* 画面案 Fin-RulesChecking。押す前の欄で高さを取り、確かめている間も下の層の図を動かさない */
+/* 画面案 Fin-RulesChecking。押す前の欄と枠を重ね、高い方で高さを取る。枠の行はルールの行より高くならないので、下の層の図を動かさない。
+   書き方の誤りの行は枠の行より低いが、下に層の図がないので、枠を切らずに出す */
 .rule-checking-over {
-  position: relative;
+  display: grid;
+}
+
+.rule-checking-over > * {
+  grid-area: 1 / 1;
 }
 
 .rule-checking-kept {
   visibility: hidden;
-}
-
-.rule-checking-over > .rules-card {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
 }
 
 .rule-checking-head {
