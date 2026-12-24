@@ -78,7 +78,7 @@ func (p FolderPattern) matches(dir string) bool {
 }
 
 // packageImportLines は、テスト以外のファイルの、解析したリポジトリのパッケージへの import を、File、Line の順に返す。
-// 外部テストパッケージは、確かめる相手を import する。テストのファイルを入れると、それが別のパッケージへの import に見えてしまう。
+// つながりのパッケージの図（PackageMapOf）と同じく、テストのファイルの import は入れない。
 func packageImportLines(a *Analysis) []RuleViolation {
 	byPath := map[string]Package{}
 	for _, pkg := range a.Packages {

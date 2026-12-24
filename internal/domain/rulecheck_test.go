@@ -98,8 +98,9 @@ func TestCheckRulesDeny(t *testing.T) {
 	}
 }
 
-// 外部テストパッケージは、確かめる相手を import する。それを、ほかのフォルダへの import として違反にしない。
-func TestCheckRulesDenyIgnoresImportsOfItself(t *testing.T) {
+// テストのファイルの import は調べないので、外部テストパッケージが確かめる相手を import しても、
+// そのフォルダが自分の下のフォルダを使う違反にならない。
+func TestCheckRulesDenyIgnoresExternalTestsImportingTheirPackage(t *testing.T) {
 	t.Parallel()
 
 	a := &Analysis{
