@@ -43,3 +43,14 @@ export function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
 export function useKeptLoaded<T>(load: () => Promise<T>): Loaded<T> {
   return useLoadedBy(load).loaded;
 }
+
+export type Renewed<T> = { kind: "loading" } | { kind: "error" } | { kind: "done"; value: T; renewing: boolean };
+
+// 読み直す間は、前の値を出したまま、読み直していることを renewing で示す。前に読めていなければ、読み込み中にする
+export function useRenewed<T>(load: () => Promise<T>): Renewed<T> {
+  const { by, loaded } = useLoadedBy(load);
+  if (loaded.kind === "done") {
+    return { ...loaded, renewing: by !== load };
+  }
+  return by === load ? loaded : loading;
+}

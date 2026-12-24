@@ -161,6 +161,22 @@
   font-weight: 700;
 }
 
+/* RUL-05。画面案のとおり、見出しの行の右に置く */
+.rules-recheck {
+  box-sizing: border-box;
+  height: var(--touch-min);
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .rules-count {
   font-size: 13px;
   color: var(--muted);
@@ -185,6 +201,41 @@
 
 .rule-row + .rule-row {
   border-top: 1px solid var(--hairline);
+}
+
+/* 画面案 Fin-RulesChecking。押す前の欄と枠を重ね、高い方で高さを取る。枠の行はルールの行より高くならないので、下の層の図を動かさない。
+   書き方の誤りの行は枠の行より低いが、下に層の図がないので、枠を切らずに出す */
+.rule-checking-over {
+  display: grid;
+}
+
+.rule-checking-over > * {
+  grid-area: 1 / 1;
+}
+
+.rule-checking-kept {
+  visibility: hidden;
+}
+
+.rule-checking-head {
+  align-items: center;
+  min-height: var(--touch-min);
+}
+
+.rule-checking .state-skeleton {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.rule-checking .state-skeleton > * {
+  width: 55%;
+  height: 14px;
+}
+
+.rule-checking .state-skeleton > :last-child {
+  width: 35%;
 }
 
 .rule-mark {
