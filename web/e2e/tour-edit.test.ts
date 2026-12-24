@@ -287,7 +287,8 @@ test("前に外したファイルは外したまま、欄を開いた後に増�
     .click();
   await editor(page).getByRole("button", { name: "保存する" }).click();
 
-  expect(arranged.removed).toStrictEqual([[price], [price]]);
+  // 押しただけでは、まだ要求がモックに届いていないことがある
+  await expect.poll(() => arranged.removed).toStrictEqual([[price], [price]]);
   const kept = [order, main, ...paths.slice(unmoved).filter((path) => path !== price)];
   await expect(listed(page)).toHaveText([...kept, added.path]);
 });
