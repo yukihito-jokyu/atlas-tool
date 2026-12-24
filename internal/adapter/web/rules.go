@@ -24,7 +24,7 @@ const (
 
 // Rules は、保存した解析結果が、atlas.yml のルールを守っているかを返す（RUL-01〜RUL-04、RUL-08）。
 // 登録していなければ usecase.ErrProjectNotFound を、使える解析結果がなければ usecase.ErrNotAnalyzed を、
-// atlas.yml がなければ domain.ErrNoRuleFile を返す。
+// atlas.yml がなければ、Example に例を入れて、domain.ErrNoRuleFile を返す。
 type Rules interface {
 	Rules(ctx context.Context, id string) (usecase.Rules, error)
 }
@@ -43,6 +43,8 @@ type RulesResponse struct {
 	Results []RuleItem `json:"results"`
 	// Problems は、invalid のときの書き方の誤りで、行の順に並べる。
 	Problems []RuleProblemItem `json:"problems"`
+	// Example は、missing のときに、解析結果のパッケージから作った atlas.yml の例（RUL-07）。ほかでは空にする。
+	Example string `json:"example"`
 }
 
 // RuleItem は、ルール 1 つを確かめた結果。
@@ -93,7 +95,7 @@ func handleRules(logger *slog.Logger, rules Rules) http.HandlerFunc {
 
 		switch {
 		case errors.Is(err, domain.ErrNoRuleFile):
-			writeJSON(w, r, logger, http.StatusOK, newRulesResponse(rulesMissing, usecase.Rules{}))
+			writeJSON(w, r, logger, http.StatusOK, newRulesResponse(rulesMissing, view))
 		case r.Context().Err() != nil:
 			// 画面を離れて、要求をやめたとき。もう返す相手がいない
 		case err != nil:
@@ -116,6 +118,7 @@ func newRulesResponse(state string, view usecase.Rules) RulesResponse {
 		Layers:     make([][]string, 0, len(view.File.Layers)),
 		Results:    make([]RuleItem, 0, len(view.Results)),
 		Problems:   make([]RuleProblemItem, 0, len(view.Problems)),
+		Example:    string(view.Example),
 	}
 
 	for _, layer := range view.File.Layers {

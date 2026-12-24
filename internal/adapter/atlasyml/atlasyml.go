@@ -152,49 +152,6 @@ func text(n *yaml.Node) (string, bool) {
 	return n.Value, true
 }
 
-// isFolder は、s が、リポジトリの一番上から / で区切ったフォルダで、Go の import path に使えること。使えないフォルダの
-// パッケージは import できない。決まりは golang.org/x/mod/module の CheckImportPath に合わせる。
-func isFolder(s string) bool {
-	for part := range strings.SplitSeq(s, "/") {
-		if !isPathElement(part) {
-			return false
-		}
-	}
-
-	return true
-}
-
-// pathChars は、Go が import path に使わせる文字。
-const pathChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+"
-
-// windowsNames は、Windows が使わせない名前。Go は、. の前がこの名前の要素を、大文字と小文字を区別せずに使わせない。
-var windowsNames = []string{
-	"CON", "PRN", "AUX", "NUL",
-	"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-	"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-}
-
-func isPathElement(e string) bool {
-	if strings.Trim(e, ".") == "" || strings.HasSuffix(e, ".") {
-		return false
-	}
-
-	if strings.ContainsFunc(e, func(r rune) bool { return !strings.ContainsRune(pathChars, r) }) {
-		return false
-	}
-
-	short, _, _ := strings.Cut(e, ".")
-
-	if slices.ContainsFunc(windowsNames, func(name string) bool { return strings.EqualFold(name, short) }) {
-		return false
-	}
-
-	// ~ と数字で終わる名前は、Windows の短い名前に見えるので、Go は使わせない。
-	tilde := strings.LastIndexByte(short, '~')
-
-	return tilde < 0 || tilde == len(short)-1 || strings.Trim(short[tilde+1:], "0123456789") != ""
-}
-
 type reader struct {
 	problems []domain.RuleProblem
 }
@@ -299,7 +256,7 @@ func (r *reader) layer(item *yaml.Node) []*yaml.Node {
 		switch {
 		case !ok:
 			r.report(node, domain.RuleReasonLayers)
-		case !isFolder(folder):
+		case !domain.IsRuleFolder(folder):
 			r.report(node, domain.RuleReasonFolder)
 		default:
 			folders = append(folders, node)
@@ -406,5 +363,5 @@ func (r *reader) deny(n *yaml.Node) domain.Deny {
 func pattern(s string) (domain.FolderPattern, bool) {
 	folder, below := strings.CutSuffix(s, "/*")
 
-	return domain.FolderPattern{Folder: folder, Below: below}, isFolder(folder)
+	return domain.FolderPattern{Folder: folder, Below: below}, domain.IsRuleFolder(folder)
 }

@@ -27,6 +27,7 @@ import "./copy-button.css";
 import "./search.css";
 import "./settings.css";
 import "./toast.css";
+import "./rules-example.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

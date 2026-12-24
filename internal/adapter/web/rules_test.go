@@ -64,14 +64,15 @@ func TestRulesAPI(t *testing.T) {
 		`"violations":[]},` +
 		`{"name":"テスト","kind":"has-test","from":"","to":"","unchecked":true,"checked":0,"matched":0,"used":[],` +
 		`"violations":[]}` +
-		`],"problems":[]}` + "\n"
+		`],"problems":[],"example":""}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {
 		t.Errorf("GET rules = %d %s\n%s\nwant 200 application/json\n%s", status, contentType, body, want)
 	}
 }
 
-// RUL-08、RUL-07。書き方の誤りと、atlas.yml がないことと、読めないことは、確かめた結果と同じく 200 で返す
+// RUL-08、RUL-07。書き方の誤りと、atlas.yml がないことと、読めないことは、確かめた結果と同じく 200 で返す。
+// atlas.yml がないときは、作った例も返す
 func TestRulesAPIWithoutRules(t *testing.T) {
 	t.Parallel()
 
@@ -89,21 +90,23 @@ func TestRulesAPIWithoutRules(t *testing.T) {
 
 	status, _, body := get(t, base+"/api/projects/invalid/rules")
 	want := `{"state":"invalid","unreadable":"","source":"rule:\n","layers":[],"results":[],"problems":[` +
-		`{"line":1,"reason":"unknown-key","key":"rule"},{"line":1,"reason":"rules","key":""}]}` + "\n"
+		`{"line":1,"reason":"unknown-key","key":"rule"},{"line":1,"reason":"rules","key":""}],"example":""}` + "\n"
 
 	if status != http.StatusOK || body != want {
 		t.Errorf("GET rules of invalid = %d %s, want 200 %s", status, body, want)
 	}
 
 	status, _, body = get(t, base+"/api/projects/missing/rules")
-	want = `{"state":"missing","unreadable":"","source":"","layers":[],"results":[],"problems":[]}` + "\n"
+	want = `{"state":"missing","unreadable":"","source":"","layers":[],"results":[],"problems":[],` +
+		`"example":"rules:\n  - name: どのパッケージにもテストを置く\n    kind: has-test\n"}` + "\n"
 
 	if status != http.StatusOK || body != want {
 		t.Errorf("GET rules of missing = %d %s, want 200 %s", status, body, want)
 	}
 
 	status, _, body = get(t, base+"/api/projects/outside/rules")
-	want = `{"state":"unreadable","unreadable":"outside","source":"","layers":[],"results":[],"problems":[]}` + "\n"
+	want = `{"state":"unreadable","unreadable":"outside","source":"","layers":[],"results":[],"problems":[],` +
+		`"example":""}` + "\n"
 
 	if status != http.StatusOK || body != want {
 		t.Errorf("GET rules of outside = %d %s, want 200 %s", status, body, want)
@@ -147,7 +150,9 @@ func (p *projectList) Rules(_ context.Context, id string) (usecase.Rules, error)
 
 	rules, ok := p.rules[id]
 	if !ok {
-		return usecase.Rules{}, fmt.Errorf("check rules of %s: %w", id, domain.ErrNoRuleFile)
+		example := []byte("rules:\n  - name: どのパッケージにもテストを置く\n    kind: has-test\n")
+
+		return usecase.Rules{Example: example}, fmt.Errorf("check rules of %s: %w", id, domain.ErrNoRuleFile)
 	}
 
 	return rules, nil
