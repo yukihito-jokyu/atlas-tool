@@ -147,9 +147,15 @@ test("保存できなかった後に開き直すと、読み終える前に知�
   await answerMarks(page, () => failing);
   const reads = await holdBranchReads(page);
   await page.goto(changesHash);
+  await expect(check(page, "Quote")).toBeEnabled();
+  // 保存できなかった後の読み直しを、止める前に終わらせる。止めると、同じ列に並ぶ開き直した後の読み込みが送られない（#277）
+  const reread = page.waitForResponse(
+    (response) => response.request().method() === "GET" && response.url().includes("/marks"),
+  );
   // 保存に失敗すると印はすぐ外れるので、押した後に付いたかを確かめる check() ではなく click() で押す
   await check(page, "Quote").click();
   await expect(changePlaces(page).getByRole("alert")).toHaveText(/保存できなかった/u);
+  await reread;
 
   failing = false;
   reads.hold();
