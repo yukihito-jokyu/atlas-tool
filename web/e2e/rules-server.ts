@@ -59,6 +59,7 @@ const sampleResults: RuleItem[] = expected.rules.map(({ name, checked, used, vio
 
 export const sampleRules: RulesResponse = {
   state: "checked",
+  unreadable: "",
   source,
   layers,
   results: sampleResults,
@@ -109,6 +110,7 @@ export const violatedRules: RulesResponse = {
 // 2 行目に書けない鍵を書き、YAML として読めない誤りもある答え（行がわからない誤りと、知らない理由も混ぜる）
 export const invalidRules: RulesResponse = {
   state: "invalid",
+  unreadable: "",
   source: "layers:\n  rule: x\n# end\n",
   layers: [],
   results: [],
@@ -120,7 +122,42 @@ export const invalidRules: RulesResponse = {
   ],
 };
 
-export const missingRules: RulesResponse = { state: "missing", source: "", layers: [], results: [], problems: [] };
+// internal/adapter/atlasyml の TestParseCountsLinesByEveryLineBreak と同じ中身と誤りの行。
+// かっこを閉じ忘れると、誤りは最後の改行の後の行を指す
+export const endOfFileRules: RulesResponse = {
+  state: "invalid",
+  unreadable: "",
+  source: "layers: [a, b\n",
+  layers: [],
+  results: [],
+  problems: [{ line: 2, reason: "yaml", key: "" }],
+};
+
+// CR、CRLF、U+2028 も、YAML の部品と同じく改行として数える
+export const lineBreakRules: RulesResponse = {
+  state: "invalid",
+  unreadable: "",
+  source: "layers:\r  - a\r\n# x\u2028rule: x\n",
+  layers: [],
+  results: [],
+  problems: [
+    { line: 1, reason: "rules", key: "" },
+    { line: 4, reason: "unknown-key", key: "rule" },
+  ],
+};
+
+export const missingRules: RulesResponse = {
+  state: "missing",
+  unreadable: "",
+  source: "",
+  layers: [],
+  results: [],
+  problems: [],
+};
+
+export function unreadableRules(reason: string): RulesResponse {
+  return { ...missingRules, state: "unreadable", unreadable: reason };
+}
 
 export async function open(page: Page, found: RulesResponse | number = sampleRules) {
   await answer(page);

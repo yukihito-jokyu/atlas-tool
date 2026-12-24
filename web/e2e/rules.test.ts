@@ -3,13 +3,16 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
+  endOfFileRules,
   hash,
   invalidRules,
   layers,
+  lineBreakRules,
   missingRules,
   open,
   sourceLines,
   uncheckedRules,
+  unreadableRules,
   violatedRules,
 } from "./rules-server";
 
@@ -124,6 +127,42 @@ test("atlas.yml の書き方が違うときは、行と理由を出す", async (
   await expect(page.getByRole("list", { name: "ルールの確認", exact: true })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "層", exact: true })).toHaveCount(0);
 });
+
+// 部品は、最後の改行の後の行を指すことがある。右に出した行は、左にも出して印を付ける
+test("誤りが最後の改行の後の行を指すときも、左にその行を出して印を付ける", async ({ page }) => {
+  await open(page, endOfFileRules);
+
+  const found = page.getByRole("list", { name: "atlas.yml の書き方が違います" }).getByRole("listitem");
+  await expect(found).toHaveText(["2行目YAML として読めません。字下げ、: の後の空白、かっこの閉じ忘れを確かめてください"]);
+  await expect(source(page)).toHaveText(["1layers: [a, b", "2誤りのある行:"]);
+  await expect(source(page).nth(1)).toHaveAttribute("data-marked", "true");
+});
+
+test("CR、CRLF、U+2028 も改行として行を分け、誤りの行に印を付ける", async ({ page }) => {
+  await open(page, lineBreakRules);
+
+  await expect(source(page)).toHaveText(["1誤りのある行: layers:", "2  - a", "3# x", "4誤りのある行: rule: x"]);
+  await expect(source(page).nth(3)).toHaveAttribute("data-marked", "true");
+});
+
+// 500 の「atlas が動いているか」ではなく、atlas.yml を読めない理由と、直したら開き直すことを出す
+const unreadableTexts = [
+  ["outside", "atlas.yml が、リポジトリの外を指すリンクです。atlas は、リポジトリの中のファイルだけを読みます。"],
+  ["loop", "atlas.yml のリンクが輪になっていて、指す先のファイルにたどり着けません。"],
+  ["not-file", "atlas.yml が、ファイルでなく、フォルダなどになっています。"],
+  ["too-large", "atlas.yml が 4MB より大きいので、読みません。"],
+  ["someday", "atlas.yml を読めません。"],
+];
+for (const [reason = "", text = ""] of unreadableTexts) {
+  test(`atlas.yml を読めないときは、理由（${reason}）を出す`, async ({ page }) => {
+    await open(page, unreadableRules(reason));
+
+    await expect(page.getByRole("heading", { name: "構造のルール", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "atlas.yml を読めません", level: 2 })).toBeVisible();
+    await expect(page.getByText(`${text}直したら、この画面を開き直してください。`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "ルールを確かめられませんでした" })).toHaveCount(0);
+  });
+}
 
 // RUL-07 の画面（#111）を作るまでは、ないことと、置けば確かめられることだけを出す
 test("atlas.yml がないときは、ないことを文で出す", async ({ page }) => {
