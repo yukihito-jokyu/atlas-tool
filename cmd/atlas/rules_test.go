@@ -72,6 +72,60 @@ func TestRunChecksTheRulesOfTheSample(t *testing.T) {
 	}
 }
 
+// RUL-07。atlas.yml がなければ、解析したパッケージと import から例を作って返す。例をそのまま atlas.yml に置くと、
+// 書き方の誤りなく読めて、違反なくルールを確かめる。
+func TestRunMakesAnExampleThatChecksAsItIs(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	if err := os.CopyFS(repo, os.DirFS("../../testdata/sample")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Remove(filepath.Join(repo, "atlas.yml")); err != nil {
+		t.Fatal(err)
+	}
+
+	runGit(t, repo, "init", "-q", "-b", "main")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "first")
+
+	site, _ := startRunIn(t, t.TempDir(), anyLoopbackPort, nil)
+	analyzeProject(t, site, repo)
+
+	got := readRules(t, site)
+	if got.State != "missing" || got.Example != sampleExample {
+		t.Fatalf(
+			"GET rules without atlas.yml = %s with example %q, want missing with %q",
+			got.State,
+			got.Example,
+			sampleExample,
+		)
+	}
+
+	write(t, repo, "atlas.yml", got.Example)
+
+	got = readRules(t, site)
+	if got.State != "checked" || got.Source != sampleExample || got.Example != "" || len(got.Results) != 1 {
+		t.Fatalf("GET rules with the example = %+v, want checked with 1 rule", got)
+	}
+
+	if rule := got.Results[0]; rule.Kind != "layer-order" || rule.Checked != 7 || len(rule.Violations) != 0 {
+		t.Errorf("result of the example = %+v, want layer-order checking 7 imports without violations", rule)
+	}
+}
+
+// sampleExample は、testdata/sample から作る例。web/e2e/rules-server.ts の exampleLines と同じにする
+const sampleExample = "layers:\n" +
+	"  - cmd/api\n" +
+	"  - internal/handler\n" +
+	"  - [internal/auth, internal/order]\n" +
+	"  - [internal/db, internal/model, internal/payment]\n" +
+	"\n" +
+	"rules:\n" +
+	"  - name: 下の層から上の層を使わない\n" +
+	"    kind: layer-order\n"
+
 // RUL-03。deny の A に当たるパッケージの数を返し、A が標準ライブラリだけを import するときと、
 // A に当たるパッケージがないとき（綴りの誤り）を、画面が見分けられるようにする。
 func TestRunCountsThePackagesOfDenyFrom(t *testing.T) {
@@ -123,7 +177,7 @@ func TestRulesOfABranchReadTheAnalyzedCommit(t *testing.T) {
 	const source = "rules:\n  - name: どのパッケージにもテストを置く\n    kind: has-test\n"
 
 	repo := branchProject(t, "feature", "atlas.yml", source)
-	rules := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse)
+	rules := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse, atlasyml.Format)
 
 	if _, err := repo.analyzeOn(t, "feature"); err != nil {
 		t.Fatal(err)
@@ -216,7 +270,7 @@ func TestRulesOfABranchFollowTheLinkInTheCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse).Rules(t.Context(), "app")
+	got, err := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse, atlasyml.Format).Rules(t.Context(), "app")
 	if err != nil || string(got.Source) != source || len(got.Results) != 1 {
 		t.Errorf("Rules() of feature = %+v, %v, want the rule of rules.yml in the commit", got, err)
 	}
@@ -266,7 +320,8 @@ func TestRulesOfABranchTellWhyTheRuleFileIsUnreadable(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			got, err := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse).Rules(t.Context(), "app")
+			got, err := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse, atlasyml.Format).
+				Rules(t.Context(), "app")
 			if err != nil || got.Unreadable != tc.want {
 				t.Errorf("Rules() of feature = %+v, %v, want unreadable for %s", got, err, tc.want)
 			}

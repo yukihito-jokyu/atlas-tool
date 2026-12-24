@@ -65,6 +65,7 @@ export const sampleRules: RulesResponse = {
   layers,
   results: sampleResults,
   problems: [],
+  example: "",
 };
 
 // テストを解析しない設定のときの答え。has-test だけを確かめない
@@ -131,6 +132,7 @@ export const invalidRules: RulesResponse = {
     { line: 0, reason: "yaml", key: "" },
     { line: 3, reason: "someday", key: "" },
   ],
+  example: "",
 };
 
 // internal/adapter/atlasyml の TestParseCountsLinesByEveryLineBreak と同じ中身と誤りの行。
@@ -142,6 +144,7 @@ export const endOfFileRules: RulesResponse = {
   layers: [],
   results: [],
   problems: [{ line: 2, reason: "yaml", key: "" }],
+  example: "",
 };
 
 // CR、CRLF、U+2028 も、YAML の部品と同じく改行として数える
@@ -155,7 +158,23 @@ export const lineBreakRules: RulesResponse = {
     { line: 1, reason: "rules", key: "" },
     { line: 4, reason: "unknown-key", key: "rule" },
   ],
+  example: "",
 };
+
+// testdata/sample から atlas.yml を除いて解析したときの例。Go の TestRunMakesAnExampleThatChecksAsItIs で、本物の API が
+// この例を返し、そのまま atlas.yml に置くと違反なく確かめられることを確かめている
+export const exampleLines = [
+  "layers:",
+  "  - cmd/api",
+  "  - internal/handler",
+  "  - [internal/auth, internal/order]",
+  "  - [internal/db, internal/model, internal/payment]",
+  "",
+  "rules:",
+  "  - name: 下の層から上の層を使わない",
+  "    kind: layer-order",
+];
+export const example = `${exampleLines.join("\n")}\n`;
 
 export const missingRules: RulesResponse = {
   state: "missing",
@@ -164,10 +183,11 @@ export const missingRules: RulesResponse = {
   layers: [],
   results: [],
   problems: [],
+  example,
 };
 
 export function unreadableRules(reason: string): RulesResponse {
-  return { ...missingRules, state: "unreadable", unreadable: reason };
+  return { ...missingRules, state: "unreadable", unreadable: reason, example: "" };
 }
 
 export async function open(page: Page, found: RulesResponse | number = sampleRules) {

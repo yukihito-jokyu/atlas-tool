@@ -505,6 +505,7 @@ export type RulesResponse = {
   layers: Array<string[] | null> | null;
   results: RuleItem[] | null;
   problems: RuleProblemItem[] | null;
+  example: string;
 };
 
 export type MarkedFunction = {
