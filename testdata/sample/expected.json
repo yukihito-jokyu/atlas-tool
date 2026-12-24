@@ -837,10 +837,10 @@
     {"path": "internal/payment/client.go", "reason": "Client は外の決済サービスとやり取りする。"}
   ],
   "rules": [
-    {"name": "下の層から上の層を使わない", "checked": 7, "used": [], "violations": []},
-    {"name": "handler は db を直接使わない", "checked": 2, "used": ["internal/auth", "internal/order"], "violations": []},
-    {"name": "model はほかの internal を使わない", "checked": 0, "used": [], "violations": []},
-    {"name": "どのパッケージにもテストを置く", "checked": 7, "used": [], "violations": [
+    {"name": "下の層から上の層を使わない", "checked": 7, "matched": 0, "used": [], "violations": []},
+    {"name": "handler は db を直接使わない", "checked": 2, "matched": 1, "used": ["internal/auth", "internal/order"], "violations": []},
+    {"name": "model はほかの internal を使わない", "checked": 0, "matched": 1, "used": [], "violations": []},
+    {"name": "どのパッケージにもテストを置く", "checked": 7, "matched": 0, "used": [], "violations": [
       {"dir": "cmd/api", "imported": "", "file": "", "line": 0},
       {"dir": "internal/handler", "imported": "", "file": "", "line": 0},
       {"dir": "internal/model", "imported": "", "file": "", "line": 0}

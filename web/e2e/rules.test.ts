@@ -8,6 +8,7 @@ import {
   invalidRules,
   layers,
   lineBreakRules,
+  misspelledRules,
   missingRules,
   open,
   sourceLines,
@@ -41,7 +42,7 @@ test("ルールごとに、守れているかと違反の数と理由を出す",
   await expect(rules(page)).toHaveText([
     "下の層から上の層を使わない7件の import をすべて確かめました守れています",
     "handler は db を直接使わないinternal/handler が使うのは internal/auth と internal/order です守れています",
-    "model はほかの internal を使わないinternal/model は何も import していません守れています",
+    "model はほかの internal を使わないinternal/model は、リポジトリの中のパッケージを import していません守れています",
     "どのパッケージにもテストを置くテストがない: cmd/api、internal/handler、internal/model3件の違反",
   ]);
 
@@ -50,6 +51,15 @@ test("ルールごとに、守れているかと違反の数と理由を出す",
   await expect(untested).toHaveText(["cmd/api", "internal/handler", "internal/model"]);
   await untested.first().click();
   await expect(page).toHaveURL("/#/graph?project=shop-api&package=shop-api%2Fcmd%2Fapi");
+});
+
+// RUL-03。deny の A に当たるパッケージがなければ、守れているとしたまま、A の書き損じに気づけるように出す
+test("deny の A に当たるパッケージがないときは、そう出す", async ({ page }) => {
+  await open(page, misspelledRules);
+
+  await expect(rule(page, "model はほかの internal を使わない")).toHaveText(
+    "model はほかの internal を使わないinternal/modle に当たるパッケージがありません。deny に書いたフォルダを確かめてください守れています",
+  );
 });
 
 // RUL-03。import の違反は、行ごとに数え、理由には同じフォルダの組を 1 つにまとめて出す

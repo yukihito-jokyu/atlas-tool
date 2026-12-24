@@ -159,6 +159,8 @@ func TestRulesFollowLinksTheSameWayInTheFolderAndTheCommit(t *testing.T) {
 			"", UnreadableTooLarge, nil,
 		},
 		{"指す先のないリンク", nil, map[string]string{"atlas.yml": "none.yml"}, "", "", domain.ErrNoRuleFile},
+		// macOS の既定のように大文字と小文字を区別しないファイルシステムでも、コミットと同じく区別する
+		{"名前の大文字と小文字が違う", map[string]string{"Atlas.yml": rules}, nil, "", "", domain.ErrNoRuleFile},
 		{
 			"ファイルの下を指すリンク",
 			map[string]string{"rules.yml": rules},

@@ -46,13 +46,14 @@ const kinds: Array<Pick<RuleItem, "kind" | "from" | "to">> = [
   { kind: "has-test", from: "", to: "" },
 ];
 
-const sampleResults: RuleItem[] = expected.rules.map(({ name, checked, used, violations }, i) => ({
+const sampleResults: RuleItem[] = expected.rules.map(({ name, checked, matched, used, violations }, i) => ({
   name,
   kind: kinds[i]?.kind ?? "",
   from: kinds[i]?.from ?? "",
   to: kinds[i]?.to ?? "",
   unchecked: false,
   checked,
+  matched,
   used,
   violations: violations.map((v) => ({ ...v, package: `shop-api/${v.dir}` })),
 }));
@@ -73,6 +74,14 @@ export const uncheckedRules: RulesResponse = {
     rule.kind === "has-test"
       ? Object.assign(structuredClone(rule), { unchecked: true, checked: 0, violations: [] })
       : rule,
+  ),
+};
+
+// deny の A を internal/modle と書き損じ、当たるパッケージがない答え
+export const misspelledRules: RulesResponse = {
+  ...sampleRules,
+  results: sampleResults.map((rule, i) =>
+    i === 2 ? Object.assign(structuredClone(rule), { from: "internal/modle", matched: 0 }) : rule,
   ),
 };
 

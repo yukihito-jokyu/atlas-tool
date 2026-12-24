@@ -72,6 +72,50 @@ func TestRunChecksTheRulesOfTheSample(t *testing.T) {
 	}
 }
 
+// RUL-03。deny の A に当たるパッケージの数を返し、A が標準ライブラリだけを import するときと、
+// A に当たるパッケージがないとき（綴りの誤り）を、画面が見分けられるようにする。
+func TestRunCountsThePackagesOfDenyFrom(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	if err := os.CopyFS(repo, os.DirFS("../../testdata/sample")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, repo, "internal/model/stamp.go",
+		"package model\n\nimport \"fmt\"\n\nfunc Stamp(id int) string { return fmt.Sprint(id) }\n")
+	write(t, repo, "atlas.yml", "rules:\n"+
+		"  - name: model はほかの internal を使わない\n    deny: internal/model -> internal/*\n"+
+		"  - name: 綴りを誤った deny\n    deny: internal/modle -> internal/db\n")
+
+	runGit(t, repo, "init", "-q", "-b", "main")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "first")
+
+	site, _ := startRunIn(t, t.TempDir(), anyLoopbackPort, nil)
+	analyzeProject(t, site, repo)
+
+	type denyResult struct {
+		Name    string   `json:"name"`
+		Matched int      `json:"matched"`
+		Used    []string `json:"used"`
+	}
+
+	var got struct {
+		Results []denyResult `json:"results"`
+	}
+
+	readJSON(t, site+"/api/projects/shop-api/rules", &got)
+
+	want := []denyResult{
+		{Name: "model はほかの internal を使わない", Matched: 1, Used: []string{}},
+		{Name: "綴りを誤った deny", Matched: 0, Used: []string{}},
+	}
+	if !reflect.DeepEqual(got.Results, want) {
+		t.Errorf("results = %+v, want %+v", got.Results, want)
+	}
+}
+
 // ブランチを書き出して解析した結果は、atlas.yml も、作業中のフォルダ（main）でなく、解析したコミットから読む。
 func TestRulesOfABranchReadTheAnalyzedCommit(t *testing.T) {
 	t.Parallel()
