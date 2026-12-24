@@ -28,7 +28,7 @@ test("「例を写す」を押すと、例をそのままクリップボード�
   expect(await page.evaluate(async () => await navigator.clipboard.readText())).toBe(example);
 });
 
-const untestedText = "テストのないパッケージは、置くとすぐに違反に出ます。";
+const untestedText = "テストのないパッケージは、置くと違反に出ます。テストを解析しない設定では、確かめません。";
 
 test("層に入れるパッケージがなく、例が has-test だけのときは、テストのないパッケージが違反に出ると知らせる", async ({
   page,
