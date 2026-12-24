@@ -42,6 +42,9 @@ var (
 // ParseRulesFunc は、atlas.yml の中身を読む。書き方が違えば、誤りを行の順に返し、RuleFile を空にする。
 type ParseRulesFunc func(src []byte) (domain.RuleFile, []domain.RuleProblem)
 
+// FormatRulesFunc は、層とルールを、ParseRulesFunc で読み戻せる atlas.yml の中身に書く。
+type FormatRulesFunc func(file domain.RuleFile) ([]byte, error)
+
 // Rules は、構造のルールの画面に出すもの（RUL-01〜RUL-04、RUL-08）。
 type Rules struct {
 	// Unreadable は、atlas.yml があるのに読めない理由。読めたら空にし、読めなければほかを空にする。
@@ -54,23 +57,27 @@ type Rules struct {
 	Problems []domain.RuleProblem
 	// Results は、File の rules の順に並べた、ルールごとの結果。
 	Results []domain.RuleResult
+	// Example は、atlas.yml がないときに、解析結果から作った atlas.yml の例（RUL-07）。あれば空にする。
+	Example []byte
 }
 
 // RulesUsecase は、保存した解析結果が、atlas.yml のルールを守っているかを確かめる。
 type RulesUsecase struct {
 	projects *ProjectsUsecase
 	parse    ParseRulesFunc
+	format   FormatRulesFunc
 }
 
 // NewRulesUsecase は、projects の保存した解析結果を、parse で読んだ atlas.yml で確かめる RulesUsecase を返す。
-func NewRulesUsecase(projects *ProjectsUsecase, parse ParseRulesFunc) *RulesUsecase {
-	return &RulesUsecase{projects: projects, parse: parse}
+// atlas.yml がないときに出す例は、format で書く。
+func NewRulesUsecase(projects *ProjectsUsecase, parse ParseRulesFunc, format FormatRulesFunc) *RulesUsecase {
+	return &RulesUsecase{projects: projects, parse: parse, format: format}
 }
 
 // Rules は、id のプロジェクトの atlas.yml を読み、保存した解析結果がそのルールを守っているかを返す。
 // atlas.yml は、コードと同じく、解析したのと同じ中身（プロジェクトのフォルダか、解析したコミット）から読み、呼ぶたびに読み直す。
 // 登録していなければ ErrProjectNotFound を、使える解析結果がなければ ErrNotAnalyzed を、
-// atlas.yml がなければ domain.ErrNoRuleFile を返す。あるのに読めなければ、Unreadable に理由を入れて返す。
+// atlas.yml がなければ、Example に例を入れて、domain.ErrNoRuleFile を返す。あるのに読めなければ、Unreadable に理由を入れて返す。
 func (u *RulesUsecase) Rules(ctx context.Context, id string) (Rules, error) {
 	project, analysis, err := u.projects.savedProject(id)
 	if err != nil {
@@ -87,7 +94,7 @@ func (u *RulesUsecase) Rules(ctx context.Context, id string) (Rules, error) {
 
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return Rules{}, fmt.Errorf("check rules of %s: %w", id, domain.ErrNoRuleFile)
+		return u.missing(id, analysis)
 	case err != nil:
 		return Rules{}, fmt.Errorf("check rules of %s: %w", id, err)
 	case unreadable != "":
@@ -100,6 +107,16 @@ func (u *RulesUsecase) Rules(ctx context.Context, id string) (Rules, error) {
 	}
 
 	return Rules{Source: src, File: file, Results: domain.CheckRules(analysis, file)}, nil
+}
+
+// missing は、atlas.yml がないときに出す例を、analysis から作り、domain.ErrNoRuleFile とともに返す。
+func (u *RulesUsecase) missing(id string, analysis *domain.Analysis) (Rules, error) {
+	example, err := u.format(domain.ExampleRuleFile(analysis))
+	if err != nil {
+		return Rules{}, fmt.Errorf("check rules of %s: %w", id, err)
+	}
+
+	return Rules{Example: example}, fmt.Errorf("check rules of %s: %w", id, domain.ErrNoRuleFile)
 }
 
 // readRuleFile は、atlas.yml を、リンクをプロジェクトのフォルダの中だけでたどって読む。

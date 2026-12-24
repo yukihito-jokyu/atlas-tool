@@ -9,7 +9,6 @@ import {
   layers,
   lineBreakRules,
   misspelledRules,
-  missingRules,
   open,
   sourceLines,
   uncheckedRules,
@@ -178,14 +177,6 @@ for (const [reason = "", text = ""] of unreadableTexts) {
     await expect(page.getByRole("heading", { name: "ルールを確かめられませんでした" })).toHaveCount(0);
   });
 }
-
-// RUL-07 の画面（#111）を作るまでは、ないことと、置けば確かめられることだけを出す
-test("atlas.yml がないときは、ないことを文で出す", async ({ page }) => {
-  await open(page, missingRules);
-
-  await expect(page.getByRole("heading", { name: "構造のルール", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "atlas.yml がありません", level: 2 })).toBeVisible();
-});
 
 test("ルールを確かめられなければ、理由を出し、もう一度読み込める", async ({ page }) => {
   const { asked } = await open(page, serverError);
