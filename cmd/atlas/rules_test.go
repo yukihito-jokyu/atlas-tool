@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/atlasyml"
 	"github.com/yukihito-jokyu/atlas-tool/internal/adapter/web"
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
+	"github.com/yukihito-jokyu/atlas-tool/internal/usecase"
 )
 
 // RUL-01〜RUL-04、RUL-08。testdata/sample の写しを解析すると、画面案と同じく、4 件中 3 件を守れていて、
@@ -66,6 +69,33 @@ func TestRunChecksTheRulesOfTheSample(t *testing.T) {
 
 	if got = readRules(t, site); got.State != "missing" || got.Source != "" {
 		t.Errorf("GET rules after removing atlas.yml = %+v, want missing", got)
+	}
+}
+
+// ブランチを書き出して解析した結果は、atlas.yml も、作業中のフォルダ（main）でなく、解析したコミットから読む。
+func TestRulesOfABranchReadTheAnalyzedCommit(t *testing.T) {
+	t.Parallel()
+
+	const source = "rules:\n  - name: どのパッケージにもテストを置く\n    kind: has-test\n"
+
+	repo := branchProject(t, "feature", "atlas.yml", source)
+	rules := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse)
+
+	if _, err := repo.analyzeOn(t, "feature"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := rules.Rules(t.Context(), "app")
+	if err != nil || string(got.Source) != source || len(got.Results) != 1 || len(got.Results[0].Violations) != 1 {
+		t.Errorf("Rules() of feature = %+v, %v, want the has-test rule of the commit with 1 violation", got, err)
+	}
+
+	if _, err := repo.analyzeOn(t, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := rules.Rules(t.Context(), "app"); !errors.Is(err, domain.ErrNoRuleFile) {
+		t.Errorf("Rules() of the working folder error = %v, want %v", err, domain.ErrNoRuleFile)
 	}
 }
 
