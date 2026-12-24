@@ -58,7 +58,7 @@ test("deny の A に当たるパッケージがないときは、そう出す", 
   await open(page, misspelledRules);
 
   await expect(rule(page, "model はほかの internal を使わない")).toHaveText(
-    "model はほかの internal を使わないinternal/modle に当たるパッケージがありません。deny に書いたフォルダを確かめてください守れています",
+    "model はほかの internal を使わないinternal/models に当たるパッケージがありません。deny に書いたフォルダを確かめてください守れています",
   );
 });
 

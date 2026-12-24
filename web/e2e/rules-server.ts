@@ -77,11 +77,13 @@ export const uncheckedRules: RulesResponse = {
   ),
 };
 
-// deny の A を internal/modle と書き損じ、当たるパッケージがない答え
+// deny の A を internal/models と書き損じ、当たるパッケージがない答え
 export const misspelledRules: RulesResponse = {
   ...sampleRules,
-  results: sampleResults.map((rule, i) =>
-    i === 2 ? Object.assign(structuredClone(rule), { from: "internal/modle", matched: 0 }) : rule,
+  results: sampleResults.map((rule) =>
+    rule.from === "internal/model"
+      ? Object.assign(structuredClone(rule), { from: "internal/models", matched: 0 })
+      : rule,
   ),
 };
 

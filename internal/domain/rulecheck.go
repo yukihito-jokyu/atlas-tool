@@ -16,6 +16,8 @@ type RuleResult struct {
 	// Checked は、確かめたものの数で、守れているときの理由に出す（RUL-03）。import のルールでは、確かめた import を
 	// パッケージの組ごとに 1 つにして数え、kind: has-test では、パッケージを数える。
 	Checked int
+	// Matched は、deny のルールで、From に当たる読めたパッケージの数。0 なら、From の書き損じかもしれないと画面に出す。
+	Matched int
 	// Used は、deny のルールで、From に当たるパッケージが import したパッケージ。Dir の順に、重ねずに並べる。
 	Used []Package
 	// Violations は、import の違反なら File、Line の順に、テストがない違反なら Package の Dir の順に並べる。
@@ -68,6 +70,7 @@ func CheckRules(a *Analysis, file RuleFile) []RuleResult {
 		case RuleDeny:
 			pairs := importedBy(imports, func(from, _ Package) bool { return rule.Deny.From.matches(from.Dir) })
 			results[i].Checked = len(pairs)
+			results[i].Matched = countMatched(a.Packages, rule.Deny.From)
 			results[i].Used = usedPackages(pairs)
 			results[i].Violations = violationsOf(imports, func(from, to Package) bool {
 				return rule.Deny.From.matches(from.Dir) && rule.Deny.To.matches(to.Dir)
@@ -93,6 +96,19 @@ func (p FolderPattern) matches(dir string) bool {
 	}
 
 	return dir == p.Folder
+}
+
+// countMatched は、packages のうち、Dir が p に当たるものの数を返す。
+func countMatched(packages []Package, p FolderPattern) int {
+	n := 0
+
+	for _, pkg := range packages {
+		if p.matches(pkg.Dir) {
+			n++
+		}
+	}
+
+	return n
 }
 
 // packageImportLines は、テスト以外のファイルの、解析したリポジトリのパッケージへの import を、File、Line の順に返す。

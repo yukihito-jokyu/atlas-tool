@@ -68,8 +68,12 @@ export function keptText(rule: RuleItem) {
     }
     case "deny": {
       const used = rule.used ?? [];
+      if (rule.matched === 0) {
+        return `${rule.from} に当たるパッケージがありません。deny に書いたフォルダを確かめてください`;
+      }
+      // used は、リポジトリの中のパッケージだけで、標準ライブラリなどは入らない
       return used.length === 0
-        ? `${rule.from} は何も import していません`
+        ? `${rule.from} は、リポジトリの中のパッケージを import していません`
         : `${rule.from} が使うのは ${joined(used)} です`;
     }
     case "has-test": {

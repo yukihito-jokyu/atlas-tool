@@ -86,7 +86,7 @@ func TestRunCountsThePackagesOfDenyFrom(t *testing.T) {
 		"package model\n\nimport \"fmt\"\n\nfunc Stamp(id int) string { return fmt.Sprint(id) }\n")
 	write(t, repo, "atlas.yml", "rules:\n"+
 		"  - name: model はほかの internal を使わない\n    deny: internal/model -> internal/*\n"+
-		"  - name: 綴りを誤った deny\n    deny: internal/modle -> internal/db\n")
+		"  - name: 綴りを誤った deny\n    deny: internal/models -> internal/db\n")
 
 	runGit(t, repo, "init", "-q", "-b", "main")
 	runGit(t, repo, "add", ".")
@@ -278,6 +278,7 @@ func TestRulesOfABranchTellWhyTheRuleFileIsUnreadable(t *testing.T) {
 type sampleRule struct {
 	Name       string                `json:"name"`
 	Checked    int                   `json:"checked"`
+	Matched    int                   `json:"matched"`
 	Used       []string              `json:"used"`
 	Violations []sampleRuleViolation `json:"violations"`
 }
@@ -307,7 +308,9 @@ func sampleRuleResults(results []web.RuleItem) []sampleRule {
 	rules := make([]sampleRule, 0, len(results))
 
 	for _, r := range results {
-		rule := sampleRule{Name: r.Name, Checked: r.Checked, Used: r.Used, Violations: []sampleRuleViolation{}}
+		rule := sampleRule{
+			Name: r.Name, Checked: r.Checked, Matched: r.Matched, Used: r.Used, Violations: []sampleRuleViolation{},
+		}
 		for _, v := range r.Violations {
 			rule.Violations = append(rule.Violations, sampleRuleViolation{v.Dir, v.Imported, v.File, v.Line})
 		}

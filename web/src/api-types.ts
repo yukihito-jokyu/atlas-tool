@@ -487,6 +487,7 @@ export type RuleItem = {
   to: string;
   unchecked: boolean;
   checked: number;
+  matched: number;
   used: string[] | null;
   violations: RuleViolationItem[] | null;
 };

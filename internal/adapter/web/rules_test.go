@@ -34,6 +34,7 @@ func TestRulesAPI(t *testing.T) {
 			{
 				Rule:    deny,
 				Checked: 1,
+				Matched: 1,
 				Used:    []domain.Package{order},
 				Violations: []domain.RuleViolation{
 					{Package: model, Imported: order, File: "internal/model/m.go", Line: 4},
@@ -54,12 +55,15 @@ func TestRulesAPI(t *testing.T) {
 		`"layers":[["cmd/api"],["internal/order","internal/db"]],` +
 		`"results":[` +
 		`{"name":"model はほかの internal を使わない","kind":"deny","from":"internal/model","to":"internal/*",` +
-		`"unchecked":false,"checked":1,"used":["internal/order"],"violations":[{"package":"m/internal/model",` +
+		`"unchecked":false,"checked":1,"matched":1,"used":["internal/order"],` +
+		`"violations":[{"package":"m/internal/model",` +
 		`"dir":"internal/model","imported":"internal/order","file":"internal/model/m.go","line":4}]},` +
-		`{"name":"テスト","kind":"has-test","from":"","to":"","unchecked":false,"checked":3,"used":[],` +
+		`{"name":"テスト","kind":"has-test","from":"","to":"","unchecked":false,"checked":3,"matched":0,"used":[],` +
 		`"violations":[{"package":"m/cmd/api","dir":"cmd/api","imported":"","file":"","line":0}]},` +
-		`{"name":"層","kind":"layer-order","from":"","to":"","unchecked":false,"checked":0,"used":[],"violations":[]},` +
-		`{"name":"テスト","kind":"has-test","from":"","to":"","unchecked":true,"checked":0,"used":[],"violations":[]}` +
+		`{"name":"層","kind":"layer-order","from":"","to":"","unchecked":false,"checked":0,"matched":0,"used":[],` +
+		`"violations":[]},` +
+		`{"name":"テスト","kind":"has-test","from":"","to":"","unchecked":true,"checked":0,"matched":0,"used":[],` +
+		`"violations":[]}` +
 		`],"problems":[]}` + "\n"
 
 	if status != http.StatusOK || contentType != "application/json" || body != want {

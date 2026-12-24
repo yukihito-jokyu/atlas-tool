@@ -57,6 +57,8 @@ type RuleItem struct {
 	Unchecked bool `json:"unchecked"`
 	// Checked は、確かめたものの数。import のルールでは、import をパッケージの組ごとに 1 つにして数え、has-test ではパッケージを数える。
 	Checked int `json:"checked"`
+	// Matched は、deny の A に当たる、読めたパッケージの数。deny のほかでは 0 にする。
+	Matched int `json:"matched"`
 	// Used は、deny の A に当たるパッケージが import したパッケージのフォルダ。フォルダの順に並べる。
 	Used []string `json:"used"`
 	// Violations は、import の違反ならファイルと行の順に、テストがない違反ならフォルダの順に並べる。
@@ -137,6 +139,7 @@ func newRuleItem(result domain.RuleResult) RuleItem {
 		Kind:       string(result.Rule.Kind),
 		Unchecked:  result.Unchecked,
 		Checked:    result.Checked,
+		Matched:    result.Matched,
 		Used:       make([]string, 0, len(result.Used)),
 		Violations: make([]RuleViolationItem, 0, len(result.Violations)),
 	}
