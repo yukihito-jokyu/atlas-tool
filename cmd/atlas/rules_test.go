@@ -178,6 +178,58 @@ func TestRulesOfABranchFollowTheLinkInTheCommit(t *testing.T) {
 	}
 }
 
+// ブランチを書き出して解析した結果でも、作業中のフォルダと同じく、atlas.yml を読めない理由を返す。
+func TestRulesOfABranchTellWhyTheRuleFileIsUnreadable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		make func(dir string) error
+		want usecase.UnreadableReason
+	}{
+		{
+			"リポジトリの外を指すリンク",
+			func(dir string) error { return os.Symlink("../atlas.yml", filepath.Join(dir, "atlas.yml")) },
+			usecase.UnreadableOutside,
+		},
+		{
+			"フォルダ",
+			func(dir string) error { return os.MkdirAll(filepath.Join(dir, "atlas.yml", "conf"), 0o700) },
+			usecase.UnreadableNotFile,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := branchProject(t, "feature", "rules.yml", "rules: []\n")
+			runGit(t, repo.dir, "switch", "-q", "feature")
+
+			if err := tc.make(repo.dir); err != nil {
+				t.Fatal(err)
+			}
+
+			// git はフォルダだけを記録しないので、中にファイルを置く
+			if tc.want == usecase.UnreadableNotFile {
+				write(t, filepath.Join(repo.dir, "atlas.yml", "conf"), "rules.yml", "rules: []\n")
+			}
+
+			runGit(t, repo.dir, "add", "-A")
+			runGit(t, repo.dir, "commit", "-q", "-m", "unreadable")
+			runGit(t, repo.dir, "switch", "-q", "main")
+
+			if _, err := repo.analyzeOn(t, "feature"); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse).Rules(t.Context(), "app")
+			if err != nil || got.Unreadable != tc.want {
+				t.Errorf("Rules() of feature = %+v, %v, want unreadable for %s", got, err, tc.want)
+			}
+		})
+	}
+}
+
 // sampleRule は、expected.json の rules の 1 件。
 type sampleRule struct {
 	Name       string                `json:"name"`
