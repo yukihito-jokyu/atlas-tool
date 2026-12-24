@@ -121,27 +121,53 @@ func packageImportLines(a *Analysis) []RuleViolation {
 }
 
 // unreadableDir は、読めなかったパッケージ u のフォルダを返す。誤りのファイルがわかれば、そのフォルダにする。
-// わからなければ、読めたパッケージの Path と Dir から後ろの同じ名前を除いた頭どうしを対応させ、u の Path に最も長く合う頭から決める。
+// わからなければ、Path の頭が名前の区切りで最も長く u と合う読めたパッケージの隣に置く。
+// 合う頭から後ろの名前でフォルダが終わらないパッケージは、フォルダの決め手にしない。
 func unreadableDir(u Unreadable, readable []Package) (string, bool) {
 	if u.File != "" {
 		return path.Dir(u.File), true
 	}
 
-	dir, longest := "", -1
+	dir, longest := "", 0
 
 	for _, pkg := range readable {
-		pathHead, dirHead := pkg.Path, pkg.Dir
-		for dirHead != "." && strings.Contains(pathHead, "/") && path.Base(pathHead) == path.Base(dirHead) {
-			pathHead, dirHead = path.Dir(pathHead), path.Dir(dirHead)
+		head := commonHead(pkg.Path, u.Package)
+		if len(head) <= longest {
+			continue
 		}
 
-		rest, ok := strings.CutPrefix(u.Package, pathHead)
-		if ok && (rest == "" || rest[0] == '/') && len(pathHead) > longest {
-			dir, longest = path.Join(dirHead, rest), len(pathHead)
+		if base, ok := folderAbove(pkg.Dir, strings.TrimPrefix(strings.TrimPrefix(pkg.Path, head), "/")); ok {
+			dir, longest = path.Join(base, strings.TrimPrefix(u.Package, head)), len(head)
 		}
 	}
 
-	return dir, longest >= 0
+	return dir, longest > 0
+}
+
+// commonHead は、x と y の頭で、/ で区切った名前が同じ所までを返す。
+func commonHead(x, y string) string {
+	xs, ys := strings.Split(x, "/"), strings.Split(y, "/")
+
+	n := 0
+	for n < len(xs) && n < len(ys) && xs[n] == ys[n] {
+		n++
+	}
+
+	return strings.Join(xs[:n], "/")
+}
+
+// folderAbove は、dir が tail の名前で終わるとき、tail を除いたフォルダを返す。
+func folderAbove(dir, tail string) (string, bool) {
+	switch {
+	case tail == "":
+		return dir, true
+	case dir == tail:
+		return ".", true
+	case strings.HasSuffix(dir, "/"+tail):
+		return strings.TrimSuffix(dir, "/"+tail), true
+	default:
+		return "", false
+	}
 }
 
 func violationsOf(imports []RuleViolation, violates func(from, to Package) bool) []RuleViolation {
