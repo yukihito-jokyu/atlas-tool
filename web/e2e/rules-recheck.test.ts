@@ -3,17 +3,34 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import type { RulesResponse } from "../src/api-types";
-import { hash, invalidRules, layers, sampleRules, sourceLines, violatedRules } from "./rules-server";
+import {
+  hash,
+  invalidRules,
+  layers,
+  missingRules,
+  sampleRules,
+  sourceLines,
+  unreadableRules,
+  violatedRules,
+} from "./rules-server";
 import { answer } from "./switch-server";
 
 const serverError = 500;
+const notFound = 404;
+const notAnalyzed = { status: 409, json: { problem: "notAnalyzed" } };
 // 開いたときと、「もう一度確かめる」を押したとき
 const askedTwice = 2;
 // testdata/sample の atlas.yml のルールの数
 const sampleRuleCount = 4;
+// 答えが早く来ても枠を出す長さ。タイマーと時計の丸め方の違いで数ミリ秒短く測れることがあるので、少し緩める
+const checkingAtLeastMs = 290;
 
 // 開いたときは first を返し、押した後は、release を呼ぶまで待ってから next を返す
-async function openThenRecheck(page: Page, first: RulesResponse, next: RulesResponse | number) {
+async function openThenRecheck(
+  page: Page,
+  first: RulesResponse,
+  next: RulesResponse | number | { status: number; json: unknown },
+) {
   await answer(page);
   const asked: string[] = [];
   let release: (() => void) | undefined;
@@ -27,7 +44,11 @@ async function openThenRecheck(page: Page, first: RulesResponse, next: RulesResp
       return;
     }
     await released;
-    await (typeof next === "number" ? route.fulfill({ status: next }) : route.fulfill({ json: next }));
+    if (typeof next === "number") {
+      await route.fulfill({ status: next });
+      return;
+    }
+    await route.fulfill("status" in next ? next : { json: next });
   });
   await page.goto(hash);
   return {
@@ -42,8 +63,9 @@ function recheckButton(page: Page) {
   return page.getByRole("button", { name: "もう一度確かめる" });
 }
 
+// 確かめ直した答えが何でも読み上げるよう、ルールの欄の外に置く
 function checkStatus(page: Page) {
-  return page.getByRole("region", { name: "構造のルール" }).getByRole("status");
+  return page.getByRole("main").getByRole("status");
 }
 
 // RUL-05。前の結果の行の数だけ枠を出し、層の図は確かめ終えるまで前のものを出したままにする
@@ -98,3 +120,61 @@ test("確かめ直せなければ、理由を出し、もう一度読み込め�
   await page.getByRole("button", { name: "もう一度読み込む" }).click();
   await expect.poll(() => asked.length).toBe(askedTwice + 1);
 });
+
+// 確かめ直すと、答えによってはルールの欄ごと替わる。それでもフォーカスを画面に残し、確かめ終えたことを読み上げる
+for (const [name, next, heading] of [
+  ["atlas.yml がない", missingRules, "atlas.yml がありません"],
+  ["atlas.yml を読めない", unreadableRules("directory"), "atlas.yml を読めません"],
+  ["プロジェクトがない", notFound, "プロジェクトが見つかりません"],
+  ["解析の結果がない", notAnalyzed, "使える解析の結果がありません"],
+] as const) {
+  test(`確かめ直して${name}ときも、フォーカスを画面に残し、確かめ終えたことを読み上げる`, async ({ page }) => {
+    const { release } = await openThenRecheck(page, sampleRules, next);
+    await recheckButton(page).click();
+    await expect(checkStatus(page)).toHaveText("確かめています");
+    const status = await checkStatus(page).elementHandle();
+
+    release();
+
+    await expect(page.getByRole("heading", { name: heading, level: 2 })).toBeVisible();
+    await expect(checkStatus(page)).toHaveText("確かめました");
+    // 中身を入れて置き直した output は読み上げないことがあるので、確かめている間のものが残っていること
+    expect(await status?.evaluate((element) => element.isConnected)).toBe(true);
+    await expect(page.getByRole("main").locator(":focus")).toHaveCount(1);
+  });
+}
+
+// 来たらすぐ消すと、枠が一瞬だけ出てちらつく
+for (const [name, next] of [
+  ["確かめられた", violatedRules],
+  ["確かめ直せなかった", serverError],
+] as const) {
+  test(`${name}答えが早く来ても、枠を出したままにする`, async ({ page }) => {
+    const { release } = await openThenRecheck(page, sampleRules, next);
+    release();
+    await expect(recheckButton(page)).toBeVisible();
+
+    // 枠が一瞬で消えても見落とさないよう、描き替えるたびに調べる
+    const shownMs = await page.evaluate(
+      async (label) =>
+        await new Promise<number>((resolve) => {
+          let shownAt: number | undefined;
+          const observer = new MutationObserver(() => {
+            const shown = document.body.textContent.includes(label);
+            if (shown && shownAt === undefined) {
+              shownAt = performance.now();
+            } else if (!shown && shownAt !== undefined) {
+              observer.disconnect();
+              resolve(performance.now() - shownAt);
+            }
+          });
+          observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+          const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "もう一度確かめる");
+          button?.click();
+        }),
+      "確かめています…",
+    );
+
+    expect(shownMs).toBeGreaterThanOrEqual(checkingAtLeastMs);
+  });
+}
