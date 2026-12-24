@@ -72,7 +72,6 @@ for (const { screen, heading, title } of reasons) {
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: title, level: 2 })).toBeVisible();
     await expect(page.getByText("git init してコミットする")).toBeVisible();
-    await expect(page.getByText("この画面はまだありません")).toHaveCount(0);
   });
 }
 

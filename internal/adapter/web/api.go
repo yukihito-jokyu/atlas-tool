@@ -71,6 +71,8 @@ type API struct {
 	Hotspots Hotspots
 	// Tours は、/api/projects/{id}/tour で、読む順番を返し、tour/order で、読む順番を変え、tour/read で、読んだファイルを読み、足す。
 	Tours Tours
+	// Rules は、/api/projects/{id}/rules で、atlas.yml のルールを確かめた結果を返す。
+	Rules Rules
 	// Marks は、/api/projects/{id}/marks で、変更の確認で確認した印を読み、付け外す。
 	Marks Marks
 	// GoWork は、/api/projects/{id}/changes の流すテストのコマンドで、GOWORK=off で流すパッケージを選ぶ。
@@ -205,7 +207,7 @@ type PackagesResponse struct {
 	Impacts []PackageImpact `json:"impacts"`
 }
 
-// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map、hotspots、tour で、
+// PackagesProblem は、GET /api/projects/{id}/packages、files、overview、file-map、function-map、hotspots、tour、rules で、
 // 使える解析結果がないときの、409 の応答。
 type PackagesProblem struct {
 	// Problem は、notAnalyzed。

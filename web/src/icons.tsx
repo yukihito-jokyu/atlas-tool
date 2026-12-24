@@ -243,14 +243,21 @@ export function InfoIcon() {
   );
 }
 
+const warningPaths = (
+  <>
+    <path d="M12 3l10 18H2z" />
+    <path d="M12 10v5M12 18h.01" />
+  </>
+);
+
 // 「要確認」の印。画面案のつながりの図と同じ形
 export function WarningIcon() {
-  return (
-    <Icon size={warningIconSize}>
-      <path d="M12 3l10 18H2z" />
-      <path d="M12 10v5M12 18h.01" />
-    </Icon>
-  );
+  return <Icon size={warningIconSize}>{warningPaths}</Icon>;
+}
+
+// 構造のルールの、違反があるルールの印。形は「要確認」と同じで、画面案の大きさにする
+export function ViolatedIcon() {
+  return <Icon size={menuIconSize}>{warningPaths}</Icon>;
 }
 
 export function FolderIcon() {

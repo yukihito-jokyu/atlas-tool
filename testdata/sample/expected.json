@@ -36,7 +36,7 @@
     "fields には、サンプルの構造体のフィールドのうち、宣言したファイルとは別のファイルで名前を書いたものを、ファイル、行の順に書く（HOT-08）。users は、名前を書いた別のファイルで、テストも含めてパスの順に書く。",
     "nameUses には、テスト以外のファイルごとに、コードの欄に添える印を、行、名前の順に書く（HOT-08）。users は、型、関数、メソッド、interface のメソッド、フィールドの名前を書いた、テスト以外の別のファイルの数で、0 のものは書かない。unused は、テストも含めてどこからも名前を書かず、呼ばず、入口にもしていない関数とメソッドで、ItemCount だけが当たる。画面案のフィールドの印は Total だけだが、コードのとおり ID、UserID、Items、Status にも付ける。",
     "tour は、読む順番（TUR-01、TUR-02）。path と、読む理由の reason を、読む順に書く。画面案の 6 ファイルと同じ。",
-    "rules は、atlas.yml のルールを確かめた結果（RUL-02）。ルールごとに、違反を並びのとおりにすべて書く。dir は import を書いたパッケージか、テストのないパッケージのフォルダ。imported は import したパッケージのフォルダ、file と line は import を書いた行で、テストがない違反では空と 0。画面案と同じく、テストがない 3 件のほかは守れている。"
+    "rules は、atlas.yml のルールを確かめた結果（RUL-02、RUL-03）。ルールごとに、違反を並びのとおりにすべて書く。checked は、確かめた import をパッケージの組ごとに 1 つにした数で、has-test ではパッケージの数。used は、deny の A のパッケージが import したパッケージのフォルダ。dir は import を書いたパッケージか、テストのないパッケージのフォルダ。imported は import したパッケージのフォルダ、file と line は import を書いた行で、テストがない違反では空と 0。画面案と同じく、テストがない 3 件のほかは守れている。"
   ],
   "packages": [
     {
@@ -837,10 +837,10 @@
     {"path": "internal/payment/client.go", "reason": "Client は外の決済サービスとやり取りする。"}
   ],
   "rules": [
-    {"name": "下の層から上の層を使わない", "violations": []},
-    {"name": "handler は db を直接使わない", "violations": []},
-    {"name": "model はほかの internal を使わない", "violations": []},
-    {"name": "どのパッケージにもテストを置く", "violations": [
+    {"name": "下の層から上の層を使わない", "checked": 7, "matched": 0, "used": [], "violations": []},
+    {"name": "handler は db を直接使わない", "checked": 2, "matched": 1, "used": ["internal/auth", "internal/order"], "violations": []},
+    {"name": "model はほかの internal を使わない", "checked": 0, "matched": 1, "used": [], "violations": []},
+    {"name": "どのパッケージにもテストを置く", "checked": 7, "matched": 0, "used": [], "violations": [
       {"dir": "cmd/api", "imported": "", "file": "", "line": 0},
       {"dir": "internal/handler", "imported": "", "file": "", "line": 0},
       {"dir": "internal/model", "imported": "", "file": "", "line": 0}

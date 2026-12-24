@@ -2,7 +2,6 @@
 import { Changes } from "./changes";
 import { cannotReview } from "./changes-failures";
 import { Connections } from "./connections";
-import { Entry } from "./entry";
 import { gitProblemText, useGitProblem } from "./git-problems";
 import { Hotspots } from "./hotspots";
 import { Report } from "./report";
@@ -10,20 +9,7 @@ import { screenTitles } from "./screens";
 import type { ScreenId } from "./screens";
 import { Reloadable, StateView } from "./state-view";
 import type { ReloadableView } from "./state-view";
-import { Tour } from "./tour";
-
-function NotYet({ id }: { id: ScreenId }) {
-  return (
-    <>
-      <h1>{screenTitles[id]}</h1>
-      <StateView
-        kind="empty"
-        title="この画面はまだありません"
-        description="今は「つながり」「変更の確認」「入口から見る」「注意するファイル」「読む順番」「プロジェクトの設定」「プロジェクト」「全体の設定」の画面だけを使えます。"
-      />
-    </>
-  );
-}
+import { needsProject } from "./project-views";
 
 // ANA-24。変更の確認と注意するファイルは git を使うので、git を使えないプロジェクトでは、画面の代わりに理由を出す
 const gitUses: Partial<Record<ScreenId, { use: string; view: ReloadableView }>> = {
@@ -31,9 +17,6 @@ const gitUses: Partial<Record<ScreenId, { use: string; view: ReloadableView }>> 
   report: { use: cannotReview, view: Report },
   hotspot: { use: "変更の回数を数えられません", view: Hotspots },
 };
-
-// git を使わず、プロジェクトの解析の結果だけで出す画面
-const needsProject: Partial<Record<ScreenId, ReloadableView>> = { entry: Entry, tour: Tour };
 
 function NeedsGit({ id, use, view, project }: { id: ScreenId; use: string; view: ReloadableView; project: string }) {
   const problem = useGitProblem(project);
@@ -69,17 +52,14 @@ export function ScreenContent({ id, project }: { id: ScreenId; project: string }
   if (view !== undefined && project !== "") {
     return <Reloadable view={view} />;
   }
-  if (git !== undefined || view !== undefined) {
-    return (
-      <>
-        <h1>{screenTitles[id]}</h1>
-        <StateView
-          kind="empty"
-          title="プロジェクトを選んでいません"
-          description={`プロジェクトの一覧からプロジェクトを開いて、左のメニューの「${screenTitles[id === "report" ? "diff" : id]}」を押してください。`}
-        />
-      </>
-    );
-  }
-  return <NotYet id={id} />;
+  return (
+    <>
+      <h1>{screenTitles[id]}</h1>
+      <StateView
+        kind="empty"
+        title="プロジェクトを選んでいません"
+        description={`プロジェクトの一覧からプロジェクトを開いて、左のメニューの「${screenTitles[id === "report" ? "diff" : id]}」を押してください。`}
+      />
+    </>
+  );
 }

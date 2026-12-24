@@ -356,6 +356,42 @@ func TestReadFailsWhenAtlasYmlCannotBeRead(t *testing.T) {
 	}
 }
 
+// 画面は、誤りの行を、ここで数えるのと同じ改行で分けて出す。web/e2e/rules-server.ts の答えは、この中身と行を使う
+func TestParseCountsLinesByEveryLineBreak(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		src  string
+		want []domain.RuleProblem
+	}{
+		{"error after the last line break", "layers: [a, b\n", problems(2, domain.RuleReasonYAML)},
+		{
+			"CR, CRLF and U+2028", "layers:\r  - a\r\n# x\u2028rule: x\n",
+			[]domain.RuleProblem{
+				{Line: 1, Reason: domain.RuleReasonRules},
+				{Line: 4, Reason: domain.RuleReasonUnknownKey, Key: "rule"},
+			},
+		},
+		{
+			"NEL and U+2029", "layers:\u0085  - a\u2029rule: x\n",
+			[]domain.RuleProblem{
+				{Line: 1, Reason: domain.RuleReasonRules},
+				{Line: 3, Reason: domain.RuleReasonUnknownKey, Key: "rule"},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if _, got := Parse([]byte(tt.src)); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Parse(%q) problems = %+v, want %+v", tt.src, got, tt.want)
+			}
+		})
+	}
+}
+
 func problems(line int, reason domain.RuleReason) []domain.RuleProblem {
 	return []domain.RuleProblem{{Line: line, Reason: reason}}
 }
