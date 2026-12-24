@@ -277,3 +277,35 @@ test("コードの欄にフォーカスがあるときにブラウザの「戻�
   await expect(code(page).getByRole("heading", { level: 2 })).toHaveText("internal / handler / order.go");
   await expect(page.locator(".rules-side")).toBeFocused();
 });
+
+// 「もう一度読み込む」で読み直すと、フォーカスはコードの欄の外側に預けたままになる。そこから「戻る」で欄が消えるときも、BODY に落とさない
+for (const { to, failed } of [
+  { to: "atlas.yml", failed: 0 },
+  { to: "別のファイルの場所", failed: 1 },
+]) {
+  test(`コードを読み直した後にブラウザの「戻る」で${to}に戻ると、フォーカスを左の欄に移す`, async ({ page }) => {
+    let calls = 0;
+    await answerCode(page, (file) =>
+      calls++ === failed ? { status: 500, json: {} } : { status: 200, json: codeOf(file) },
+    );
+    await open(page, violatedRules);
+    if (failed === 1) {
+      await places(page, handlerRule).nth(0).click();
+      await expect(pointed(page)).toHaveAttribute("data-line", "7");
+    }
+    await places(page, handlerRule).nth(1).click();
+    await page.getByRole("button", { name: "もう一度読み込む" }).click();
+    await expect(pointed(page)).toHaveAttribute("data-line", "8");
+    // 読み直すときは、まだ欄が残るので、左の欄に移さない
+    await expect(page.locator(".rules-side")).not.toBeFocused();
+
+    await page.goBack();
+
+    if (failed === 1) {
+      await expect(pointed(page)).toHaveAttribute("data-line", "7");
+    } else {
+      await expect(page.getByRole("region", { name: "ルールの設定" })).toBeVisible();
+    }
+    await expect(page.locator(".rules-side")).toBeFocused();
+  });
+}
