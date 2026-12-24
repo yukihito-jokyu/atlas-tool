@@ -143,7 +143,12 @@ func TestRunLeavesFoldersThatAtlasYmlCannotNameOutOfTheExample(t *testing.T) {
 
 			got := readRules(t, site)
 			if got.State != "missing" || got.Example != want {
-				t.Errorf("GET rules without atlas.yml = %s with example %q, want missing with %q", got.State, got.Example, want)
+				t.Errorf(
+					"GET rules without atlas.yml = %s with example %q, want missing with %q",
+					got.State,
+					got.Example,
+					want,
+				)
 			}
 
 			write(t, repo, "atlas.yml", got.Example)
