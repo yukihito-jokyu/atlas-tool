@@ -99,6 +99,85 @@ func TestRulesOfABranchReadTheAnalyzedCommit(t *testing.T) {
 	}
 }
 
+// atlas.yml がリポジトリの外を指すリンクか、輪になったリンクか、ファイルでなければ、500 にせず、読めない理由を返す。
+func TestRunTellsWhyTheRuleFileIsUnreadable(t *testing.T) {
+	t.Parallel()
+
+	repo := filepath.Join(t.TempDir(), "shop-api")
+	if err := os.CopyFS(repo, os.DirFS("../../testdata/sample")); err != nil {
+		t.Fatal(err)
+	}
+
+	runGit(t, repo, "init", "-q", "-b", "main")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "first")
+
+	site, _ := startRunIn(t, t.TempDir(), anyLoopbackPort, nil)
+	analyzeProject(t, site, repo)
+
+	outside := filepath.Join(t.TempDir(), "atlas.yml")
+	write(t, filepath.Dir(outside), "atlas.yml", readFile(t, filepath.Join(repo, "atlas.yml")))
+
+	ruleFile := filepath.Join(repo, "atlas.yml")
+
+	tests := []struct {
+		name   string
+		make   func() error
+		reason string
+	}{
+		{"リポジトリの外を指すリンク", func() error { return os.Symlink(outside, ruleFile) }, "outside"},
+		{"輪になったリンク", func() error { return os.Symlink("atlas.yml", ruleFile) }, "loop"},
+		{"フォルダ", func() error { return os.Mkdir(ruleFile, 0o700) }, "not-file"},
+	}
+	for _, tc := range tests {
+		if err := os.RemoveAll(ruleFile); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := tc.make(); err != nil {
+			t.Fatal(err)
+		}
+
+		var got struct {
+			State      string `json:"state"`
+			Unreadable string `json:"unreadable"`
+		}
+
+		readJSON(t, site+"/api/projects/shop-api/rules", &got)
+
+		if got.State != "unreadable" || got.Unreadable != tc.reason {
+			t.Errorf("%s: GET rules = %+v, want unreadable for %s", tc.name, got, tc.reason)
+		}
+	}
+}
+
+// ブランチを書き出して解析した結果でも、作業中のフォルダと同じく、atlas.yml のリンクをコミットの中でたどって読む。
+func TestRulesOfABranchFollowTheLinkInTheCommit(t *testing.T) {
+	t.Parallel()
+
+	const source = "rules:\n  - name: どのパッケージにもテストを置く\n    kind: has-test\n"
+
+	repo := branchProject(t, "feature", "rules.yml", source)
+	runGit(t, repo.dir, "switch", "-q", "feature")
+
+	if err := os.Symlink("rules.yml", filepath.Join(repo.dir, "atlas.yml")); err != nil {
+		t.Fatal(err)
+	}
+
+	runGit(t, repo.dir, "add", ".")
+	runGit(t, repo.dir, "commit", "-q", "-m", "link")
+	runGit(t, repo.dir, "switch", "-q", "main")
+
+	if _, err := repo.analyzeOn(t, "feature"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := usecase.NewRulesUsecase(repo.projects, atlasyml.Parse).Rules(t.Context(), "app")
+	if err != nil || string(got.Source) != source || len(got.Results) != 1 {
+		t.Errorf("Rules() of feature = %+v, %v, want the rule of rules.yml in the commit", got, err)
+	}
+}
+
 // sampleRule は、expected.json の rules の 1 件。
 type sampleRule struct {
 	Name       string                `json:"name"`
