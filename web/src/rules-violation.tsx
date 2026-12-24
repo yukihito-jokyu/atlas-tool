@@ -1,9 +1,9 @@
 // RUL-06。import の違反の場所を並べ、押すと、左の atlas.yml の欄を原因の行のコードに替える（画面案 Fin-RulesViolation）
-import { useCallback } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { MouseEvent } from "react";
 
 import type { CodeResponse, RuleItem } from "./api-types";
-import { leavePlace } from "./code-place";
+import { leavePlace, onLeavePlace } from "./code-place";
 import { CodeView } from "./code-view";
 import { CodeOf } from "./file-code";
 import type { OpenedPlace } from "./rules-places";
@@ -56,6 +56,24 @@ export function ViolationPlaces({ rule, opened }: { rule: RuleItem; opened: Open
 type CodeProps = Retry & OpenedPlace & { onBack: () => void };
 
 function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
+  const view = useRef<HTMLDivElement>(null);
+  // 場所の並びが長いときと、狭い幅で欄が縦に並ぶときは、押した場所までページを送ってあり、この欄が画面の外にあることがある。
+  // 欄の上端は読む前と後で動かないので、読み終わるのを待たずに送る。
+  useLayoutEffect(() => {
+    view.current?.scrollIntoView({ block: "nearest" });
+    // line は使わないが、同じファイルの別の行に移ったときも送るために入れる
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [line]);
+  // 開いている場所を押し直すと、URL が変わらず、上の effect が動かない
+  useEffect(
+    () =>
+      onLeavePlace((_, to, n) => {
+        if (to === file && n === line) {
+          view.current?.scrollIntoView({ block: "nearest" });
+        }
+      }),
+    [file, line],
+  );
   const show = useCallback(
     (code: CodeResponse, path: string) => (
       <CodeView
@@ -83,7 +101,7 @@ function PlaceCode({ file, line, onBack, ...retry }: CodeProps) {
   const back = screenParamsHref({ file: "", line: "" });
   // コードを読む間と読めないときも戻れるよう、コードの欄の外に置く
   return (
-    <div className="rules-code">
+    <div ref={view} className="rules-code">
       <a className="rules-code-back" href={back} onClick={leaving(back, { file: "", line: 0 }, onBack)}>
         atlas.yml へ戻る
       </a>

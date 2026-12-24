@@ -98,10 +98,12 @@
   min-width: 0;
 }
 
+/* 押した後にページを送るときは、画面の端に付けずに見せる */
 .rules-code {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+  scroll-margin: var(--space-lg) 0;
 }
 
 .rules-code-back {
