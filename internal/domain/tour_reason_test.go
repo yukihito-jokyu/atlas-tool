@@ -41,7 +41,9 @@ func TestMadeOf(t *testing.T) {
 func TestMadeOfAcceptsEveryReason(t *testing.T) {
 	t.Parallel()
 
-	for _, comment := range []string{"", "Run は処理をまとめる。", "Run は処理をまとめる", "Run sends payments.", "Run sends payments!"} {
+	comments := []string{"", "Run は処理をまとめる。", "Run は処理をまとめる", "Run sends payments.", "Run sends payments!"}
+
+	for _, comment := range comments {
 		for _, callees := range []int{0, manyThreshold - 1, manyThreshold} {
 			for _, users := range []int{0, 1, manyThreshold} {
 				tr := &tour{
