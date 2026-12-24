@@ -164,7 +164,21 @@
   border-top: 1px solid var(--hairline);
 }
 
-/* 画面案 Fin-RulesChecking。見出しの行はボタンの高さを、枠は行の高さを取り、確かめ終えたときに下の層の図を動かさない */
+/* 画面案 Fin-RulesChecking。押す前の欄で高さを取り、確かめている間も下の層の図を動かさない */
+.rule-checking-over {
+  position: relative;
+}
+
+.rule-checking-kept {
+  visibility: hidden;
+}
+
+.rule-checking-over > .rules-card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
 .rule-checking-head {
   align-items: center;
   min-height: var(--touch-min);

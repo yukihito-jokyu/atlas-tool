@@ -47,7 +47,9 @@ function RecheckButton({ recheck }: { recheck: Recheck }) {
   );
 }
 
-// 確かめている間は、children の代わりに枠を出す。children は、見出しの行に置くボタンを受け取って、カードを返す
+// 確かめている間は、children の代わりに枠を出す。children は、見出しの行に置くボタンを受け取って、カードを返す。
+// 見出しの行の折り返しとルールの行の高さは幅と中身で変わり、枠では合わせられないので、
+// 押す前の欄を見えないまま置いて高さを保ち、その上に枠を重ねる
 export function RecheckCard({
   rules,
   checking,
@@ -60,7 +62,22 @@ export function RecheckCard({
   children: (action: ReactNode) => ReactNode;
 }) {
   const rows = (rules.state === "invalid" ? rules.problems : rules.results)?.length ?? 0;
-  return checking ? <Checking rows={rows} /> : children(<RecheckButton recheck={recheck} />);
+  if (!checking) {
+    return children(<RecheckButton recheck={recheck} />);
+  }
+  return (
+    <div className="rule-checking-over">
+      <Checking rows={rows} />
+      {/* 見えないので押せない。ボタンと同じ所に文字を置き、見出しの行を同じ高さにする */}
+      <div className="rule-checking-kept">
+        {children(
+          <button type="button" className="rules-recheck">
+            もう一度確かめる
+          </button>,
+        )}
+      </div>
+    </div>
+  );
 }
 
 // 確かめ直した答えによっては、ルールの欄ごと替わる。フォーカスを預ける要素と読み上げは、答えが何でも残す。
