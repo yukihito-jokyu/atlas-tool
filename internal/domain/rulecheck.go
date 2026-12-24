@@ -2,6 +2,8 @@ package domain
 
 import (
 	"cmp"
+	"maps"
+	"path"
 	"slices"
 	"strings"
 )
@@ -19,7 +21,8 @@ type RuleResult struct {
 type RuleViolation struct {
 	// Package は、import を書いたパッケージか、テストのないパッケージ。
 	Package Package
-	// Imported は、import したパッケージ。テストがない違反では空にする。
+	// Imported は、import したパッケージ。読めなかったパッケージでは、Analysis の Packages になく、Dir は unreadableDir で決める。
+	// テストがない違反では空にする。
 	Imported Package
 	// File と Line は、import を書いた行。テストがない違反では、指す場所は Package の Dir で、File と Line は空と 0 にする。
 	File string
@@ -79,10 +82,19 @@ func (p FolderPattern) matches(dir string) bool {
 
 // packageImportLines は、テスト以外のファイルの、解析したリポジトリのパッケージへの import を、File、Line の順に返す。
 // つながりのパッケージの図（PackageMapOf）と同じく、テストのファイルの import は入れない。
+// 読めなかったパッケージへの import も入れ、読めなかったパッケージからの import は、解析の結果にないので入れない。
 func packageImportLines(a *Analysis) []RuleViolation {
 	byPath := map[string]Package{}
 	for _, pkg := range a.Packages {
 		byPath[pkg.Path] = pkg
+	}
+
+	imported := maps.Clone(byPath)
+
+	for _, u := range a.Unreadable {
+		if dir, ok := unreadableDir(u, a.Packages); ok && !u.Test {
+			imported[u.Package] = Package{Path: u.Package, Dir: dir}
+		}
 	}
 
 	packageOf := map[string]string{}
@@ -94,7 +106,7 @@ func packageImportLines(a *Analysis) []RuleViolation {
 
 	for _, imp := range a.Imports {
 		from, ok := byPath[packageOf[imp.File]]
-		to, found := byPath[imp.Package]
+		to, found := imported[imp.Package]
 
 		if ok && found && !isTestFile(imp.File) {
 			lines = append(lines, RuleViolation{Package: from, Imported: to, File: imp.File, Line: imp.Line})
@@ -106,6 +118,30 @@ func packageImportLines(a *Analysis) []RuleViolation {
 	})
 
 	return lines
+}
+
+// unreadableDir は、読めなかったパッケージ u のフォルダを返す。誤りのファイルがわかれば、そのフォルダにする。
+// わからなければ、読めたパッケージの Path と Dir から後ろの同じ名前を除いた頭どうしを対応させ、u の Path に最も長く合う頭から決める。
+func unreadableDir(u Unreadable, readable []Package) (string, bool) {
+	if u.File != "" {
+		return path.Dir(u.File), true
+	}
+
+	dir, longest := "", -1
+
+	for _, pkg := range readable {
+		pathHead, dirHead := pkg.Path, pkg.Dir
+		for dirHead != "." && strings.Contains(pathHead, "/") && path.Base(pathHead) == path.Base(dirHead) {
+			pathHead, dirHead = path.Dir(pathHead), path.Dir(dirHead)
+		}
+
+		rest, ok := strings.CutPrefix(u.Package, pathHead)
+		if ok && (rest == "" || rest[0] == '/') && len(pathHead) > longest {
+			dir, longest = path.Join(dirHead, rest), len(pathHead)
+		}
+	}
+
+	return dir, longest >= 0
 }
 
 func violationsOf(imports []RuleViolation, violates func(from, to Package) bool) []RuleViolation {
