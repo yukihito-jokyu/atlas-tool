@@ -223,6 +223,8 @@ for (const width of widths) {
           Math.round(map.getBoundingClientRect().top - (map.closest(".rules-check")?.getBoundingClientRect().top ?? 0)),
         );
       await expect(recheckButton(page)).toBeVisible();
+      // 字は読み込むまで別の字で出すので、読み込んでから測る。ボタンを出す前に待つと、まだ読み込み始めていないことがある
+      await page.evaluate(async () => await document.fonts.ready);
       const before = await layerMapTop();
 
       await recheckButton(page).click();
