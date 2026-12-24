@@ -125,8 +125,8 @@
             "paths": [
               {
                 "name": "@playwright/test",
-                "importNames": ["test"],
-                "message": "ページが落ちたことなどを記録するので、test は ./fixtures から import する"
+                "allowTypeImports": true,
+                "message": "ページが落ちたことなどを記録するので、test と expect は ./fixtures から import する。@playwright/test からは型だけを import する"
               }
             ]
           }
