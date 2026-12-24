@@ -115,6 +115,11 @@ export function screenParamsHref(next: Record<string, string>) {
   return `#/${readScreen()}?${params.toString()}`;
 }
 
+// screenParamsHref を、URL の変化に合わせて描き直す
+export function useScreenParamsHref(next: Record<string, string>) {
+  return useSyncExternalStore(subscribe, () => screenParamsHref(next));
+}
+
 // 選んだものを「つながり」で開く URL の # から後ろ。「つながり」にいれば、開いた列（open）のほかの、深さのような条件を保つ
 export function graphHref(next: Record<string, string>) {
   if (readScreen() === "graph") {

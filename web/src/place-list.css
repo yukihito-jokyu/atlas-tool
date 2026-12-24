@@ -23,6 +23,11 @@
   overflow-wrap: anywhere;
 }
 
+.place-action {
+  margin-left: auto;
+  font-size: 14px;
+}
+
 .place-count,
 .place-none {
   margin: 0;
