@@ -9,12 +9,9 @@ import (
 	"testing"
 )
 
-var (
-	// internal/domain/tour.go の定型文
-	entryFact = regexp.MustCompile(`^入口を\d+つ登録しています$`)
-	tourFacts = regexp.MustCompile(
-		`^(\d+つの関数を呼びます|\d+ファイルが使っています|ほかのファイルからは使われていません)(。\d+ファイルが使っています)?$`,
-	)
+// tour.go の定型文。数を差し込む所は \d+ にする
+var tourFact = regexp.MustCompile(
+	`^(入口を\d+つ登録しています|\d+つの関数を呼びます|\d+ファイルが使っています|ほかのファイルからは使われていません)$`,
 )
 
 func TestMadeOf(t *testing.T) {
@@ -103,9 +100,9 @@ func TestTourReasonsAreMadeOfCommentsAndFixedTexts(t *testing.T) {
 	}
 }
 
-// madeOf は、reason が、lines のどれか 1 つと、tour.go の定型文だけでできているかを返す
+// madeOf は、reason が、lines のどれか 1 つと、tour.go の定型文を「。」でつないだものだけでできているかを返す
 func madeOf(reason string, lines []string) bool {
-	if entryFact.MatchString(reason) || tourFacts.MatchString(reason) {
+	if factsOnly(reason) {
 		return true
 	}
 
@@ -116,10 +113,20 @@ func madeOf(reason string, lines []string) bool {
 		}
 
 		rest = strings.TrimPrefix(strings.TrimPrefix(rest, "。"), " ")
-		if rest == "" || tourFacts.MatchString(rest) {
+		if rest == "" || factsOnly(rest) {
 			return true
 		}
 	}
 
 	return false
+}
+
+func factsOnly(text string) bool {
+	for fact := range strings.SplitSeq(text, "。") {
+		if !tourFact.MatchString(fact) {
+			return false
+		}
+	}
+
+	return true
 }
