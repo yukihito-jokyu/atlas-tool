@@ -75,6 +75,37 @@ export const uncheckedRules: RulesResponse = {
   ),
 };
 
+// handler が db を 2 つのファイルで import し、model が order と handler を import した答え
+// place は「ファイル:行」
+function importViolation(dir: string, imported: string, place: string) {
+  const [file = "", line = ""] = place.split(":");
+  return { package: `shop-api/${dir}`, dir, imported, file, line: Number(line) };
+}
+
+export const violatedRules: RulesResponse = {
+  ...sampleRules,
+  results: sampleResults.map((rule, i) => {
+    if (i === 0) {
+      return Object.assign(structuredClone(rule), {
+        violations: [
+          importViolation("internal/model", "internal/handler", "internal/model/order.go:4"),
+          importViolation("internal/model", "internal/order", "internal/model/order.go:5"),
+        ],
+      });
+    }
+    if (i === 1) {
+      return Object.assign(structuredClone(rule), {
+        used: ["internal/auth", "internal/db", "internal/order"],
+        violations: [
+          importViolation("internal/handler", "internal/db", "internal/handler/order.go:7"),
+          importViolation("internal/handler", "internal/db", "internal/handler/quote.go:8"),
+        ],
+      });
+    }
+    return rule;
+  }),
+};
+
 // 2 行目に書けない鍵を書き、YAML として読めない誤りもある答え（行がわからない誤りと、知らない理由も混ぜる）
 export const invalidRules: RulesResponse = {
   state: "invalid",

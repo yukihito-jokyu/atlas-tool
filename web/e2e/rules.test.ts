@@ -2,7 +2,16 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { hash, invalidRules, layers, missingRules, open, sourceLines, uncheckedRules } from "./rules-server";
+import {
+  hash,
+  invalidRules,
+  layers,
+  missingRules,
+  open,
+  sourceLines,
+  uncheckedRules,
+  violatedRules,
+} from "./rules-server";
 
 const serverError = 500;
 // 開いたときと、「もう一度読み込む」を押したとき
@@ -38,6 +47,19 @@ test("ルールごとに、守れているかと違反の数と理由を出す",
   await expect(untested).toHaveText(["cmd/api", "internal/handler", "internal/model"]);
   await untested.first().click();
   await expect(page).toHaveURL("/#/graph?project=shop-api&package=shop-api%2Fcmd%2Fapi");
+});
+
+// RUL-03。import の違反は、行ごとに数え、理由には同じフォルダの組を 1 つにまとめて出す
+test("import の違反の数と、違反している import のフォルダの組を出す", async ({ page }) => {
+  await open(page, violatedRules);
+
+  await expect(page.getByText("4件中 1件を守れています", { exact: true })).toBeVisible();
+  await expect(rule(page, "下の層から上の層を使わない")).toHaveText(
+    "下の層から上の層を使わない違反の import: internal/model → internal/handler、internal/model → internal/order2件の違反",
+  );
+  await expect(rule(page, "handler は db を直接使わない")).toHaveText(
+    "handler は db を直接使わない違反の import: internal/handler → internal/db2件の違反",
+  );
 });
 
 // RUL-01。左に atlas.yml を、行の番号とともに出す。メニューでは、今いる画面を示す
