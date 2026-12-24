@@ -1,7 +1,6 @@
 package gosource
 
 import (
-	"context"
 	"testing"
 
 	"github.com/yukihito-jokyu/atlas-tool/internal/domain"
@@ -23,7 +22,7 @@ func TestLoadRulesCheckImportsOfUnreadablePackages(t *testing.T) {
 		"internal/order/order_test.go": "package order\n",
 	})
 
-	got, err := Load(context.Background(), dir, nil)
+	got, err := Load(t.Context(), dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
