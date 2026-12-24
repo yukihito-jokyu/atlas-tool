@@ -12,7 +12,7 @@ import { switchButton } from "./switch-server";
 
 type Act = (page: Page, world: World) => Promise<void>;
 
-// route は表の移り先。表にない移り方（「戻る」や、窓を閉じる）は、移る先の画面 to を書く
+// route は表の移り先。表にない移り方（「戻る」、窓を閉じる、画面の中で選び直す）は、移る先の画面 to を書く
 export type Step = { route: RouteId; act: Act } | { to: Screen; act: Act };
 
 export type Journey = {
@@ -84,6 +84,15 @@ export const journeys: Journey[] = [
       { route: "add-analyze", act: addProject },
       { route: "analyzing-done", act: settle("shop-api", analyzed) },
       { route: "directory-file", act: openFile },
+      // 4.3 の「関数の名前」は、ファイルの単位ではコードの名前で、押しても単位を変えない（gaps）
+      {
+        to: "file",
+        act: async (page) =>
+          await page
+            .getByRole("region", { name: "コード" })
+            .getByRole("link", { name: "CalcTotal", exact: true })
+            .click(),
+      },
       { route: "file-function-unit", act: link("関数単位で見る") },
       { route: "function-entry", act: inRegion("届く入口") },
       { route: "entry-graph", ...toGraph },

@@ -95,8 +95,10 @@ export async function recordAnswers(page: Page) {
 
   return async function unexplained() {
     code ??= await codeOf(page);
+    // 文字を読んだ後に応答を読む。先に読むと、その間に届いた応答で描いた文字を、応答にない語として数える
+    const texts = await shownTexts(page);
     const known = [...(await answeredOf(page)), code].join("\n");
-    return (await shownTexts(page)).flatMap((text) =>
+    return texts.flatMap((text) =>
       text
         .split(separators)
         .filter((word) => word !== "" && !isMadeOf(word, known, maxPieces))

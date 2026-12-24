@@ -31,7 +31,7 @@ type Walker = { page: Page; world: World; unexplained: () => Promise<string[]> }
 function labelOf(step: Step, at: Screen) {
   return "route" in step
     ? `${screens[at]} で ${routes[step.route].press}`
-    : `${screens[at]} から ${screens[step.to]} へ戻す`;
+    : `${screens[at]} から ${screens[step.to]} へ`;
 }
 
 // 1 つずつ押して、着いた画面と、そこに出ている語を確かめる
@@ -70,13 +70,15 @@ test("4.2 と 4.3 のすべての移り先を、どれかの道筋でたどる",
   expect(left).toStrictEqual(Object.keys(gaps));
 });
 
-test("行き止まりの画面がない。どの画面も道筋で開き、開いた画面からは、どこかの道筋で押して移る", () => {
+test("行き止まりの画面がない。どの画面も道筋で開き、開いた画面からは、どこかの道筋で表の移り先を押して移る", () => {
   const visited = new Set<Screen>();
   const left = new Set<Screen>();
   for (const { steps } of journeys) {
     let at: Screen = "launch";
     for (const step of steps) {
-      left.add(at);
+      if ("route" in step) {
+        left.add(at);
+      }
       at = toOf(step);
       visited.add(at);
     }
@@ -85,5 +87,6 @@ test("行き止まりの画面がない。どの画面も道筋で開き、開�
   expect(
     (Object.keys(screens) as Screen[]).filter((screen) => screen !== "launch" && !visited.has(screen)),
   ).toStrictEqual([]);
-  expect([...visited].filter((screen) => !left.has(screen))).toStrictEqual([]);
+  // メニューと確かめの窓は、閉じて元の画面に戻る
+  expect([...visited].filter((screen) => !left.has(screen))).toStrictEqual(["remove-dialog", "project-menu"]);
 });
