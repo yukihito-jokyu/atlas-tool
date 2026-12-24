@@ -186,6 +186,12 @@ export const missingRules: RulesResponse = {
   example,
 };
 
+// 層に入れるパッケージがないリポジトリ（一番上のパッケージしかないときなど）の例。Go の
+// TestRunLeavesFoldersThatAtlasYmlCannotNameOutOfTheExample で、本物の API がこの例を返すことを確かめている
+export const hasTestExample = "rules:\n  - name: どのパッケージにもテストを置く\n    kind: has-test\n";
+
+export const hasTestMissingRules: RulesResponse = { ...missingRules, example: hasTestExample };
+
 export function unreadableRules(reason: string): RulesResponse {
   return { ...missingRules, state: "unreadable", unreadable: reason, example: "" };
 }

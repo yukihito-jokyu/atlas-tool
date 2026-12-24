@@ -1,7 +1,7 @@
 // 「構造のルール」の atlas.yml がないとき（#111、RUL-07）。画面案 Fin-RulesEmpty
 import { expect, test } from "@playwright/test";
 
-import { example, exampleLines, missingRules, open } from "./rules-server";
+import { example, exampleLines, hasTestMissingRules, missingRules, open } from "./rules-server";
 
 // ヘッドレスの Chromium のクリップボードは、ブラウザの中だけにあり、利用者のものを変えない
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
@@ -26,4 +26,21 @@ test("「例を写す」を押すと、例をそのままクリップボード�
 
   await expect(page.getByRole("status").filter({ hasText: "写しました" })).toHaveText("atlas.yml の例を写しました");
   expect(await page.evaluate(async () => await navigator.clipboard.readText())).toBe(example);
+});
+
+const untestedText = "テストのないパッケージは、置くとすぐに違反に出ます。";
+
+test("層に入れるパッケージがなく、例が has-test だけのときは、テストのないパッケージが違反に出ると知らせる", async ({
+  page,
+}) => {
+  await open(page, hasTestMissingRules);
+
+  await expect(page.getByText(untestedText, { exact: false })).toBeVisible();
+});
+
+test("例に層があるときは、テストのないパッケージの知らせを出さない", async ({ page }) => {
+  await open(page, missingRules);
+
+  await expect(page.getByRole("list", { name: "atlas.yml の例" })).toBeVisible();
+  await expect(page.getByText(untestedText, { exact: false })).toHaveCount(0);
 });
