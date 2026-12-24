@@ -36,7 +36,7 @@ function RecheckButton({ recheck }: { recheck: Recheck }) {
     const button = ref.current;
     // StateView と同じく、預けた外側の要素か BODY に居るときだけ戻す。待つ間にほかへ移っていたら奪わない
     if (recheck.refocus && button && document.activeElement?.contains(button)) {
-      button.focus();
+      button.focus({ preventScroll: true });
     }
   }, [recheck.refocus]);
 

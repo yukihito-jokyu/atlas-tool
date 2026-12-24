@@ -38,7 +38,8 @@ export function useRecheck(project: string) {
   const holder = useRef<HTMLDivElement>(null);
   const recheck: Recheck = {
     run: () => {
-      holder.current?.focus();
+      // 預け先は画面ほどの大きさがあり、入れようとしてページを送ると、押したボタンが動く
+      holder.current?.focus({ preventScroll: true });
       setLoad(() => recheckOf(project));
       setRechecked(true);
     },
